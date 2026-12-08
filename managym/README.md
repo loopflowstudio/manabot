@@ -2605,6 +2605,12 @@ player's entire discard. Titanbones, Towering Heart can trigger when exile
 replaces its discard destination. Jiang Yanggu counts every committed
 discard by its controller that turn, including payments and replaced moves.
 
+When `Effect::Discard` selects two or more players with cards in hand through
+`ObjectSelector::Players(...)` (such as both players accepting Chapter II of
+The Death of Gwen Stacy), each player chooses secretly in active-player order
+and all chosen cards discard simultaneously, binding
+`ObjectSelector::CardsThisWay` on the resolving frame.
+
 Banner of Kinship asks for a creature type before it enters. Choose the
 alphabetical group, then the type. Both players can inspect the chosen type
 after entry. A changeling counts toward the fellowship counters and receives

@@ -1777,6 +1777,64 @@ dealt combat damage by the source this turn. Cards in graveyards and exile
 have no controller and cannot match that restriction.
 [Catalog zone checks](../managym/cards/tests/cards/definitions.rs)
 
+### Player selectors in object slots
+
+`ObjectSelector::Players(PlayerSelector)` selects non-targeted players in an
+`ObjectSelector` slot across the player-accepting verbs (`ApplyContinuous`,
+`ControlPlayer`, `DealDamage`, and `Discard`). Use `ObjectSelector::you()` as
+shorthand for `ObjectSelector::Players(PlayerSelector::You)`.
+
+```rust
+// Lightning, Army of One: double damage to the player dealt combat damage and
+// their permanents until your next turn.
+Effect::ApplyContinuous {
+    affected: ObjectSelector::Players(PlayerSelector::TriggeringPlayer),
+    modification: Modification::replacement(ReplacementEffect::ModifyDamage {
+        source: DamageSource::any(),
+        recipient: DamageRecipient::player_or_their_permanents(Actor::You),
+        combat: None,
+        transform: DamageTransform::Double,
+    }),
+    duration: EffectDuration::UntilYourNextTurn,
+}
+
+// The Death of Gwen Stacy (Chapter II): every accepting player with cards in
+// hand chooses secretly in active-player order and discards simultaneously.
+Effect::Discard {
+    what: ObjectSelector::Players(PlayerSelector::Accepting),
+    count: 1.into(),
+}
+
+// Mixed permanent and player recipients: deals 2 damage to every creature and
+// every player.
+Effect::deal_damage(
+    2,
+    ObjectSelector::Union(vec![
+        ObjectSelector::each(ObjectClause::creature()),
+        ObjectSelector::Players(PlayerSelector::EachPlayer),
+    ]),
+)
+```
+
+When `Effect::Discard` resolves to one player with cards in hand, it uses the
+direct discard prompt (`Decision::Discard`). When it resolves to two or more
+players with cards in hand, each player chooses secretly in active-player order
+(a player with `count` or fewer cards in hand chooses all of them without a
+prompt), all chosen cards discard simultaneously, and
+`ObjectSelector::CardsThisWay` binds on the resolving frame.
+
+Keep targeted players in `ObjectSelector` slots on
+`ObjectSelector::Target(TargetSpec::player())` or
+`ObjectSelector::ClauseTarget(i)` rather than
+`ObjectSelector::Players(PlayerSelector::Target(...))`, so target slots and
+`EffectValue::TargetDivision` stay on one path. If a `PlayerSelector` resolves
+to zero players (for example, an absent `TriggeringPlayer`, empty `Accepting`,
+or an illegal target), player-accepting verbs do nothing cleanly; object-only
+verbs ignore `ObjectSelector::Players(...)`. Historical checkpoints map the
+retired `ObjectSelector::You` and `ObjectSelector::TriggeringPlayer` tokens to
+`ObjectSelector::Players` in
+[`token_renames.rs`](../managym/src/cards/token_renames.rs).
+
 ### Conditions
 
 | Condition | Rules meaning |
@@ -2110,7 +2168,7 @@ by its damage-doubling record. [Fleeting Flight](../managym/cards/src/fdn.rs) ·
 | --- | --- | --- |
 | Permanent restriction | `StaticAbility::restriction(scope, kind)` or `StaticRestriction { scope, kind, unless }` inside `StaticAbility::Restriction` | `Modification::Restriction(kind)` |
 | Replacement or prevention | Damage, graveyard, tokens, and battlefield entry through `PrintedCharacteristics.replacement_effects` | Damage, graveyard, tokens, and own-entry counters through `Modification::Replacement(Box<ReplacementEffect>)` |
-| Player rule | `StaticAbility::PlayerHas { who, modification, condition }` (`StaticAbility::controller_has` for `Actor::You`) | `Effect::ApplyContinuous` on a player selector |
+| Player rule | `StaticAbility::PlayerHas { who, modification, condition }` (`StaticAbility::controller_has` for `Actor::You`) | `Effect::ApplyContinuous` on `ObjectSelector::Players(...)` ([Player selectors](#player-selectors-in-object-slots)) |
 | State-based action exemption (`LegendRule`, `ZeroLoyalty`) | `StaticAbility::continuous(scope, condition, vec![Modification::StateBasedActionDoesntApply(action)])` (Layer 6) | `Modification::StateBasedActionDoesntApply(action)` on a player or permanent |
 | Stack-only "can't be countered" (CR 113.6b) | `StaticAbility::CantBeCountered` | `Modification::GrantStatic(Box::new(StaticAbility::CantBeCountered))` |
 | Condition required to cast this spell | `StaticAbility::CastOnlyIf(condition)` | — |
@@ -2314,7 +2372,7 @@ ActivatedAbilityDefinition {
 
   ```rust
   Effect::until_end_of_turn(
-      ObjectSelector::You,
+      ObjectSelector::you(),
       Modification::SpellCost(Arc::new(CostModification::reduce(
           CostSubject::spells(CardPredicate::card_type(CardType::Artifact)),
           1,
