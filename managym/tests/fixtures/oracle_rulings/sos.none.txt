@@ -21,3 +21,6 @@ sos.dissection_practice
 sos.homesickness
 sos.render_speechless
 sos.vibrant_outburst
+sos.imperious_inkmage
+sos.muses_encouragement
+sos.wild_hypothesis

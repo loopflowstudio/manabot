@@ -7691,3 +7691,94 @@ fn vibrant_outburst_resolves_each_legal_target_independently() {
         );
     }
 }
+
+#[test]
+fn surveil_cohort_inkmage_reorders_both_kept_cards() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::{keywords, library, offered_cards},
+        play::{choose, resolve_top, select_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Imperious Inkmage"]);
+    let inkmage = move_to_hand(&mut s, "Imperious Inkmage");
+    let pinned = pin_top(&mut s, &["Forest", "Mountain", "Island"]);
+    cast_card(&mut s, inkmage);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let [permanent] = s.battlefield_permanents_named(0, "Imperious Inkmage")[..] else {
+        panic!("expected one Inkmage");
+    };
+    assert!(keywords(&s, permanent).has(Keyword::Vigilance));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "separate ETB trigger"
+    );
+    resolve_top(&mut s);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 2);
+    assert!(pinned[..2].iter().all(|card| offered.contains(card)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    select_card(&mut s, pinned[1]);
+    settle(&mut s);
+    let lib = library(&s, 0);
+    assert_eq!(&lib[lib.len() - 3..], &[pinned[2], pinned[0], pinned[1]]);
+}
+
+#[test]
+fn surveil_cohort_muses_encouragement_creates_a_token_before_the_choice() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::{keywords, library_top},
+        play::{choose, resolve_top, select_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Muse's Encouragement"]);
+    let spell = move_to_hand(&mut s, "Muse's Encouragement");
+    let pinned = pin_top(&mut s, &["Forest", "Mountain"]);
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let [elemental] = s.battlefield_permanents_named(0, "Elemental Token")[..] else {
+        panic!("expected one Elemental");
+    };
+    let view = s.game().characteristics(elemental);
+    assert_eq!((view.power, view.toughness), (3, 3));
+    assert!(keywords(&s, elemental).has(Keyword::Flying));
+    select_card(&mut s, pinned[0]);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, pinned[0]), Some(ZoneType::Graveyard));
+    assert_eq!(library_top(&s, 0), pinned[1]);
+}
+
+#[test]
+fn surveil_cohort_wild_hypothesis_checks_zero_toughness_after_surveil() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::counters,
+        play::{choose_mode, resolve_top, select_card, spend_colorless},
+    };
+    for x in [0, 2] {
+        let mut s = five_color_setup(&["Wild Hypothesis"]);
+        let spell = move_to_hand(&mut s, "Wild Hypothesis");
+        let pinned = pin_top(&mut s, &["Forest", "Mountain"]);
+        cast_card(&mut s, spell);
+        choose_mode(&mut s, x);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let [fractal] = s.battlefield_permanents_named(0, "Fractal Token")[..] else {
+            panic!("expected one Fractal during resolution at X = {x}");
+        };
+        assert_eq!(counters(&s, fractal), x as i32);
+        select_card(&mut s, pinned[0]);
+        select_card(&mut s, pinned[1]);
+        settle(&mut s);
+        for card in pinned {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        }
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Fractal Token"),
+            if x == 0 { vec![] } else { vec![fractal] }
+        );
+    }
+}
