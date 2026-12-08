@@ -7992,6 +7992,57 @@ fn doctor_octopus_hand_size_is_checked_only_at_cleanup() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), 8);
 }
 
+/// Ruling 2025-09-19: a draw replacement (Bard, King of Dale) changes how many
+/// cards Doctor Octopus ultimately draws at the end step.
+#[test]
+fn doctor_octopus_draw_is_doubled_by_a_draw_replacement() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup},
+        inspect::hand,
+        play::settle,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s =
+        five_color_unfunded_setup(&["Doctor Octopus, Master Planner", "Bard, King of Dale"]);
+    s.force_permanent_on_battlefield(0, "Doctor Octopus, Master Planner");
+    s.force_permanent_on_battlefield(0, "Bard, King of Dale");
+    clear_hand(&mut s, 0);
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert!(
+        hand(&s, 0).len() > 8,
+        "eight draws each become two outside the draw step, got {}",
+        hand(&s, 0).len()
+    );
+}
+
+/// Ruling 2025-09-19: hand-size effects apply in timestamp order. Proft's
+/// Eidetic Memory entering before Doctor Octopus leaves a maximum of eight;
+/// entering after leaves no maximum.
+#[test]
+fn doctor_octopus_hand_size_follows_timestamp_order() {
+    use crate::support::game::five_color_unfunded_setup;
+    for (proft_first, unlimited) in [(true, false), (false, true)] {
+        let mut s = five_color_unfunded_setup(&[
+            "Doctor Octopus, Master Planner",
+            "Proft's Eidetic Memory",
+        ]);
+        if proft_first {
+            s.force_permanent_on_battlefield(0, "Proft's Eidetic Memory");
+            s.force_permanent_on_battlefield(0, "Doctor Octopus, Master Planner");
+        } else {
+            s.force_permanent_on_battlefield(0, "Doctor Octopus, Master Planner");
+            s.force_permanent_on_battlefield(0, "Proft's Eidetic Memory");
+        }
+        let limit = s.game().maximum_hand_size(PlayerId(0));
+        assert_eq!(
+            limit,
+            if unlimited { None } else { Some(8) },
+            "proft_first={proft_first}"
+        );
+    }
+}
+
 /// Kraven's power is the greatest mana value among permanents you control.
 #[test]
 fn kraven_proud_predator_power_is_greatest_mana_value() {
