@@ -6656,7 +6656,11 @@ fn bagel_and_schmear_share_draws_without_a_target_and_fizzles_on_an_illegal_one(
     assert!(permanent_of(&s, ogre_object).is_none());
     resolve_top(&mut s);
     settle(&mut s);
-    assert_eq!(hand(&s, 0).len(), cards, "an illegal target removes the ability");
+    assert_eq!(
+        hand(&s, 0).len(),
+        cards,
+        "an illegal target removes the ability"
+    );
 }
 
 /// Wall Crawl gives Spiders +1/+1 (and not other creatures); Sun-Spider has
@@ -6759,7 +6763,8 @@ fn impostor_syndrome_token_copy_is_not_legendary() {
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     settle(&mut s);
     assert_eq!(
-        s.battlefield_permanents_named(0, "Kraven, Proud Predator").len(),
+        s.battlefield_permanents_named(0, "Kraven, Proud Predator")
+            .len(),
         2,
         "legend rule does not remove either copy"
     );
@@ -7125,6 +7130,48 @@ fn sandman_cannot_be_blocked_by_power_two_or_less() {
     assert!(!blockers("Llanowar Elves"), "power 1 cannot block");
     assert!(!blockers("Gray Ogre"), "power 2 cannot block");
     assert!(blockers("Craw Wurm"), "power 6 can block");
+}
+
+/// Sandman's block restriction applies only when blockers are declared: a
+/// blocker shrunk to power 1 afterwards still blocks him.
+#[test]
+fn sandman_stays_blocked_when_the_blocker_shrinks_after_blocks() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_lands},
+        play::{attack_with, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::effect::{EffectDuration, Modification},
+    };
+    let mut s = five_color_setup(&["Sandman, Shifting Scoundrel", "Craw Wurm", "Forest"]);
+    force_lands(&mut s, 0, "Forest", 3);
+    let sandman = s.force_permanent_on_battlefield(0, "Sandman, Shifting Scoundrel");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    clear_summoning_sickness(&mut s, sandman);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, sandman);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    let on_wurm = s.game().affected_permanent(wurm).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [on_wurm],
+        Modification::ModifyPt {
+            power: -5,
+            toughness: 0,
+        },
+        EffectDuration::Indefinite,
+    );
+    assert_eq!(s.game().characteristics(wurm).power, 1);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::PostcombatMain);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[1].life,
+        20,
+        "still blocked, no damage to the player"
+    );
 }
 
 /// Eddie Brock returns a creature card with mana value 1 or less from the
@@ -7547,7 +7594,11 @@ fn doctor_octopus_hand_size_is_checked_only_at_cleanup() {
     s.game_mut().draw_cards(PlayerId(0), 10);
     s.advance_to_step(StepKind::End);
     settle(&mut s);
-    assert_eq!(s.zone_size(0, ZoneType::Hand), 10, "no check before cleanup");
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        10,
+        "no check before cleanup"
+    );
     pass_until(&mut s, ActionSpaceKind::Discard);
     assert_eq!(s.current_step(), StepKind::Cleanup);
     for _ in 0..2 {
