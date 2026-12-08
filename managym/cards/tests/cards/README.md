@@ -76,8 +76,8 @@ Local verification and CI require that test to pass in their nextest JUnit repor
   When renaming a `cards::<set>::<test>`, update its references in the
   [CR example](../../../tests/fixtures/cr_examples.jsonl),
   [external scenario](../../../tests/fixtures/external_scenarios.jsonl),
-  [Oracle rulings](../../../tests/fixtures/oracle_rulings.jsonl),
-  [release-note rulings](../../../tests/fixtures/mechanic_rulings.jsonl), and
+  [Oracle rulings](../../../tests/fixtures/oracle_rulings/),
+  [release-note rulings](../../../tests/fixtures/mechanic_rulings/), and
   [judge Q&A](../../../tests/fixtures/judge_qa.jsonl) ledgers. A witness may
   cover multiple cards that share the same Oracle ruling, and both rulings
   ledgers can reference the same witness. An ignored witness needs a bug Task
@@ -164,8 +164,8 @@ None
 - **Indexed** counts admitted cards found in the relevant index. Paper and
   Standard rows use `managym.set_cards([code])`. A `Limited (collation)` row
   joins the non-basic cards in `<set>-boosters.tsv` to definition keys through
-  `oracle_ids.tsv`. Uncollated main boosters and bonus sheets use
-  `boosters.tsv`. An uncollated host without a main-booster list shows
+  the printing records. Uncollated main boosters and bonus sheets use the
+  booster memberships in those records. An uncollated host without a main-booster list shows
   `booster_flags_unpopulated`.
 - **Collation gates (`CLOSED_LIMITED_SETS` and `--close <set>`):**
   `missing_collation`, `collation_missing_cards`, and
@@ -234,10 +234,11 @@ tests.
   `MTG-<n>`). A blank cohort in `--missing` means the identity has no recorded
   cohort. Read its Oracle text and review the affected rules before assigning
   it to a batch. Use the reported Oracle ID to record the cohort and the
-  behavior the tests must exercise. Remove the row in the PR that admits the
-  card and tests its obligation, or keep only `oracle_id` and `defects` while
-  a known bug Task stays open. Planning rows for admitted cards appear under
-  `Problems`.
+  behavior the tests must exercise. Card PRs leave `review.jsonl` untouched when
+  admitting cards: planning fields on an already-admitted card are inert
+  (`report` skips them without flagging a problem) and are pruned later by the
+  coverage Wave. Record or keep `defects` only when an admitted card has an open
+  bug Task.
 
 For a new release, add its row to `targets.tsv` in delivery order. Until the
 set has a checked-in collation, add any Special Guests or bonus sheets to
@@ -259,10 +260,16 @@ uv run python scripts/cards/coverage.py refresh \
 
 ## Scryfall printing check
 
-`managym/tests/fixtures/scryfall_cards.json` stores each non-fixture card,
-meld result, and printed token under its Scryfall printing ID. Each printing
-keeps its own faces, including transform and modal backs, Adventure, Omen,
-and Prepare insets, and double-faced tokens.
+`managym/tests/fixtures/scryfall_cards/<set>.jsonl` stores one printing JSON object
+per line (identified by its Scryfall printing `id`) for each non-fixture card,
+meld result, and printed token. Each printing keeps its own faces, including
+transform and modal backs, Adventure, Omen, and Prepare insets, and double-faced
+tokens.
+
+The snapshot is split by printing set. Git applies `merge=union` to set
+files during local `lf sync`. GitHub can require that sync for concurrent
+additions to the same set file. Offline readers accept any line order and
+name duplicate printing IDs. Refresh writes each set in printing ID order.
 
 After changing the catalog, rebuild the native extension and refresh the
 snapshot. The default fetches printings from Scryfall in batches. Pass
@@ -296,6 +303,8 @@ and fix the definition first; add an exception only when Scryfall is
 demonstrably wrong, citing that evidence in `reason`. Each entry pins both
 values, and the checker fails if either changes, they agree, `reason` is
 blank, or the printing leaves the catalog.
+The snapshot refresh updates rows in place and appends new printings to
+`scryfall_cards/<set>.jsonl`, keeping existing row order for local union merges.
 
 To check printing structure and fields against live or bulk data without
 refreshing the snapshot, run the drift check. Repeated `--key` and `--set`
@@ -320,11 +329,13 @@ Checked-in per-set Play and Draft Booster tables live under
 Each file stores booster-scoped card metadata (`oracle_id`, booster-printing
 rarity, colors, `is_basic`, `is_land`) and exactly two booster definitions,
 `paper` and `arena` (`arena: "paper"` when the two collapse identically). Card
-admission joins `oracle_id -> key` through `managym/cards/src/oracle_ids.tsv`,
-so incremental card-batch PRs never churn `<set>.json` when newly authored cards
-are admitted via `refresh_printings.py`. Collated set codes are omitted from
-`managym/cards/src/boosters.tsv`; the engine reads their booster membership
-directly from `<set>.json`.
+admission joins `oracle_id -> key` through `managym/cards/src/printings/<set>.tsv`.
+Each row stores the definition key, Oracle ID, reprint sets and uncollated
+booster sets. Set lists use spaces, and `-` marks an empty list.
+`refresh_printings.py` also generates the compile-time shard list in
+`printings/sources.rs`. The refresh appends new cards and leaves unchanged
+files alone.
+For collated sets, the engine reads booster membership from the collation JSON.
 
 Rebuild a collation from the pinned MTGJSON v5 snapshot:
 

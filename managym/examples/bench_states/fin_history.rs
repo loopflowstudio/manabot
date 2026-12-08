@@ -1,7 +1,7 @@
 //! Final Fantasy batch 5 (history, queries, multi-source damage and trigger doubling) stress boards.
 use super::{
     actions, advance_to, before_resolution, combat, first_action, follow, settle, Action,
-    ActionSpaceKind, AttachmentTarget, Env, PlayerId, Recipe, Seat, Target,
+    ActionSpaceKind, AttachmentTarget, Env, PlayerId, Recipe, Seat, State, Target,
 };
 use managym::{
     flow::turn::StepKind,
@@ -12,40 +12,36 @@ use managym::{
     },
 };
 
-pub(super) const STATES: &[(&str, &str)] = &[
-    (
+pub(super) const STATES: &[State] = &[
+    State::new(
         "cloud-equipment-triggers",
         "Cloud, Midgar Mercenary wearing N Goldvein Picks attacks for 2N combat-damage triggers and dies to Day of Judgment under LKI",
     ),
-    (
+    State::new(
         "ether-mana-search",
         "N untapped Ethers (exile-self mana with delayed copy trigger) beside lands and spells, plus N/2 active SpellCast delayed triggers",
     ),
-    (
+    State::new(
         "cid-artificer-layers",
         "Cid, Timeless Artificer beside N Hero tokens and N graveyard Cids, cycling another Cid and playing a land",
     ),
-    (
+    State::new(
         "fin-live-count-statics",
         "Snow Villiers (on board, hand, graveyard), Xande, Adelbert Steiner, Gaelicat, Scorpion Sentinel and Gigantoad across N Equipment and N graveyard instants",
     ),
-    (
+    State::new(
         "bartz-bird-damage",
         "Bartz and Boko enters beside N Birds and Gratuitous Violence, firing an N-source EventBatch at Predator Ooze",
     ),
-    (
+    State::new(
         "aerith-minwu-lifelink",
         "Aerith Gainsborough, Minwu and N Sun-Blessed Healers attack with lifelink, queueing 2(N+2) life-gain triggers across N+2 Clerics",
     ),
-    (
+    State::new(
         "cactuar-tifa-power",
         "Jumbo Cactuar (+9999/+0) and Tifa Lockhart with N resolved power doublings (2^N power) through landfall and combat damage",
     ),
 ];
-
-pub(super) fn contains(name: &str) -> bool {
-    STATES.iter().any(|&(state, _)| state == name)
-}
 
 pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
     let [seat, opponent] = seats;
@@ -237,9 +233,10 @@ fn unblocked_damage(root: &Env) -> Env {
     panic!("did not reach combat damage priority");
 }
 
-pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
+pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     let size = recipe.size;
-    match recipe.state.as_str() {
+    let mut points = vec![("priority".into(), root.fork().unwrap())];
+    let following: Vec<(String, Env)> = match recipe.state.as_str() {
         "cloud-equipment-triggers" => {
             let before_damage = unblocked_damage(root);
             let after_damage = follow(&before_damage, &[("damage", 0)]);
@@ -335,5 +332,7 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
             vec![("damage".into(), before_damage)]
         }
         _ => unreachable!(),
-    }
+    };
+    points.extend(following);
+    points
 }
