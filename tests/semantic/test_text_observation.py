@@ -62,6 +62,7 @@ from managym.experience_projection import (
     serialize_observation,
 )
 from tests.fixtures.observation_rows import observation_arrays
+from tests.fixtures.representation import advance_to_next_turn
 
 
 def test_every_native_decision_code_has_a_label() -> None:
@@ -1195,6 +1196,58 @@ def test_put_into_graveyard_this_turn_text_distinguishes_arrival_origin() -> Non
     assert "; put into the graveyard from the battlefield this turn;" in line
     assert "; put into the graveyard this turn;" not in line
 
+    card["discarded_this_turn"] = True
+    line = _single_changed_line(decision.text, render_decision(_redigest(payload)).text)
+    assert (
+        "; put into the graveyard from the battlefield this turn; discarded this turn;"
+        in line
+    )
+
+
+def test_discarded_graveyard_card_is_distinct_from_the_resolved_spell() -> None:
+    env = priority_root(
+        ("Thrill of Possibility", "Spider-Islanders"), ("Mountain",) * 4
+    )
+    owner = env.current_agent_index()
+    _choose(env, "Thrill of Possibility")
+    _choose(env, "Spider-Islanders")
+    for _ in range(2):
+        _choose(env, "Pass priority")
+
+    decision = capture_text_decision(env)
+    obs = _viewer_observation(decision)
+    graveyard = {
+        card.characteristics.name: card
+        for card in obs.agent_cards
+        if card.zone == managym.ZoneEnum.GRAVEYARD
+    }
+    islanders = graveyard["Spider-Islanders"]
+    thrill = graveyard["Thrill of Possibility"]
+    assert all(
+        card.put_into_graveyard_this_turn and not card.from_battlefield_this_turn
+        for card in (islanders, thrill)
+    )
+    assert islanders.discarded_this_turn
+    assert not thrill.discarded_this_turn
+    for card in (islanders, thrill):
+        [line] = [
+            line
+            for line in decision.text.splitlines()
+            if f"({card.characteristics.name}) [" in line
+            and "; zone graveyard;" in line
+        ]
+        assert "; put into the graveyard this turn;" in line
+        assert ("; discarded this turn;" in line) == card.discarded_this_turn
+
+    thrill.discarded_this_turn = True
+    assert thrill.discarded_this_turn
+
+    advance_to_next_turn(env)
+    later = env.observation_for_player(owner)
+    [older_islanders] = [card for card in later.agent_cards if card.id == islanders.id]
+    assert older_islanders.zone == managym.ZoneEnum.GRAVEYARD
+    assert not older_islanders.discarded_this_turn
+
 
 def test_a_transformed_cecil_token_copy_is_named_by_its_shown_face() -> None:
     """Ember Island Production copies Cecil; the token attacks and transforms."""
@@ -1581,6 +1634,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "x": "announced X",
         "from_battlefield_this_turn": "put into the graveyard from the battlefield this turn",
         "put_into_graveyard_this_turn": "put into the graveyard this turn",
+        "discarded_this_turn": "discarded this turn",
         "counters": "stash counters",
     },
     managym.StackObject: {

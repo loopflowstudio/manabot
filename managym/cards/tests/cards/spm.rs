@@ -734,10 +734,16 @@ fn surveil_land_ability_bins_or_keeps_the_top_card() {
 fn mayhem_casts_only_the_card_discarded_this_turn() {
     use crate::support::{
         game::{clear_hand, force_lands, force_new_card_in_hand, plant_in_graveyard},
-        inspect::zone_of,
+        inspect::now,
         play::{cast_card, castable, select_card, settle},
     };
-    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
+    use managym::{
+        agent::{
+            action::ActionSpaceKind,
+            observation::{CardData, Observation},
+        },
+        state::player::ManaPayment,
+    };
     let mut s = five_color_unfunded_setup(&["Thrill of Possibility", "Spider-Islanders"]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     force_lands(&mut s, 0, "Mountain", 4);
@@ -753,18 +759,28 @@ fn mayhem_casts_only_the_card_discarded_this_turn() {
     select_card(&mut s, islanders);
     settle(&mut s);
     s.game_mut().scenario_refresh_priority().unwrap();
-    let islanders = s
-        .game()
-        .state
-        .zones
-        .latest()
-        .find(|&o| {
-            o != milled
-                && s.game().state[o].name == "Spider-Islanders"
-                && zone_of(&s, o) == Some(ZoneType::Graveyard)
-        })
-        .expect("discarded copy");
-    assert_eq!(zone_of(&s, islanders), Some(ZoneType::Graveyard));
+    let islanders = now(&s, islanders);
+    let obs = Observation::for_player(s.game(), PlayerId(0));
+    for (object, arrived, discarded) in [
+        (islanders, true, true),
+        (now(&s, thrill), true, false),
+        (milled, false, false),
+    ] {
+        let id = s.game().state[object].id.0 as i32;
+        let card = obs.agent_cards.iter().find(|card| card.id == id).unwrap();
+        assert_eq!(card.zone, ZoneType::Graveyard);
+        assert_eq!(card.put_into_graveyard_this_turn, arrived);
+        assert!(!card.from_battlefield_this_turn);
+        assert_eq!(card.discarded_this_turn, discarded);
+        let wire = serde_json::to_value(card).unwrap();
+        assert_eq!(
+            wire.get("discarded_this_turn"),
+            discarded.then_some(&serde_json::Value::Bool(true))
+        );
+        let restored: CardData = serde_json::from_value(wire).unwrap();
+        assert_eq!(restored.discarded_this_turn, discarded);
+    }
+
     assert!(!castable(&mut s, milled), "still never discarded");
     assert!(castable(&mut s, islanders), "mayhem {{1}}{{R}}");
     cast_card(&mut s, islanders);

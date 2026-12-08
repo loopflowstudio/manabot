@@ -909,8 +909,8 @@ impl ProjectedCard {
                 .optional_cost()
                 .map_or(0, |cost| i32::from(cost.mana_value)),
             x: None,
-            from_battlefield_this_turn: card.from_battlefield_this_turn,
-            put_into_graveyard_this_turn: card.put_into_graveyard_this_turn,
+            from_battlefield_this_turn: card.arrival.from_battlefield_this_turn,
+            put_into_graveyard_this_turn: card.arrival.put_into_graveyard_this_turn,
         };
         Self {
             id: card.id,
@@ -2540,6 +2540,7 @@ mod tests {
             x: None,
             from_battlefield_this_turn: false,
             put_into_graveyard_this_turn: false,
+            discarded_this_turn: false,
             counters: Default::default(),
         }
     }
