@@ -12,8 +12,8 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
         CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords, PrintedCharacteristics,
-        ReplacementEffect, Restriction, SacrificeCost, StaticAbility, StaticRestriction,
-        StaticScope,
+        ReplacementEffect, Restriction, SacrificeCost, StaticAbility, StaticKeywordGrant,
+        StaticRestriction, StaticScope,
     },
     cost_modification::{CostModification, CostSubject},
     effect::Modification,
@@ -100,6 +100,13 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         madame_null_power_broker(),
         prehistoric_pet(),
         don_and_raph_hard_science(),
+        hard_won_jitte(),
+        skateboard(),
+        bespoke_bo(),
+        jennika_bad_apple_big_sister(),
+        stockman_mad_fly_entist(),
+        bebop_warthog_warrior(),
+        zog_triceraton_castaway(),
     ]
 }
 
@@ -2126,6 +2133,223 @@ fn madame_null_power_broker() -> CardDefinition {
                     )],
                     if_declined: vec![],
                 }],
+            )],
+            ..Default::default()
+        },
+    ))
+}
+
+/// A noncreature artifact or enchantment card with `rules` as its text box.
+fn noncreature_card(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    types: &[CardType],
+    subtypes: &[&str],
+    rules: &str,
+    mut printed: PrintedCharacteristics,
+) -> CardDefinition {
+    printed.name = name.into();
+    printed.mana_cost = Some(ManaCost::parse(cost));
+    printed.types = CardTypes::new(types.iter().copied());
+    printed.subtypes = subtypes.iter().map(|s| s.to_string()).collect();
+    printed.text_box = rules.into();
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed,
+        ..Default::default()
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn equipment(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    rules: &str,
+    mut printed: PrintedCharacteristics,
+    equip: ActivatedAbilityDefinition,
+) -> CardDefinition {
+    printed.activated_abilities.push(equip);
+    noncreature_card(
+        key,
+        scryfall_id,
+        name,
+        cost,
+        &[CardType::Artifact],
+        &["Equipment"],
+        rules,
+        printed,
+    )
+}
+
+fn equipped_keywords(keywords: &[Keyword]) -> StaticAbility {
+    StaticAbility::KeywordGrant(StaticKeywordGrant {
+        scope: StaticScope::Attached,
+        condition: None,
+        keywords: Keywords::of(keywords),
+    })
+}
+
+fn hard_won_jitte() -> CardDefinition {
+    equipment(
+        "tmt.hard_won_jitte",
+        "5d3dc219-f024-49de-b88d-dc1e9e84184c",
+        "Hard-Won Jitte",
+        "{1}{R}",
+        "Equipped creature has double strike.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+        PrintedCharacteristics {
+            statics: vec![equipped_keywords(&[Keyword::DoubleStrike])],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition::equip(ManaCost::parse("{2}")),
+    )
+}
+
+fn skateboard() -> CardDefinition {
+    equipment(
+        "tmt.skateboard",
+        "deadb6d8-3eea-4261-a07c-8536df89e85c",
+        "Skateboard",
+        "{1}",
+        "When this Equipment enters, tap target permanent.\nEquipped creature gets +1/+0 and has haste.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(TargetSpec::permanent(CardPredicate::permanent())),
+                effects: vec![Effect::tap(ObjectSelector::Target(TargetSpec::permanent(
+                    CardPredicate::permanent(),
+                )))],
+            }])],
+            statics: vec![
+                StaticAbility::continuous(StaticScope::Attached, None, vec![Modification::pump(1, 0)]),
+                equipped_keywords(&[Keyword::Haste]),
+            ],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition::equip(ManaCost::parse("{1}")),
+    )
+}
+
+fn bespoke_bo() -> CardDefinition {
+    let other = TargetSpec::permanent(CardPredicate::nonland());
+    equipment(
+        "tmt.bespoke_bo",
+        "6c517308-831b-4e41-a82c-02ddf6383a0c",
+        "Bespoke Bō",
+        "{2}{U}",
+        "When this Equipment enters, return up to one other target nonland permanent to its owner's hand.\nEquipped creature gets +2/+1 and has vigilance.\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    another: true,
+                    ..TargetRequirement::up_to(1, other.clone())
+                },
+                effects: vec![Effect::return_to_hand(ObjectSelector::Target(other))],
+            }])],
+            statics: vec![
+                StaticAbility::continuous(StaticScope::Attached, None, vec![Modification::pump(2, 1)]),
+                equipped_keywords(&[Keyword::Vigilance]),
+            ],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition::equip(ManaCost::parse("{3}")),
+    )
+}
+
+fn jennika_bad_apple_big_sister() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.jennika_bad_apple_big_sister",
+        "64c6cf57-bc43-4b36-a01c-f4b2fadc8ce2",
+        "Jennika, Bad Apple Big Sister",
+        "{4}{W}",
+        &["Mutant", "Ninja", "Turtle"],
+        (3, 3),
+        "When Jennika enters, create a 2/2 red Mutant creature token.\nPlainscycling {2} ({2}, Discard this card: Search your library for a Plains card, reveal it, put it into your hand, then shuffle.)",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::create_tokens("token.mutant_2_2_r", 1)])],
+            activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
+                ManaCost::parse("{2}"),
+                CardPredicate::subtype("Plains"),
+            )],
+            ..Default::default()
+        },
+    ))
+}
+
+fn stockman_mad_fly_entist() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.stockman_mad_fly_entist",
+        "01ca65e2-898e-4150-a6bf-e61b183fd98a",
+        "Stockman, Mad Fly-entist",
+        "{4}{U}",
+        &["Insect", "Mutant", "Scientist"],
+        (3, 4),
+        "Flying\nWhen Stockman enters, draw a card, then discard a card.\nIslandcycling {2} ({2}, Discard this card: Search your library for an Island card, reveal it, put it into your hand, then shuffle.)",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![
+                Effect::draw_cards(1.into()),
+                Effect::discard(),
+            ])],
+            activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
+                ManaCost::parse("{2}"),
+                CardPredicate::subtype("Island"),
+            )],
+            ..Default::default()
+        },
+    ))
+}
+
+fn bebop_warthog_warrior() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.bebop_warthog_warrior",
+        "371ba16d-73f7-450c-8b1f-c05012a4ca93",
+        "Bebop, Warthog Warrior",
+        "{4}{B}",
+        &["Boar", "Mutant", "Warrior"],
+        (5, 4),
+        "Menace (This creature can't be blocked except by two or more creatures.)\nRhinos you control have menace.\nSwampcycling {2} ({2}, Discard this card: Search your library for a Swamp card, reveal it, put it into your hand, then shuffle.)",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Menace]),
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::you_control(CardPredicate::subtype("Rhino")),
+                condition: None,
+                keywords: Keywords::of(&[Keyword::Menace]),
+            })],
+            activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
+                ManaCost::parse("{2}"),
+                CardPredicate::subtype("Swamp"),
+            )],
+            ..Default::default()
+        },
+    ))
+}
+
+fn zog_triceraton_castaway() -> CardDefinition {
+    let creature = TargetSpec::creature();
+    legendary(creature_card(
+        "tmt.zog_triceraton_castaway",
+        "a83a70ba-448e-45f3-b23b-6f38af54811f",
+        "Zog, Triceraton Castaway",
+        "{4}{R}",
+        &["Dinosaur", "Soldier"],
+        (5, 4),
+        "Reach, trample\nWhen Zog enters, target creature can't block this turn.\nMountaincycling {2} ({2}, Discard this card: Search your library for a Mountain card, reveal it, put it into your hand, then shuffle.)",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Reach, Keyword::Trample]),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(creature.clone()),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(creature),
+                    Modification::Restriction(Restriction::CantBlock),
+                )],
+            }])],
+            activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
+                ManaCost::parse("{2}"),
+                CardPredicate::subtype("Mountain"),
             )],
             ..Default::default()
         },

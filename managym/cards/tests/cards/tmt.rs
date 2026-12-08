@@ -2233,3 +2233,149 @@ fn don_and_raph_grants_affinity_to_only_the_next_noncreature_spell() {
         assert!(!castable(&mut s, second), "the grant was spent");
     }
 }
+
+/// Hard-Won Jitte: equip {2} gives double strike, and only while attached.
+#[test]
+fn hard_won_jitte_equips_double_strike() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Hard-Won Jitte", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let jitte = s.force_permanent_on_battlefield(0, "Hard-Won Jitte");
+    assert!(!keywords(&s, ogre).has(Keyword::DoubleStrike));
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, jitte, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::DoubleStrike));
+}
+
+/// Skateboard taps a target permanent on entering, then equips +1/+0 and haste.
+#[test]
+fn skateboard_taps_a_permanent_and_equips_haste() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Skateboard", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    enter_until_target(&mut s, "Skateboard");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == giant),
+    );
+    settle(&mut s);
+    assert!(tapped(&s, giant));
+    let board = s.battlefield_permanents_named(0, "Skateboard")[0];
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, board, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
+    assert!(keywords(&s, ogre).has(Keyword::Haste));
+}
+
+/// Bespoke Bō bounces up to one *other* nonland permanent on entering; the
+/// Equipment itself and lands are not offered.
+#[test]
+fn bespoke_bo_returns_another_nonland_permanent() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Bespoke Bō", "Gray Ogre", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enter_until_target(&mut s, "Bespoke Bō");
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(giant)), "{offered:?}");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == giant),
+    );
+    settle(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+    let bo = s.battlefield_permanents_named(0, "Bespoke Bō")[0];
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, bo, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 3));
+    assert!(keywords(&s, ogre).has(Keyword::Vigilance));
+}
+
+/// The four landcycling creatures fetch their land type and leave a mana
+/// ability only through the discard cost.
+#[test]
+fn remaining_basic_landcyclers_fetch_their_type() {
+    for (card, land) in [
+        ("Jennika, Bad Apple Big Sister", "Plains"),
+        ("Stockman, Mad Fly-entist", "Island"),
+        ("Bebop, Warthog Warrior", "Swamp"),
+        ("Zog, Triceraton Castaway", "Mountain"),
+    ] {
+        let mut s = five_color_setup(&[card, land]);
+        let cyclist = force_new_card_in_hand(&mut s, 0, card);
+        s.set_player_mana_pool(0, "2");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == cyclist),
+        );
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, cyclist), Some(ZoneType::Graveyard), "{card}");
+    }
+}
+
+/// Jennika creates a 2/2 Mutant on entering.
+#[test]
+fn jennika_creates_a_mutant() {
+    let mut s = five_color_setup(&["Jennika, Bad Apple Big Sister"]);
+    enter_and_settle(&mut s, "Jennika, Bad Apple Big Sister");
+    assert_eq!(s.battlefield_permanents_named(0, "Mutant Token").len(), 1);
+}
+
+/// Stockman loots on entering: hand size is unchanged, one card is discarded.
+#[test]
+fn stockman_draws_then_discards() {
+    let mut s = five_color_setup(&["Stockman, Mad Fly-entist", "Gray Ogre"]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    enter_and_settle(&mut s, "Stockman, Mad Fly-entist");
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 1);
+}
+
+/// Bebop gives Rhinos you control menace, not opposing Rhinos or Boars.
+#[test]
+fn bebop_grants_menace_to_your_rhinos() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Bebop, Warthog Warrior", "Rocksteady, Crash Courser"]);
+    let mine = s.force_permanent_on_battlefield(0, "Rocksteady, Crash Courser");
+    let theirs = s.force_permanent_on_battlefield(1, "Rocksteady, Crash Courser");
+    assert!(!keywords(&s, mine).has(Keyword::Menace));
+    s.force_permanent_on_battlefield(0, "Bebop, Warthog Warrior");
+    assert!(keywords(&s, mine).has(Keyword::Menace));
+    assert!(!keywords(&s, theirs).has(Keyword::Menace));
+}
+
+/// Zog's entry trigger stops the target creature blocking this turn.
+#[test]
+fn zog_stops_a_creature_blocking() {
+    for stopped in [false, true] {
+        let mut s = five_color_setup(&["Zog, Triceraton Castaway", "Gray Ogre", "Hill Giant"]);
+        let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, attacker);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        if stopped {
+            enter_until_target(&mut s, "Zog, Triceraton Castaway");
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == giant),
+            );
+            settle(&mut s);
+        }
+        assert_eq!(blocker_offered(&mut s, attacker, giant), !stopped);
+    }
+}
