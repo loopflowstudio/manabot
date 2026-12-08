@@ -276,6 +276,9 @@ macro_rules! for_each_keyword {
             Storied => storied,
             /// CR 702.18 — Can't be the target of spells or abilities.
             Shroud => shroud,
+            /// CR 702.179a — If a player controls a permanent with start your
+            /// engines! and has no speed, their speed becomes 1.
+            StartYourEngines => start_your_engines,
         }
     };
 }
