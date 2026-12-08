@@ -1527,14 +1527,17 @@ impl<'a> Projection<'a> {
                 library_end,
                 reveal,
                 attacking,
-                attacking_player,
             } => {
                 self.field("bind moved", &(shuffle, library_end, reveal));
-                if *attacking {
-                    self.field("bind moved attacking", attacking);
-                }
-                if let Some(player) = attacking_player {
-                    self.field("bind moved attacking player", player);
+                match attacking {
+                    None => {}
+                    Some(crate::flow::proposed_event::AttackingDestination::AnyDefender) => {
+                        self.field("bind moved attacking", &true);
+                    }
+                    Some(crate::flow::proposed_event::AttackingDestination::Player(player)) => {
+                        self.field("bind moved attacking", &true);
+                        self.field("bind moved attacking player", player);
+                    }
                 }
                 if let Some((linked_source, returns)) = linked {
                     self.object("linked source", linked_source.creator);

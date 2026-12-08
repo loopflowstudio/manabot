@@ -4454,8 +4454,7 @@ impl Game {
                         shuffle: false,
                         library_end: None,
                         reveal: false,
-                        attacking: false,
-                        attacking_player: None,
+                        attacking: None,
                     },
                     DiscardCause::effect(&suspended.frame),
                     [*object_id],
@@ -4638,8 +4637,7 @@ impl Game {
                         shuffle: false,
                         library_end: None,
                         reveal: !*public && take_face_up,
-                        attacking: false,
-                        attacking_player: None,
+                        attacking: None,
                     },
                     events,
                 ));
@@ -7137,8 +7135,7 @@ mod event_result_tests {
                 shuffle: false,
                 library_end: None,
                 reveal: false,
-                attacking: false,
-                attacking_player: None,
+                attacking: None,
             };
             game.bind_event_results(&mut frame, batch, &results);
             assert_eq!(frame.this_way, [discarded]);

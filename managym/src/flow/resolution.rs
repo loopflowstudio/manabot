@@ -2376,8 +2376,7 @@ impl Game {
                         shuffle: false,
                         library_end: None,
                         reveal: false,
-                        attacking: false,
-                        attacking_player: None,
+                        attacking: None,
                     }
                 } else {
                     EventBinding::OwnSacrifices
@@ -2530,11 +2529,16 @@ impl Game {
                             shuffle: *to == ZoneType::Library && library_end.is_none(),
                             library_end: *library_end,
                             reveal: *to == ZoneType::Hand && !unrevealed,
-                            attacking: *attacking && *to == ZoneType::Battlefield,
-                            attacking_player: attacking_player
-                                .as_ref()
-                                .filter(|_| *attacking && *to == ZoneType::Battlefield)
-                                .and_then(|selector| self.selected_player(selector, frame)),
+                            attacking: (*attacking && *to == ZoneType::Battlefield)
+                                .then(|| match attacking_player {
+                                    None => Some(crate::flow::proposed_event::AttackingDestination::AnyDefender),
+                                    // An unresolved player means the arrival is
+                                    // not attacking (CR 506.3b).
+                                    Some(selector) => self
+                                        .selected_player(selector, frame)
+                                        .map(crate::flow::proposed_event::AttackingDestination::Player),
+                                })
+                                .flatten(),
                         },
                         events,
                     ),
@@ -3210,8 +3214,7 @@ impl Game {
                         shuffle: false,
                         library_end: None,
                         reveal: false,
-                        attacking: false,
-                        attacking_player: None,
+                        attacking: None,
                     },
                     events,
                 ));
