@@ -4114,6 +4114,27 @@ fn electro_red_mana_survives_the_turn_change() {
     assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
 }
 
+/// Electro keeps restricted red mana across the turn change; the spend
+/// restriction travels with it, so it never becomes unrestricted.
+#[test]
+fn electro_keeps_restricted_red_mana_restricted_across_turns() {
+    use crate::support::game::five_color_setup;
+    use managym::{
+        flow::turn::StepKind,
+        state::mana::{Mana, ManaRestriction},
+    };
+    let mut s = five_color_setup(&["Electro, Assaulting Battery"]);
+    s.force_permanent_on_battlefield(0, "Electro, Assaulting Battery");
+    // Index 3 is red.
+    s.game_mut().state.players[0].mana_pool =
+        Mana::restricted_to(ManaRestriction::only(["Elf"], ["Elf"]), [0, 0, 0, 1, 0, 0]).into();
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    let pool = &s.game().state.players[0].mana_pool;
+    assert_eq!(pool.total(), 1);
+    assert_eq!(pool.unrestricted_colors(), [0; 6]);
+}
+
 /// Electro's red mana is lost at the end of the step once he leaves.
 #[test]
 fn electro_mana_is_lost_at_step_end_after_he_leaves() {
@@ -4309,6 +4330,95 @@ fn peter_parkers_camera_copies_a_trigger_with_a_new_target() {
     settle(&mut s);
     assert_eq!(pt_modifications(&s, ezekiel), (2, 2));
     assert_eq!(pt_modifications(&s, rex), (2, 2));
+}
+
+/// Copying a divided-damage trigger keeps its division and target count; the
+/// copy may only pick new targets.
+#[test]
+fn peter_parkers_camera_copy_of_a_divided_trigger_keeps_the_division() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        play::{activate, resolve_top, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            stack_object::StackObject,
+        },
+    };
+    let mut s = five_color_setup(&[
+        "Gandalf, Spark Starter",
+        "Gray Ogre",
+        "Peter Parker's Camera",
+    ]);
+    let camera = s.force_permanent_on_battlefield(0, "Peter Parker's Camera");
+    set_counters(&mut s, camera, CounterKind::Film, 3);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "CC");
+    crate::support::play::enter_until_target(&mut s, "Gandalf, Spark Starter");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    let divisions = |s: &crate::support::game::Scenario| match s.game().state.stack_objects.last() {
+        Some(StackObject::TriggeredAbility(t)) => t.target_divisions.clone(),
+        other => panic!("expected a divided trigger, found {other:?}"),
+    };
+    assert_eq!(divisions(&s), vec![3]);
+    if s.action_space().player == Some(PlayerId(1)) {
+        s.pass_priority(); // the opponent holds priority first; pass it to the Camera's controller
+    }
+    let trigger = s.game().state.stack_objects.last().unwrap().id();
+    activate(&mut s, camera, 0);
+    assert!(s.choose_target(Target::StackAbility(trigger)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(
+        s.choose_target(Target::Player(PlayerId(1))),
+        "copy retargets"
+    );
+    assert_eq!(
+        divisions(&s),
+        vec![3],
+        "the copy keeps all 3 on its one target"
+    );
+    settle(&mut s);
+    assert_eq!(s.life(1), 17);
+}
+
+/// Peter Parker's Camera copies an Equip ability (an activated ability on the
+/// stack); the copy retargets and resolves first, then the original resolves.
+#[test]
+fn peter_parkers_camera_copies_an_equip_ability() {
+    use crate::support::{
+        game::{enters_battlefield_with_triggers, five_color_setup, set_counters},
+        play::{activate, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&["Leyline Axe", "Gray Ogre", "Peter Parker's Camera"]);
+    let camera = s.force_permanent_on_battlefield(0, "Peter Parker's Camera");
+    set_counters(&mut s, camera, CounterKind::Film, 3);
+    let axe = enters_battlefield_with_triggers(&mut s, 0, "Leyline Axe");
+    let first = enters_battlefield_with_triggers(&mut s, 0, "Gray Ogre");
+    let second = enters_battlefield_with_triggers(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "CCCCC");
+    activate(&mut s, axe, 0);
+    assert!(s.choose_target(Target::Permanent(first)));
+    spend_colorless(&mut s);
+    let equip = s.game().state.stack_objects.last().unwrap().id();
+    activate(&mut s, camera, 0);
+    assert!(s.choose_target(Target::StackAbility(equip)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(second)), "copy retargets");
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(second).pt(), (3, 3));
+    assert_eq!(s.game().characteristics(first).pt(), (2, 2));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(first).pt(), (3, 3));
+    assert_eq!(s.game().characteristics(second).pt(), (2, 2));
 }
 
 /// A copied modal triggered ability keeps its chosen mode; only targets can
