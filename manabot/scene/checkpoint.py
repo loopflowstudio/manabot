@@ -41,9 +41,8 @@ class SceneVocabulary(BaseModel):
 
     @classmethod
     def from_vocabulary(cls, vocabulary: Vocabulary) -> "SceneVocabulary":
-        words = vocabulary.catalog.words
         return cls(
-            words=tuple(sorted(words, key=words.__getitem__)),
+            words=vocabulary.catalog.ordered_words,
             columns=scene_columns(vocabulary.card_frames),
         )
 
@@ -93,12 +92,36 @@ class SceneCheckpoint:
 
     def bound_parameters(self, vocabulary: Vocabulary) -> dict[str, np.ndarray]:
         parameters = dict(self.parameters)
-        parameters["words.weight"] = rebind_embeddings(
-            self.vocabulary.words,
-            SceneVocabulary.from_vocabulary(vocabulary).words,
-            parameters["words.weight"],
-        )
+        self.bind_rows(vocabulary, parameters)
         return parameters
+
+    def bind_rows(self, vocabulary: Vocabulary, *tables: dict[str, np.ndarray]) -> None:
+        """Rebind the word table in each owned parameter or moment map in place."""
+        saved = self.vocabulary.words
+        current = vocabulary.catalog.ordered_words
+        word_tables = [table for table in tables if "words.weight" in table]
+        for table in word_tables:
+            value = table["words.weight"]
+            if value.ndim != 2 or value.shape[0] != len(saved):
+                raise ValueError("Scene embedding rows differ from their key table")
+        if saved == current:
+            return
+        rows = {word: row for row, word in enumerate(saved)}
+        sources = np.array([rows.get(word, -1) for word in current], dtype=np.intp)
+        matched = sources >= 0
+        for table in word_tables:
+            value = table["words.weight"]
+            bound = np.zeros((len(current), value.shape[1]), dtype=value.dtype)
+            bound[matched] = value[sources[matched]]
+            table["words.weight"] = bound
+
+    def require_model(self, model: SceneConfig) -> None:
+        if self.model != model:
+            saved, requested = asdict(self.model), asdict(model)
+            fields = sorted(key for key in saved if saved[key] != requested[key])
+            raise ValueError(
+                f"Scene model settings differ from the requested fork ({', '.join(fields)})"
+            )
 
 
 def scene_family(record: Mapping[str, Any]) -> bool:
@@ -123,6 +146,14 @@ def scene_metadata(path: Path) -> dict[str, Any] | None:
 
 
 def read_scene_checkpoint(path: Path, record: Mapping[str, Any]) -> SceneCheckpoint:
+    parameters, _ = read_safetensors(path)
+    return scene_from_arrays(parameters, record)
+
+
+def scene_from_arrays(
+    parameters: ParameterArrays, record: Mapping[str, Any]
+) -> SceneCheckpoint:
+    """Admit the writer's Scene tensors and policy record."""
     if not scene_family(record):
         raise UnsupportedPolicy("checkpoint does not name the Scene input")
     architecture = record["architecture"]
@@ -160,7 +191,7 @@ def read_scene_checkpoint(path: Path, record: Mapping[str, Any]) -> SceneCheckpo
                 raise ValueError(f"Scene architecture receipt differs on {key}")
             if key not in architecture:
                 architecture[key] = model_hypers[key] = historical
-    model = TypeAdapter(SceneConfig).validate_python(model_hypers)
+    model = TypeAdapter(SceneConfig).validate_python(model_hypers, extra="forbid")
     if architecture != scene_architecture(model):
         raise ValueError(
             "Scene architecture receipt differs from its model configuration"
@@ -178,7 +209,6 @@ def read_scene_checkpoint(path: Path, record: Mapping[str, Any]) -> SceneCheckpo
         "world_digest" in binding
     ):
         raise ValueError("Scene checkpoint requires a world or an exact setup binding")
-    parameters, _ = read_safetensors(path)
     for name, parameter in parameters.items():
         if parameter.dtype != np.float32:
             raise TypeError(
@@ -188,22 +218,3 @@ def read_scene_checkpoint(path: Path, record: Mapping[str, Any]) -> SceneCheckpo
     return SceneCheckpoint(
         model, SceneSpace(settings, model.card_frames), vocabulary, parameters, binding
     )
-
-
-def rebind_embeddings[K](
-    saved: tuple[K, ...],
-    current: tuple[K, ...],
-    weights: np.ndarray,
-) -> np.ndarray:
-    """Copy matching learned rows and give new keys a zero embedding."""
-    if weights.ndim != 2 or weights.shape[0] != len(saved):
-        raise ValueError("Scene embedding rows differ from their key table")
-    if saved == current:
-        return weights
-    rows = {key: row for row, key in enumerate(saved)}
-    matches = [(row, rows[key]) for row, key in enumerate(current) if key in rows]
-    weights_bound = np.zeros((len(current), weights.shape[1]), weights.dtype)
-    if matches:
-        destination, source = zip(*matches, strict=True)
-        weights_bound[list(destination)] = weights[list(source)]
-    return weights_bound
