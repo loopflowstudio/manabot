@@ -2557,14 +2557,7 @@ impl Game {
                     && matches!(&effect.modification, Modification::NextSpellFree(p) if spent.contains(p))
             });
         }
-        let spent_costs = self.spent_next_spell_costs(player, object, cast);
-        if !spent_costs.is_empty() {
-            self.end_effects(|effect| {
-                effect.affects_player(player)
-                    && matches!(&effect.modification, Modification::NextSpellCost(m)
-                        if spent_costs.iter().any(|spent| std::sync::Arc::ptr_eq(spent, m)))
-            });
-        }
+        self.spend_next_spell_costs(player, object, cast);
         let exiled = cast.origin.filter(|origin| origin.zone == ZoneType::Exile);
         if let Some(origin) = exiled {
             if let Some(source) = origin.prepared_source {
