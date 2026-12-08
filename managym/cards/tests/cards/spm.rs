@@ -5396,6 +5396,110 @@ fn stacked_riot_asks_once_per_instance() {
     assert!(keywords(&s, second).has(Keyword::Haste));
 }
 
+/// Riot's haste is granted for good (it is part of the entering permanent,
+/// not a duration), and the choice is an entry replacement: no response
+/// window exists between the cast resolving and the permanent arriving
+/// (CR 702.136a, 614.1c).
+#[test]
+fn riot_haste_lasts_past_end_of_turn_and_leaves_no_response_window() {
+    use crate::support::{game::five_color_setup, inspect::keywords};
+    use managym::{flow::turn::StepKind, state::card::Keyword};
+    let mut s = five_color_setup(&["Spider-Punk"]);
+    cast_to_riot(&mut s, "Spider-Punk");
+    riot_pick(&mut s, false);
+    assert!(
+        s.game().state.stack_objects.is_empty(),
+        "the riot answer resolves on entry; nothing waits on the stack to respond to"
+    );
+    let punk = settled_permanent(&mut s, "Spider-Punk");
+    assert!(keywords(&s, punk).has(Keyword::Haste));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(
+        keywords(&s, punk).has(Keyword::Haste),
+        "haste from riot does not wear off at end of turn"
+    );
+}
+
+/// Spider-Punk makes a counterspell resolve without effect: the spell can
+/// still be targeted, the counterspell leaves the stack, and the target spell
+/// resolves normally.
+#[test]
+fn spider_punk_lets_a_counterspell_be_targeted_but_not_counter() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{stack_spell_card, zone_of},
+        play::{cast_card, settle},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
+    let mut s = five_color_setup(&["Spider-Punk", "Lightning Bolt", "Counterspell"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.force_permanent_on_battlefield(0, "Spider-Punk");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let spell = stack_spell_card(&s, "Lightning Bolt");
+    s.pass_priority();
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, counter);
+    assert!(
+        s.choose_target(Target::StackSpell(spell)),
+        "the spell is still a legal target"
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert_eq!(s.life(1), 17, "Lightning Bolt resolved");
+    assert_eq!(zone_of(&s, counter), Some(ZoneType::Graveyard));
+}
+
+/// Spider-Verse stops the legend rule for Spiders only, per permanent: a
+/// legendary Spider and one legendary non-Spider of the same name leave each
+/// other alone, while two non-Spiders still face the rule and the Spider
+/// stays out of their group.
+#[test]
+fn spider_verse_legend_exemption_is_per_permanent() {
+    use crate::support::{game::five_color_setup, play::settle};
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::effect::{Affected, EffectDuration, Modification},
+    };
+    let setup = |non_spiders: usize| {
+        let mut s = five_color_setup(&["Spider-Verse", "Spider-Punk"]);
+        s.force_permanent_on_battlefield(0, "Spider-Verse");
+        s.force_permanent_on_battlefield(0, "Spider-Punk");
+        for _ in 0..non_spiders {
+            let id = s.force_permanent_on_battlefield(0, "Spider-Punk");
+            let object = s.game().permanent_object(id).unwrap();
+            s.game_mut().apply_continuous(
+                None,
+                managym::state::game_object::PlayerId(0),
+                [Affected::Object(object)],
+                Modification::SetCreatureTypes(vec!["Human".into()]),
+                EffectDuration::Indefinite,
+            );
+        }
+        s.pass_priority();
+        s
+    };
+    let s = setup(1);
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::LegendRule,
+        "one non-Spider shares a name only with the exempt Spider"
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Spider-Punk").len(), 2);
+
+    let mut s = setup(2);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
+    s.step_action(0);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Spider-Punk").len(),
+        2,
+        "the rule trims the non-Spiders to one; the Spider is never in the group"
+    );
+}
+
 /// J. Jonah Jameson suspects up to one target creature: it gains menace
 /// (CR 701.60a) and then rewards its controller's attack with a Treasure.
 #[test]
