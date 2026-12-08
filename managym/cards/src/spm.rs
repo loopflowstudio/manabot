@@ -3623,7 +3623,10 @@ fn lizard_connors_curse() -> CardDefinition {
                 },
                 effects: [
                     Modification::LoseAllAbilities,
-                    Modification::SetCreatureTypes(vec!["Lizard".into()]),
+                    Modification::SetTypes {
+                        types: vec![CardType::Creature],
+                        subtypes: vec!["Lizard".into()],
+                    },
                     Modification::SetColors(Colors::from_iter([Color::Green])),
                     Modification::SetBasePt {
                         power: Some(EffectValue::Fixed(4)),
@@ -3963,7 +3966,7 @@ fn scout_the_city() -> CardDefinition {
                 vec![
                     Effect::MillCards { count: 3.into(), target: None, player: None },
                     Effect::select_cards(
-                        ObjectSelector::Moved,
+                        ObjectSelector::CardsThisWay,
                         CardPredicate::permanent(),
                         0,
                         1.into(),
@@ -4047,14 +4050,14 @@ fn terrific_team_up() -> CardDefinition {
                 Effect::TargetClause {
                     requirement: TargetRequirement { min: 1, max: 2, ..TargetRequirement::one(mine()) },
                     effects: vec![Effect::until_end_of_turn(
-                        ObjectSelector::Target(mine()),
+                        ObjectSelector::Targets(mine()),
                         Modification::pump(1, 0),
                     )],
                 },
                 Effect::TargetClause {
                     requirement: TargetRequirement::one(theirs()),
                     effects: vec![Effect::DealDamage {
-                        amount: ObjectSelector::ClauseTarget(0)
+                        amount: ObjectSelector::Affected
                             .property(ObjectProperty::Power, Aggregate::Sum)
                             .non_negative(),
                         what: ObjectSelector::ClauseTarget(1),

@@ -3696,6 +3696,7 @@ fn lizard_connors_curse_turns_a_creature_into_a_vanilla_lizard() {
     settle(&mut s);
     let c = s.game().characteristics(rex);
     assert_eq!((c.power, c.toughness), (4, 4));
+    assert_eq!(c.subtypes, vec!["Lizard".to_string()]);
     assert!(!crate::support::inspect::keywords(&s, rex).has(managym::state::card::Keyword::Reach));
 }
 
@@ -4388,4 +4389,42 @@ fn peter_parkers_camera_copy_keeps_the_source_and_pays_separately() {
     choose_mode(&mut s, 0);
     settle(&mut s);
     assert_eq!(s.life(1), before - 1);
+}
+
+/// Terrific Team-Up: each pumped creature deals its own power, not the combined total.
+#[test]
+fn terrific_team_up_each_creature_deals_only_its_own_power() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Terrific Team-Up", "Gray Ogre", "Lizard, Connors's Curse"]);
+    let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let foe = s.force_permanent_on_battlefield(1, "Lizard, Connors's Curse");
+    s.set_player_mana_pool(0, "3G");
+    cast(&mut s, "Terrific Team-Up");
+    assert!(s.choose_target(Target::Permanent(a)));
+    assert!(s.choose_target(Target::Permanent(foe)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    // One 3-power creature deals 3, not 6 (2x the sum): the 5/5 survives.
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Lizard, Connors's Curse")
+            .len(),
+        1
+    );
+}
+
+/// Scout the City's Look Around mode gains 3 life.
+#[test]
+fn scout_the_city_look_around_gains_life() {
+    use crate::support::play::{cast, choose_mode, resolve_top, settle};
+    let mut s = five_color_unfunded_setup(&["Scout the City"]);
+    s.set_player_mana_pool(0, "1G");
+    cast(&mut s, "Scout the City");
+    choose_mode(&mut s, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 23);
 }
