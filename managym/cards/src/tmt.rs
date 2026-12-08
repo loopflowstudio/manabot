@@ -1,13 +1,13 @@
 //! Teenage Mutant Ninja Turtles.
 use managym_state::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, ObjectClause, ObjectSelector, Per,
-        PlayerQuantity, PlayerSelector, TargetSpec, TriggerCondition,
-        TriggerSubject, TurnStep,
+        Ability, Actor, CompareOp, Condition, Effect, EffectValue, LinkedExile, Modes,
+        ObjectClause, ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
-        AdditionalCost, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, StaticAbility, StaticScope,
+        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
+        Keywords, PrintedCharacteristics, StaticAbility, StaticScope,
     },
     effect::Modification,
     mana::ManaCost,
@@ -31,6 +31,15 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         kitsunes_technique(),
         splinters_technique(),
         new_generations_technique(),
+        the_last_ronins_technique(),
+        leonardos_technique(),
+        karais_technique(),
+        shredders_technique(),
+        leonardo_leader_in_blue(),
+        turncoat_kunoichi(),
+        karai_future_of_the_foot(),
+        donatello_gadget_master(),
+        dark_leo_and_shredder(),
     ]
 }
 
@@ -394,4 +403,302 @@ fn raphael_the_nightwatcher() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn the_last_ronins_technique() -> CardDefinition {
+    let token = |tapped_and_attacking| Effect::CreateToken {
+        token: "token.ninja_turtle_spirit_1_1_w".into(),
+        count: 3.into(),
+        tapped_and_attacking,
+        tapped: false,
+        base_pt: None,
+    };
+    technique(
+        "tmt.the_last_ronins_technique",
+        "dfb18239-d373-4795-8598-c82abae2cb62",
+        "The Last Ronin's Technique",
+        "{3}{W}",
+        "{1}{W}",
+        CardType::Instant,
+        "Create three 1/1 white Ninja Turtle Spirit creature tokens. If this spell's sneak cost was paid, they enter tapped and attacking.",
+        vec![Effect::If {
+            condition: Condition::Kicked,
+            then: vec![token(true)],
+            otherwise: vec![token(false)],
+        }],
+    )
+}
+
+fn leonardos_technique() -> CardDefinition {
+    let spec = TargetSpec::graveyard_card_you_own(CardPredicate {
+        max_mana_value: Some(3),
+        ..CardPredicate::creature()
+    });
+    technique(
+        "tmt.leonardos_technique",
+        "405e4057-e26c-4882-89a9-706868548c37",
+        "Leonardo's Technique",
+        "{3}{W}",
+        "{1}{W}",
+        CardType::Sorcery,
+        "Return one or two target creature cards each with mana value 3 or less from your graveyard to the battlefield.",
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement {
+                min: 1,
+                max: 2,
+                ..TargetRequirement::one(spec.clone())
+            },
+            effects: vec![Effect::put_onto_battlefield(
+                ObjectSelector::Target(spec),
+                false,
+            )],
+        }],
+    )
+}
+
+fn karais_technique() -> CardDefinition {
+    let creature = TargetSpec::creature();
+    let mode = |power: i32| {
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(creature.clone()),
+            effects: vec![Effect::until_end_of_turn(
+                ObjectSelector::Target(creature.clone()),
+                Modification::pump(power, power),
+            )],
+        }]
+    };
+    technique(
+        "tmt.karais_technique",
+        "037fe188-3355-4724-b2eb-e2448fc55607",
+        "Karai's Technique",
+        "{1}{W}{B}",
+        "{W}{B}",
+        CardType::Sorcery,
+        "Choose one or both \u{2014}\n\u{2022} Target creature gets +3/+3 until end of turn.\n\u{2022} Target creature gets -3/-3 until end of turn.",
+        vec![Effect::Modal(Modes {
+            min: 1,
+            up_to: Some(2.into()),
+            modes: vec![mode(3), mode(-3)],
+            ..Default::default()
+        })],
+    )
+}
+
+fn shredders_technique() -> CardDefinition {
+    let spec = TargetSpec::permanent(CardPredicate {
+        card_types_any: vec![CardType::Creature, CardType::Enchantment],
+        ..Default::default()
+    });
+    technique(
+        "tmt.shredders_technique",
+        "99a24349-7d11-421b-a161-c1edbb8f53b1",
+        "Shredder's Technique",
+        "{2}{B}",
+        "{B}",
+        CardType::Sorcery,
+        "Destroy target creature or enchantment. If an enchantment was destroyed this way, you lose 2 life.",
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(spec.clone()),
+            effects: vec![
+                Effect::destroy(ObjectSelector::Target(spec)),
+                Effect::If {
+                    condition: Condition::AllOf(vec![
+                        Condition::Moved,
+                        Condition::TargetMatches(CardPredicate::card_type(CardType::Enchantment)),
+                    ]),
+                    then: vec![Effect::LoseLife {
+                        player: PlayerSelector::You,
+                        amount: 2.into(),
+                    }],
+                    otherwise: vec![],
+                },
+            ],
+        }],
+    )
+}
+
+fn leonardo_leader_in_blue() -> CardDefinition {
+    CardDefinition {
+        key: "tmt.leonardo_leader_in_blue",
+        scryfall_id: "d6eaae35-d513-43d8-be2d-b97c15e25937",
+        printed: PrintedCharacteristics {
+            name: "Leonardo, Leader in Blue".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Mutant".into(), "Ninja".into(), "Turtle".into()],
+            power: Some(2),
+            toughness: Some(1),
+            additional_costs: vec![AdditionalCost::Sneak(ManaCost::parse("{3}{W}{W}"))],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: Per::Object,
+                },
+                intervening_if: Some(Condition::Kicked),
+                program: vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::creature()),
+                    Modification::pump(2, 0),
+                )]
+                .into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::Mana(ManaCost::parse("{1}{W}"))],
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike])),
+                )],
+                ..Default::default()
+            }],
+            text_box: "Sneak {3}{W}{W} (You may cast this spell for {3}{W}{W} if you also return an unblocked attacker you control to hand during the declare blockers step. He enters tapped and attacking.)\nWhen Leonardo enters, if his sneak cost was paid, creatures you control get +2/+0 until end of turn.\n{1}{W}: Leonardo gains first strike until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn turncoat_kunoichi() -> CardDefinition {
+    let spec = TargetSpec::creature_opponent_controls();
+    CardDefinition {
+        key: "tmt.turncoat_kunoichi",
+        scryfall_id: "3ae61336-a4ee-40cd-9a18-392d96b873a4",
+        printed: PrintedCharacteristics {
+            name: "Turncoat Kunoichi".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Mutant".into(), "Ninja".into(), "Fox".into()],
+            power: Some(3),
+            toughness: Some(2),
+            additional_costs: vec![AdditionalCost::Sneak(ManaCost::parse("{2}{W}{B}"))],
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(spec.clone()),
+                effects: vec![Effect::If {
+                    condition: Condition::Kicked,
+                    then: vec![Effect::exile(ObjectSelector::Target(spec.clone()))],
+                    otherwise: vec![Effect::exile_linked(
+                        ObjectSelector::Target(spec),
+                        LinkedExile::UntilSourceLeaves,
+                    )],
+                }],
+            }])],
+            text_box: "Sneak {2}{W}{B} (You may cast this spell for {2}{W}{B} if you also return an unblocked attacker you control to hand during the declare blockers step. It enters tapped and attacking.)\nWhen this creature enters, choose target creature an opponent controls. Exile that creature until this creature leaves the battlefield. If this creature's sneak cost was paid, instead exile the chosen creature.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn combat_damage_to_player(program: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::DealsCombatDamage {
+            subject: TriggerSubject::This,
+            to: Some(Actor::AnyPlayer),
+            per: Per::Object,
+        },
+        intervening_if: None,
+        program: program.into(),
+    }
+}
+
+fn karai_future_of_the_foot() -> CardDefinition {
+    let spec = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+    sneak_creature(
+        "tmt.karai_future_of_the_foot",
+        "0dded2d4-1640-4431-809e-403b51b27db6",
+        "Karai, Future of the Foot",
+        "{1}{W}{B}",
+        "{2}{W}{B}",
+        &["Human", "Ninja"],
+        (3, 3),
+        "Whenever Karai deals combat damage to a player, return target creature card from your graveyard to your hand. If her sneak cost was paid this turn, instead return that card to the battlefield.",
+        PrintedCharacteristics {
+            abilities: vec![combat_damage_to_player(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(spec.clone()),
+                effects: vec![Effect::If {
+                    condition: Condition::AllOf(vec![
+                        Condition::Kicked,
+                        Condition::SourceMatches(CardPredicate {
+                            entered_this_turn: true,
+                            ..Default::default()
+                        }),
+                    ]),
+                    then: vec![Effect::put_onto_battlefield(
+                        ObjectSelector::Target(spec.clone()),
+                        false,
+                    )],
+                    otherwise: vec![Effect::return_to_hand(ObjectSelector::Target(spec))],
+                }],
+            }])],
+            ..Default::default()
+        },
+    )
+}
+
+fn donatello_gadget_master() -> CardDefinition {
+    let spec = TargetSpec::permanent_you_control(CardPredicate::card_type(CardType::Artifact));
+    sneak_creature(
+        "tmt.donatello_gadget_master",
+        "8b5dd830-dab8-4628-845f-3d17973f9ffa",
+        "Donatello, Gadget Master",
+        "{2}{U}",
+        "{1}{U}",
+        &["Mutant", "Ninja", "Turtle"],
+        (3, 2),
+        "Whenever Donatello deals combat damage to a player, create a token that's a copy of target artifact you control.",
+        PrintedCharacteristics {
+            abilities: vec![combat_damage_to_player(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(spec.clone()),
+                effects: vec![Effect::create_token_copies(
+                    ObjectSelector::Target(spec),
+                    1,
+                )],
+            }])],
+            ..Default::default()
+        },
+    )
+}
+
+fn dark_leo_and_shredder() -> CardDefinition {
+    let ninjas = CardPredicate::subtype("Ninja");
+    let damaged = PlayerSelector::TriggeringPlayer;
+    CardDefinition {
+        key: "tmt.dark_leo_and_shredder",
+        scryfall_id: "bab93474-2f98-49a1-874f-b794bf81bd0c",
+        printed: PrintedCharacteristics {
+            name: "Dark Leo & Shredder".into(),
+            mana_cost: Some(ManaCost::parse("{W}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Mutant".into(), "Ninja".into(), "Turtle".into(), "Human".into()],
+            power: Some(1),
+            toughness: Some(3),
+            additional_costs: vec![AdditionalCost::Sneak(ManaCost::parse("{W}{B}"))],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::you_control(CardPredicate {
+                    attacking: true,
+                    ..ninjas.clone()
+                }),
+                None,
+                vec![Modification::AddKeywords(Keywords::of(&[Keyword::Deathtouch]))],
+            )],
+            abilities: vec![combat_damage_to_player(vec![
+                Effect::create_tokens("token.ninja_1_1_b", 1),
+                Effect::If {
+                    condition: Condition::compare(
+                        ObjectSelector::each_you_control(ninjas).count(),
+                        CompareOp::Ge,
+                        5,
+                    ),
+                    then: vec![Effect::LoseLife {
+                        player: damaged.clone(),
+                        amount: EffectValue::player(damaged, PlayerQuantity::LifeTotal).div_up(2),
+                    }],
+                    otherwise: vec![],
+                },
+            ])],
+            text_box: "Sneak {W}{B}\nAttacking Ninjas you control have deathtouch.\nWhenever Dark Leo & Shredder deal combat damage to a player, create a 1/1 black Ninja creature token. Then if you control five or more Ninjas, that player loses half their life, rounded up.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

@@ -155,3 +155,48 @@ fn sneak_turtles_scale_and_grant_from_the_battlefield() {
         .keywords
         .has(Keyword::DoubleStrike));
 }
+
+/// CR 702.190b: The Last Ronin's Technique makes its three tokens tapped and
+/// attacking only when its sneak cost was paid.
+#[test]
+fn the_last_ronins_technique_tokens_attack_only_when_sneaked() {
+    let mut s = combat_priority_setup(&["The Last Ronin's Technique", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let spell = force_new_card_in_hand(&mut s, 0, "The Last Ronin's Technique");
+    s.set_player_mana_pool(0, "1W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let tokens = s.battlefield_permanents_named(0, "Ninja Turtle Spirit Token");
+    assert_eq!(tokens.len(), 3);
+    let combat = s.game().state.combat.as_ref().unwrap();
+    for token in tokens {
+        assert!(tapped(&s, token));
+        assert!(combat.defender(token).is_some(), "attacking");
+    }
+}
+
+/// Shredder's Technique costs 2 life only when the destroyed permanent was an
+/// enchantment.
+#[test]
+fn shredders_technique_loses_life_only_for_an_enchantment() {
+    for (target, loses) in [("Honor of the Pure", true), ("Gray Ogre", false)] {
+        let mut s = five_color_setup(&["Shredder's Technique", target]);
+        s.force_permanent_on_battlefield(1, target);
+        let spell = force_new_card_in_hand(&mut s, 0, "Shredder's Technique");
+        s.set_player_mana_pool(0, "2B");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, spell);
+        settle(&mut s);
+        assert!(
+            s.battlefield_permanents_named(1, target).is_empty(),
+            "{target} destroyed"
+        );
+        assert_eq!(s.life(0), 20 - if loses { 2 } else { 0 }, "{target}");
+    }
+}
