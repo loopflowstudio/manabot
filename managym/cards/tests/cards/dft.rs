@@ -546,6 +546,20 @@ mod speed {
         assert!(s.game().state.permanents[id].is_none(), "0 toughness dies");
     }
 
+    /// CR 702.178 — speed is a player property: it survives the permanent that
+    /// started it leaving the battlefield.
+    #[test]
+    fn speed_survives_losing_every_start_your_engines_permanent() {
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_unfunded_setup(&["Gastal Thrillseeker"]);
+        let id = put_onto_battlefield(&mut s, 0, "Gastal Thrillseeker");
+        set_speed(&mut s, 0, 3);
+        crate::support::game::set_counters(&mut s, id, CounterKind::MinusOneMinusOne, 3);
+        s.pass_priority();
+        assert!(s.game().state.permanents[id].is_none());
+        assert_eq!(speed(&s, 0), 3);
+    }
+
     /// Max speed abilities that work from the graveyard use the owner's speed
     /// (CR 702.178b).
     #[test]
