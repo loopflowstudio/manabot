@@ -4239,6 +4239,7 @@ fn enlightened_confidant() -> CardDefinition {
                         random: false,
                         from: ObjectSelector::CardsThisWay,
                         predicate: CardPredicate::default(),
+                        max_total_mana_value: None,
                         max_mana_value: Some(Box::new(gained)),
                         min: 1,
                         max: 1.into(),
@@ -4479,6 +4480,7 @@ fn extrapolate_the_impossible() -> CardDefinition {
             spell_effects: vec![Effect::SelectCards {
                 from: ObjectSelector::OutsideGame,
                 predicate: CardPredicate::default(),
+                max_total_mana_value: None,
                 max_mana_value: None,
                 min: 2,
                 max: 2.into(),
@@ -5100,6 +5102,7 @@ fn sphinxs_approach() -> CardDefinition {
                     },
                     min: 4,
                     max: 4.into(),
+                    max_total_mana_value: None,
                     max_mana_value: None,
                     may: true,
                     distinct_names: false,

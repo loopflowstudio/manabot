@@ -3,7 +3,7 @@
 use crate::support::{
     game::{
         clear_summoning_sickness, combat_priority_setup, five_color_setup, force_new_card_in_hand,
-        move_card, set_counters,
+        move_card, pin_top, set_counters,
     },
     inspect::{
         card_of, counters, counters_of, library_card, now, offered_targets, tapped, top_spell,
@@ -1328,6 +1328,8 @@ fn new_generations_and_karais_techniques_resolve() {
     let spell = force_new_card_in_hand(&mut s, 0, "New Generation's Technique");
     s.set_player_mana_pool(0, "3G");
     s.game_mut().scenario_refresh_priority().unwrap();
+    s.set_player_mana_pool(0, "4G");
+    s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, spell);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     for _ in 0..2 {
@@ -1376,6 +1378,8 @@ fn squirrelanoids_utrom_scientists_splinters_technique_and_west_wind_avatar() {
     let mut s = five_color_setup(&["Splinter's Technique", "Hill Giant"]);
     let spell = force_new_card_in_hand(&mut s, 0, "Splinter's Technique");
     s.set_player_mana_pool(0, "3B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.set_player_mana_pool(0, "4G");
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, spell);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
@@ -1781,4 +1785,31 @@ fn leonardo_cutting_edge_counts_one_event_for_an_equal_to_life_gain() {
     settle(&mut s);
     assert_eq!(s.life(0), life + 2, "X is the creatures you control");
     assert_eq!(counters(&s, leo), 1, "one event for the whole gain");
+}
+
+/// Michelangelo's Technique (cast normally) offers creatures only while
+/// their mana values still fit the total of 6: after a 3, the 5 is gone and
+/// the other 3 stays; the unchosen cards go to the bottom.
+#[test]
+fn michelangelos_technique_budgets_total_mana_value() {
+    let mut s = five_color_setup(&["Michelangelo's Technique", "Gray Ogre", "Hill Giant", "Serra Angel"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Michelangelo's Technique");
+    let top = pin_top(&mut s, &["Serra Angel", "Gray Ogre", "Hill Giant", "Gray Ogre"]);
+    let (angel, ogre, giant, ogre2) = (top[0], top[1], top[2], top[3]);
+    s.set_player_mana_pool(0, "4G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = |s: &crate::support::game::Scenario| crate::support::inspect::offered_cards(s);
+    assert!(offered(&s).contains(&angel), "a 5-drop fits in 6 alone");
+    choose(&mut s, |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre));
+    let after = offered(&s);
+    assert!(!after.contains(&angel), "the 5-drop no longer fits");
+    assert!(!after.contains(&giant), "3 + 4 is over the total");
+    assert!(after.contains(&ogre2), "a second 3-drop still fits");
+    choose(&mut s, |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre2));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, now(&s, ogre2)), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, now(&s, angel)), Some(ZoneType::Library));
 }

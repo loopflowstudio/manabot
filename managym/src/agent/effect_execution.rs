@@ -276,6 +276,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "mana spent",
     "spending option",
     "cost sacrifice",
+    "maximum total mana value",
     "maximum total power",
     "may copy",
     CHOSEN_MODES,
@@ -2114,8 +2115,12 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             min,
             max,
             walk,
+            max_total_mana_value,
             ..
         } => {
+            if let Some(limit) = max_total_mana_value {
+                out.field("maximum total mana value", limit);
+            }
             if decision.library_look().is_some() {
                 out.object_ids("inspected", pool);
             }

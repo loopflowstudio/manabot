@@ -1689,6 +1689,7 @@ fn getaway_barrel() -> CardDefinition {
                         random: true,
                         from: ObjectSelector::CardsThisWay,
                         predicate: CardPredicate::creature(),
+                        max_total_mana_value: None,
                         max_mana_value: None,
                         min: 1,
                         max: EffectValue::Fixed(1),

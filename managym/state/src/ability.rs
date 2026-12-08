@@ -3232,6 +3232,10 @@ pub enum Effect {
         predicate: CardPredicate,
         #[serde(skip_serializing_if = "Option::is_none")]
         max_mana_value: Option<Box<EffectValue>>,
+        /// The chosen cards' mana values sum to at most this (CR 608.2c;
+        /// `{X}` counts as 0 off the stack, CR 202.3e).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_total_mana_value: Option<Box<EffectValue>>,
         min: usize,
         max: EffectValue,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -5638,6 +5642,7 @@ impl Effect {
             distinct_names: false,
             random: false,
             max_mana_value: None,
+            max_total_mana_value: None,
         }
     }
 
@@ -5721,6 +5726,7 @@ impl Effect {
             from,
             predicate: CardPredicate::default(),
             max_mana_value: None,
+            max_total_mana_value: None,
             min: 1,
             max: count.into(),
             effects: vec![Self::move_to(ObjectSelector::Selected, ZoneType::Graveyard)],

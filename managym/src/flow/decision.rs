@@ -1219,6 +1219,9 @@ pub enum Decision {
         candidates: Vec<ObjectId>,
         #[serde(serialize_with = "crate::state::game_object::exact")]
         selected: Vec<ObjectId>,
+        /// The chosen cards' mana values may sum to at most this.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        max_total_mana_value: Option<u8>,
         min: usize,
         max: usize,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -1775,6 +1778,11 @@ impl Game {
     }
 
     /// The power a total-power limit counts for `object` (zero off the battlefield).
+    /// Off-stack mana value, so `{X}` counts as 0 (CR 202.3e).
+    fn selection_mana_value(&self, object: ObjectId) -> i32 {
+        i32::from(self.object_mana_value(object))
+    }
+
     fn selection_power(&self, object: ObjectId) -> i32 {
         self.state
             .permanent_of(object)
@@ -1854,6 +1862,7 @@ impl Game {
                     pool,
                     look: None,
                     selected: Vec::new(),
+                    max_total_mana_value: None,
                     min,
                     max,
                     may: false,
@@ -4917,11 +4926,19 @@ impl Game {
             selected,
             distinct_names,
             walk,
+            max_total_mana_value,
             ..
         } = decision
         else {
             unreachable!("pending card selection")
         };
+        let mv_left = max_total_mana_value.map(|limit| {
+            i32::from(limit)
+                - selected
+                    .iter()
+                    .map(|&object| self.selection_mana_value(object))
+                    .sum::<i32>()
+        });
         let power_left = walk
             .as_ref()
             .and_then(|walk| walk.max_total_power)
@@ -4944,6 +4961,7 @@ impl Game {
                 && (!*distinct_names
                     || !names.contains(self.state.entry_object(object).name.as_str()))
                 && power_left.is_none_or(|left| self.selection_power(object) <= left)
+                && mv_left.is_none_or(|left| self.selection_mana_value(object) <= left)
         })
     }
 

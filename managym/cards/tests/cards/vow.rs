@@ -4232,6 +4232,7 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
         may: false,
         from,
         predicate: CardPredicate::default(),
+        max_total_mana_value: None,
         max_mana_value: None,
         min: 0,
         max: EffectValue::Fixed(1),

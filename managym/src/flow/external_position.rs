@@ -1537,6 +1537,7 @@ impl Game {
                             look: None,
                             candidates: looked,
                             selected: Vec::new(),
+                            max_total_mana_value: None,
                             min,
                             max,
                             may: false,

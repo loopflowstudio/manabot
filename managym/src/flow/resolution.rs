@@ -2756,6 +2756,7 @@ impl Game {
                 from,
                 predicate,
                 max_mana_value,
+                max_total_mana_value,
                 min,
                 max,
                 may,
@@ -2773,7 +2774,12 @@ impl Game {
                 let max_mv = max_mana_value
                     .as_ref()
                     .map(|value| self.effect_value(value, frame));
-                let admits_none = max_mv.is_some_and(|limit| limit < 0);
+                // A total budget is read once; a negative one admits no pick.
+                let total_mv = max_total_mana_value
+                    .as_ref()
+                    .map(|value| self.effect_value(value, frame));
+                let admits_none = max_mv.is_some_and(|limit| limit < 0)
+                    || total_mv.is_some_and(|limit| limit < 0);
                 if let Some(bound) = max_mv.and_then(|limit| u8::try_from(limit).ok()) {
                     let predicate = predicate.to_mut();
                     predicate.max_mana_value = Some(
@@ -2915,6 +2921,8 @@ impl Game {
                         look,
                         candidates,
                         selected: Vec::new(),
+                        max_total_mana_value: total_mv
+                            .map(|limit| u8::try_from(limit).unwrap_or(u8::MAX)),
                         min,
                         max,
                         may: *may,
@@ -3072,6 +3080,7 @@ impl Game {
                         look: None,
                         candidates: objects,
                         selected: Vec::new(),
+                        max_total_mana_value: None,
                         min: 1,
                         max: 1,
                         distinct_names: false,

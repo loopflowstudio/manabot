@@ -2,7 +2,7 @@
 use managym_cards_shared::{food_ability, gain_land};
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, LinkedExile, Modes,
+        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, LibraryEnd, LinkedExile, Modes,
         ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity,
         PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
         Whose,
@@ -39,6 +39,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         the_last_ronins_technique(),
         leonardos_technique(),
         raphaels_technique(),
+        michelangelos_technique(),
         karais_technique(),
         shredders_technique(),
         leonardo_leader_in_blue(),
@@ -460,6 +461,37 @@ fn the_last_ronins_technique() -> CardDefinition {
             condition: Condition::Kicked,
             then: vec![token(true)],
             otherwise: vec![token(false)],
+        }],
+    )
+}
+
+fn michelangelos_technique() -> CardDefinition {
+    technique(
+        "tmt.michelangelos_technique",
+        "3a63c06a-7c59-4b72-b916-e5b6ad78c684",
+        "Michelangelo's Technique",
+        "{4}{G}",
+        "{3}{G}",
+        CardType::Sorcery,
+        "Look at the top eight cards of your library. Put up to two creature cards with total mana value 6 or less from among them onto the battlefield and the rest on the bottom of your library in a random order.",
+        vec![Effect::SelectCards {
+            from: ObjectSelector::LibraryTop(Box::new(8.into())),
+            predicate: CardPredicate::creature(),
+            max_mana_value: None,
+            max_total_mana_value: Some(Box::new(6.into())),
+            min: 0,
+            max: 2.into(),
+            may: false,
+            distinct_names: false,
+            random: false,
+            effects: vec![
+                Effect::put_onto_battlefield(ObjectSelector::Selected, false),
+                Effect::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom),
+            ],
+            if_declined: vec![Effect::put_in_library(
+                ObjectSelector::Unselected,
+                LibraryEnd::BottomRandom,
+            )],
         }],
     )
 }

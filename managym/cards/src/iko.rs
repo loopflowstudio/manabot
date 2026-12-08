@@ -54,6 +54,7 @@ fn kinnan_bonder_prodigy() -> CardDefinition {
                     random: false,
                     from: ObjectSelector::LibraryTop(Box::new(5.into())),
                     predicate: CardPredicate::creature().and_not(CardPredicate::subtype("Human")),
+                    max_total_mana_value: None,
                     max_mana_value: None,
                     min: 0,
                     max: 1.into(),
@@ -114,6 +115,7 @@ fn fiend_artisan() -> CardDefinition {
                 effects: vec![Effect::SelectCards {
                     from: ObjectSelector::Zone(ZoneType::Library),
                     predicate: CardPredicate::creature(),
+                    max_total_mana_value: None,
                     max_mana_value: Some(Box::new(EffectValue::X)),
                     min: 0,
                     max: 1.into(),
