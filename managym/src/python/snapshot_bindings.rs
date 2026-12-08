@@ -5,6 +5,7 @@ use super::bindings::{
     map_agent_err, map_determinize_err, ActionSpaceEnum, PhaseEnum, PyEnv, PyGameStateEdit,
 };
 use crate::agent::{BranchMode, GameSnapshot, RestoreOptions, SnapshotMetadata};
+use crate::state::player::ManaPayment;
 use pyo3::prelude::*;
 use std::sync::Arc;
 
@@ -88,12 +89,27 @@ impl PyRestoreOptions {
         Self(RestoreOptions::default())
     }
     #[staticmethod]
-    fn _rollout() -> Self {
-        Self(RestoreOptions {
+    #[pyo3(signature = (*, mana_payment=None))]
+    fn _rollout(mana_payment: Option<&Bound<'_, PyAny>>) -> PyResult<Self> {
+        let mana_payment = mana_payment
+            .map(|mode| {
+                mode.extract::<&str>()
+                    .ok()
+                    .and_then(ManaPayment::from_name)
+                    .map(|mode| [mode; 2])
+                    .ok_or_else(|| {
+                        pyo3::exceptions::PyValueError::new_err(
+                            "mana_payment must be 'auto' or 'manual'",
+                        )
+                    })
+            })
+            .transpose()?;
+        Ok(Self(RestoreOptions {
             enable_decision_memory: Some(false),
             external_choosers: true,
+            mana_payment,
             ..RestoreOptions::default()
-        })
+        }))
     }
     #[staticmethod]
     #[pyo3(signature = (*, reseed=None, enable_decision_memory=None, forced_first_action=None, game_state_edits=None))]
