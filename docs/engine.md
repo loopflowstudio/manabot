@@ -1534,8 +1534,9 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     (`EffectValue::Player`) sums a `PlayerQuantity` (`LifeTotal`,
     `StartingLife`, `CardsInHand` or `CreaturesAttackedThisTurn`) over the
     selected players. `EffectValue::TurnHistory` aggregates a `TurnCount`
-    (such as cards drawn, life gained, or creatures that died) over the
-    selected players in the current or preceding turn. Resolution-frame reads
+    (such as cards drawn, life gained, noncombat damage taken, or creatures
+    that died) over the selected players in the current or preceding turn.
+    Resolution-frame reads
     (`X`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
     `LifeLostThisWay`, `CardsDrawnThisWay`, `StationAmount`, `ManaSpentToCast`,
     `ColorsSpentToCast`, `SpellsCastBeforeTriggering(predicate)`) remain flat
@@ -1716,6 +1717,63 @@ permanents controlled by the target player, the chosen player, or a player
 dealt combat damage by the source this turn. Cards in graveyards and exile
 have no controller and cannot match that restriction.
 [Catalog zone checks](../managym/cards/tests/cards/definitions.rs)
+
+### Conditions
+
+Conditions compose over the same `CardPredicate`, `ObjectSelector`, `Whose`,
+and `EffectValue` vocabulary used by effects, triggers, and static abilities.
+For example, Bride's Gown ([`vow.rs`](../managym/cards/src/vow.rs)), Whiplash
+Wordsmith ([`fra.rs`](../managym/cards/src/fra.rs)), Earth Rumble Wrestlers
+([`tla.rs`](../managym/cards/src/tla.rs)), Avengers Assemble!
+([`msh.rs`](../managym/cards/src/msh.rs)), Wakandan Royal Guard
+([`msh.rs`](../managym/cards/src/msh.rs)), and Boomerang Basics
+([`tla.rs`](../managym/cards/src/tla.rs)) express their checks without
+special-case variants:
+
+```rust
+// Bride's Gown: true while any Groom's Finery is attached to a creature you control
+Condition::AttachedTo {
+    attachment: Box::new(ObjectSelector::each(ObjectClause::permanent(CardPredicate {
+        named: Some("Groom's Finery".into()),
+        ..CardPredicate::subtype("Equipment")
+    }))),
+    host: Whose::controlled_by(Actor::You),
+    predicate: CardPredicate::creature(),
+}
+
+// Whiplash Wordsmith: true once an opponent took noncombat damage this turn
+Condition::turn_history_at_least(
+    PlayerSelector::EachOpponent,
+    TurnCount::NoncombatDamageTaken,
+    HistoryTurn::ThisTurn,
+    1,
+)
+
+// Earth Rumble Wrestlers / Avengers Assemble!: turn-event checks by predicate
+Condition::PermanentEnteredThisTurn(CardPredicate::land())
+Condition::AttackedThisTurn(CardPredicate::subtype("Hero"))
+
+// Wakandan Royal Guard: "if it's another Hero" -> +2/+2 instead of +1/+1
+Condition::TargetMatches {
+    whose: Whose::ANY,
+    another: true,
+    predicate: CardPredicate::subtype("Hero"),
+}
+
+// Boomerang Basics: "If you controlled that permanent, draw a card."
+Condition::target_controlled_by(Actor::You)
+```
+
+| Check | Canonical form | Notes |
+| --- | --- | --- |
+| Attachment state | `Condition::AttachedTo { attachment, host, predicate }` (`Condition::attached_matches(predicate)` for `ObjectSelector::This` + `Whose::ANY`) | Existential over `attachment`: holds when at least one selected attachment is attached to a permanent matching `host` and `predicate`. Evaluates in both static layers and resolution. |
+| Turn-history counts & damage | `Condition::Compare` over `EffectValue::TurnHistory` (`Condition::this_turn_at_least` / `Condition::turn_history_at_least`) | `TurnCount::NoncombatDamageTaken` joins `DamageTaken` and `CombatDamageTaken` over `HistoryTurn::{ThisTurn, LastTurn}`. `Condition::SourceDealtCombatDamage` (source lifetime combat-damage bit) and `Condition::DealtCombatDamageBy { who, source }` (this-turn combat-hit last-known-information snapshot) remain distinct variants. |
+| Turn events | `Condition::PermanentEnteredThisTurn(CardPredicate)` and `Condition::AttackedThisTurn(CardPredicate)` (`Condition::attacked_this_turn()` for unrestricted raid) | `PermanentEnteredThisTurn(CardPredicate::land())` preserves as-entered land semantics: a permanent that entered as a land and later stopped being one still counts, and one that became a land afterwards does not. |
+| Target checks | `Condition::TargetMatches { whose, another, predicate }` (`Condition::target_matches(predicate)` / `Condition::target_controlled_by(who)`) | Shares `whose` / `another` / `predicate` with `StaticScope::Matching`, `TriggerSubject::Matching`, and `TargetRequirement`. `whose` reads last-known controller after departure, and `another` excludes the source's exact object identity (CR 400.7). |
+
+Retired condition names remain mapped for older checkpoints in
+[`token_renames.rs`](../managym/src/cards/token_renames.rs).
+[Condition enum](../managym/state/src/ability.rs)
 
 ### Source identity
 
