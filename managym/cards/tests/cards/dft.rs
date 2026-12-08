@@ -1106,4 +1106,54 @@ mod core_composition {
         assert!(!crate::support::inspect::tapped(&s, jaguar));
         assert!(crate::support::inspect::tapped(&s, forest));
     }
+
+    /// Veteran Beastrider untaps each creature its controller controls at their end step.
+    #[test]
+    fn veteran_beastrider_untaps_creatures_at_end_step() {
+        let mut s = five_color_setup(&["Veteran Beastrider", "Alacrian Jaguar", "Forest"]);
+        let rider = s.force_permanent_on_battlefield(0, "Veteran Beastrider");
+        let jaguar = s.force_permanent_on_battlefield(0, "Alacrian Jaguar");
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        for id in [rider, jaguar, forest] {
+            s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+        }
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+        settle(&mut s);
+        assert!(!crate::support::inspect::tapped(&s, rider));
+        assert!(!crate::support::inspect::tapped(&s, jaguar));
+        assert!(crate::support::inspect::tapped(&s, forest));
+    }
+
+    /// Spectral Interference counters a creature spell unless its controller pays {4}.
+    #[test]
+    fn spectral_interference_counters_creature_unless_four_paid() {
+        use crate::support::{
+            game::five_color_unfunded_setup, inspect::stack_spell_card, play::spend_colorless,
+        };
+        use managym::agent::action::{ActionSpaceKind, ActionType};
+        let setup = || {
+            let mut s = five_color_unfunded_setup(&["Spectral Interference", "Alacrian Jaguar"]);
+            s.set_player_mana_pool(0, "4G");
+            cast(&mut s, "Alacrian Jaguar");
+            let jag = stack_spell_card(&s, "Alacrian Jaguar");
+            s.set_player_mana_pool(0, "1U");
+            cast(&mut s, "Spectral Interference");
+            assert!(s.choose_target(Target::StackSpell(jag)));
+            s.set_player_mana_pool(0, "4");
+            s.pass_priority();
+            s.pass_priority();
+            assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+            (s, jag)
+        };
+        let (mut s, jag) = setup();
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, jag), Some(ZoneType::Graveyard));
+
+        let (mut s, jag) = setup();
+        assert!(s.take_action_by_type(ActionType::PayCost));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, jag), Some(ZoneType::Battlefield));
+    }
 }
