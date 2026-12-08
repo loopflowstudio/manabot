@@ -4455,27 +4455,27 @@ fn omni_cheese_pizza_draws_then_sacrifices_for_mana() {
 fn cool_but_rude_levels_up_and_tutors_at_level_three() {
     let mut s = five_color_setup(&["Cool but Rude", "Gray Ogre"]);
     let class = s.force_permanent_on_battlefield(0, "Cool but Rude");
-    let object = s.game().state.permanents[class].as_ref().unwrap().object;
-    let level = |s: &crate::support::game::Scenario| {
-        s.game()
-            .state
-            .effects
-            .on(object)
-            .filter_map(|effect| match effect.modification {
-                managym::state::effect::Modification::ClassLevel(level) => Some(level),
-                _ => None,
-            })
-            .max()
-            .unwrap_or(1)
-    };
-    assert_eq!(level(&s), 1);
+    assert_eq!(class_level(&s, class), 1);
     s.set_player_mana_pool(0, "RRRR");
     activate(&mut s, class, 0);
     settle(&mut s);
-    assert_eq!(level(&s), 2);
+    assert_eq!(class_level(&s, class), 2);
     activate(&mut s, class, 1);
     settle(&mut s);
-    assert_eq!(level(&s), 3);
+    assert_eq!(class_level(&s, class), 3);
+}
+
+fn class_level(s: &Scenario, class: PermanentId) -> u8 {
+    s.game()
+        .state
+        .effects
+        .on(card_of(s, class))
+        .filter_map(|effect| match effect.modification {
+            managym::state::effect::Modification::ClassLevel(level) => Some(level),
+            _ => None,
+        })
+        .max()
+        .unwrap_or(1)
 }
 
 /// CR 716.2a: level up is a sorcery-speed ability, and the next level's
@@ -4499,31 +4499,21 @@ fn class_levels_use_the_stack_and_track_each_permanent() {
     let mut s = five_color_setup(&["Cool but Rude"]);
     let first = s.force_permanent_on_battlefield(0, "Cool but Rude");
     let second = s.force_permanent_on_battlefield(0, "Cool but Rude");
-    let level = |s: &crate::support::game::Scenario,
-                 id: managym::state::game_object::PermanentId| {
-        let object = s.game().state.permanents[id].as_ref().unwrap().object;
-        s.game()
-            .state
-            .effects
-            .on(object)
-            .filter_map(|effect| match effect.modification {
-                managym::state::effect::Modification::ClassLevel(level) => Some(level),
-                _ => None,
-            })
-            .max()
-            .unwrap_or(1)
-    };
     s.advance_to_active_step(0, StepKind::Main);
     s.set_player_mana_pool(0, "RRRRRRRR");
     s.game_mut().scenario_refresh_priority().unwrap();
     activate(&mut s, first, 0);
-    assert_eq!(level(&s, first), 1, "the level-up ability is on the stack");
+    assert_eq!(
+        class_level(&s, first),
+        1,
+        "the level-up ability is on the stack"
+    );
     assert_eq!(s.game().state.stack_objects.len(), 1);
     settle(&mut s);
-    assert_eq!((level(&s, first), level(&s, second)), (2, 1));
+    assert_eq!((class_level(&s, first), class_level(&s, second)), (2, 1));
     activate(&mut s, first, 1);
     settle(&mut s);
-    assert_eq!(level(&s, first), 3);
+    assert_eq!(class_level(&s, first), 3);
     let object = s.game().state.permanents[first].as_ref().unwrap().object;
     let records = s
         .game()
@@ -4543,6 +4533,27 @@ fn class_levels_use_the_stack_and_track_each_permanent() {
         "a level-3 Class offers no further level ability"
     );
     assert!(crate::support::inspect::can_activate(&s, second));
+}
+
+#[test]
+fn class_level_up_is_unaffected_by_doubling_season() {
+    use crate::support::play::{offers_ability, resolve_top};
+
+    let mut s = five_color_setup(&["Cool but Rude", "Doubling Season"]);
+    let class = s.force_permanent_on_battlefield(0, "Cool but Rude");
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "1R");
+    activate(&mut s, class, 0);
+    resolve_top(&mut s);
+
+    assert_eq!(class_level(&s, class), 2);
+    assert!(
+        s.game().state.stack_objects.is_empty(),
+        "the level-3 tutor did not trigger"
+    );
+    s.set_player_mana_pool(0, "1R");
+    assert!(offers_ability(&mut s, class, 1));
 }
 
 /// Leader's Talent level 1: attacking puts a +1/+1 counter on the attacker.
@@ -4584,6 +4595,117 @@ fn ninja_teen_level_two_pumps_and_grants_menace() {
     settle(&mut s);
     assert_eq!(power(&s), before + 1);
     assert!(s.game().characteristics(ogre).keywords.has(Keyword::Menace));
+}
+
+/// CR 707.2: a token copy of a Class doesn't copy its level.
+#[test]
+fn class_copy_enters_at_level_one() {
+    let mut s = five_color_setup(&["Ninja Teen", "Gray Ogre", "Terra, Magical Adept"]);
+    let class = s.force_permanent_on_battlefield(0, "Ninja Teen");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let terra = s.force_permanent_on_battlefield(0, "Terra, Magical Adept");
+    clear_summoning_sickness(&mut s, terra);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "1B");
+    activate(&mut s, class, 0);
+    settle(&mut s);
+
+    s.set_player_mana_pool(0, "4RG");
+    activate(&mut s, terra, 0);
+    // Terra's departure also triggers Ninja Teen, so order the triggers
+    // before choosing the target for Esper Terra's chapter.
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(class)));
+    settle(&mut s);
+
+    let copies = s.battlefield_permanents_named(0, "Ninja Teen");
+    assert_eq!(copies.len(), 2);
+    let copy = copies.into_iter().find(|&id| id != class).unwrap();
+    assert!(!s.game().state[card_of(&s, copy)].is_card());
+    assert_eq!((class_level(&s, class), class_level(&s, copy)), (2, 1));
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
+
+    s.set_player_mana_pool(0, "1B");
+    activate(&mut s, copy, 0);
+    settle(&mut s);
+    assert_eq!((class_level(&s, class), class_level(&s, copy)), (2, 2));
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 2));
+}
+
+/// CR 400.7: the returned Class is a new object and starts at level 1.
+#[test]
+fn class_flicker_resets_level_to_one() {
+    use crate::support::{inspect::permanent_of, play::offers_ability};
+
+    let mut s = five_color_setup(&["Ninja Teen", "Gray Ogre", "Banishing Light", "Disenchant"]);
+    let class = s.force_permanent_on_battlefield(0, "Ninja Teen");
+    let original = card_of(&s, class);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.set_player_mana_pool(0, "1B");
+    activate(&mut s, class, 0);
+    settle(&mut s);
+    assert_eq!(class_level(&s, class), 2);
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    let light = force_new_card_in_hand(&mut s, 1, "Banishing Light");
+    s.set_player_mana_pool(1, "2W");
+    cast_card(&mut s, light);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(class)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, original), Some(ZoneType::Exile));
+
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(permanent_of(&s, light).unwrap())));
+    settle(&mut s);
+
+    let returned = permanent_of(&s, original).unwrap();
+    assert_ne!(card_of(&s, returned), original);
+    assert_eq!(class_level(&s, returned), 1);
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    assert!(!s.game().characteristics(ogre).keywords.has(Keyword::Menace));
+    s.set_player_mana_pool(0, "1B");
+    assert!(offers_ability(&mut s, returned, 0));
+    activate(&mut s, returned, 0);
+    settle(&mut s);
+    assert_eq!(class_level(&s, returned), 2);
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
+    assert!(s.game().characteristics(ogre).keywords.has(Keyword::Menace));
+}
+
+#[test]
+fn class_temporary_lose_all_abilities_retains_level_and_restores_abilities() {
+    use crate::support::{game::until_end_of_turn, play::offers_ability};
+    use managym::state::effect::Modification;
+
+    let mut s = five_color_setup(&["Ninja Teen", "Gray Ogre"]);
+    let class = s.force_permanent_on_battlefield(0, "Ninja Teen");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "1B");
+    activate(&mut s, class, 0);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "B");
+    assert!(offers_ability(&mut s, class, 1));
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
+
+    until_end_of_turn(&mut s, class, Modification::LoseAllAbilities);
+    assert_eq!(class_level(&s, class), 2);
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    assert!(!s.game().characteristics(ogre).keywords.has(Keyword::Menace));
+    assert!(!offers_ability(&mut s, class, 1));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "B");
+    assert_eq!(class_level(&s, class), 2);
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
+    assert!(s.game().characteristics(ogre).keywords.has(Keyword::Menace));
+    assert!(offers_ability(&mut s, class, 1));
 }
 
 /// Ninja Teen level 3 (CR 702.190a): creature cards in your graveyard may be
@@ -4802,6 +4924,38 @@ fn does_machines_level_two_returns_artifacts() {
     choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, ring)), Some(ZoneType::Hand));
+}
+
+#[test]
+fn class_removed_before_level_up_resolves_does_not_trigger_becomes_level() {
+    use crate::support::{game::plant_in_graveyard, play::resolve_top};
+    use managym::flow::event::GameEvent;
+
+    let mut s = five_color_setup(&["Does Machines", "Sol Ring", "Disenchant"]);
+    let class = s.force_permanent_on_battlefield(0, "Does Machines");
+    let object = card_of(&s, class);
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    let disenchant = force_new_card_in_hand(&mut s, 1, "Disenchant");
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.set_player_mana_pool(0, "1U");
+    s.set_player_mana_pool(1, "1W");
+    activate(&mut s, class, 0);
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    cast_card(&mut s, disenchant);
+    assert!(s.choose_target(Target::Permanent(class)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(!s
+        .drain_events()
+        .iter()
+        .any(|event| matches!(event, GameEvent::ClassLevelGained { .. })));
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Graveyard));
 }
 
 /// Does Machines level 3: at the beginning of combat a noncreature artifact

@@ -58,16 +58,61 @@ fn umezawas_jitte_charges_on_combat_damage_and_spends_one_per_mode() {
 }
 
 use crate::support::{
-    game::Scenario,
-    game::{five_color_setup, set_counters},
-    inspect::{card_of, counters_of},
-    play::{activate, settle},
+    game::{clear_summoning_sickness, five_color_setup, set_counters, Scenario},
+    inspect::{card_of, counters_of, zone_of},
+    play::{activate, attack_with, choose_mode, settle},
 };
-use managym::state::{
-    game_object::{AttachmentTarget, PermanentId},
-    permanent::CounterKind,
-    zone::ZoneType,
+use managym::{
+    flow::turn::StepKind,
+    state::{
+        game_object::{AttachmentTarget, PermanentId},
+        permanent::CounterKind,
+        zone::ZoneType,
+    },
 };
+
+#[test]
+fn jitte_trample_combat_damage_triggers_once() {
+    let mut s = five_color_setup(&["Umezawa's Jitte", "War Mammoth", "Gray Ogre"]);
+    let jitte = s.force_permanent_on_battlefield(0, "Umezawa's Jitte");
+    let mammoth = s.force_permanent_on_battlefield(0, "War Mammoth");
+    let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let blocker_card = card_of(&s, blocker);
+    jitte_attach(&mut s, jitte, mammoth);
+    clear_summoning_sickness(&mut s, mammoth);
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, mammoth);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    choose_mode(&mut s, 2); // Assign lethal to the blocker and 1 to the player.
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    assert_eq!(zone_of(&s, blocker_card), Some(ZoneType::Graveyard));
+    assert_eq!(s.life(1), 19);
+    assert_eq!(counters_of(&s, jitte, CounterKind::Charge), 2);
+}
+
+#[test]
+fn jitte_double_strike_triggers_twice() {
+    let mut s = five_color_setup(&["Umezawa's Jitte", "Raging Redcap"]);
+    let jitte = s.force_permanent_on_battlefield(0, "Umezawa's Jitte");
+    let redcap = s.force_permanent_on_battlefield(0, "Raging Redcap");
+    jitte_attach(&mut s, jitte, redcap);
+    clear_summoning_sickness(&mut s, redcap);
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, redcap);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    settle(&mut s);
+    assert_eq!(s.current_step(), StepKind::CombatDamage);
+    assert_eq!(s.life(1), 19);
+    assert_eq!(counters_of(&s, jitte, CounterKind::Charge), 2);
+
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    assert_eq!(s.life(1), 18);
+    assert_eq!(counters_of(&s, jitte, CounterKind::Charge), 4);
+}
 
 fn jitte_attach(s: &mut Scenario, jitte: PermanentId, to: PermanentId) {
     let donor = card_of(s, to);

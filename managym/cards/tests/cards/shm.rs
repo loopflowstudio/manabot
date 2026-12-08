@@ -282,6 +282,42 @@ fn plague_of_vermin_bids_until_a_full_round_passes() {
     }
 }
 
+#[test]
+fn plague_of_vermin_cast_with_flash_on_opponents_turn_starts_bidding_with_controller() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::{cast_card, castable, pay_life, resolve_top},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, player::ManaPayment},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Plague of Vermin", "High Fae Trickster"]);
+    let spell = move_to_hand(&mut s, "Plague of Vermin");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "6B");
+    assert!(!castable(&mut s, spell), "sorcery timing without Trickster");
+    s.force_permanent_on_battlefield(0, "High Fae Trickster");
+    cast_card(&mut s, spell);
+    resolve_top(&mut s);
+
+    for (bidder, amount) in [(0, 2), (1, 3), (0, 0), (1, 0)] {
+        assert_eq!(s.active_player(), 1);
+        assert_eq!(s.action_space().player, Some(PlayerId(bidder)));
+        assert!(s.battlefield_permanents_named(0, "Rat Token").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Rat Token").is_empty());
+        pay_life(&mut s, amount);
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(1, "Rat Token").len(), 3);
+    assert_eq!((s.life(0), s.life(1)), (18, 17));
+}
+
 /// CR 119.8: a player whose life total can't change can't pay life, so the
 /// only offer is 0; the other player may still pay. A fork taken in the middle
 /// of the bid finishes with the same Rats as the original.
