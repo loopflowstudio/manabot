@@ -129,7 +129,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::Continuous(_)
         | StaticAbility::HexproofFrom(_)
         | StaticAbility::Protection(_)
-        | StaticAbility::ControllerHas { .. }
+        | StaticAbility::PlayerHas { .. }
         | StaticAbility::SpellsCantBeCountered(_)
         | StaticAbility::CastSpellsAsThoughFlash { .. }
         | StaticAbility::GrantsAnyColorManaAbility(_)
@@ -142,15 +142,14 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Prohibit { .. }
         | StaticAbility::SkipStep(_)
         | StaticAbility::OpponentsCastOnlyFromHand
-        | StaticAbility::AdditionalLandPlayEachPlayer
         | StaticAbility::CantLoseAndOpponentsCantWin
         | StaticAbility::Ward(_)
         | StaticAbility::Vanishing(_)
         | StaticAbility::RevealLibraryTop
         | StaticAbility::OpponentsRevealHands
-        | StaticAbility::CantCast { .. }
         | StaticAbility::LookAtLibraryTop
         | StaticAbility::SpendAnyManaToCast(_)
+        | StaticAbility::PayLifeForMana { .. }
         | StaticAbility::AttachedHas(_)
         | StaticAbility::AttachedSetsCharacteristics(_)
         | StaticAbility::KeywordGrant(_)
@@ -158,19 +157,18 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::TypeGrant(_)
         | StaticAbility::ReuseExhaustOnceEachTurn
         | StaticAbility::ExtraPowerUpActivation
+        | StaticAbility::ActivateAbilitiesAsThoughHaste(_)
         | StaticAbility::FirstCoinFlipWins
         | StaticAbility::CombatRule { .. }
         | StaticAbility::AttackTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
-        | StaticAbility::EntersUntapped { .. }
         | StaticAbility::KeepMarkedDamage
         | StaticAbility::SetsLandType(_)
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::TriggeredGrant(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::SpellsHave { .. }
-        | StaticAbility::HasChosenCreatureType
-        | StaticAbility::StateBasedActionDoesntApply { .. } => FunctionZones::Default,
+        | StaticAbility::HasChosenCreatureType => FunctionZones::Default,
     }
 }
 
@@ -261,7 +259,9 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         | ReplacementEffect::EntersTapped {
             on: EntryScope::This,
         }
-        | ReplacementEffect::EntersUntapped
+        | ReplacementEffect::EntersUntapped {
+            on: EntryScope::This,
+        }
         | ReplacementEffect::EntersTappedUnless(_)
         | ReplacementEffect::EntersWithCounters {
             on: EntryScope::This,
@@ -279,6 +279,9 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         | ReplacementEffect::EntersTapped {
             on: EntryScope::Matching { .. } | EntryScope::EnchantedPlayer(_),
         }
+        | ReplacementEffect::EntersUntapped {
+            on: EntryScope::Matching { .. } | EntryScope::EnchantedPlayer(_),
+        }
         | ReplacementEffect::EntersWithCounters {
             on: EntryScope::Matching { .. } | EntryScope::EnchantedPlayer(_),
             ..
@@ -289,9 +292,9 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         }
         | ReplacementEffect::ModifyLifeGain { .. }
         | ReplacementEffect::ModifyMill { .. }
-        | ReplacementEffect::PreventCombatDamage
         | ReplacementEffect::ModifyDamage { .. }
         | ReplacementEffect::UnspentManaBecomesRed
+        | ReplacementEffect::MultiplyTappedMana { .. }
         | ReplacementEffect::AsTransforms(_)
         | ReplacementEffect::ModifyCounters { .. }
         | ReplacementEffect::AddTokens { .. }
@@ -613,8 +616,8 @@ mod tests {
             program: vec![Effect::gain_life(1)].into(),
         }];
         game.state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
-            source: DamageSource::any(Actor::You),
-            recipient: DamageRecipient::any(Actor::AnyPlayer),
+            source: DamageSource::controlled_by(Actor::You),
+            recipient: DamageRecipient::any(),
             combat: None,
             transform: DamageTransform::Double,
         }];
@@ -965,11 +968,14 @@ mod tests {
             Modification::GrantTriggered(Box::new(Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::MayCast(CastWindow {
                     predicate: CardPredicate::creature(),
-                    ..CastWindow::new(CastFrom::ExiledWithSource)
+                    ..CastWindow::new(CastFrom::ExiledWithSource {
+                        owner: crate::state::ability::Actor::You,
+                    })
                 })]
                 .into(),
             })),

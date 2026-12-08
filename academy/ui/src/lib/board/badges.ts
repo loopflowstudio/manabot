@@ -27,18 +27,21 @@ const restrictions: Record<PermanentRestriction, string> = {
   must_attack: 'Must attack',
   cant_attack_alone: "Can't attack alone",
   cant_attack: "Can't attack",
+  cant_become_untapped: "Can't become untapped",
 };
 
 const shortStatuses: Record<string, string> = {
   [restrictions.cant_be_blocked]: 'Unblockable',
   [restrictions.cant_attack_or_block]: 'No combat',
   [restrictions.doesnt_untap]: 'No untap',
+  [restrictions.cant_become_untapped]: 'No untap',
 };
 
 const recordStatuses: Record<string, string> = {
   CantBeBlocked: restrictions.cant_be_blocked,
   CantBlock: restrictions.cant_block,
   DoesntUntap: restrictions.doesnt_untap,
+  CantBecomeUntapped: restrictions.cant_become_untapped,
   Saddled: 'Saddled',
   CantActivateAbilities: "Can't activate abilities",
   MustBeBlockedByAllAble: 'Must be blocked by all able',
@@ -129,6 +132,11 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
   }
   for (const [label, sources] of statuses) {
     badges.push({ kind: 'status', label, shortLabel: shortStatuses[label], source: [...sources].join(' · ') || undefined });
+  }
+  for (const effect of p.effects ?? []) {
+    if (effect.description && (effect.modification === 'ModifyDamage' || effect.modification === 'GraveyardInstead')) {
+      badges.push({ kind: 'status', label: effect.description, source: effectLabel(effect) });
+    }
   }
   if (p.abilities_lost) {
     const loss = p.effects?.findLast(e => e.modification === 'LoseAllAbilities' || e.modification === 'LoseNonManaAbilities');

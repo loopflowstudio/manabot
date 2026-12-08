@@ -288,3 +288,42 @@ fn kalastria_highborn_counts_simultaneous_deaths_but_cannot_pay_for_an_illegal_t
     s.assert_life(0, 20);
     s.assert_life(1, 20);
 }
+
+/// Nature's Claim destroys the artifact and its controller, not the caster,
+/// gains 4 life.
+#[test]
+fn natures_claim_gives_the_destroyed_permanents_controller_four_life() {
+    let mut s = five_color_setup(&["Nature's Claim", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let card = card_of(&s, ring);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::cast_owned(&mut s, "Nature's Claim");
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    s.assert_life(1, 24);
+    s.assert_life(0, 20);
+}
+
+/// If the target is illegal on resolution the spell does nothing: no life.
+#[test]
+fn natures_claim_with_an_illegal_target_gains_no_life() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+    let mut s = five_color_setup(&["Nature's Claim", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::cast_owned(&mut s, "Nature's Claim");
+    assert!(s.choose_target(Target::Permanent(ring)));
+    until_end_of_turn(
+        &mut s,
+        ring,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+    );
+    settle(&mut s);
+    assert!(s.game().state.permanents[ring].is_some());
+    s.assert_life(1, 20);
+}

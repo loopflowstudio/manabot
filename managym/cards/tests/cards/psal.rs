@@ -1,5 +1,6 @@
 //! Tests for cards filed in `src/psal.rs`, in card order.
 
+use crate::support::cards::cant_block_sources;
 use crate::support::{
     game::five_color_setup,
     inspect::{offered_cards, zone_of},
@@ -72,8 +73,8 @@ fn frenzied_goblin_attack_trigger_pays_red_to_stop_a_blocker() {
             choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         }
         settle(&mut s);
-        assert_eq!(s.game().cant_block(blocker), pay);
-        assert!(!s.game().cant_block(other));
+        assert_eq!(!cant_block_sources(&s, blocker).is_empty(), pay);
+        assert!(cant_block_sources(&s, other).is_empty());
         assert_eq!(
             s.game().state.players[0].mana_pool.mana().total(),
             if pay { 1 } else { 2 }

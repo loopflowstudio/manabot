@@ -256,6 +256,7 @@ _TORCH_FREE_MODULES = (
         if path.stem != "__init__"
     ),
     "manabot.eval.tla_trophy_deals",
+    "manabot.eval.forge.run",
     "manabot.verify.games",
 )
 
@@ -376,7 +377,9 @@ def test_checkpoint_evaluation_and_collection_own_backend_forwards() -> None:
             "backends/torch/collection.py": "CollectionScope.",
             "backends/torch/placement.py": "load_forward.",
         },
-        "host_forward": {"backends/inference.py": "load_evaluator."},
+        "host_forward": {
+            "backends/inference.py": ("load_evaluator.", "load_scene_evaluator.")
+        },
         "load_forward": {
             "backends/inference.py": ("load_evaluator.", "load_scene_evaluator.")
         },

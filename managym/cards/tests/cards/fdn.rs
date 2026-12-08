@@ -1,5 +1,7 @@
 //! Foundations behavior through ordinary activation, payment and combat.
+use crate::support::cards::cant_block_sources;
 use managym::state::ability::TriggerProgram;
+use managym::state::card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect};
 use managym::state::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
 
 use crate::assert_raid;
@@ -2990,7 +2992,9 @@ fn modal_trigger_rechecks_its_intervening_if_on_resolution() {
                 min: 0,
                 up_to: None,
                 unchosen: false,
+                unchosen_this_turn: false,
                 when_kicked: None,
+                costs: Vec::new(),
             }),
         },
     );
@@ -3759,8 +3763,18 @@ fn pass_until_over(s: &mut Scenario, passes: usize) {
 /// win.
 #[test]
 fn bloodthirsty_conqueror_draws_a_mandatory_loop_against_a_protected_opponent() {
+    use crate::support::game::force_from_library;
+    use managym::flow::event::GameEvent;
+
     for herald in [true, false] {
         let (mut s, _) = conqueror_drain_loop(herald, if herald { 20 } else { 200 }, 0, false);
+        let manifests = [PlayerId(0), PlayerId(1)].map(|owner| {
+            let card = force_from_library(&mut s, owner.0, "Forest");
+            let definition = s.game().state[card].definition_id;
+            s.game_mut().manifest(card, owner);
+            (owner, definition)
+        });
+        s.drain_events();
         s.game_mut().skip_trivial = true;
         s.pass_priority();
         assert!(s.game().is_game_over());
@@ -3772,6 +3786,16 @@ fn bloodthirsty_conqueror_draws_a_mandatory_loop_against_a_protected_opponent() 
             assert_eq!(s.game().winner_index(), Some(0));
             assert_eq!(s.life(1), 0);
         }
+        assert_eq!(
+            s.drain_events()
+                .into_iter()
+                .filter_map(|event| match event {
+                    GameEvent::CardRevealed { owner, definition } => Some((owner, definition)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>(),
+            manifests
+        );
     }
 }
 
@@ -5767,7 +5791,13 @@ fn foundations_5g_fleeting_flight_controls() {
     assert!(!s
         .game()
         .effects_on(blocker)
-        .any(|effect| effect.modification == Modification::PreventCombatDamage));
+        .any(|effect| effect.modification
+            == Modification::replacement(ReplacementEffect::ModifyDamage {
+                source: DamageSource::any(),
+                recipient: DamageRecipient::This,
+                combat: Some(true),
+                transform: DamageTransform::PreventAll,
+            })));
     assert!(!keywords(&s, blocker).has(managym::state::card::Keyword::Flying));
     assert_eq!(counters_of(&s, blocker, CounterKind::PlusOnePlusOne), 1);
 }
@@ -8458,7 +8488,9 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
             min: 0,
             up_to: None,
             unchosen: false,
+            unchosen_this_turn: false,
             when_kicked: None,
+            costs: Vec::new(),
         }),
     }];
     let ogre = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
@@ -10356,7 +10388,7 @@ fn crystal_barricade_allows_combat_damage_to_another_blocker() {
 /// the restriction as its own.
 #[test]
 fn vampire_soulcaller_cant_block() {
-    use crate::support::cards::{blocks_against, cant_block_sources};
+    use crate::support::cards::blocks_against;
     let mut s = five_color_setup(&["Vampire Soulcaller", "Gray Ogre"]);
     let soulcaller = s.force_permanent_on_battlefield(1, "Vampire Soulcaller");
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -11077,7 +11109,7 @@ fn armor_squire_and_sower_do_not_undo_declared_blocks() {
         }
         settle(&mut s);
         if name == "Sower of Chaos" {
-            assert!(s.game().cant_block(blocker));
+            assert_eq!(cant_block_sources(&s, blocker), [None]);
         } else {
             assert!(keywords(&s, attacker).has(Keyword::Flying), "{name}");
         }

@@ -17,6 +17,8 @@ method; [training](training.md) explains running a recipe.
   [standard methods](#standard-methods-kept-local).
 - Mix fresh games with stored decision continuations:
   [snapshot-aware self-play](#snapshot-aware-self-play).
+- Distill batched closed-deck search targets online:
+  [Search Expert Iteration (ExIt)](#search-expert-iteration-exit).
 - Write your own loop: [a complete self-play loop](#a-complete-self-play-loop).
 
 ## The updates we maintain
@@ -40,9 +42,11 @@ around it. Its learning record selects the update; both live in
   with device work on the calling thread; the epoch joins its preparation
   worker even if an update fails. Use PPO as the baseline a new method must
   beat.
+- **Search-target distillation** (`SearchTargetLearning` in
+  `manabot.training.updates.search_target`) fits a policy and scalar critic
+  to searched decisions. [Search Expert Iteration](#search-expert-iteration-exit)
 
-Both updates run directly on PyTorch (`torch.Tensor`, `torch.device`,
-`Learner`, and `AdmittedRollout`). Pass a `Learner`
+The two on-policy updates run directly on PyTorch. Pass a `Learner`
 (`manabot.backends.torch.learner.Learner`), which holds the model, its Adam
 optimizer, the precision and a profiler, a `RolloutBatch`, and a learning
 record (`manabot.training.learning`). Call them directly to reproduce a
@@ -557,6 +561,62 @@ When a branch fails, its `GameAttempt` and `RecordedVectorEnv` failure record
 materialize branch `interventions` lazily so `manabot.training.state.game_errors`
 and `managym.replay` reproduce the failure cold after hot handles are closed.
 [Recovery](training.md#recovery)
+
+## Search Expert Iteration (ExIt)
+
+`search_exit(settings, run, updates=..., max_training_seconds=...)` learns from
+closed-deck games played by the current policy. Its internal `SearchExit`
+settings wrap the base `SelfPlay` recipe, a `LocalSearchConfig` teacher and
+`SearchTargetLearning`. See the [experiment recipe](../experiments/search_exit.py)
+for a working configuration.
+
+### Closed-deck target generation
+
+A decision qualifies when at least two actions survive `prior_floor` and the
+largest prior is below 0.98. With probability `search.full_probability`, the
+teacher samples hidden worlds and scores the retained actions in a batched
+`rollout_values` call. The teacher receives the opponent’s submitted decklist
+for determinization. Hands and library order remain hidden, and both student
+and rollout observations use closed decklists.
+
+The game plays an action sampled from the regularized search policy at
+`search.beta`. Unselected decisions and failed determinizations play their
+raw-policy sample. Each successful search stores the observation, prior, offer
+indices and per-world scores. Once retained and pending roots reach
+`batch_roots`, the collector stops starting games. It continues searching live
+games through their final decision and keeps labels only from completed games.
+`exit/search_fallbacks` counts unsuccessful determinizations. The base recipe’s
+`GameErrorPolicy` handles game failures.
+
+### Loss, cross-fitting and hybrid interleaving
+
+Before each generation’s Adam steps, `update_search_target_iteration` derives
+the policy target at `target_beta` from the stored scores. It redistributes the
+searched actions’ prior mass and preserves the other legal actions’ probabilities.
+The policy loss combines masked cross-entropy, a log-partition penalty and an
+optional reverse KL toward the action-type-uniform distribution.
+
+For the critic, each half of the sampled worlds selects a policy and the other
+half scores it. This prevents the noise that favors an action from also raising
+its estimated value. The scalar critic fits a blend of that cross-fitted value
+and the terminal outcome, weighted by `outcome_blend`. The outcome reflects
+the search-mixed acting policy.
+
+With `hybrid_rl_steps=k > 0`, each search generation alternates with `k`
+canonical self-play updates on the same Adam. Only the RL updates train the
+critic head. ExIt ramps the learning rate over at most `warmup_updates`
+minibatches of the first generation. Subsequent hybrid steps share the warmed
+optimizer.
+
+### Active-time stopping, fallbacks and accounting
+
+Both loops stop on the first completed update that reaches the update or
+active-time limit. `training_seconds` includes collection, search, completion
+play and learning. Compare it with `coordinates/wall_seconds` to see checkpoint
+and setup overhead. ExIt and time-bounded runs save recovery state after each
+update and publish policies on the configured cadence and at the end.
+The [experiment fixtures and throughput probe](../experiments/README.md#search-expert-iteration-exit-experiment)
+exercise all three training arms and measure search-label quality.
 
 ## Write your own loop
 

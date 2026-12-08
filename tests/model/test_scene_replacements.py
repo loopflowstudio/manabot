@@ -11,7 +11,7 @@ from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
-from managym.experience_projection import definition_names
+from managym.experience_projection import definition_names, serialize_observation
 from tests.fixtures.scene_nodes import (
     about,
     answer,
@@ -106,6 +106,7 @@ def test_bolt_replacement_offers_bind_source_recipient_and_effect(
                 text
                 for text in scene.nodes[source].programs
                 if word("variant", "CounterKind::fire") in text
+                and (TOKEN_KINDS["integer"], 1) in text
             ]
             assert (
                 word("variant", "CounterKind::fire") in counters
@@ -171,9 +172,24 @@ def test_resolved_shield_and_printed_prevention_on_the_same_blocker(
     env = priority_root(
         ("Fleeting Flight",), ("Plains", "Gray Ogre"), opponent=("Fog Bank",)
     )
+    actor = env.current_agent_index()
+    assert actor is not None
     choose(env, "Fleeting Flight")
     choose(env, "Fog Bank")
     resolve(env)
+    projection = serialize_observation(
+        env.observation_for_player(1 - actor), include_details=True
+    )
+    (blocker,) = projection["agent"]["battlefield"]
+    (shield,) = (
+        effect
+        for effect in blocker["effects"]
+        if effect["modification"] == "ModifyDamage"
+    )
+    assert (
+        shield["description"] == "Prevent all combat damage that would be dealt to this"
+    )
+    assert (shield["source"], shield["duration"]) == ("Fleeting Flight", "EndOfTurn")
     # Leave main, begin combat, attack, block and enter the damage step.
     resolve(env)
     resolve(env)
@@ -195,7 +211,9 @@ def test_resolved_shield_and_printed_prevention_on_the_same_blocker(
     (prevention,) = literal_parts(printed)
     assert word("variant", "DamageTransform::PreventAll") in prevention.text
     prevention, origin = literal_parts(shield)
-    assert word("variant", "ReplacementEffect::PreventCombatDamage") in prevention.text
+    assert word("variant", "ReplacementEffect::ModifyDamage") in prevention.text
+    assert word("variant", "DamageRecipient::This") in prevention.text
+    assert word("variant", "DamageTransform::PreventAll") in prevention.text
     ((kind, definition),) = origin.text
     assert (
         origin.word == word("field", "source") and kind == TOKEN_KINDS["definition_ref"]

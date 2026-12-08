@@ -1019,7 +1019,7 @@ fn packed_groups(game: &Game, viewer: PlayerId) -> PackedGroups {
         roles: slice.group_roles,
         offsets: slice.role_offsets,
         tables: rows
-            .tables
+            .into_tables()
             .into_iter()
             .map(|(name, table)| (name, table.offsets, table.values))
             .collect(),
@@ -1338,6 +1338,7 @@ fn public_facts_resolution_sacrifice_records_the_committed_board() {
                 count: 1,
                 predicate: CardPredicate::creature(),
                 another: false,
+                attached_to_source: false,
             }),
             if_paid: Vec::new(),
             if_declined: Vec::new(),

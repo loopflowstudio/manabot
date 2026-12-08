@@ -5,7 +5,7 @@ use managym_state::ability::{
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-    PrintedCharacteristics,
+    PrintedCharacteristics, ReplacementEffect,
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
@@ -19,6 +19,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         nessian_hornbeetle(),
         terror_of_mount_velus(),
         soul_guide_lantern(),
+        nyxbloom_ancient(),
     ]
 }
 
@@ -123,6 +124,32 @@ fn terror_of_mount_velus() -> CardDefinition {
                     Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
                 )],
             )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn nyxbloom_ancient() -> CardDefinition {
+    let text_box = "Trample\nIf you tap a permanent for mana, it produces three times as much of that mana instead.";
+    CardDefinition {
+        key: "thb.nyxbloom_ancient",
+        scryfall_id: "a391da36-0b40-46ea-b771-50d2b920207e",
+        printed: PrintedCharacteristics {
+            name: "Nyxbloom Ancient".into(),
+            mana_cost: Some(ManaCost::parse("{4}{G}{G}{G}")),
+            types: CardTypes::new([CardType::Enchantment, CardType::Creature]),
+            supertypes: Vec::new(),
+            subtypes: vec!["Elemental".into()],
+            power: Some(5),
+            toughness: Some(5),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            replacement_effects: vec![ReplacementEffect::MultiplyTappedMana {
+                who: Actor::You,
+                predicate: CardPredicate::default(),
+                multiplier: 3,
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

@@ -24,6 +24,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         brazen_scourge(),
         authority_of_the_consuls(),
         veteran_motorist(),
+        smugglers_copter(),
     ]
 }
 
@@ -115,32 +116,25 @@ fn noxious_gearhulk() -> CardDefinition {
             power: Some(5),
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Menace]),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
-                program: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::another(TargetSpec::creature()),
-                    effects: vec![Effect::OptionalPayment {
-                        cost: PaymentCost::Mana(ManaCost::default()),
-                        if_paid: vec![
-                            Effect::destroy(ObjectSelector::Target(TargetSpec::creature())),
-                            // Its last known toughness, only if it was destroyed.
-                            Effect::If {
-                                condition: Condition::Moved,
-                                then: vec![Effect::gain_life(
-                                    ObjectSelector::Target(TargetSpec::creature())
-                                        .property(ObjectProperty::Toughness, Aggregate::Sum),
-                                )],
-                                otherwise: vec![],
-                            },
-                        ],
-                        if_declined: vec![],
-                    }],
-                }]
-                .into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::another(TargetSpec::creature()),
+                effects: vec![Effect::OptionalPayment {
+                    cost: PaymentCost::Mana(ManaCost::default()),
+                    if_paid: vec![
+                        Effect::destroy(ObjectSelector::Target(TargetSpec::creature())),
+                        // Its last known toughness, only if it was destroyed.
+                        Effect::If {
+                            condition: Condition::Moved,
+                            then: vec![Effect::gain_life(
+                                ObjectSelector::Target(TargetSpec::creature())
+                                    .property(ObjectProperty::Toughness, Aggregate::Sum),
+                            )],
+                            otherwise: vec![],
+                        },
+                    ],
+                    if_declined: vec![],
+                }],
+            }])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -240,7 +234,7 @@ fn chandra_torch_of_defiance() -> CardDefinition {
                                 player: managym_state::ability::PlayerSelector::EachOpponent,
                                 amount: 2.into(),
                             }],
-                            ..CastWindow::new(CastFrom::Exiled(ObjectSelector::Moved))
+                            ..CastWindow::new(CastFrom::Objects(ObjectSelector::Moved))
                         }),
                     ],
                 ),
@@ -288,6 +282,58 @@ fn veteran_motorist() -> CardDefinition {
                 },
             ],
             text_box: "When this creature enters, scry 2.\nWhenever this creature crews a Vehicle, that Vehicle gets +1/+1 until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn smugglers_copter() -> CardDefinition {
+    use managym_state::ability::{Condition, EffectValue, Per};
+    let text_box = "Flying\nWhenever this Vehicle attacks or blocks, you may draw a card. If you do, discard a card.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)";
+    CardDefinition {
+        key: "kld.smugglers_copter",
+        scryfall_id: "7832abb5-5107-4603-904e-491b221bd3e3",
+        printed: PrintedCharacteristics {
+            name: "Smuggler's Copter".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Vehicle".into()],
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::AnyOf(vec![
+                    TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    TriggerCondition::Blocks {
+                        subject: TriggerSubject::This,
+                        attacker: None,
+                    },
+                ]),
+                intervening_if: None,
+                program: vec![Effect::choose_one(vec![
+                    vec![
+                        Effect::draw_cards(1.into()),
+                        // "If you do" reads the draw that happened.
+                        Effect::If {
+                            condition: Condition::at_least(EffectValue::CardsDrawnThisWay, 1),
+                            then: vec![Effect::discard()],
+                            otherwise: vec![],
+                        },
+                    ],
+                    vec![],
+                ])]
+                .into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::crew(1)],
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::BecomeCreature,
+                )],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

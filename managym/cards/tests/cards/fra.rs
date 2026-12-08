@@ -1199,13 +1199,11 @@ fn proxy_protects_the_next_cast_and_plan_counts_only_noncreature_casts() {
         .agent
         .effects
         .iter()
-        .find(|effect| effect.modification == "CantBeCountered")
+        .find(|effect| effect.modification == "GrantStatic")
         .unwrap();
-    assert!(permission
-        .description
-        .as_deref()
-        .unwrap()
-        .contains("next spell you cast"));
+    let description = permission.description.as_deref().unwrap();
+    assert!(description.contains("next spell you cast"));
+    assert!(description.contains("can't be countered"));
     InputRows::read(&waiting, &ObservationEncoderConfig::default()).unwrap();
     for expected in [ZoneType::Battlefield, ZoneType::Graveyard] {
         s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
@@ -1217,7 +1215,7 @@ fn proxy_protects_the_next_cast_and_plan_counts_only_noncreature_casts() {
             .as_deref()
             .unwrap_or_default()
             .iter()
-            .find(|effect| effect.effect.modification == "CantBeCountered");
+            .find(|effect| effect.effect.modification == "GrantStatic");
         if expected == ZoneType::Battlefield {
             InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
             assert_eq!(
@@ -9482,6 +9480,7 @@ fn titanbones_discard_trigger_is_one_discard_event_by_subject() {
                 whose: Actor::You,
                 predicate: CardPredicate::default(),
                 except_from: None,
+                per: managym_state::ability::Per::Object,
             },
             intervening_if: None,
             program: vec![Effect::gain_life(100)].into(),

@@ -6,8 +6,52 @@ from pathlib import Path
 
 import pytest
 
-from conformance import authored_match_parity
+from conformance import authored_match_parity, authority_probe
 from conformance.authored_match_parity import ParityDivergence, verify_receipt
+from manabot.semantic.learning import TOKEN_KINDS
+from managym import EventEntityKindEnum
+
+
+def test_viewer_receipt_uses_keys_for_catalog_joins(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def viewer_state(definition: int) -> dict:
+        return {
+            "agent": {
+                "known_hand": {str(definition): 1},
+                "known_library": {"0": definition},
+                "combat_damage_sources": [[definition, True], [None, False]],
+            },
+            "agent_cards": [{"id": 7, "registry_key": definition}],
+            "stack_objects": [{"source_card_registry_key": -1}],
+            "recent_events": [
+                {
+                    "target_kind": int(EventEntityKindEnum.DEFINITION),
+                    "target_id": definition,
+                    "source_kind": int(EventEntityKindEnum.OBJECT),
+                    "source_id": 7,
+                }
+            ],
+            "shared_effects": [
+                {
+                    "source_registry_key": definition,
+                    "program": [
+                        [TOKEN_KINDS["definition_ref"], definition],
+                        [TOKEN_KINDS["integer"], 7],
+                    ],
+                }
+            ],
+        }
+
+    monkeypatch.setattr(authority_probe, "definition_keys", lambda: {7: "lea.island"})
+    original = authored_match_parity._stable_viewer_state(viewer_state(7))
+    monkeypatch.setattr(
+        authority_probe, "definition_keys", lambda: {7: "lea.forest", 8: "lea.island"}
+    )
+    assert authored_match_parity._stable_viewer_state(viewer_state(8)) == original
+    assert original["recent_events"][0]["target_id"] == "lea.island"
+    assert original["recent_events"][0]["source_id"] == 7
+    assert original["agent_cards"] == [{"id": 7, "registry_key": "lea.island"}]
 
 
 def test_checked_authored_match_parity_receipt() -> None:

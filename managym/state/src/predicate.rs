@@ -3,7 +3,7 @@
 // blocking restrictions, and zone counting (no scattered string compares).
 
 use super::card::{CardType, CardTypes, Keyword, PrintedCharacteristics};
-use super::game_object::ObjectKind;
+use super::game_object::{ObjectKind, PlayerId};
 use super::mana::Color;
 use super::permanent::{CounterKind, EntryChoice, Parity};
 
@@ -53,6 +53,8 @@ pub struct PredicateSource<'a> {
     pub legendary_name_you_control: Option<&'a dyn Fn(&str) -> bool>,
     /// The asking source's current power, when it is on the battlefield.
     pub power: Option<i32>,
+    /// The asking source's controller ("you"), when it has one.
+    pub controller: Option<PlayerId>,
 }
 
 impl SourceRelation {
@@ -179,6 +181,10 @@ pub struct CardPredicate {
     /// Has no abilities after continuous effects are applied (CR 113.12, 613.1f).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_abilities: bool,
+    /// A face-up card with flashback (CR 702.34). Only cards outside the
+    /// battlefield can match: a permanent never has flashback to use.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_flashback: bool,
     /// Even mana value includes zero and uses the chosen X on the stack (CR 202.3e).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub even_mana_value: bool,
@@ -220,6 +226,16 @@ pub struct CardPredicate {
     /// matching refuses it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub dealt_damage_this_turn: bool,
+    /// "that dealt damage this turn" (CR 120.2): the permanent dealt positive
+    /// damage this turn. Distinct from `dealt_damage_this_turn`, which means
+    /// it was dealt damage.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_dealt_damage_this_turn: bool,
+    /// "that you've put one or more +1/+1 counters on this turn" (CR 122.6):
+    /// the permanent's controller put a counter of this kind on this exact
+    /// appearance, entry counters included, even if it has since left.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub counter_put_by_you_this_turn: Option<crate::permanent::CounterKind>,
     /// "Equipped" (CR 301.5c): a battlefield permanent with an Equipment
     /// attached to it. Only battlefield permanents carry attachments.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -281,6 +297,7 @@ impl CardPredicate {
                 subtypes_any: _,
                 colors_any,
                 no_abilities: false,
+                has_flashback: false,
                 even_mana_value: false,
                 supertype: None,
                 any_of: _,
@@ -295,6 +312,8 @@ impl CardPredicate {
                 max_power: None,
                 attacked_this_turn: false,
                 dealt_damage_this_turn: false,
+                has_dealt_damage_this_turn: false,
+                counter_put_by_you_this_turn: None,
                 equipped: false,
                 min_mana_value: None,
                 max_mana_value: None,
@@ -454,7 +473,9 @@ impl CardPredicate {
 
     /// Whether matching needs the asking ability's source object.
     pub fn reads_source(&self) -> bool {
-        self.source_relation.is_some() || self.children().any(Self::reads_source)
+        self.source_relation.is_some()
+            || self.counter_put_by_you_this_turn.is_some()
+            || self.children().any(Self::reads_source)
     }
 
     /// Whether matching compares power, here or in a nested predicate.
@@ -577,12 +598,15 @@ impl CardPredicate {
                 && !p.attacking_alone
                 && !p.attacked_this_turn
                 && !p.dealt_damage_this_turn
+                && !p.has_dealt_damage_this_turn
+                && p.counter_put_by_you_this_turn.is_none()
                 && !p.equipped
                 && !p.tapped
                 && !p.entered_this_turn
                 && (!p.from_battlefield_this_turn || arrival.from_battlefield_this_turn)
                 && (!p.put_into_graveyard_this_turn || arrival.put_into_graveyard_this_turn)
                 && (!p.no_abilities || !object.has_abilities())
+                && (!p.has_flashback || object.has_flashback())
                 && (!p.even_mana_value || mana_value.is_multiple_of(2))
                 && p.keyword.is_none_or(|k| object.keywords.has(k))
                 && p.min_toughness
@@ -665,6 +689,7 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             power: None,
+            controller: None,
         });
         let printing = PrintedCharacteristics::default();
         let matches =
@@ -761,6 +786,7 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             power: None,
+            controller: None,
         };
         CardPredicate::default()
             .with_source(SourceRelation::SharesNoLandTypeWithYourLands)
@@ -779,6 +805,7 @@ mod tests {
             exiled_card_types: None,
             legendary_name_you_control: None,
             power: None,
+            controller: None,
         })));
         if !cfg!(debug_assertions) {
             assert!(!matches(&predicate, ObjectKind::Card, false));

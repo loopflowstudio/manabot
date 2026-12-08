@@ -5,9 +5,9 @@ from dataclasses import replace
 from pathlib import Path
 
 from etude.checkpoints import CheckpointRecord, PolicyKey
-from etude.controller.declarations import read_training_jobs
 from etude.eval.records import CheckpointPlayer, Code, checkpoint_player
 from etude.jobs import Checkpoints, ExperimentState, TrainingRunSummary
+from etude.reconciler.declarations import read_training_jobs
 from etude.records import ArtifactRef
 import pytest
 

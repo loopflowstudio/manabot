@@ -125,6 +125,11 @@ keeps the slot. Every viewer sees an empty card reference when a card enters
 face down, leaves the battlefield face down for hand or library, or enters hand
 from outside the game.
 
+When a face-down permanent moves to hand, library, or face-down exile after
+replacement effects, a single `CARD_REVEALED` row precedes `CARD_MOVED` (CR
+708.9). It identifies the owner and gives `(DEFINITION, definition_id, -1)` as
+its source. For a public destination, `CARD_MOVED` shows the card face up.
+
 For example, when both seats mulligan, seat 1 sees seat 0 bottom one card.
 
 ```python
@@ -441,8 +446,13 @@ Native knowledge retains public hand minima and exact card definitions at
 library positions counted from the top. Each player has an opponent-visible
 and an owner-visible position map. Inspection and chosen ordering record only
 what that viewer sees. A draw shifts known positions; a known top card drawn
-into hand becomes a hand minimum. A shuffle or an unspecified private reorder
-forgets the affected order. Public and private maps independently retain ten
+into hand becomes a hand minimum. A card whose printing is public as it enters
+a hidden zone likewise keeps that knowledge at its destination: bouncing a
+face-up creature or a manifested permanent (CR 708.9) to hand increments its
+owner's `known_hand` minimum by one, and putting it into a library records its
+placed position in `known_library`. A shuffle or an unspecified private reorder
+forgets the affected order while `known_decklist` retains any revealed printing.
+Public and private maps independently retain ten
 positions: eight nearest the top and two nearest the bottom among known facts.
 The owner reads their union, so private retention cannot erase a public fact.
 
@@ -1393,7 +1403,7 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   instead. `TriggerSubject::matching(Actor::Opponent, CardPredicate::creature(), false)`
   matches a creature an opponent controls. The subject uses the same
   `Whose` restriction as `ObjectClause`, static and entry scopes, and
-  graveyard and connive replacements.
+  damage, graveyard and connive replacements.
   Object events include
   `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`,
   `Blocks { subject, attacker }`, `BecomesBlocked { subject, by }`,
@@ -1807,7 +1817,7 @@ let target = TargetSpec::permanent_you_control(CardPredicate {
 let clause = Effect::another_target(target, |spec| {
     vec![Effect::until_end_of_turn(
         ObjectSelector::Target(spec),
-        Modification::CantBeBlocked,
+        Modification::Restriction(Restriction::CantBeBlocked),
     )]
 });
 ```
@@ -1853,8 +1863,6 @@ The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests
   reads within the placed clauses and outside `ForEachTarget`.
 - Reserve the triggering-context fallback in `CounterUnlessPays` for Ward.
   A spell or activation using it needs one mandatory stack target.
-- Give `TargetCreaturesDealPowerDamageToLastTarget` two requirements with
-  exactly one target in the second.
 - At most one mandatory later clause may depend on an earlier one.
   A mandatory `DistinctFromEarlier` clause requires every earlier clause
   to have a minimum of at most one.
@@ -1871,8 +1879,9 @@ Attachment, spell and combat relations have their own variants.
 [Scope types](../managym/state/src/card.rs)
 
 Entry replacements check the entering object's prospective controller and
-characteristics (CR 614.12). Every “enters tapped” rule uses
-`ReplacementEffect::EntersTapped { on: EntryScope }` rather than a static
+characteristics (CR 614.12). Every “enters tapped” or “enters untapped” rule
+uses `ReplacementEffect::EntersTapped { on: EntryScope }` or
+`ReplacementEffect::EntersUntapped { on: EntryScope }` rather than a static
 ability:
 
 ```rust
@@ -1887,6 +1896,11 @@ ReplacementEffect::EntersTapped {
 // Radiant Restraints: creatures entering under the enchanted player enter tapped (CR 303.4).
 ReplacementEffect::EntersTapped {
     on: EntryScope::enchanted_player(CardPredicate::creature()),
+}
+
+// The Wandering Minstrel: lands you control enter untapped.
+ReplacementEffect::EntersUntapped {
+    on: EntryScope::other_you_control(CardPredicate::card_type(CardType::Land)),
 }
 ```
 
@@ -1912,6 +1926,7 @@ creature entering under your control a copy of Essence.
 [Orb of Dreams](../managym/cards/src/bok.rs) ·
 [Authority of the Consuls](../managym/cards/src/kld.rs) ·
 [Radiant Restraints](../managym/cards/src/vow.rs) ·
+[The Wandering Minstrel](../managym/cards/src/fin.rs) ·
 [Giada](../managym/cards/src/psnc.rs) ·
 [Essence of the Wild](../managym/cards/src/isd.rs)
 
@@ -1958,16 +1973,78 @@ normally and spell copies still cease to exist rather than being exiled
   restricts controller, a card in a zone without a controller (such as a hand
   or library) falls back to its owner (CR 108.4a).
 
-Use `ReplacementEffect::ExileIfWouldDie` for “would die, exile it instead”
-(CR 700.4). While the source is on the battlefield, `whose` checks the dying
-permanent's owner and controller. Head of the Hunt uses
-`CardPredicate::creature()` to include opposing creature tokens. Its `then`
-creates a reflexive trigger only when the creature reaches exile (CR 603.12).
-The Darkness Crystal excludes tokens with `CardPredicate::nontoken()`, links
-the exiled card to itself (CR 607.2a), and grants life during the move
-(CR 614.6).
+Use `ReplacementEffect::ExileIfWouldDie` for a permanent's printed “would die,
+exile it instead” watcher over other permanents (CR 700.4). While the source is
+on the battlefield, `whose` checks the dying permanent's owner and controller.
+Head of the Hunt uses `CardPredicate::creature()` to include opposing creature
+tokens. Its `then` creates a reflexive trigger only when the creature reaches
+exile (CR 603.12). The Darkness Crystal excludes tokens with
+`CardPredicate::nontoken()`, links the exiled card to itself (CR 607.2a), and
+grants life during the move (CR 614.6). For a duration-limited “if that
+creature would die this turn, exile it instead” effect on the affected
+permanent, wrap `ReplacementEffect::GraveyardInstead { what:
+GraveyardMover::ThisPermanent, to: Redirect::Exile }` in
+`Modification::Replacement` (`Modification::ExileIfWouldLeave` remains on
+`Modification` for unearth's leave-to-any-zone replacement, CR 702.84a).
 
 [Necrodominance](../managym/cards/src/mh3.rs) · [Dryad Militant](../managym/cards/src/prtr.rs) · [The Darkness Crystal](../managym/cards/src/fin.rs) · [Head of the Hunt](../managym/cards/src/hob.rs)
+
+### Damage replacements
+
+`ReplacementEffect::ModifyDamage` filters a proposed damage event by source,
+recipient and combat status before applying its transform (CR 614.1, 615.1).
+For example, Twinflame Tyrant doubles damage from sources you control to an
+opponent or a permanent they control.
+
+```rust
+ReplacementEffect::ModifyDamage {
+    source: DamageSource::controlled_by(Actor::You),
+    recipient: DamageRecipient::player_or_their_permanents(Actor::Opponent),
+    combat: None,
+    transform: DamageTransform::Double,
+}
+```
+
+`DamageSource::This` matches the replacement source. `Attached` matches its
+current host. `matching(whose, predicate)` reads ownership, control and card
+characteristics the same way as a damage trigger, including last known
+information for a departed permanent and the face a spell was cast as.
+
+For damage recipients, `Actor` selects players and `Whose` independently
+selects permanents by owner and controller. `another` excludes the replacement
+source from the permanents. Crystal Barricade uses
+`DamageRecipient::permanents(Whose::controlled_by(Actor::You), CardPredicate::creature(), true)`
+for other creatures you control. Ancient Adamantoise uses
+`player_or_permanents` to include its controller alongside other permanents
+they control. [Crystal Barricade and Twinflame Tyrant](../managym/cards/src/fdn.rs) · [Ancient Adamantoise](../managym/cards/src/fin.rs)
+
+### Continuous restrictions, replacements, and player statics
+
+A temporary restriction or replacement applies from its holder. For Fleeting
+Flight, `DamageRecipient::This` is the protected creature, even if it loses
+all abilities. For Lightning, Army of One, `Actor::You` is the player affected
+by its damage-doubling record.
+
+| Rule kind | Printed / static form | Duration-limited continuous form |
+| --- | --- | --- |
+| Permanent restriction (all 16 `Restriction` kinds, including `MustBeBlockedByAllAble`) | `StaticAbility::restriction(scope, Restriction::*)` | `Modification::Restriction(Restriction::*)` |
+| Replacement or prevention | Damage, graveyard, tokens, and battlefield entry through `PrintedCharacteristics.replacement_effects` | Damage, graveyard, tokens, and own-entry counters through `Modification::Replacement(Box<ReplacementEffect>)` |
+| Player-affecting static rule (`CantCast`, `AdditionalLandPlay`, `MaxHandSize`, etc.) | `StaticAbility::PlayerHas { who, modification, condition }` (`StaticAbility::controller_has` for `Actor::You`) | `Effect::ApplyContinuous` on a player selector |
+| State-based action exemption (`LegendRule`, `ZeroLoyalty`) | `StaticAbility::continuous(scope, condition, vec![Modification::StateBasedActionDoesntApply(action)])` (Layer 6) | `Modification::StateBasedActionDoesntApply(action)` on a player or permanent |
+| Stack-only "can't be countered" (CR 113.6b) | `StaticAbility::CantBeCountered` | `Modification::GrantStatic(Box::new(StaticAbility::CantBeCountered))` |
+
+`PlayerHas.condition` reads the source's controller. For “during your turn,
+your opponents can't cast spells,” the prohibition applies on that controller's
+turn, and `who: Actor::Opponent` selects the affected seat. Use
+`StaticAbility::Continuous` for modifications applied in a layer.
+
+Observations and Experience v1 use the inner rule's name as the record's
+`modification` key (for example, `CantBeBlocked` or `ModifyDamage`). Academy
+uses the optional `description` for display. The enum contract guards name
+collisions, and the checkpoint vocabulary records historical names.
+[Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs)
+
+[Fleeting Flight](../managym/cards/src/fdn.rs) · [Lightning, Army of One](../managym/cards/src/fin.rs) · [Void Winnower](../managym/cards/src/bfz.rs) · [Rites of Flourishing](../managym/cards/src/fut.rs) · [Theorist's Proxy](../managym/cards/src/fra.rs)
 
 ### Play permissions
 
@@ -2031,19 +2108,41 @@ Effect::GrantPlay {
   its controller cast the exiled card during their turn with flash and mana
   of any type. Prepared follows the source's current controller.
   `WhileSourceFunctions` also requires a phased-in source with its abilities.
-  `FaceDownExile` controls who can see a face-down card.
+  `FaceDownExile` records who may look at an exiled card. Use
+  `Effect::exile_face_down_to_look_at` with `ExileViewer::You` for Jacob
+  Hauken or `ExileViewer::SourceController` for Hideaway. Hideaway grants
+  access to the resolving player and each controller of that source while
+  the card is exiled. Each viewer retains access if control changes or the
+  source leaves (CR 702.75a, 406.3).
+  [Comprehensive Rules](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
 - **Faces and costs.** `FrontOnly` excludes Adventures, Omens, back faces and
   cleaved casts. `TransformedBack` admits the back face of a transforming
   card. Only `PlayCost::Normal` allows another alternative cost, including
   cleave (CR 118.9a). A card without a mana cost needs a payable alternative.
   A hand-only casting restriction still permits non-hand land plays.
+- **Flash and land timing.** After Scout's Warning resolves, you can play
+  Dryad Arbor whenever you have priority on your turn and a land play left,
+  including in the end step or with a spell on the stack. At any timing, this
+  special action spends a land play and the flash grant without using the stack
+  (CR 702.8a, 305.1–3, 116.2a). Printed `Keyword::Flash` and
+  `PlayTerms { play_lands: true, flash: true }` also allow land plays at instant
+  timing. `StaticAbility::CastSpellsAsThoughFlash` applies only to spells
+  (CR 305.9). [Scout's Warning and Dryad Arbor](../managym/cards/src/fut.rs)
 - **Keywords.** Author flashback, disturb and foretell by name. Flashback and
   disturb expand to a static permission. Foretell is a hand special action
   that grants a later cast from exile. Use
   `PlayTerms::flashback(PlayCost::OwnManaCost)` to grant flashback at the
   spell's mana cost. The public `flashback` flag on a grant or stack spell
-  records exile on leaving the stack. Resolution-time casting uses
+  records exile on leaving the stack.
+- **Resolution casting.** Casting during resolution uses
   `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
+  Use `CastFrom::Objects` for exact cards in exile or a graveyard. Scene and
+  execution text read each card's live zone. For linked exile (CR 607),
+  `CastFrom::ExiledWithSource { owner }` filters by owner relative to the
+  caster. Boiling Rock Rioter uses `Actor::You` for “cards you own.”
+  Clive's Hideaway uses `Actor::AnyPlayer`, so a new controller with four
+  legendary creatures can play the former controller's card.
+  [Boiling Rock Rioter](../managym/cards/src/tla.rs) · [Clive's Hideaway](../managym/cards/src/fin.rs)
 
 ### Cost modifications
 
@@ -2068,7 +2167,11 @@ CostModification::increase(
 
 Training Grounds reduces the cost of activated abilities of creatures you
 control by `{2}`, without reducing the mana in that cost below one mana
-(`{2}{U}` becomes `{U}`; `{2}` becomes `{1}`).
+(`{2}{U}` becomes `{U}` and `{2}` becomes `{1}`). Apply the reduction after
+substituting the announced X (CR 602.2b, 601.2b, 601.2f). For `{X}{B}{B}`,
+a pool of `{3}{B}{B}` offers X from 0 through 5. Choosing 5 spends all five
+mana and the ability resolves with X = 5. For `{X}` alone, X = 0 costs
+nothing and X from 1 through 3 costs one mana.
 
 ```rust
 CostModification::reduce_with_floor(CostSubject::activated(CardPredicate::creature()), 2, 1)
@@ -2127,8 +2230,10 @@ ActivatedAbilityDefinition {
   every applicable `Increase` first, then reductions — the object's own
   (`CostSubject::This`, including `ActivationRestrictions::power_up`), then
   battlefield reductions (each clamped by its `minimum_mana`), then
-  target-dependent reductions once targets are chosen. With Thalia, Guardian
-  of Thraben (`{1}` tax) and Geist of Saint Thalia (`{1}` generic reduction)
+  target-dependent reductions once targets are chosen. For battlefield
+  activations, untargeted reductions apply to fixed costs during characteristic
+  finalization and to `{X}` costs at announcement. With Thalia, Guardian of
+  Thraben (`{1}` tax) and Geist of Saint Thalia (`{1}` generic reduction)
   on a `{R}` noncreature spell, `{R}` rises to `{1}{R}` and drops back to
   `{R}`; with Thalia and Aang, Master of Elements (`{W}{U}{B}{R}{G}`
   reduction), `{R}` rises to `{1}{R}` and drops to `{0}` as the unused colors
@@ -2138,7 +2243,8 @@ ActivatedAbilityDefinition {
 - **Boundaries and validation.** Rules outside CR 601.2f / 602.2b / 606.5
   stay outside `CostModification`: mana-spending permissions
   (`StaticAbility::SpendAnyManaToCast` and `PlayTerms.spending`, CR 601.2h),
-  attack taxes (`StaticAbility::AttackTax`, CR 508.1d), granted payment
+  life-for-mana payment substitution (`StaticAbility::PayLifeForMana`, CR
+  118.3), attack taxes (`StaticAbility::AttackTax`, CR 508.1d), granted payment
   keywords (`StaticAbility::SpellsHave`), and the once-per-object
   `ActivationRestrictions::power_up` keyword. The catalog definition test
   rejects any `CostModification` combination the pricing fold does not
@@ -2173,14 +2279,68 @@ player columns represent four classes exactly (Lesson spells, Lesson or Shrine
 spells, Ally spells or abilities, and Powerstone mana). Other restrictions
 appear in `pooled_mana_classes` facts.
 
+### Phyrexian mana and life-for-mana substitution
+
+`ManaCost::parse` accepts monocolored Phyrexian mana symbols (`{W/P}`, `{U/P}`,
+`{B/P}`, `{R/P}`, `{G/P}`, CR 107.4f), and `StaticAbility::PayLifeForMana {
+color }` lets its controller pay 2 life for each mana symbol of that color in
+any cost. K'rrik, Son of Yawgmoth ([`managym/cards/src/c19.rs`](../managym/cards/src/c19.rs))
+uses both:
+
+```rust
+mana_cost: Some(ManaCost::parse("{4}{B/P}{B/P}{B/P}")),
+statics: vec![StaticAbility::PayLifeForMana { color: Color::Black }],
+```
+
+K'rrik has mana value 7, is black, and contributes 3 to devotion to black even
+when all three `{B/P}` pips are paid with life (CR 202.2, 202.3, 700.5). With
+four Plains, three Swamps and 20 life, its caster can pay `{4}{B}{B}{B}` (0
+life), `{4}{B}` plus 4 life, `{4}` plus 6 life, or any mix. Once K'rrik is on
+the battlefield, its controller may pay 2 life for any `{B}` pip — or the `{B}`
+half of a `{B/R}` or `{2/B}` hybrid cost — across spell casts, activated
+abilities, mana abilities, resolution payments (such as ward or turning face
+up) and attack taxes; generic `{1}` and colorless `{C}` pips still require mana.
+
+- **Characteristics and serialization.** `ManaCost.phyrexian` holds five counts
+  in WUBRG order (`[0, 0, 3, 0, 0]` for K'rrik). Each pip adds 1 to
+  `mana_value`, adds its color to the object's colors, counts once toward
+  devotion, and can be convoked by a creature of that color. Generic reductions
+  never reduce Phyrexian pips (CR 118.7). Observation JSON omits `phyrexian`
+  when all counts are zero (and defaults an absent field in historical JSON to
+  `[0, 0, 0, 0, 0]`); Python exposes it as `ManaCost.phyrexian: list[int]`.
+  `phyrexian_any` counts pips payable with any mana or 2 life and defaults to
+  zero. Payment prompts display them as `{P}`.
+- **Static rule (`StaticAbility::PayLifeForMana { color }`).** Functions on the
+  battlefield for its controller and obeys Layer 6 ability loss, phasing and
+  control changes. Because it changes how a pip may be paid rather than
+  modifying the cost (CR 118.3), it does not reduce mana value or interact with
+  `CostModification` floors.
+- **Timing and life checks.** Paying 2 life for a pip requires at least 2 life
+  and a life total that can change (CR 119.4, 119.8); paying down to 0 life is
+  legal, with state-based actions checked after the payment completes. Choosing
+  `"Pay 2 life for {B/P}"` (or `{B}` / `{B/R}`) removes that pip and adds 2 to
+  the payment's deferred life cost without closing mana abilities, then deducts
+  the life at completion (CR 601.2h) onto `PaymentReceipt.life` rather than
+  `SpentMana`. Sacrificing K'rrik during a CR 601.2g mana ability revokes
+  `PayLifeForMana` before completion; sacrificing K'rrik as part of the spell's
+  own CR 601.2h cost remains legal.
+- **Spending relaxations and scope limits.** Under "spend mana as though it
+  were mana of any color/type" grants (`StaticAbility::SpendAnyManaToCast` /
+  `PlayTerms.spending`), Phyrexian pips and colors covered by `PayLifeForMana`
+  keep their 2-life option alongside any-mana payment. Pricing locks in that
+  option for the converted pips, even if K'rrik leaves during mana production.
+  Two-color hybrid Phyrexian symbols (`{G/W/P}`, etc.) and colored cost
+  reductions over Phyrexian pips are not modeled.
+
 ### Maximum hand size
 
-Use `Modification::MaxHandSize` in `StaticAbility::ControllerHas` on a
-permanent, or in a continuous effect on a player. The engine applies both
-in timestamp order starting at seven. Necrodominance sets the limit to five,
-Inspired Idea adjusts a finite limit by −3, and Proft's Eidetic Memory makes
-it unlimited. A later setting establishes a new finite limit. The engine
-clamps the final finite result at zero.
+Use `Modification::MaxHandSize` in `StaticAbility::PlayerHas` (via
+`StaticAbility::controller_has` for `Actor::You`) on a permanent, or in a
+continuous effect on a player. The engine applies both in timestamp order
+starting at seven. Necrodominance sets the limit to five, Inspired Idea adjusts
+a finite limit by −3, and Proft's Eidetic Memory makes it unlimited. A later
+setting establishes a new finite limit. The engine clamps the final finite
+result at zero.
 
 ### Layer 6 keyword timestamps
 
@@ -2357,7 +2517,7 @@ StaticAbility::restriction(StaticScope::This, Restriction::CantBlock)
 // Blood Hypnotist's trigger: "Target creature can't block this turn."
 Effect::until_end_of_turn(
     ObjectSelector::Target(TargetSpec::creature()),
-    Modification::CantBlock,
+    Modification::Restriction(Restriction::CantBlock),
 )
 
 // Wanderlight Spirit: "This creature can block only creatures with flying."
@@ -2376,15 +2536,16 @@ Wanderlight Spirit remains an eligible blocker, omits the unconditional
 
 | Meaning | Authoring form | Eligibility & permanent details |
 | --- | --- | --- |
-| Unconditional static "can't block" | `StaticAbility::restriction(scope, Restriction::CantBlock)` (or `StaticRestriction { ..., unless: Some(...) }`) | Evaluated in the layer board; excludes from `eligible_blockers` and reports `PermanentRestriction::CantBlock` (`source: None` for own static, source name for external statics such as Void Winnower). |
-| Duration-limited "can't block [duration]" | `Effect::ApplyContinuous` with `Modification::CantBlock` | Shares the unconditional prohibition path until its `EffectDuration` expires; deduplicated per permanent in `permanent_details` so an own static plus `Modification::CantBlock` emits one own `CantBlock` entry without hiding external sources. |
+| Unconditional static "can't block" | `StaticAbility::restriction(scope, Restriction::CantBlock)` (or `StaticRestriction { ..., unless: Some(...) }`) | Evaluated through the shared restriction evaluator alongside effect records; excludes from `eligible_blockers` and reports `PermanentRestriction::CantBlock` (`source: None` for own static, source name for external statics such as Void Winnower). |
+| Duration-limited "can't block [duration]" | `Effect::ApplyContinuous` with `Modification::Restriction(Restriction::CantBlock)` | Shares the same `Restriction` type and evaluator until its `EffectDuration` expires; deduplicated per permanent in `permanent_details` so an own static plus a `Modification::Restriction(Restriction::CantBlock)` record emits one own `CantBlock` entry without hiding external sources. |
 | Attacker-specific "can't block [predicate]" | `StaticAbility::BlockRestriction(BlockRestriction::CantBlock(predicate))` with a nonempty `CardPredicate` | Checked per attacker–blocker pair only; leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
 
 The catalog test rejects empty `CardPredicate::default()` in both
 `BlockRestriction::CantBlock` and `BlockRestriction::CantBeBlockedBy`. Use
 `StaticAbility::restriction(scope, Restriction::CantBlock)` for unconditional
 "can't block" and `StaticAbility::restriction(scope, Restriction::CantBeBlocked)`
-for unconditional "can't be blocked".
+for unconditional "can't be blocked" (or wrap either `Restriction` in
+`Modification::Restriction` for a duration-limited effect).
 
 ### Block triggers and effect-added blockers
 
@@ -2498,6 +2659,14 @@ public object reference. Spells already targeting it still target the same
 permanent. A subsequent token copy sees the revealed creature, including its
 back face when it can transform.
 
+When Unsummon returns a manifested Gray Ogre to hand, both players learn its
+printing. The owner's `known_hand` minimum for Gray Ogre increases by one.
+The opponent sees no hand slot for it. [Recent events and hidden-zone moves](#recent-events-and-hidden-zone-moves)
+
+At game end, each owner reveals their remaining face-down permanents, including
+phased-out ones (CR 708.9). Each emits `CARD_REVEALED` and stays face down.
+Hands, libraries, and face-down exile keep their usual visibility.
+
 In the experimental Scene input, the resolving spell links to the inspected
 cards in library order. Each offer points to the card that will enter face down
 and records that the other card goes to the graveyard. The battlefield node
@@ -2505,7 +2674,8 @@ records `face_down` and effective `power` and `toughness` from the layered view
 (and, when `card_frames` is enabled, `is_creature` and public `+1/+1` counters,
 while `mana_value`, other card types, `is_legendary`, and evergreen keywords
 stay zero while concealed). Only a viewer entitled to see the concealed
-printing gets its definition.
+printing gets its definition during play. In terminal observations, both viewers
+receive its `registry_key` while `face_down` remains true.
 
 Esper Origins illustrates a zone change with a different face up. Cast it from hand
 to surveil two and gain two life. Cast it from your graveyard for its flashback
@@ -2776,8 +2946,9 @@ price when it is already determined. Chandra, Torch of Defiance's decline
 offer shows the two damage dealt to each opponent. Bilbo, Thief in the Night
 offers Spew Flame at its reduced price and keeps the exile replacement
 visible through targeting, payment, and stacking. Boiling Rock Rioter
-offers only eligible Allies linked to the Rioter whose attack triggered the
-cast, even if another Rioter has exiled its own Allies. Declining Bilbo's or
+offers only eligible Allies owned by its current controller and linked to the
+Rioter whose attack triggered the cast, even if another Rioter has exiled its
+own Allies or control of the Rioter changed. Declining Bilbo's or
 the Rioter's offer leaves the card in the zone it would have been cast from.
 
 Volcanic Torrent’s cascade stops at the first nonland card with mana value
@@ -3283,14 +3454,13 @@ name choices keep a public name literal so printings with identical rules text
 self-play retains the chooser's native decision with the sampled action and its
 behavior probability. Flat
 tables hold nodes, answer edges, native action metadata, and interned
-programs. Because no stochastic identity dropout runs during forward passes,
-a saved Scene policy reproduces its collection log-probabilities and value in
-both training and evaluation modes at fixed weights and precision. Each
-collection scope, loaded evaluator, scalar player, and Academy session caches
-its own pooled printing vectors at fixed weights, device, and precision.
-Collection discards those vectors before the optimizer updates the policy.
-Cache misses and learner minibatches use the same printed-program encoder
-and pooling, with gradients retained for the learner.
+programs. Each collection scope, loaded evaluator, scalar player and Academy
+session caches card-rules vectors at fixed weights, device and precision.
+The encoder processes all cache misses in one pass. Collection discards its
+cache before the optimizer step. The learner recomputes the vectors with
+gradients. Scene uses no stochastic identity dropout, so at fixed weights and
+precision both training and evaluation reproduce collection log-probabilities
+and values within batching tolerance.
 
 Scene applies the same action capacity as v11. A first-legal prefix keeps
 the engine's original indexes, and the native action kinds determine the
@@ -3638,6 +3808,12 @@ For Deadly Precision, Scene shows the choice of an added {4} or a sacrifice
 before the caster chooses a target. If the caster chooses the sacrifice cost,
 the payment prompt points to each eligible artifact or creature. The chosen
 permanent stays reserved on the battlefield until the casting cost is paid.
+Return-to-hand costs reserve chosen permanents on the battlefield the same way.
+When a sacrifice or return-to-hand cost requires more than one permanent, Scene
+and text payment views report how many remain (`sacrifices remaining` /
+`returns remaining`) and link each reserved permanent to the announced spell or
+ability (`sacrificed` / `returned`) until the payment completes; once returned,
+hidden cards in hand are not linked on the stack.
 
 For Countersculpt, Scene shows the choice of beholding a Jace or paying
 {1} before targeting. The behold prompt distinguishes choosing a Jace on

@@ -9,7 +9,7 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        ManaAbility, PrintedCharacteristics,
+        ManaAbility, PrintedCharacteristics, Restriction, StaticAbility,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
@@ -28,6 +28,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         izzet_guildgate(),
         rakdos_guildgate(),
         selesnya_guildgate(),
+        chromatic_lantern(),
     ]
 }
 
@@ -179,11 +180,36 @@ fn rogues_passage() -> CardDefinition {
                 mana_cost: ManaCost::parse("{4}"),
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature()),
-                    Modification::CantBeBlocked,
+                    Modification::Restriction(Restriction::CantBeBlocked),
                 )],
                 ..Default::default()
             }],
             text_box: "{T}: Add {C}.\n{4}, {T}: Target creature can't be blocked this turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn chromatic_lantern() -> CardDefinition {
+    let text_box = "Lands you control have \"{T}: Add one mana of any color.\"\n{T}: Add one mana of any color.";
+    CardDefinition {
+        key: "rtr.chromatic_lantern",
+        scryfall_id: "57f4e0f0-13d1-43ed-8d95-13cff94a26e7",
+        printed: PrintedCharacteristics {
+            name: "Chromatic Lantern".into(),
+            mana_cost: Some(ManaCost::parse("{3}")),
+            types: CardTypes::new([CardType::Artifact]),
+            statics: vec![StaticAbility::GrantsAnyColorManaAbility(CardPredicate {
+                card_type: Some(CardType::Land),
+                ..Default::default()
+            })],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::any_color_mana()],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

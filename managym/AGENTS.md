@@ -9,12 +9,12 @@
   ```
   Extract the matching interpreter `.so` into `managym/` and replace atomically (`mv`) to avoid macOS codesign `SIGKILL`.
 - Check Python bindings without linking via `cargo check -p managym --features python` (maturin supplies macOS Python linker flags).
-- Always validate Rust changes in debug (`CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 --ignore-default-filter`; `-j` aliases test threads, not build jobs): `debug_assert!` compiles out of release builds.
+- Validate Rust changes in debug (`cargo nextest run --profile ci --ignore-default-filter` with the concurrency flags above); `-j` aliases test threads, not build jobs.
 - Match Cargo package selection when comparing local release benchmarks: workspace default members enable `fixtures`, whereas `-p managym` uses only package defaults.
 
 ## Decisions, replay, and observations
 
-- Surface broken runtime invariants as `Result<_, AgentError>` (with optional `debug_assert!` for local failures), never `expect`/`panic!` that kills a Python training worker.
+- Return broken runtime invariants as `Result<_, AgentError>` (optional `debug_assert!`), never `expect`/`panic!`.
 - `active_player` is turn owner; `Decision`/`Action.player()` is rules owner; `ActionSpace.player` (resolved once in `publish_action_space`) is chooser — read it directly, never remap.
 - Give fixtures distinguishable objects for live choices (trivial skipping folds a single offer); use `combat_priority_setup` for combat priority windows under trivial skipping.
 - Inside `ForPlayer`, the resolving spell/ability keeps its controller across nested choices; discard replacements check that controller, including resolution-paid discards.
@@ -37,8 +37,9 @@
 
 - Stay under `flow/game.rs` `size_of` ceilings by boxing cold fields (`Option<Box<...>>`), never hot tables like `ZoneManager.slots`.
 - Hold `ObjectId` for "that creature"/targets/events and `CardId` for ownership/"that card"; facts cross zone changes only as a `CarryOver` field citing its CR 400.7 sub-rule, never hand-copied.
-- Route internal `flow/` zone moves through `LatestAppearance` (`move_appearance` / `move_object_with_entry`) and object cessation through `cease_object`, keeping `DepartedObject` for LKI reads; call `capture_object_move` for other quiet zone transitions (including each meld component) so physical-copy capture stays continuous.
+- Keep dense numeric `CardDefId`s inside runtime hot loops; key external hashes, fixtures, receipts, and model/replay boundaries by stable card key and referenced definitions, and shard checked-in card metadata/rulings by set so unrelated card PRs never collide or shift IDs.
+- Route `flow/` zone moves through `LatestAppearance` (`move_appearance`/`move_object_with_entry`) and cessation through `cease_object` (keeping `DepartedObject` for LKI); call `capture_object_move` on other quiet transitions (including meld components).
 - Departed-source consumers read LKI and `source_base`/`source_face` provenance, never a later appearance's copy state; recorded spell/mill/discard predicates use `recorded_object_matches_predicate`.
-- Debug `TrackedState` revalidates the raw layer board and trigger index on the first read after a write. Combat declaration queues and declined lists do not count as writes and must never feed a layer, static, or trigger source.
+- Combat declaration queues and declined lists are not `TrackedState` writes and must never feed a layer, static, or trigger source.
 - Definition-derived statics on a source apply in definition order (e.g., Honest Work's loss before grant). Granted statics keep acquisition order when attachments renew timestamps ([Layer 6](../docs/engine.md#layer-6-keyword-timestamps)).
 - Any duration-bounded change ("until end of turn", etc.) is an `Effect::ApplyContinuous` record (`state/effect.rs`), never a new `Permanent` or `Player` field.

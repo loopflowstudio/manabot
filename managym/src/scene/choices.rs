@@ -26,7 +26,9 @@ use crate::{
             ActivatedTargeting, ActivationSource, DivisionParent, PendingChoice, SpellTargeting,
         },
         opening::{OpeningChoice, Stage as OpeningStage},
-        payment::{CostComponent, Operation, Payment, PaymentProgress, TapPayment, TapPip},
+        payment::{
+            CostComponent, CostPip, LifePayment, Operation, Payment, PaymentProgress, TapPayment,
+        },
         retarget::Retargeted,
         trigger::{PendingTrigger, TriggerPlacement},
     },
@@ -38,7 +40,7 @@ use crate::{
         payment::{How, Toward},
         permission::{LeaveStack, PlayKeyword},
         predicate::CardPredicate,
-        zone::ZoneType,
+        zone::{ZoneSet, ZoneType},
     },
 };
 use serde::Serialize;
@@ -54,12 +56,18 @@ fn pips(cost: &ManaCost) -> Result<Program, SceneReadError> {
         hybrid: &'a [[Color; 2]],
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         x: u8,
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        phyrexian: [u8; 5],
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        phyrexian_any: u8,
     }
     program(&Pips {
         cost: &cost.cost,
         mana_value: cost.mana_value,
         hybrid: &cost.hybrid,
         x: cost.x,
+        phyrexian: cost.phyrexian,
+        phyrexian_any: cost.phyrexian_any,
     })
 }
 
@@ -81,10 +89,25 @@ fn activation_program(
     Ok(body)
 }
 
-fn tap_payment(paid: TapPayment) -> Result<Program, SceneReadError> {
+fn life_payment(cost: &ManaCost, action: &Action) -> Result<Program, SceneReadError> {
+    let Action::ChooseMode { mode, .. } = action else {
+        return Err(unsupported(action));
+    };
+    let paid = LifePayment::for_mode(cost, *mode).ok_or_else(|| unsupported(action))?;
+    let mut text = program(&PaymentCost::Life(LifePayment::LIFE))?;
+    append_term(&mut text, pips(&cost.less(&paid.pip.remaining(cost)))?);
+    Ok(text)
+}
+
+fn tap_payment(paid: TapPayment, cost: &ManaCost) -> Result<Program, SceneReadError> {
     match paid.pip {
-        TapPip::Fixed { color } => program(&(paid.toward, color)),
-        TapPip::Hybrid { hybrid } => program(&(paid.toward, hybrid)),
+        CostPip::Fixed { color } => program(&(paid.toward, color)),
+        CostPip::Hybrid { hybrid } => program(&(paid.toward, hybrid)),
+        CostPip::Phyrexian { .. } | CostPip::PhyrexianAny { .. } => {
+            let mut text = program(&paid.toward)?;
+            append_term(&mut text, pips(&cost.less(&paid.remaining(cost)))?);
+            Ok(text)
+        }
     }
 }
 
@@ -103,6 +126,7 @@ fn resolution_costs(payment: &PaymentProgress) -> Result<Program, SceneReadError
                 Ok(PaymentCost::DiscardMatching(predicate.clone()))
             }
             CostComponent::Life(life) => Ok(PaymentCost::Life(*life)),
+            CostComponent::LifeForMana(_) => Ok(PaymentCost::Life(LifePayment::LIFE)),
             _ => Err(SceneReadError::projection("unknown resolving cost")),
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -263,35 +287,53 @@ impl<'game> Projection<'game> {
     ) -> Result<(), SceneReadError> {
         self.ask_term = Some(AskTerm::CastSpell);
         let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
-        let zone = match &offer.cards {
-            OfferedCards::Zone(zone) => *zone,
-            OfferedCards::Exiled(objects) => {
-                for object in objects {
-                    if let Some(&card) = self.cards.get(object) {
+        let zones = match &offer.cards {
+            OfferedCards::Zone(zone) => ZoneSet::single(*zone),
+            OfferedCards::Objects(objects) => {
+                let mut zones = ZoneSet::EMPTY;
+                for (object, zone) in self.game.live_cast_objects(objects) {
+                    zones = zones.union(ZoneSet::single(zone));
+                    if let Some(&card) = self.cards.get(&object) {
                         self.context.push((answer(AnswerLabel::From), card));
                     }
                 }
-                ZoneType::Exile
+                zones
             }
-            OfferedCards::LibraryTop(object) => {
-                self.inspected_cards(node, std::slice::from_ref(object))?;
-                ZoneType::Library
+            OfferedCards::Library(objects) => {
+                self.inspected_cards(node, objects)?;
+                ZoneSet::single(ZoneType::Library)
             }
-            OfferedCards::ExiledWith(source) => {
+            OfferedCards::ExiledWith { source, owner } => {
                 if let Some(&creator) = self.cards.get(&source.creator) {
                     self.context.push((answer(AnswerLabel::From), creator));
                 }
-                ZoneType::Exile
+                if !owner.is_any() {
+                    let caster = suspended.decision.player();
+                    for player in self.game.players_starting_with_active() {
+                        if owner.includes(caster, player) {
+                            let target = self.target(Target::Player(player));
+                            self.context.push((answer(AnswerLabel::Owner), target));
+                        }
+                    }
+                }
+                ZoneSet::single(ZoneType::Exile)
             }
         };
-        self.ask_text = program(&(
-            zone,
-            &offer.predicate,
-            offer.below,
-            offer.budget,
-            offer.remaining,
-            offer.free,
-        ))?;
+        let CastOffer {
+            predicate,
+            below,
+            budget,
+            remaining,
+            free,
+            ..
+        } = offer;
+        let mut listed = zones.iter();
+        let first = listed.next().unwrap_or(ZoneType::Exile);
+        self.ask_text = if listed.next().is_none() {
+            program(&(first, predicate, below, budget, remaining, free))?
+        } else {
+            program(&(zones, predicate, below, budget, remaining, free))?
+        };
         let mut decline = match &offer.leftover {
             Leftover::Stay => Vec::new(),
             Leftover::Hand => program(&ZoneType::Hand)?,
@@ -327,6 +369,11 @@ impl<'game> Projection<'game> {
                 let fixed = (!cast.free
                     && !game.cast_needs_x_announcement(*object, cast)
                     && !game.spell_priced_by_targets(*object, cast)
+                    && (cast.tiered_mode.is_some()
+                        || cast
+                            .spell(&game.state[*object])
+                            .spell_modes()
+                            .is_none_or(|modes| modes.costs.is_empty()))
                     && game.spell_cost_branches(*object, cast).len() <= 1
                     && game.hybrid_options(player, *object, cast).is_none())
                 .then(|| game.fixed_cast_cost_choices(player, *object, cast))
@@ -350,6 +397,9 @@ impl<'game> Projection<'game> {
                 }
                 Ok((operands, focus))
             }
+            Action::PlayLand {
+                object, profile, ..
+            } => view.play_offer(*object, *profile, Some(TextTerm::PlayLand.word()), None),
             Action::Decline { .. } => Ok((decline.clone(), None)),
             _ => Err(unsupported(action)),
         })
@@ -386,6 +436,9 @@ impl<'game> Projection<'game> {
         self.cost_objects(node, &payment.receipt);
         for object in payment.receipt.paid_as(How::Sacrificed) {
             self.object_edge(node, object, answer(AnswerLabel::Sacrificed));
+        }
+        for object in payment.receipt.paid_as(How::Returned) {
+            self.object_edge(node, object, answer(AnswerLabel::Returned));
         }
         Ok(node)
     }
@@ -435,7 +488,7 @@ impl<'game> Projection<'game> {
                     .iter()
                     .find(|paid| paid.mode() == *mode)
                     .ok_or_else(|| unsupported(action))?;
-                Ok((tap_payment(*paid)?, Some(focus)))
+                Ok((tap_payment(*paid, cost)?, Some(focus)))
             });
         }
 
@@ -456,11 +509,12 @@ impl<'game> Projection<'game> {
             Action::PayCost { .. } => {
                 Ok((literal(Some(TextTerm::PayCost.word()), Vec::new()), None))
             }
+            Action::ChooseMode { .. } => Ok((life_payment(cost, action)?, None)),
             Action::WaterbendTap { permanent, .. } => {
                 let options = payments.get(permanent).ok_or_else(|| unsupported(action))?;
                 let mut text = Program::new();
                 for &paid in options {
-                    append_term(&mut text, tap_payment(paid)?);
+                    append_term(&mut text, tap_payment(paid, cost)?);
                 }
                 Ok((text, Some(view.target(Target::Permanent(*permanent)))))
             }
@@ -488,6 +542,21 @@ impl<'game> Projection<'game> {
             if let Some(&target) = choosing_from.as_ref().and_then(|id| self.cards.get(id)) {
                 self.context.push((answer(AnswerLabel::Selected), target));
             }
+        } else if let CostComponent::ExileFromGraveyardSymbols {
+            predicate,
+            color,
+            min_symbols,
+            symbols,
+        } = component
+        {
+            // The running tally is state, not ask text: it goes in `remaining`.
+            self.ask_text = program(&CostComponent::ExileFromGraveyardSymbols {
+                predicate: predicate.clone(),
+                color: *color,
+                min_symbols: *min_symbols,
+                symbols: 0,
+            })?;
+            self.remaining = Some(i32::from(min_symbols.saturating_sub(*symbols)));
         } else if matches!(component, CostComponent::ExileFromHand) {
             self.ask_term = Some(AskTerm::ExileFromHand);
         } else {
@@ -517,6 +586,11 @@ impl<'game> Projection<'game> {
             Action::Decline { .. } => {
                 Ok((literal(Some(TextTerm::Decline.word()), Vec::new()), None))
             }
+            Action::PayCost { .. }
+                if matches!(component, CostComponent::ExileFromGraveyardSymbols { .. }) =>
+            {
+                Ok((literal(Some(TextTerm::PayCost.word()), Vec::new()), None))
+            }
             _ => Err(unsupported(action)),
         })
     }
@@ -531,7 +605,8 @@ impl<'game> Projection<'game> {
             | CostComponent::Exile { .. }
             | CostComponent::RemoveCounters { .. }
             | CostComponent::Behold(_)
-            | CostComponent::Sacrifice(..)),
+            | CostComponent::Sacrifice(..)
+            | CostComponent::ReturnToHand(_)),
         ) = payment.current()
         {
             return self.component_offers(component, actions);
@@ -561,6 +636,17 @@ impl<'game> Projection<'game> {
                     return Ok((operands, None));
                 }
                 Action::PayCost { .. } => (Some(TextTerm::PayCost.word()), None),
+                Action::ChooseMode { .. } => {
+                    let Some(CostComponent::Mana { cost, .. }) = payment.current() else {
+                        return Err(unsupported(action));
+                    };
+                    let mut text = life_payment(cost, action)?;
+                    append_term(&mut text, paid.clone());
+                    if payment.spends.is_some() {
+                        append_term(&mut text, vec![TextTerm::OnceEachTurn.word()]);
+                    }
+                    return Ok((text, None));
+                }
                 Action::SelectCard { object, .. } => (None, Some(view.card(*object)?)),
                 Action::WaterbendTap { permanent, .. } => (
                     Some(TextTerm::Waterbend.word()),
@@ -614,11 +700,11 @@ impl<'game> Projection<'game> {
         if let Some((kind, count)) = activation.add_counters {
             costs.push(PaymentCost::AddCounters { kind, count });
         }
-        if activation.life_cost > 0 {
-            costs.push(PaymentCost::Life(activation.life_cost));
+        if activation.life.amount > 0 {
+            costs.push(PaymentCost::Life(activation.life.amount));
         }
-        if activation.sacrifice_source {
-            costs.push(PaymentCost::source(How::Sacrificed));
+        if let Some(how) = activation.source_departure {
+            costs.push(PaymentCost::source(how));
         }
         if let Some(sacrifice) = &activation.sacrifice {
             costs.push(PaymentCost::Sacrifice(sacrifice.clone()));
@@ -689,6 +775,7 @@ impl<'game> Projection<'game> {
             Action::PayCost { .. } => {
                 Ok((literal(Some(TextTerm::PayCost.word()), Vec::new()), None))
             }
+            Action::ChooseMode { .. } => Ok((life_payment(&activation.mana_cost, action)?, None)),
             _ => view.permanent_ability_offer(action),
         })
     }
@@ -838,12 +925,26 @@ impl<'game> Projection<'game> {
         Ok(())
     }
 
-    fn modes(&mut self, actions: &[Action], modes: &[Vec<Effect>]) -> Result<(), SceneReadError> {
+    /// `prices` is a Tiered spell's additional cost per bullet (CR 702.183),
+    /// shown ahead of the bullet's effect; empty for an ordinary modal choice.
+    fn modes(
+        &mut self,
+        actions: &[Action],
+        modes: &[Vec<Effect>],
+        prices: &[ManaCost],
+    ) -> Result<(), SceneReadError> {
         self.ask_term = Some(AskTerm::Modal);
         self.offers(actions, |_, action| {
             Ok((
                 match action {
-                    Action::ChooseMode { mode, .. } => effect_program(&modes[*mode])?,
+                    Action::ChooseMode { mode, .. } => {
+                        let mut text = match prices.get(*mode) {
+                            Some(price) => pips(price)?,
+                            None => Program::new(),
+                        };
+                        text.extend(effect_program(&modes[*mode])?);
+                        text
+                    }
                     Action::Decline { .. } => literal(Some(TextTerm::Decline.word()), Vec::new()),
                     _ => return Err(unsupported(action)),
                 },
@@ -1111,7 +1212,7 @@ impl<'game> Projection<'game> {
                 let modes = rule
                     .modes()
                     .ok_or_else(|| SceneReadError::projection("missing trigger modes"))?;
-                return self.modes(actions, &modes.modes);
+                return self.modes(actions, &modes.modes, &[]);
             }
             let text = Instructions::trigger(rule.program, &trigger.chosen_modes);
             self.bind(
@@ -1170,7 +1271,7 @@ impl<'game> Projection<'game> {
             match &suspended.decision {
                 Decision::Modal { modes, .. } => {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                    return self.modes(actions, modes);
+                    return self.modes(actions, modes, &[]);
                 }
                 Decision::Retarget { object, chosen, .. } => {
                     let node = self.resolving_node(&suspended.frame, &suspended.decision)?;
@@ -1723,14 +1824,23 @@ impl<'game> Projection<'game> {
                 let card = &game.state[*object];
                 self.announce(*object)?;
                 self.ask_term = Some(AskTerm::AdditionalCosts);
-                self.ask_text = program(&cast.spell(card).additional_costs)?;
+                let option = cast.spell(card).cast_option();
+                self.ask_text = if option.is_none() {
+                    // The free-cast choice asks what the spell costs otherwise.
+                    let full = game
+                        .effective_spell_cost(*player, *object, *cast, None)
+                        .ok_or_else(|| SceneReadError::projection("missing cast cost"))?;
+                    pips(&full)?
+                } else {
+                    program(&cast.spell(card).additional_costs)?
+                };
                 self.offers(actions, |_, action| {
                     let (pay, role) = match action {
                         Action::PayCost { .. } => (true, Some(TextTerm::PayCost.word())),
                         Action::Decline { .. } => (false, Some(TextTerm::Decline.word())),
                         _ => return Err(unsupported(action)),
                     };
-                    let choice = cast.with_optional_cost(card, pay);
+                    let choice = cast.with_optional_cost(option, pay);
                     let mana = game
                         .effective_spell_cost(*player, *object, choice, None)
                         .ok_or_else(|| SceneReadError::projection("missing offered cast cost"))?;
@@ -1782,20 +1892,24 @@ impl<'game> Projection<'game> {
                     CostComponent::Mana { .. } | CostComponent::TapPays { .. } => {
                         return self.announced_mana_payment(*player, payment, actions);
                     }
-                    CostComponent::Sacrifice(cost, toward) => {
-                        self.ask_term = Some(AskTerm::Sacrifice);
+                    CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => {
+                        let (term, action, toward) =
+                            if let CostComponent::Sacrifice(_, toward) = &payment.owed[0] {
+                                (AskTerm::Sacrifice, TextTerm::Sacrifice, *toward)
+                            } else {
+                                (
+                                    AskTerm::ReturnToHand,
+                                    TextTerm::ReturnToHand,
+                                    Toward::Printed,
+                                )
+                            };
+                        self.ask_term = Some(term);
                         self.ask_text = program(&(&cost.predicate, cost.another, toward))?;
-                        self.remaining = payment.sacrifices_remaining().map(|count| count as i32);
+                        self.remaining =
+                            payment.reserved_remaining().map(|(_, count)| count as i32);
                         self.payment_subject(*player, payment)?;
-                        let (mana, _) = payment.mana();
-                        let after_sacrifice = pips(mana)?;
-                        return self.offers(actions, |view, action| match action {
-                            Action::SelectCard { object, .. } => Ok((
-                                literal(Some(TextTerm::Sacrifice.word()), after_sacrifice.clone()),
-                                Some(view.card(*object)?),
-                            )),
-                            _ => Err(unsupported(action)),
-                        });
+                        let take = literal(Some(action.word()), pips(payment.mana().0)?);
+                        return self.select_cards(actions, take, None);
                     }
                     CostComponent::Tap(cost, toward) => {
                         self.payment_subject(*player, payment)?;
@@ -1840,13 +1954,16 @@ impl<'game> Projection<'game> {
                     | CostComponent::ExileFromHand
                     | CostComponent::Forage { .. }
                     | CostComponent::ExileFromGraveyard { .. }
+                    | CostComponent::ExileFromGraveyardSymbols { .. }
                     | CostComponent::RemoveCounters { .. }) => {
                         self.payment_subject(*player, payment)?;
                         return self.component_offers(component, actions);
                     }
                     CostComponent::Life(_)
+                    | CostComponent::LifeForMana(_)
                     | CostComponent::RemoveSourceCounters(..)
                     | CostComponent::AddCounters(..)
+                    | CostComponent::GetCounters(..)
                     | CostComponent::Loyalty(_)
                     | CostComponent::Source(_)
                     | CostComponent::ExileGrantor(_)
@@ -1879,7 +1996,8 @@ impl<'game> Projection<'game> {
             (Some(PendingChoice::SpellMode { object, cast, .. }), _) => {
                 let face = cast.spell(&game.state[*object]);
                 self.announce(*object)?;
-                self.modes(actions, &face.spell_modes().expect("announced modes").modes)
+                let rule = face.spell_modes().expect("announced modes");
+                self.modes(actions, &rule.modes, &rule.costs)
             }
             (Some(PendingChoice::ChooseTargets { targeting: t, .. }), _) => {
                 let text = self.spell_targeting(t)?;

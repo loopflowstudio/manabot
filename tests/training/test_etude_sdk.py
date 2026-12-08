@@ -40,8 +40,8 @@ def test_public_sdk_records_and_retains_a_checkpoint(tmp_path: Path) -> None:
     finally:
         run.finish()
 
-    assert reference.sha256 == hashlib.sha256(payload).hexdigest()
-    stored = Path(unquote(urlparse(reference.uri).path))
+    assert reference.artifact.sha256 == hashlib.sha256(payload).hexdigest()
+    stored = Path(unquote(urlparse(reference.artifact.uri).path))
     artifact.unlink()
     assert stored.read_bytes() == payload
     data = read_all(directory)

@@ -13,11 +13,11 @@
 // exact appearance, independent of any permission to play it. Its `viewer`
 // may look at it ("you may look at that card for as long as it remains
 // exiled"; a foretold card's owner, CR 702.143), while the record's
-// `condition` holds for them (Flameshape: "if you control a Wizard"). The
-// record alone answers whether an exiled card is face down and who may see
-// it; a play grant never does.
+// `condition` holds for them (Flameshape: "if you control a Wizard").
+// Hideaway adds each controller of the exiling permanent while the card
+// stays in exile (CR 702.75a, 406.3). A play grant never grants visibility.
 
-use std::{borrow::Cow, ops::Deref, sync::Arc};
+use std::{borrow::Cow, collections::BTreeSet, ops::Deref, sync::Arc};
 
 use crate::{
     agent::action::AgentError,
@@ -250,18 +250,27 @@ pub struct HandOnly {
     pub until_turn_of: PlayerId,
 }
 
-/// An exact appearance exiled face down (CR 406.3), and the player who may
-/// look at it for as long as it remains exiled, while `condition` holds for
-/// them ("if you control a Wizard"). The one authority for whether an
-/// exiled card is face down and who may look at it.
+/// An exact appearance exiled face down (CR 406.3) and its look-at permission.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct FaceDownExile {
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub object: ObjectId,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub viewer: Option<PlayerId>,
+    pub viewer: Option<FaceDownViewer>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub condition: Option<crate::state::ability::Condition>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(untagged)]
+pub enum FaceDownViewer {
+    Player(PlayerId),
+    /// Authorized seats retain permission even after this source leaves.
+    Source {
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        source: ObjectId,
+        viewers: BTreeSet<PlayerId>,
+    },
 }
 
 impl FaceDownExile {
@@ -397,7 +406,7 @@ impl Game {
                     },
                 )
             });
-            self.let_look_at_face_down(exiled, owner, None);
+            self.let_look_at_face_down(exiled, FaceDownViewer::Player(owner), None);
         }
         self.complete_announcement(Announcement::Foretell);
         self.state.priority_mut().on_non_pass_action();
@@ -426,13 +435,12 @@ impl Game {
         self.face_down_record(object).is_some()
     }
 
-    /// "You may look at that card for as long as it remains exiled": `viewer`
-    /// may look at face-down `object` while this appearance stays in exile
-    /// and `condition`, when given, holds for them.
+    /// Grant permission to look at this exact exiled appearance, subject to
+    /// `condition` when present.
     pub(crate) fn let_look_at_face_down(
         &mut self,
         object: ObjectId,
-        viewer: PlayerId,
+        viewer: FaceDownViewer,
         condition: Option<crate::state::ability::Condition>,
     ) {
         if self.state.zones.zone_of(object) != Some(ZoneType::Exile) {
@@ -450,17 +458,24 @@ impl Game {
         }
     }
 
-    /// A face-down card is hidden unless the viewer shares the permitted
-    /// player's information and the permission's condition holds.
+    /// A face-down card is hidden unless the viewer shares a permitted
+    /// player's information and that player's permission condition holds.
     pub(crate) fn hides_face_down_exile(&self, object: ObjectId, viewer: PlayerId) -> bool {
         self.face_down_record(object).is_some_and(|record| {
-            !record.viewer.is_some_and(|player| {
+            let permitted = |player| {
                 self.shares_information(viewer, player)
                     && record
                         .condition
                         .as_ref()
                         .is_none_or(|condition| self.check_static_condition(condition, player))
-            })
+            };
+            !match &record.viewer {
+                None => false,
+                Some(FaceDownViewer::Player(player)) => permitted(*player),
+                Some(FaceDownViewer::Source { viewers, .. }) => {
+                    viewers.iter().copied().any(permitted)
+                }
+            }
         })
     }
 
@@ -547,6 +562,35 @@ impl Game {
                     .is_some_and(|granted| grant.player == active && turn > granted),
                 _ => true,
             });
+    }
+
+    /// "For as long as you control [source]" ends the moment that stops being
+    /// true, and regaining control does not restore it (CR 611.2b).
+    pub(crate) fn prune_lost_control_play_grants(&mut self) {
+        let lost = |game: &Self, grant: &PlayGrant| {
+            grant.until == PlayDuration::WhileControllingSource
+                && game.grant_player(grant).is_none()
+        };
+        if self
+            .state
+            .cast_permissions
+            .grants
+            .iter()
+            .any(|grant| lost(self, grant))
+        {
+            let kept: Vec<_> = self
+                .state
+                .cast_permissions
+                .grants
+                .iter()
+                .map(|grant| !lost(self, grant))
+                .collect();
+            let mut kept = kept.into_iter();
+            self.state
+                .cast_permissions
+                .grants
+                .retain(|_| kept.next().unwrap_or(true));
+        }
     }
 
     /// "Until your next end step" grants end as the permitted player's end

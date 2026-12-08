@@ -463,8 +463,15 @@ impl Effects {
                 }
                 Effect::DealDamage { amount, what, by } => {
                     self.mark(what, Polarity::Harmful);
-                    self.bite |= by.is_some() && matches!(amount, EffectValue::Property { .. });
-                    if !self.bite {
+                    let power_bite = by.is_some() && matches!(amount, EffectValue::Property { .. });
+                    if power_bite
+                        && matches!(by, Some(ObjectSelector::ClauseTarget(0)))
+                        && matches!(what, ObjectSelector::ClauseTarget(1))
+                    {
+                        self.bite_sources = 1;
+                    } else if power_bite {
+                        self.bite = true;
+                    } else {
                         self.damage.add(amount, repeat);
                     }
                 }
@@ -547,10 +554,6 @@ impl Effects {
                     self.remove(what, Removal::Control);
                     self.lasting |= *duration != EffectDuration::EndOfTurn;
                 }
-                Effect::TargetCreaturesDealPowerDamageToLastTarget => {
-                    self.polarity.include(Polarity::Harmful);
-                    self.bite_sources = 1;
-                }
                 Effect::Prepare { what } => self.mark(what, Polarity::Beneficial),
                 Effect::Unprepare { what } => self.mark(what, Polarity::Harmful),
                 Effect::Unattach { what } => self.mark(what, Polarity::Harmful),
@@ -564,6 +567,12 @@ impl Effects {
                     on,
                     kind: CounterKind::PlusOnePlusOne,
                     amount,
+                }
+                | Effect::MoveCounters {
+                    to: on,
+                    kind: CounterKind::PlusOnePlusOne,
+                    count: amount,
+                    ..
                 } => {
                     let count = estimate(amount) as i32 * repeat;
                     self.boost(on, count, count);
@@ -602,12 +611,19 @@ impl Effects {
                         Modification::LoseAllAbilities
                         | Modification::LoseNonManaAbilities
                         | Modification::SetBasePt { .. }
-                        | Modification::CantActivateAbilities => {
-                            self.remove(affected, Removal::Disable)
+                        | Modification::Restriction(
+                            Restriction::CantActivateAbilities
+                            | Restriction::CantActivateNonmanaAbilities,
+                        ) => self.remove(affected, Removal::Disable),
+                        Modification::Restriction(Restriction::CantBlock) => {
+                            self.remove(affected, Removal::CantBlock)
                         }
-                        Modification::CantBlock => self.remove(affected, Removal::CantBlock),
-                        Modification::DoesntUntap => self.remove(affected, Removal::Freeze),
-                        Modification::CantBeBlocked => self.mark(affected, Polarity::Beneficial),
+                        Modification::Restriction(
+                            Restriction::DoesntUntap | Restriction::CantBecomeUntapped,
+                        ) => self.remove(affected, Removal::Freeze),
+                        Modification::Restriction(Restriction::CantBeBlocked) => {
+                            self.mark(affected, Polarity::Beneficial)
+                        }
                         Modification::BecomeCreature => {
                             self.animates_source |= matches!(affected, ObjectSelector::This);
                         }
@@ -785,7 +801,8 @@ impl Profile {
             if matches!(
                 condition,
                 TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This
+                    subject: TriggerSubject::This,
+                    ..
                 }
             ) {
                 profile.entry_bonus += impact;
@@ -827,7 +844,9 @@ impl Profile {
                         attached_removal = match rule.kind {
                             Restriction::CantAttackOrBlock
                             | Restriction::CantActivateNonmanaAbilities => Some(Removal::Disable),
-                            Restriction::DoesntUntap => Some(Removal::Freeze),
+                            Restriction::DoesntUntap | Restriction::CantBecomeUntapped => {
+                                Some(Removal::Freeze)
+                            }
                             _ => attached_removal,
                         };
                     }
@@ -856,20 +875,15 @@ impl Profile {
                             profile.attachment.keywords =
                                 profile.attachment.keywords.union(*keywords);
                         }
-                        Modification::SetBasePt { .. }
-                        | Modification::LoseAllAbilities
-                        | Modification::CantActivateAbilities => {
+                        Modification::SetBasePt { .. } | Modification::LoseAllAbilities => {
                             attached_removal = Some(Removal::Disable);
                         }
-                        Modification::DoesntUntap => {
-                            attached_removal = Some(Removal::Freeze);
-                            profile.attached_restrictions.push(Restriction::DoesntUntap);
-                        }
-                        Modification::CantBlock => attached_removal = Some(Removal::CantBlock),
                         _ => (),
                     }
                 }
-            } else {
+            } else if effect.modifications.iter().any(|modification| {
+                !matches!(modification, Modification::StateBasedActionDoesntApply(_))
+            }) {
                 profile.board_bonus += if matches!(
                     &effect.scope,
                     StaticScope::Matching { whose, .. } if whose.controlled_by == Actor::You

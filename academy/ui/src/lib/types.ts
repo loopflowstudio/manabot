@@ -86,8 +86,10 @@ export interface RestrictedMana {
 
 /** One continuous-effect record on a permanent or player (CR 611, 613). */
 export interface ContinuousEffect {
-  /** The engine's `Modification` variant (`ModifyPt`, `AddKeywords`, ...). */
+  /** The rule variant, including the inner name of a restriction or replacement. */
   modification: string;
+  /** Display text for the rule. */
+  description?: string;
   power?: number;
   toughness?: number;
   amount?: number;
@@ -122,7 +124,8 @@ export type PermanentRestriction =
   | 'doesnt_untap'
   | 'must_attack'
   | 'cant_attack_alone'
-  | 'cant_attack';
+  | 'cant_attack'
+  | 'cant_become_untapped';
 
 export interface RestrictionView {
   kind: PermanentRestriction;
@@ -164,6 +167,8 @@ export interface PermanentState {
   plus1_counters: number;
   /** Counters other than +1/+1, by kind (stun, fire, double_strike). */
   counters?: Record<string, number>;
+  /** Counter kinds its controller put on it this turn (CR 122.6). */
+  counters_put_this_turn?: string[];
   /** The permanent or player this Aura or Equipment is attached to (CR 303.4). */
   attached_to?: number;
   /** Creature types set by an effect; `name` is then the set name. */

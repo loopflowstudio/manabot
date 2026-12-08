@@ -76,3 +76,140 @@ fn foundations_5f_druid_of_the_cowl() {
         &Mana::parse("G")
     );
 }
+
+/// Fatal Push: mana value 2 or less always; with revolt (any permanent left
+/// the battlefield under your control this turn) mana value 4 or less.
+fn push_into(creature: &str, revolt: bool) -> Option<managym::state::zone::ZoneType> {
+    use crate::support::{
+        inspect::{card_of, zone_of},
+        play::bolt,
+    };
+    let mut s = five_color_setup(&["Fatal Push", creature, "Llanowar Elves", "Lightning Bolt"]);
+    let victim = s.force_permanent_on_battlefield(1, creature);
+    let card = card_of(&s, victim);
+    if revolt {
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        bolt(&mut s, elves);
+        settle(&mut s);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_owned(&mut s, "Fatal Push");
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    zone_of(&s, card)
+}
+
+#[test]
+fn fatal_push_destroys_mana_value_two_or_less_without_revolt() {
+    assert_eq!(
+        push_into("Llanowar Elves", false),
+        Some(ZoneType::Graveyard)
+    );
+}
+
+#[test]
+fn fatal_push_spares_mana_value_three_without_revolt_and_kills_it_with() {
+    assert_eq!(push_into("Gray Ogre", false), Some(ZoneType::Battlefield));
+    assert_eq!(push_into("Gray Ogre", true), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn fatal_push_with_revolt_still_spares_mana_value_five_or_more() {
+    assert_eq!(push_into("Siege Wurm", true), Some(ZoneType::Battlefield));
+}
+
+/// Sram draws for each Aura, Equipment or Vehicle spell its controller
+/// casts, and for nothing else.
+#[test]
+fn sram_draws_for_aura_equipment_and_vehicle_spells_only() {
+    use crate::support::{inspect::hand, play::cast};
+    for (spell, draws) in [
+        ("Swiftfoot Boots", 1),
+        ("Pacifism", 1),
+        ("Cultivator's Caravan", 1),
+        ("Gray Ogre", 0),
+    ] {
+        let mut s = five_color_setup(&["Sram, Senior Edificer", spell, "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Sram, Senior Edificer");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let before = hand(&s, 0).len();
+        cast(&mut s, spell);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + draws, "{spell}");
+    }
+}
+
+/// Revolt counts a token leaving the battlefield, whatever moved it: a
+/// sacrificed Treasure turns Fatal Push up to mana value 4.
+#[test]
+fn fatal_push_revolt_counts_a_sacrificed_token() {
+    use crate::support::{
+        inspect::{card_of, permanent_named, zone_of},
+        play::{activate_first, choose},
+    };
+    use managym::{agent::action::Action, state::game_object::PlayerId};
+    let mut s = five_color_setup(&["Fatal Push", "Gray Ogre"]);
+    s.allow_priority_floats();
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, victim);
+    s.game_mut().create_token("token.treasure", PlayerId(0));
+    let treasure = permanent_named(&s, "Treasure Token");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_first(&mut s, treasure);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+    cast_owned(&mut s, "Fatal Push");
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Sram's draw trigger resolves while the Equipment spell that caused it is
+/// still on the stack.
+#[test]
+fn sram_trigger_resolves_before_the_spell_that_caused_it() {
+    use crate::support::{
+        inspect::{hand, zone_of},
+        play::{cast, resolve_top, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Sram, Senior Edificer", "Swiftfoot Boots"]);
+    s.force_permanent_on_battlefield(0, "Sram, Senior Edificer");
+    let before = hand(&s, 0).len();
+    let boots = cast(&mut s, "Swiftfoot Boots");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    // `cast` conjures the card into the stack, so the draw is the only gain.
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    assert_eq!(zone_of(&s, boots), Some(ZoneType::Stack));
+}
+
+/// Revolt counts only permanents that left under your control: an opposing
+/// permanent dying leaves Fatal Push at mana value 2 or less.
+#[test]
+fn fatal_push_revolt_ignores_an_opponents_permanent_leaving() {
+    use crate::support::{
+        inspect::{card_of, zone_of},
+        play::bolt,
+    };
+    let mut s = five_color_setup(&[
+        "Fatal Push",
+        "Gray Ogre",
+        "Llanowar Elves",
+        "Lightning Bolt",
+    ]);
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, victim);
+    let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    bolt(&mut s, elves);
+    settle(&mut s);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_owned(&mut s, "Fatal Push");
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+}

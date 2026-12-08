@@ -347,6 +347,8 @@ fn shared_mana_tap(board: &Board<'_>) -> Option<usize> {
     let mana_value = cost_arr
         .iter()
         .copied()
+        .chain(frame.phyrexian)
+        .chain([frame.phyrexian_any])
         .fold(0u8, u8::saturating_add)
         .saturating_add(hybrid.len() as u8);
     let cost = ManaCost {
@@ -356,6 +358,8 @@ fn shared_mana_tap(board: &Board<'_>) -> Option<usize> {
         hybrid,
         monocolored_hybrid: None,
         x: 0,
+        phyrexian: frame.phyrexian,
+        phyrexian_any: frame.phyrexian_any,
     };
     let pool = Mana {
         mana: std::array::from_fn(|i| board.raw.agent.mana[i].clamp(0, i32::from(u8::MAX)) as u8),

@@ -20,6 +20,7 @@ edition = "2021"
 license = "MIT"
 
 [workspace.dependencies]
+strum = { version = "0.28", features = ["derive"] }
 pyo3 = { version = "0.22", features = ["extension-module"] }
 
 # Keep ordinary builds cacheable in short-lived worktrees. Both dev and test

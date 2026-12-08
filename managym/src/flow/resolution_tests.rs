@@ -16,7 +16,10 @@ use crate::{
     agent::action::Action,
     cards::content_pack::default_content_pack,
     decision::Command,
-    flow::{event::GameEvent, game::Game, statics::Asker, turn::StepKind},
+    flow::{
+        cast_permission::FaceDownViewer, event::GameEvent, game::Game, statics::Asker,
+        turn::StepKind,
+    },
     state::{
         ability::{
             AbilityKey, Aggregate, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
@@ -954,7 +957,12 @@ fn resolution_positional_power_damage_never_substitutes_an_illegal_victim() {
                 Entry::Spell,
                 controller,
                 vec![
-                    Effect::TargetCreaturesDealPowerDamageToLastTarget,
+                    Effect::DealDamage {
+                        amount: ObjectSelector::Affected
+                            .property(ObjectProperty::Power, Aggregate::Sum),
+                        what: ObjectSelector::ClauseTarget(1),
+                        by: Some(ObjectSelector::ClauseTarget(0)),
+                    },
                     Effect::gain_life(7),
                 ],
                 vec![Target::Permanent(attacker), Target::Permanent(victim)],
@@ -2492,10 +2500,7 @@ fn simultaneous_damage_replacement_choices_follow_apnap_and_commit_lifelink_once
             decision::{Decision, EffectFrame},
             proposed_event::{EventBinding, ProposedDamageTarget, ProposedEvent},
         },
-        state::{
-            ability::Actor,
-            card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect},
-        },
+        state::card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect},
     };
 
     for (emblem, skip_trivial) in [(false, true), (true, false)] {
@@ -2526,8 +2531,8 @@ fn simultaneous_damage_replacement_choices_follow_apnap_and_commit_lifelink_once
             (adder, DamageTransform::add(EffectValue::Fixed(1))),
         ] {
             game.state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
-                source: DamageSource::any(Actor::AnyPlayer),
-                recipient: DamageRecipient::any(Actor::AnyPlayer),
+                source: DamageSource::any(),
+                recipient: DamageRecipient::any(),
                 combat: Some(false),
                 transform,
             }];
@@ -4252,6 +4257,7 @@ fn counter_replacement_drivers(game: &mut Game, player: PlayerId) {
             predicate: CardPredicate::default(),
             multiplier,
             additional,
+            who: crate::state::ability::Actor::AnyPlayer,
         }];
     }
 }
@@ -4512,6 +4518,8 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
         condition: crate::state::ability::TriggerCondition::BecomesTapped {
             subject: crate::state::ability::TriggerSubject::This,
             toward: None,
+            per: managym_state::ability::Per::Object,
+            first_this_turn: false,
         },
         program: vec![Effect::gain_life(9)].into(),
         intervening_if: None,
@@ -4523,7 +4531,7 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
         source: source_ref,
         ability_set: crate::state::ability::AbilitySet::Printed(source_def),
         exiled_object: returned_ref,
-        returns: true,
+        return_to: Some(crate::state::zone::ZoneType::Battlefield),
     });
     game.state.players[player.0].mana_pool = Mana::parse("R").into();
     game.state.suspended_decision = Some(SuspendedResolution {
@@ -4654,14 +4662,14 @@ fn retained_batch_combat_defers_every_hit_until_all_replacements_are_chosen() {
     let (mut root, first, second) = fixture(defender);
     for effect in [
         ReplacementEffect::ModifyDamage {
-            source: DamageSource::any(Actor::AnyPlayer),
-            recipient: DamageRecipient::any(Actor::You),
+            source: DamageSource::any(),
+            recipient: DamageRecipient::player_or_their_permanents(Actor::You),
             combat: None,
             transform: DamageTransform::Prevent(1),
         },
         ReplacementEffect::ModifyDamage {
-            source: DamageSource::any(Actor::AnyPlayer),
-            recipient: DamageRecipient::any(Actor::You),
+            source: DamageSource::any(),
+            recipient: DamageRecipient::player_or_their_permanents(Actor::You),
             combat: None,
             transform: DamageTransform::Double,
         },
@@ -4732,7 +4740,7 @@ fn retained_batch_state_based_departure_retains_linked_entry_and_lki() {
         source: source_ref,
         ability_set: crate::state::ability::AbilitySet::Printed(source_def),
         exiled_object: returned_ref,
-        returns: true,
+        return_to: Some(crate::state::zone::ZoneType::Battlefield),
     });
     game.state.permanents[source].as_mut().unwrap().damage = 2;
     assert_eq!(game.perform_state_based_actions(), SbaProgress::Pending);
@@ -5166,7 +5174,7 @@ fn hidden_selection_merchant_bottoms_source_before_linked_return_and_shuffles_af
         source: source_ref,
         ability_set: crate::state::ability::AbilitySet::Printed(source_def),
         exiled_object: returned_ref,
-        returns: true,
+        return_to: Some(crate::state::zone::ZoneType::Battlefield),
     });
     let Ability::Triggered {
         program: TriggerProgram::Effects(effects),
@@ -7388,7 +7396,7 @@ fn record_foretold(game: &mut Game, exiled: ObjectId, player: PlayerId, after_tu
     use crate::flow::cast_permission::{FaceDownExile, PlayGrant};
     let owner = game.state[exiled].owner;
     game.state.cast_permissions.face_down.push(FaceDownExile {
-        viewer: Some(owner),
+        viewer: Some(FaceDownViewer::Player(owner)),
         ..FaceDownExile::new(exiled)
     });
     game.state.cast_permissions.grants.push(PlayGrant {
@@ -7709,7 +7717,7 @@ fn sampled_foretold_and_unrestricted_slots_share_the_same_deal() {
         .unwrap()
         .arrival
         .into_id();
-    root.let_look_at_face_down(exiled, owner, None);
+    root.let_look_at_face_down(exiled, FaceDownViewer::Player(owner), None);
     root.state.cast_permissions.grants.push(PlayGrant::new(
         exiled,
         owner,
@@ -8063,7 +8071,7 @@ fn hypothesize_decklist_reads_a_face_up_pending_entry_from_face_down_exile() {
         .unwrap()
         .arrival
         .into_id();
-    game.let_look_at_face_down(exiled, owner, None);
+    game.let_look_at_face_down(exiled, FaceDownViewer::Player(owner), None);
     game.state.cast_permissions.grants.push(PlayGrant::new(
         exiled,
         owner,

@@ -5,7 +5,10 @@ Each verifier owns one file. Git history holds earlier recordings.
 
 ## Re-recording after an intended change
 
-Replay the drifted cases. Once the rules or catalog change explains the
+All three active receipts bind stable card keys and only the definitions their
+matchups reference, so adding unrelated cards to the catalog leaves every
+receipt unchanged. Replay any drifted cases; once an intended rules change,
+hash-version bump, or edit to a card in these matchups explains the
 differences, re-record all three receipts in place.
 
 ```bash
@@ -19,7 +22,7 @@ digests moved in the commit or PR description.
 
 On a sync conflict, take either side of the active receipts, remove any
 suffixed copies or extra version directories, and run the recorder against
-the combined catalog. CI checks the corpus directories and their JSON files.
+the combined tree. CI checks the corpus directories and their JSON files.
 
 ## Active receipts
 
@@ -30,11 +33,14 @@ the combined catalog. CI checks the corpus directories and their JSON files.
 | Authored-match parity | `conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0.json` | `./scripts/verify-authored-match-parity` |
 
 - **`semantic-kernel-w17-v6/`** — seeded cases (`manifest.json`) whose
-  regenerated traces must match the per-case `trace_sha256` in `evidence.json`,
-  plus property, Phase-matrix (`phase-overlap.json`), and
+  regenerated traces must match the per-case `trace_sha256` in `evidence.json`.
+  This corpus also runs property, Phase-matrix (`phase-overlap.json`), and
   [differential conformance](../managym/README.md#differential-conformance-checks)
   checks (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing, and
   [ability coverage fuzzing](../managym/README.md#ability-coverage-fuzzing)).
+  The content digest binds the starting matchup decks by stable card key.
+  Checkpoint state hashes also bind tokens and other definitions as they enter
+  the state.
   A drifted case is written to
   `target/semantic-conformance/semantic-kernel-w17-v6/`; inspect a drifted case
   or any `fuzz`/`coverage` `FailureReceipt` with:
@@ -47,14 +53,23 @@ the combined catalog. CI checks the corpus directories and their JSON files.
 - **`authored-match-w17-v2/`** — the authored-match authority receipt
   (`conformance.authored_match_receipt`,
   `scripts/generate_authored_match_receipt.py`,
-  `tests/academy/test_authored_match_authority.py`). Its declared policy
-  uniformly chooses strategic offers and explicitly uses automatic payment at
-  source-only decisions; directed payment tests cover manual taps.
+  `tests/academy/test_authored_match_authority.py`), recording stable-key
+  `encountered_definitions` and per-definition digests for the opening decks,
+  sideboards and encountered cards in `match_definitions`. Its state witnesses
+  bind the match state, legal actions and pending choice.
+  Its declared policy uniformly chooses strategic offers and explicitly uses
+  automatic payment at source-only decisions; directed payment tests cover
+  manual taps.
 - **`authored-match-parity-w17-v2/`** — Academy live, headless, and persisted
   replay parity (`conformance.authored_match_parity`,
   `./scripts/verify-authored-match-parity`,
-  `tests/academy/test_authored_match_parity.py`). The live check captures
-  engine checkpoints through `conformance/authority_probe.py`. Run
+  `tests/academy/test_authored_match_parity.py`). The verifier checks exact raw
+  four-surface equality (`authority == live == headless == replay`) and
+  canonicalizes numeric `CardDefId`s to stable keys before hashing the
+  checked-in `viewer_state_sha256` and `viewer_observation_sha256` receipt
+  columns. The receipt stores the live checkpoints once. Headless and persisted
+  replay verify every field at each revision. The live check captures engine
+  checkpoints through `conformance/authority_probe.py`. Run
   `uv run --extra dev python -m conformance.authored_match_parity verify` to
   check parity without rebuilding the extension.
 

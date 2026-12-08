@@ -1758,6 +1758,12 @@
           "parent": {
             "kind": "attribute"
           },
+          "phyrexian": {
+            "kind": "attribute"
+          },
+          "phyrexian_any": {
+            "kind": "attribute"
+          },
           "program": {
             "kind": "attribute"
           },
@@ -2773,6 +2779,12 @@
           "monocolored_hybrid": {
             "kind": "attribute"
           },
+          "phyrexian": {
+            "kind": "attribute"
+          },
+          "phyrexian_any": {
+            "kind": "attribute"
+          },
           "x": {
             "kind": "attribute"
           }
@@ -3244,6 +3256,9 @@
             "kind": "attribute"
           },
           "counters": {
+            "kind": "attribute"
+          },
+          "counters_put_this_turn": {
             "kind": "attribute"
           },
           "creature_types": {
@@ -4222,6 +4237,12 @@
             "kind": "attribute"
           },
           "hybrid": {
+            "kind": "attribute"
+          },
+          "phyrexian": {
+            "kind": "attribute"
+          },
+          "phyrexian_any": {
             "kind": "attribute"
           }
         }

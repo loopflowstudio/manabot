@@ -58,7 +58,7 @@ class CardFace(TypedDict):
 
 
 def cost_symbols(mana_cost: dict[str, Any] | None) -> str:
-    """`{X}{2}{W/U}{R}`: X, generic, hybrid, colored symbols in printed order, then C."""
+    """X, generic, hybrid, colored and Phyrexian symbols in printed order, then C."""
     if not mana_cost:
         return ""
     cost: list[int] = mana_cost["cost"]
@@ -73,8 +73,12 @@ def cost_symbols(mana_cost: dict[str, Any] | None) -> str:
         f"{{2/{HYBRID_SYMBOLS[color]}}}"
         for color in mana_cost.get("monocolored_hybrid", [])
     ]
-    for color in printed_order([index for index in range(5) if cost[index]]):
+    phyrexian = mana_cost.get("phyrexian", [0] * 5)
+    for color in printed_order(
+        [index for index in range(5) if cost[index] or phyrexian[index]]
+    ):
         symbols += [f"{{{COLOR_SYMBOLS[color]}}}"] * cost[color]
+        symbols += [f"{{{COLOR_SYMBOLS[color]}/P}}"] * phyrexian[color]
     symbols += ["{C}"] * cost[5]
     if not symbols and mana_cost.get("mana_value") == 0:
         return "{0}"
@@ -99,6 +103,9 @@ def colors(definition: dict[str, Any]) -> list[str]:
     else:
         mana_cost = definition.get("mana_cost") or {"cost": [0] * 7}
         found = {index for index in range(5) if mana_cost["cost"][index]}
+        found.update(
+            index for index, count in enumerate(mana_cost.get("phyrexian", [])) if count
+        )
         for pair in mana_cost.get("hybrid", []):
             found.update(
                 COLOR_NAMES.index(name) for name in pair if name in COLOR_NAMES

@@ -486,6 +486,9 @@ class ContinuousEffectView(ProtocolModel):
     """One continuous-effect record on a permanent or player (CR 611, 613)."""
 
     modification: str
+    description: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     power: Int32 | None = Field(default=None, exclude_if=lambda value: value is None)
     toughness: Int32 | None = Field(
         default=None, exclude_if=lambda value: value is None
@@ -537,6 +540,7 @@ class PermanentRestriction(str, Enum):
     MUST_ATTACK = "must_attack"
     CANT_ATTACK_ALONE = "cant_attack_alone"
     CANT_ATTACK = "cant_attack"
+    CANT_BECOME_UNTAPPED = "cant_become_untapped"
 
 
 class RestrictionView(ProtocolModel):
@@ -595,6 +599,11 @@ class LegacyPermanentView(ProtocolModel):
     plus1_counters: UInt32
     counters: dict[str, UInt32] = Field(
         default_factory=dict, exclude_if=lambda value: not value
+    )
+    counters_put_this_turn: list[str] = Field(
+        default_factory=list,
+        exclude_if=lambda value: not value,
+        description="Counter kinds its controller put on it this turn (CR 122.6).",
     )
     attached_to: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None

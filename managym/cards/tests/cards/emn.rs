@@ -573,6 +573,7 @@ fn cr_713_8_chittering_host_dies_once_and_puts_two_cards_in_graveyard() {
                 whose: Actor::AnyPlayer,
                 predicate: CardPredicate::default(),
                 except_from: None,
+                per: managym_state::ability::Per::Object,
             },
             Effect::return_to_hand(ObjectSelector::Triggering),
         ),

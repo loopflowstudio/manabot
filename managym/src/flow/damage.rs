@@ -6,12 +6,14 @@ use crate::{
         event::{CombatPlayerHit, DamageTarget, EventSubject, GameEvent},
         game::Game,
         proposed_event::{EventResult, ProposedDamageTarget, ProposedEvent},
+        statics::Asker,
     },
     state::{
-        ability::DelayedExpiry,
+        ability::{DelayedExpiry, Whose},
         card::{Keyword, Keywords, StaticAbility},
         game_object::{ObjectId, PermanentId, PlayerId},
         permanent::CounterKind,
+        predicate::CardPredicate,
     },
 };
 
@@ -230,6 +232,11 @@ impl Game {
             }
         }
 
+        if let Some(source) = source {
+            if let Ok(permanent) = self.lookup_current_permanent(source) {
+                self.state.record_damage_dealt(permanent);
+            }
+        }
         if let Some(source) = source.filter(|_| combat) {
             if let Ok(permanent) = self.lookup_current_permanent(source) {
                 self.state.record_combat_damage_dealt(permanent);
@@ -340,6 +347,40 @@ impl Game {
             })
     }
 
+    /// A damage source matches as it is or last existed, including the
+    /// controller and face of the spell that actually dealt the damage.
+    pub(super) fn damage_source_in_scope(
+        &self,
+        whose: Whose,
+        predicate: Option<&CardPredicate>,
+        you: PlayerId,
+        asker_source: ObjectId,
+        damage_source: Option<ObjectId>,
+    ) -> bool {
+        if whose.is_any() && predicate.is_none() {
+            return true;
+        }
+        let Some(damage_source) = damage_source else {
+            return false;
+        };
+        self.source_controller(damage_source)
+            .is_some_and(|controller| {
+                whose.matches(you, controller, || {
+                    self.object_lki(damage_source)
+                        .map(|lki| lki.owner)
+                        .or_else(|| {
+                            self.state
+                                .objects
+                                .provenance(damage_source)
+                                .map(|(_, owner, _)| owner)
+                        })
+                })
+            })
+            && predicate.is_none_or(|predicate| {
+                self.spell_matches_predicate(damage_source, predicate, Asker::Source(asker_source))
+            })
+    }
+
     #[cfg(test)]
     pub(crate) fn gain_life(&mut self, player: PlayerId, amount: i32) {
         if amount > 0 {
@@ -373,7 +414,7 @@ impl Game {
                 .is_some_and(|permanent| {
                     permanent.loyalty_activated_this_turn
                         || !permanent.activated_this_turn.is_empty()
-                        || permanent.damage_history.taken_this_turn()
+                        || permanent.damage_history.any_this_turn()
                 })
             {
                 self.state.clear_permanent_turn_history(permanent_id);

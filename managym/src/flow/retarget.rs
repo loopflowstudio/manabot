@@ -125,6 +125,7 @@ impl Game {
                 &targeting,
                 source,
                 stacked.x(),
+                stacked.spent(),
                 stacked.follows_departure(),
             ),
         };
@@ -389,10 +390,13 @@ impl Game {
         let targeted: Vec<Target> = targets
             .iter()
             .copied()
-            .filter(|target| matches!(target, Target::Permanent(_)) && !slots.contains(target))
+            .filter(|target| {
+                matches!(target, Target::Permanent(_) | Target::Player(_))
+                    && !slots.contains(target)
+            })
             .collect();
         slots.copy_from_slice(&targets);
-        self.emit_permanents_targeted(&targeted, object, controller);
+        self.emit_targeted(&targeted, object, controller);
     }
 
     #[cfg(test)]
@@ -460,8 +464,9 @@ impl Game {
                 }
                 // A copy retains prepare-spell identity (CR 723.3d), but
                 // it was never cast (CR 707.10) and does not inherit flashback's
-                // exit replacement (CR 702.34a).
+                // exit replacement (CR 702.34a) or spell-bound entry counters.
                 spell.spent = spell.spent.without_mana();
+                spell.extra_entry_counters = None;
                 spell.leave_stack = crate::state::permission::LeaveStack::Normal;
                 spell.controller = controller;
             }
@@ -498,7 +503,7 @@ impl Game {
         stacked.targets_mut().copy_from_slice(&targets);
         let target = stacked.as_target();
         self.push_to_stack(stacked);
-        self.emit_permanents_targeted(&targets, target, controller);
+        self.emit_targeted(&targets, target, controller);
         target
     }
 

@@ -11,10 +11,9 @@ holds two boosters: `paper` and `arena` (the string "paper" when identical).
 
 MTGJSON is data to check, not authority: a departure from it goes in
 `OVERRIDES` with the 17Lands metric that motivated it
-(scripts/cards/validate_collation.py). An override either sets
-`balance_colors` or rescales printing weights by `rarity_weights` before
-they collapse to Oracle IDs, or does both. Each source must report the pinned
-`MTGJSON_VERSION` before its data is used.
+(scripts/cards/validate_collation.py). Overrides set `balance_colors`, adjust
+individual `card_weights`, or rescale `rarity_weights` before printings merge by
+Oracle ID. Each source must report the pinned `MTGJSON_VERSION`.
 """
 
 import argparse
@@ -27,11 +26,15 @@ from math import gcd, lcm
 from pathlib import Path
 import subprocess
 
+if __package__:
+    from .printing_records import read_printings
+else:
+    from printing_records import read_printings
+
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / ".cache/mtgjson"
 OUT = ROOT / "managym/cards/src/collation"
-ORACLE_IDS = ROOT / "managym/cards/src/oracle_ids.tsv"
-MTGJSON_VERSION = "5.3.0+20261206"
+MTGJSON_VERSION = "5.3.0+20261207"
 URL = "https://mtgjson.com/api/v5/{}.json.gz"
 
 # set -> (paper booster, Arena booster) names in MTGJSON.
@@ -43,6 +46,11 @@ BOOSTERS = {
     "tla": ("play", "play-arena"),
     "vow": ("draft", "arena"),
 }
+
+# FIN's main-set mythic upgrade is 1:8.4 on Arena.
+# https://magic.wizards.com/en/mtgarena/drop-rates
+FIN_RARE_MYTHIC = {"rare": 37, "mythic": 5}
+FIN_CID_WEIGHT = {"Cid, Timeless Artificer": "Chocobo Racetrack"}
 
 # (set, "paper"|"arena", sheet) -> {option: value}, each with its evidence.
 # MTGJSON flags `balanceColors` only on VOW's commons, but in every Arena
@@ -63,6 +71,42 @@ OVERRIDES: dict[tuple[str, str, str], dict] = {
         ("hob", "arena"),
     ]
 } | {
+    # In 420,711 unopened FIN Premier Draft packs (https://www.17lands.com/public_datasets),
+    # 140,538 Through the Ages cards were 72.57% U / 18.28% R / 9.15% M.
+    # Stadium appeared 6,014 times, at the same rate as the other uncommons.
+    ("fin", "arena", "throughTheAges"): {
+        "card_weights": {"Strixhaven Stadium": "Fatal Push"},
+        "rarity_weights": {"uncommon": 87, "rare": 22, "mythic": 11},
+    },
+    # Those 420,711 packs had 62,986 mythics in 528,959 main-set R/M cards.
+    # Wildcard and foil replacement jointly fit C/U/RM mixes of 2:7:2 and
+    # 561:364:75. The same R/M split applies across all three main-set sheets.
+    # Cid appeared 0.0365 times per pack, in line with the other uncommons.
+    ("fin", "arena", "rareMythic"): {"rarity_weights": FIN_RARE_MYTHIC},
+    ("fin", "arena", "wildcard"): {
+        "card_weights": FIN_CID_WEIGHT,
+        "rarity_weights": {"common": 42, "uncommon": 147, **FIN_RARE_MYTHIC},
+    },
+    ("fin", "arena", "foilReplacement"): {
+        "card_weights": FIN_CID_WEIGHT,
+        "rarity_weights": {
+            "common": 7854,
+            "uncommon": 5096,
+            **{rarity: 25 * weight for rarity, weight in FIN_RARE_MYTHIC.items()},
+        },
+    },
+    ("fin", "arena", "uncommon"): {"card_weights": FIN_CID_WEIGHT},
+    # None of the 420,711 packs contained Wastes. The five basics and ten towns
+    # fit equal weights (chi-squared 9.06 vs 349.31 with MTGJSON's basic weights).
+    ("fin", "arena", "land"): {
+        "card_weights": {
+            "Wastes": None,
+            **dict.fromkeys(
+                ("Plains", "Island", "Swamp", "Mountain", "Forest"),
+                "Baron, Airship Kingdom",
+            ),
+        },
+    },
     # Paper wildcard: https://magic.wizards.com/en/news/feature/collecting-avatar-the-last-airbender
     # https://github.com/Senryoku/Draftmancer/blob/2c5e5ba865e9d1ef16b2eae78a940f548ad86fa8/src/BoosterFactory.ts#L3910
     # In 24,022 non-TLE Arena packs (https://www.17lands.com/public_datasets),
@@ -76,12 +120,8 @@ OVERRIDES: dict[tuple[str, str, str], dict] = {
     },
 }
 
-RARITY_BUCKET = {
-    "common": "common",
-    "uncommon": "uncommon",
-    "rare": "rare_or_mythic",
-    "mythic": "rare_or_mythic",
-}
+RARE_MYTHIC = {"rare", "mythic"}
+SUPPORTED_RARITIES = {"common", "uncommon"} | RARE_MYTHIC
 
 
 def fetch(code: str) -> tuple[dict, str]:
@@ -107,8 +147,7 @@ def fetch(code: str) -> tuple[dict, str]:
 
 
 def admitted_oracle_ids() -> set[str]:
-    rows = ORACLE_IDS.read_text(encoding="utf-8").splitlines()
-    return {row.split("\t")[1] for row in rows if not row.startswith("#")}
+    return {row.oracle_id for row in read_printings().values()}
 
 
 def reduce_weights(entries: list[list[int]], column: int) -> list[list[int]]:
@@ -196,16 +235,47 @@ def signature(booster: dict) -> str:
     )
 
 
+def adjust_card_weights(cards, printings, index, card_weights, key) -> dict[str, int]:
+    by_name: dict[str, list[str]] = defaultdict(list)
+    for uuid in cards:
+        by_name[printings[uuid]["name"]].append(uuid)
+
+    adjusted = cards.copy()
+    for name, reference in card_weights.items():
+        targets = by_name.get(name, [])
+        peers = by_name.get(reference, [])
+        if reference is not None and not peers:
+            raise ValueError(f"{key}: reference card {reference!r} is not on the sheet")
+        if not targets and peers:
+            rarity = printings[peers[0]]["rarity"]
+            targets = [
+                uuid
+                for uuid, card in printings.items()
+                if card["name"] == name
+                and card["rarity"] == rarity
+                and card["identifiers"].get("scryfallOracleId") in index
+            ][:1]
+        if not targets:
+            raise ValueError(f"{key}: no matching printing for card {name!r}")
+        for uuid in targets:
+            adjusted.pop(uuid, None)
+        if peers:
+            adjusted[targets[0]] = sum(cards[uuid] for uuid in peers)
+    return adjusted
+
+
 def rescale_rarity(cards, printings, rarity_weights, key) -> dict[str, int]:
+    combine_rares = "rare_or_mythic" in rarity_weights
     buckets = {}
     totals: Counter = Counter()
     for uuid, weight in cards.items():
         rarity = printings[uuid]["rarity"]
-        if rarity not in RARITY_BUCKET:
+        if rarity not in SUPPORTED_RARITIES:
             raise ValueError(
                 f"{key}: printing {uuid} has unsupported rarity {rarity!r}"
             )
-        bucket = buckets[uuid] = RARITY_BUCKET[rarity]
+        bucket = "rare_or_mythic" if combine_rares and rarity in RARE_MYTHIC else rarity
+        buckets[uuid] = bucket
         totals[bucket] += weight
     if rarity_weights.keys() != totals.keys() or any(
         type(weight) is not int or weight <= 0 for weight in rarity_weights.values()
@@ -222,9 +292,18 @@ def rescale_rarity(cards, printings, rarity_weights, key) -> dict[str, int]:
 
 
 def build_sheet(
-    sheet, printings, index, key, *, balance_colors=None, rarity_weights=None
+    sheet,
+    printings,
+    index,
+    key,
+    *,
+    balance_colors=None,
+    card_weights=None,
+    rarity_weights=None,
 ) -> dict:
     cards = sheet["cards"]
+    if card_weights is not None:
+        cards = adjust_card_weights(cards, printings, index, card_weights, key)
     if rarity_weights is not None:
         cards = rescale_rarity(cards, printings, rarity_weights, key)
     merged: Counter = Counter()

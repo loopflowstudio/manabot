@@ -23,12 +23,19 @@ use crate::{
     },
 };
 
+mod card_keys;
+pub(crate) use card_keys::CardKeys;
+
 /// Canonical encoding and identity contract used by [`GameState::deterministic_hash`].
 ///
 /// Increment this when changing the encoding of existing state values or the
 /// digest algorithm. Adding or removing state can keep the version when the
 /// encoding is byte-identical for states that do not use that state.
-pub const MATCH_STATE_HASH_VERSION: u32 = 48;
+pub const MATCH_STATE_HASH_VERSION: u32 = 52;
+
+// Recordings and snapshot replays verify the numeric decision-surface
+// digest under their pinned whole-world identity.
+pub(crate) const NUMERIC_STATE_HASH_VERSION: u32 = 51;
 
 /// A versioned BLAKE3 digest of canonical mutable match state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -106,7 +113,7 @@ struct CanonicalTurn<'a> {
         skip_serializing_if = "Vec::is_empty",
         serialize_with = "crate::state::game_object::exact"
     )]
-    lore_counters_put_this_turn: &'a Vec<(ObjectId, PlayerId)>,
+    counters_put_this_turn: &'a Vec<(ObjectId, PlayerId, crate::state::permanent::CounterKind)>,
 
     history: [crate::flow::turn::PlayerTurnHistory; 2],
     #[serde(
@@ -114,6 +121,11 @@ struct CanonicalTurn<'a> {
         serialize_with = "crate::state::game_object::exact"
     )]
     graveyard_arrivals: Vec<(ObjectId, bool)>,
+    #[serde(
+        skip_serializing_if = "<[_]>::is_empty",
+        serialize_with = "crate::state::game_object::exact"
+    )]
+    entered_this_turn: &'a [(ObjectId, PlayerId)],
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     ability_triggers_this_turn: Vec<(ObjectId, (CardDefId, usize), u32)>,
@@ -175,10 +187,11 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             combat_hit_sources: &turn.combat_hit_sources,
             attacks_this_turn: &turn.attacks_this_turn,
             crewed_this_turn: &turn.crewed_this_turn,
-            lore_counters_put_this_turn: &turn.lore_counters_put_this_turn,
+            counters_put_this_turn: &turn.counters_put_this_turn,
 
             history: turn.history,
             graveyard_arrivals: turn.graveyard_arrivals.clone(),
+            entered_this_turn: &turn.entered_this_turn,
             ability_triggers_this_turn,
             ability_resolutions_this_turn,
             acquired_ability_triggers,
@@ -269,7 +282,8 @@ struct CanonicalMatchState<'a> {
     disclosure: crate::state::player::DecklistDisclosure,
     hash_contract_version: u32,
     content_schema_version: u32,
-    content_digest: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    content_digest: Option<String>,
     #[serde(rename = "cards")]
     objects: Vec<CanonicalCard>,
     permanents: &'a PermanentVec<Option<crate::state::permanent::Permanent>>,
@@ -320,7 +334,12 @@ struct CanonicalMatchState<'a> {
 }
 
 impl<'a> CanonicalMatchState<'a> {
-    fn new(state: &'a GameState, content: &ContentPack) -> Self {
+    fn new(
+        state: &'a GameState,
+        content: &ContentPack,
+        hash_contract_version: u32,
+        content_digest: Option<String>,
+    ) -> Self {
         // Keep this exhaustive: adding a mutable GameState field must break the
         // build until its canonical representation is deliberately chosen.
         let GameState {
@@ -396,9 +415,9 @@ impl<'a> CanonicalMatchState<'a> {
         Self {
             procedure,
             disclosure: *disclosure,
-            hash_contract_version: MATCH_STATE_HASH_VERSION,
+            hash_contract_version,
             content_schema_version: content.schema_version,
-            content_digest: content.content_digest(),
+            content_digest,
             objects,
             permanents,
             object_to_permanent,
@@ -441,11 +460,17 @@ impl GameState {
     /// Canonical logical JSON used by higher-level state contracts that add
     /// authority outside `GameState` (for example, the current legal offer).
     pub(crate) fn deterministic_hash_value(&self) -> serde_json::Value {
-        serde_json::to_value(CanonicalMatchState::new(self, default_content_pack()))
-            .expect("canonical match state contains only serializable values")
+        let content = default_content_pack();
+        serde_json::to_value(CanonicalMatchState::new(
+            self,
+            content,
+            NUMERIC_STATE_HASH_VERSION,
+            Some(content.content_digest()),
+        ))
+        .expect("canonical match state contains only serializable values")
     }
 
-    /// Hash every mutable match fact plus the shared content schema and digest.
+    /// Hash mutable match facts and the definitions they reference.
     ///
     /// Canonicalization uses fixed struct field order, semantic vector order,
     /// and sorted entries from ordered maps. It never observes allocations,
@@ -454,16 +479,35 @@ impl GameState {
         self.deterministic_hash_over(default_content_pack())
     }
 
-    /// The hash this state would have in a world with `content`: the proof that
-    /// the hash binds the catalog's schema and digest, not its allocation.
+    /// Resolve this state's runtime definition IDs through `content`.
     pub fn deterministic_hash_over(&self, content: &ContentPack) -> MatchStateHash {
-        let canonical = CanonicalMatchState::new(self, content);
-        let bytes = serde_json::to_vec(&canonical)
+        let canonical = CanonicalMatchState::new(self, content, MATCH_STATE_HASH_VERSION, None);
+        let digest = CardKeys::new(content)
+            .digest(&canonical)
             .expect("canonical match state contains only serializable values");
         MatchStateHash {
             version: MATCH_STATE_HASH_VERSION,
-            digest: *blake3::hash(&bytes).as_bytes(),
+            digest: *digest.as_bytes(),
         }
+    }
+}
+
+#[cfg(feature = "python")]
+impl crate::flow::game::Game {
+    /// Fixture identity for a match and its current decision surface.
+    pub(crate) fn decision_digest(&self) -> Result<String, serde_json::Error> {
+        let content = default_content_pack();
+        let surface = (
+            CanonicalMatchState::new(&self.state, content, MATCH_STATE_HASH_VERSION, None),
+            self.action_space(),
+            &self.pending_choice,
+            self.skip_trivial,
+            self.skip_trivial_count,
+        );
+        Ok(CardKeys::new(content)
+            .digest(&surface)?
+            .to_hex()
+            .to_string())
     }
 }
 

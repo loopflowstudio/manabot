@@ -6,8 +6,8 @@ use managym_state::ability::{
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
-    Keyword, Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, StaticAbility,
-    StaticScope,
+    Keyword, Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction,
+    StaticAbility, StaticScope,
 };
 use managym_state::effect::{EffectDuration, Modification};
 use managym_state::mana::{Color, Mana, ManaCost};
@@ -73,20 +73,11 @@ fn agent_of_treachery() -> CardDefinition {
             power: Some(2),
             toughness: Some(3),
             abilities: vec![
-                Ability::Triggered {
-                    intervening_if: None,
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
-                    program: vec![Effect::GainControl {
-                        player: PlayerSelector::You,
-                        what: ObjectSelector::Target(TargetSpec::permanent(
-                            CardPredicate::default(),
-                        )),
-                        duration: EffectDuration::Indefinite,
-                    }]
-                    .into(),
-                },
+                Ability::enters(vec![Effect::GainControl {
+                    player: PlayerSelector::You,
+                    what: ObjectSelector::Target(TargetSpec::permanent(CardPredicate::default())),
+                    duration: EffectDuration::Indefinite,
+                }]),
                 Ability::Triggered {
                     intervening_if: Some(Condition::at_least(
                         ObjectSelector::each(ObjectClause {
@@ -186,6 +177,7 @@ fn gnarlback_rhino() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Trample]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Casts {
+                    owner: Default::default(),
                     who: Actor::You,
                     predicate: CardPredicate::default(),
                     nth: None,
@@ -194,6 +186,7 @@ fn gnarlback_rhino() -> CardDefinition {
                         player: None,
                         permanent: Some(TriggerSubject::This),
                     },
+                    cast_from: None,
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
@@ -339,7 +332,7 @@ fn goblin_smuggler() -> CardDefinition {
                 effects: vec![Effect::another_target(target, |target| {
                     vec![Effect::until_end_of_turn(
                         ObjectSelector::Target(target),
-                        Modification::CantBeBlocked,
+                        Modification::Restriction(Restriction::CantBeBlocked),
                     )]
                 })],
                 ..Default::default()

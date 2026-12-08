@@ -6,10 +6,12 @@ mod delayed;
 mod execution;
 mod instructions;
 mod nodes;
+pub(crate) mod numeric;
 mod objects;
-#[cfg(feature = "python")]
 pub(crate) mod packed;
+pub(crate) mod prepare;
 mod replacements;
+pub(crate) mod slabs;
 #[cfg(test)]
 pub(crate) mod tests;
 mod words;
@@ -247,11 +249,8 @@ pub struct Scene {
 #[pymethods]
 impl Scene {
     #[staticmethod]
-    fn pack<'py>(
-        py: Python<'py>,
-        scenes: Vec<PyRef<'py, Self>>,
-    ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
-        packed::PackedScenes::from_scenes(scenes.iter().map(|scene| &**scene)).tables(py)
+    fn pack(scenes: Vec<PyRef<'_, Self>>) -> packed::PackedScenesHandle {
+        packed::PackedScenes::from_scenes(scenes.iter().map(|scene| &**scene)).into()
     }
 
     #[staticmethod]
@@ -569,6 +568,16 @@ impl Projection<'_> {
             );
             for counter in perm.counters.iter() {
                 self.nodes[node].programs.push(program(&counter)?);
+            }
+            // CR 122.6: kinds its controller put on this appearance this turn.
+            for kind in game
+                .state
+                .turn
+                .counters_put_by(perm.object, perm.controller)
+            {
+                let mut put = vec![TextTerm::CounterPutThisTurn.word()];
+                put.extend(program(&kind)?);
+                self.nodes[node].programs.push(put);
             }
             // The layer view starts from the showing face, including the public
             // nameless face of a concealed permanent.

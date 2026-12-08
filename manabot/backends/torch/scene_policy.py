@@ -15,6 +15,8 @@ from torch import Tensor, nn
 from torch.nn import functional as F
 
 from manabot.backends.torch.arrays import from_numpy, on_device
+from manabot.backends.torch.compile import compilation_allowed, run_compiled_forward
+from manabot.backends.torch.compile_cache import board_cache_key
 from manabot.backends.torch.live_tokens import attend_jagged
 from manabot.backends.torch.object_attention import qk_rms_norm
 from manabot.backends.torch.packed_gru import packed_gru
@@ -24,8 +26,8 @@ from manabot.policy.prepare import Prepared
 from manabot.policy.readings import input_width
 from manabot.scene.config import DEFAULT_ENCODER, Encoder, SceneConfig
 from manabot.scene.input import (
+    CardBatch,
     PreparedScene,
-    PrintingPrograms,
     ProgramTable,
     RecurrentPrograms,
     SceneBatch,
@@ -33,7 +35,7 @@ from manabot.scene.input import (
     SceneInput,
     pack_nodes,
     prepare,
-    prepare_printing,
+    prepare_card_batch,
     prepare_rows,
     program_vocabulary,
 )
@@ -85,10 +87,15 @@ def multiplicity_keys(
 
 
 def attend_packed(
-    q: Tensor, k: Tensor, v: Tensor, offsets: Tensor, lengths: tuple[int, ...]
+    q: Tensor,
+    k: Tensor,
+    v: Tensor,
+    offsets: Tensor,
+    max_length: int,
+    mps_lengths: tuple[int, ...],
 ) -> Tensor:
     """Attend within each sequence in packed [tokens, heads, head width] coordinates."""
-    if len(lengths) == 1:
+    if offsets.shape[0] == 2:
         return (
             F.scaled_dot_product_attention(
                 *(part.transpose(0, 1).unsqueeze(0) for part in (q, k, v))
@@ -104,11 +111,14 @@ def attend_packed(
                     a.transpose(0, 1), b.transpose(0, 1), c.transpose(0, 1)
                 ).transpose(0, 1)
                 for a, b, c in zip(
-                    q.split(lengths), k.split(lengths), v.split(lengths), strict=True
+                    q.split(mps_lengths),
+                    k.split(mps_lengths),
+                    v.split(mps_lengths),
+                    strict=True,
                 )
             ]
         )
-    return attend_jagged(q, k, v, offsets, max(lengths))
+    return attend_jagged(q, k, v, offsets, max_length)
 
 
 def apply_rope(q: Tensor, k: Tensor, cos: Tensor, sin: Tensor) -> tuple[Tensor, Tensor]:
@@ -169,7 +179,7 @@ class ProgramBlock(SceneAttention):
     ) -> Tensor:
         q, k, v = self.project_qkv(tokens)
         q, k = apply_rope(q, k, cos, sin)
-        attention = attend_packed(q, k, v, offsets, lengths)
+        attention = attend_packed(q, k, v, offsets, max(lengths), lengths)
         tokens = tokens + self.output(attention.reshape_as(tokens))
         return tokens + self.mlp(self.mlp_norm(tokens))
 
@@ -198,13 +208,14 @@ class SceneBlock(SceneAttention):
         nodes: Tensor,
         edges: Edges,
         offsets: Tensor,
-        lengths: tuple[int, ...],
+        max_nodes: int,
+        mps_lengths: tuple[int, ...],
         log_count: Tensor,
     ) -> Tensor:
         q, k, v = self.project_qkv(nodes)
         head_width = v.shape[-1]
         q, k, v = multiplicity_keys(q, k, v, log_count)
-        attention = attend_packed(q, k, v, offsets, lengths)
+        attention = attend_packed(q, k, v, offsets, max_nodes, mps_lengths)
         nodes = nodes + self.output(attention[..., :head_width].reshape_as(nodes))
         state = self.message_norm(nodes)
         message = F.gelu(
@@ -241,8 +252,6 @@ class ScenePolicy(nn.Module):
         self.world_binding: dict | None = None
         self.value_semantic = "signed_outcome"
         self.vocabulary = program_vocabulary(card_frames)
-        self._printing_device = torch.device("cpu")
-        self._printing_programs: dict[int, PrintingPrograms[Tensor]] = {}
         self.words = nn.Embedding(len(self.vocabulary.catalog.words), width)
         self.number = nn.Linear(1, width, bias=False)
         self.gru = (
@@ -315,7 +324,12 @@ class ScenePolicy(nn.Module):
         layout: InferenceLayout | None = None,
     ) -> SceneInput[Tensor] | PreparedScene[np.ndarray]:
         if isinstance(scene, SceneRows):
-            return self.prepare_admitted(scene)
+            return prepare_rows(
+                scene,
+                self.vocabulary,
+                encoder=self.config.encoder,
+                prepare_cards=not inference,
+            )
         return self.prepare_many([scene])[0]
 
     def check_observation(
@@ -350,6 +364,7 @@ class ScenePolicy(nn.Module):
             self.vocabulary,
             lambda array: from_numpy(array, device),
             encoder=self.config.encoder,
+            prepare_cards=torch.is_grad_enabled(),
         )
 
     def encode_programs(
@@ -357,8 +372,11 @@ class ScenePolicy(nn.Module):
     ) -> Tensor:
         pooled = self.pool_programs(table, self.encode_program_tokens(table))
         if table.card_definitions:
-            encoder = self if inference is None else inference
-            cards = encoder.encode_printings(table.card_definitions)
+            cards = (
+                self.encode_card_rules(table.card_definitions, batch=table.card_batch)
+                if inference is None
+                else inference.encode_card_rules(table.card_definitions)
+            )
             pooled = pooled.index_copy(0, table.card_rows, cards.to(pooled.dtype))
         return pooled
 
@@ -401,31 +419,35 @@ class ScenePolicy(nn.Module):
         )
         return pooled / table.divisor[:, None]
 
-    def encode_printings(self, definitions: tuple[int, ...]) -> Tensor:
-        return torch.stack([self.encode_printing(d) for d in definitions])
+    def encode_card_rules(
+        self,
+        definitions: tuple[int, ...],
+        *,
+        batch: CardBatch[Tensor] | None = None,
+    ) -> Tensor:
+        """Encode distinct card-rules programs in one batch.
 
-    def encode_printing(self, definition: int) -> Tensor:
-        device = self.words.weight.device
-        if self._printing_device != device:
-            self._printing_programs.clear()
-            self._printing_device = device
-        # Keep each printing's packed shapes independent of the cache hit pattern.
-        if definition not in self._printing_programs:
-            # These indices are shared with the differentiable learner forward.
-            with torch.inference_mode(False):
-                self._printing_programs[definition] = prepare_printing(
-                    definition,
-                    self.vocabulary.catalog,
-                    lambda array: from_numpy(array, device),
-                    self.config.encoder,
-                )
-        table, rows = self._printing_programs[definition]
-        programs = self.pool_programs(table, self.encode_program_tokens(table))
-        return programs[rows].sum(dim=0)
+        Changing which cards share a batch can change floating-point rounding.
+        """
+        if not definitions:
+            return self.words.weight.new_zeros((0, self.config.width))
+        if batch is None:
+            device = self.words.weight.device
+            batch = prepare_card_batch(
+                definitions,
+                self.vocabulary.catalog,
+                lambda array: from_numpy(array, device),
+                self.config.encoder,
+            )
+        programs = self.pool_programs(
+            batch.programs, self.encode_program_tokens(batch.programs)
+        )
+        cards = programs.new_zeros((len(definitions), self.config.width))
+        return cards.index_add(0, batch.card_slots, programs[batch.program_rows])
 
     def encode_nodes(self, scene: SceneGraph[Tensor], programs: Tensor) -> Tensor:
         nodes = self.words(scene.node_kind)
-        printed = self.printed_norm(programs[scene.printed_text])
+        cards = self.printed_norm(programs[scene.node_card])
         text = nodes.new_zeros(nodes.shape).index_add(
             0, scene.text_node, programs[scene.node_text]
         )
@@ -445,7 +467,7 @@ class ScenePolicy(nn.Module):
                     )
                 ]
             )
-        return (nodes + printed + self.text_norm(text)).index_add(
+        return (nodes + cards + self.text_norm(text)).index_add(
             0, torch.cat(scene.value_nodes), self.column_norm(columns).to(nodes.dtype)
         )
 
@@ -485,7 +507,25 @@ class ScenePolicy(nn.Module):
         table: ProgramTable[Tensor],
         inference: "SceneInference | None" = None,
     ) -> tuple[Tensor, Tensor]:
-        encoded = self.encode_batch(scene, self.encode_programs(table, inference))
+        programs = self.encode_programs(table, inference)
+        max_nodes = max(scene.node_lengths)
+        if (
+            inference is not None
+            and inference.compile_board
+            and programs.is_cuda
+            and compilation_allowed()
+        ):
+            return inference.score_board(scene, programs, max_nodes)
+        return self._score_board(scene, programs, max_nodes)
+
+    def _score_board(
+        self,
+        scene: SceneBatch[Tensor],
+        programs: Tensor,
+        max_nodes: int,
+    ) -> tuple[Tensor, Tensor]:
+        # CUDA traces tensor shapes and packed offsets, never Python row lengths.
+        encoded = self.encode_batch(scene, programs, max_nodes)
         return self.readout(scene, encoded)
 
     def pack_inputs(self, scenes: Sequence[SceneInput[Tensor]]) -> SceneBatch[Tensor]:
@@ -497,7 +537,7 @@ class ScenePolicy(nn.Module):
     ) -> tuple[EncodedScene, ...]:
         """Return per-game states for probes that inspect or blank exact spans."""
         batch = self.pack_inputs(scenes)
-        nodes, bindings = self.encode_batch(batch, programs)
+        nodes, bindings = self.encode_batch(batch, programs, max(batch.node_lengths))
         return tuple(
             EncodedScene(*states)
             for states in zip(
@@ -507,7 +547,12 @@ class ScenePolicy(nn.Module):
             )
         )
 
-    def encode_batch(self, scene: SceneBatch[Tensor], programs: Tensor) -> EncodedScene:
+    def encode_batch(
+        self,
+        scene: SceneBatch[Tensor],
+        programs: Tensor,
+        max_nodes: int,
+    ) -> EncodedScene:
         nodes = self.encode_nodes(scene, programs)
         offered = scene.edge_offered.long()
         bindings = self.edge_norm(
@@ -528,9 +573,10 @@ class ScenePolicy(nn.Module):
             message_weights(source, target, offered, counts),
         )
         log_count = counts.log()
+        mps_lengths = scene.node_lengths if nodes.device.type == "mps" else ()
         for block in self.blocks:
             nodes = block(
-                nodes, edges, scene.node_offsets, scene.node_lengths, log_count
+                nodes, edges, scene.node_offsets, max_nodes, mps_lengths, log_count
             )
         return EncodedScene(self.norm(nodes), bindings)
 
@@ -548,7 +594,7 @@ class ScenePolicy(nn.Module):
         # equivalence-class size. Both reductions accumulate in fp32.
         live = self.value_node(encoded.nodes).relu().float()
         count = scene.node_count.float()
-        games = len(scene.node_lengths)
+        games = scene.viewer_players.shape[0]
         totals = count.new_zeros(games).index_add(0, scene.node_games, count)
         pooled = (
             live.new_zeros((games, live.shape[1])).index_add(
@@ -564,29 +610,61 @@ class ScenePolicy(nn.Module):
             ),
             dim=1,
         )
-        # The critic feeds rollout targets. Small differences from printing
-        # batches can straddle a BF16 rounding boundary in the final MLP.
+        # Keep the final MLP in FP32 so BF16 rounding here cannot amplify
+        # differences between card-rules batches in the rollout targets.
         with torch.autocast(value_input.device.type, enabled=False):
             value = self.value(value_input)
         return logits.squeeze(-1), value.squeeze(-1)
 
 
 class SceneInference:
-    """Own detached printing vectors for one fixed policy, device and precision."""
+    """Own detached card-rules vectors for one fixed policy, device and precision."""
 
-    def __init__(self, policy: ScenePolicy) -> None:
+    def __init__(self, policy: ScenePolicy, *, compile_board: bool = False) -> None:
         self.policy = policy
-        self.printings: dict[int, Tensor] = {}
+        self.compile_board = compile_board
+        self.card_vectors: dict[int, Tensor] = {}
 
     def close(self) -> None:
-        self.printings.clear()
+        self.card_vectors.clear()
+
+    def score_board(
+        self, scene: SceneBatch[Tensor], programs: Tensor, max_nodes: int
+    ) -> tuple[Tensor, Tensor]:
+        from torch._dynamo.decorators import mark_unbacked
+
+        # A kind may have no rows, one row, or many. Its features and scatter
+        # destinations share a runtime size so Dynamo needn't specialize 0/1.
+        for kind, (values, nodes) in enumerate(
+            zip(scene.node_values, scene.value_nodes, strict=True)
+        ):
+            rows = f"scene_column_rows_{kind}"
+            mark_unbacked(values, 0, shape_id=rows)
+            mark_unbacked(nodes, 0, shape_id=rows)
+        return run_compiled_forward(
+            self.policy,
+            ScenePolicy._score_board,
+            scene,
+            programs,
+            max_nodes,
+            device=programs.device,
+            grad_enabled=False,
+            make_key=lambda: board_cache_key(self.policy, programs.device),
+        )
 
     @torch.no_grad()
-    def encode_printings(self, definitions: tuple[int, ...]) -> Tensor:
-        for definition in definitions:
-            if definition not in self.printings:
-                self.printings[definition] = self.policy.encode_printing(definition)
-        return torch.stack([self.printings[definition] for definition in definitions])
+    def encode_card_rules(self, definitions: tuple[int, ...]) -> Tensor:
+        if not definitions:
+            return self.policy.words.weight.new_zeros((0, self.policy.config.width))
+        missing = tuple(
+            dict.fromkeys(d for d in definitions if d not in self.card_vectors)
+        )
+        if missing:
+            encoded = self.policy.encode_card_rules(missing)
+            self.card_vectors.update(zip(missing, encoded.unbind(), strict=True))
+        return torch.stack(
+            [self.card_vectors[definition] for definition in definitions]
+        )
 
     @torch.no_grad()
     def forward_distribution(self, obs: Prepared[Tensor]) -> tuple[Tensor, Tensor]:

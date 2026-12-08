@@ -38,8 +38,8 @@ fn resolve_bolt_with_drivers(
             s.game_mut().state[object]
                 .replacement_effects
                 .push(ReplacementEffect::ModifyDamage {
-                    source: DamageSource::any(Actor::AnyPlayer),
-                    recipient: DamageRecipient::any(Actor::You),
+                    source: DamageSource::any(),
+                    recipient: DamageRecipient::player_or_their_permanents(Actor::You),
                     combat: None,
                     transform: transform.clone(),
                 });
@@ -290,8 +290,8 @@ fn lifelink_spell_uses_its_stack_controller_for_doubling_and_gain() {
             s.game_mut().state[object]
                 .replacement_effects
                 .push(ReplacementEffect::ModifyDamage {
-                    source: DamageSource::any(Actor::AnyPlayer),
-                    recipient: DamageRecipient::any(Actor::You),
+                    source: DamageSource::any(),
+                    recipient: DamageRecipient::player_or_their_permanents(Actor::You),
                     combat: None,
                     transform: DamageTransform::Prevent(1),
                 });
@@ -383,8 +383,8 @@ fn cr_614_shield_counter_still_applies_after_its_permanents_printed_replacement(
     s.game_mut().state[card]
         .replacement_effects
         .push(ReplacementEffect::ModifyDamage {
-            source: DamageSource::any(Actor::AnyPlayer),
-            recipient: DamageRecipient::this(),
+            source: DamageSource::any(),
+            recipient: DamageRecipient::This,
             combat: None,
             transform: DamageTransform::Double,
         });
@@ -748,7 +748,7 @@ fn resolve_damage_with_death_replacement(s: &mut Scenario) {
         Effect::deal_damage(3, ObjectSelector::each(ObjectClause::creature())),
         Effect::until_end_of_turn(
             ObjectSelector::DamagedThisWay,
-            Modification::ExileIfWouldDie,
+            Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
         ),
     ];
     cast_card(s, spell);

@@ -51,7 +51,8 @@ default to CPU, and Baseline defaults to CUDA.
 
 Torch MPS self-play requires Torch 2.15 or newer. Training monitoring, local
 scalar evaluation, and search use Torch CPU. Managed Etude evaluations select
-CUDA, MLX (on Apple Silicon Metal for supported v11 checkpoints), MPS, or CPU.
+CUDA, MLX (on Apple Silicon Metal for supported v11 and Scene checkpoints), MPS,
+or CPU.
 [Training devices](../docs/training.md#run-training) ·
 [Etude evaluation](../docs/evaluation.md#etude-evaluation) ·
 [MLX Metal evaluation](backends/mlx.md)
@@ -1409,8 +1410,11 @@ print(ScenePolicy().config)
 
 Scene shares action capacity, overflow and seat mana settings with v11.
 Paired evaluation can mix v11 and Scene seats or seat two Scene checkpoints
-with different layouts or program encoders. It chooses a common Torch device
-for each deal with a Scene seat and records it in the batch results.
+with different layouts or program encoders. It chooses a common device (`cuda`,
+`mlx` on Apple Silicon with `--extra mlx`, `mps`, or `cpu`) for each deal and
+records the backend and device in the batch results. On Apple Silicon, Academy
+sessions also run Scene checkpoints through MLX (`bf16` at `width >= 160`,
+`float32` below) while keeping Scene search disabled.
 All-Scene game receipts record the shared decision settings.
 
 Scene training starts with fresh weights and resumes from its rolling save.
@@ -1431,9 +1435,15 @@ Each game keeps its own attention sequence and legal action slots. Unreadable
 decisions retain their layout for replay.
 [Game failure ledger](../docs/training.md#game-failures)
 
-Each printing has its own packed program layout. Reusing one cached vector
-leaves the other vectors unchanged, and the learner recomputes each vector
-from current weights with gradients.
+The learner packs each minibatch's card rules on the host, then encodes them
+in one differentiable pass. Inference packs card rules on demand.
+`SceneInference` caches one vector per definition and encodes all misses together.
+
+Batch shape affects floating-point rounding. The collection-to-learner
+log-probability tolerance is `1e-6` on CPU fp32 and `2e-3` on CUDA BF16 for
+cold, partial and warm caches, including regrouped learner rows. Critic values
+use the same tolerances except on CUDA BF16, where a partial or warm cache or
+a regrouped minibatch allows `1e-2`.
 
 The original w64l2 L4 run passed the collection-to-learner parity gate. On
 the L4, CUDA BF16 on-policy critic parity remains open at w160l8 (MTG-744).

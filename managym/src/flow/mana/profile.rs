@@ -11,8 +11,8 @@ use crate::state::{
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in crate::flow) struct BoardArithmeticProfile {
-    pub(super) triggers: bool,
     pub(super) stateful_triggers: bool,
+    pub(super) mana_multipliers: bool,
     pub(super) writes_non_pt: bool,
     stateful_abilities: bool,
     damage_replacements: bool,
@@ -24,7 +24,6 @@ pub(in crate::flow) struct BoardArithmeticProfile {
 impl BoardArithmeticProfile {
     pub(in crate::flow) fn of(view: &Characteristics, replacements: &[ReplacementEffect]) -> Self {
         let mut profile = Self {
-            triggers: !view.triggered_mana_abilities.is_empty(),
             stateful_triggers: view.triggered_mana_abilities.iter().any(|trigger| {
                 trigger.predicate
                     != (CardPredicate {
@@ -68,7 +67,7 @@ impl BoardArithmeticProfile {
                     profile.add_static_modification(modification);
                 }
             }
-            ControllerHas { modification, .. } => profile.add_static_modification(modification),
+            PlayerHas { modification, .. } => profile.add_static_modification(modification),
             KeywordGrant(grant) => {
                 reads.scope(&grant.scope, grant.condition.as_ref());
                 profile.writes_non_pt = grant.keywords.has(Keyword::Haste);
@@ -80,10 +79,6 @@ impl BoardArithmeticProfile {
             SetsLandType(set) => {
                 reads.predicate(&set.predicate);
                 reads.condition(&set.condition);
-                profile.writes_non_pt = true;
-            }
-            StateBasedActionDoesntApply { scope, .. } => {
-                reads.scope(scope, None);
                 profile.writes_non_pt = true;
             }
             GrantsAnyColorManaAbility(predicate) => {
@@ -122,8 +117,10 @@ impl BoardArithmeticProfile {
             PlayersCantGainLife => profile.life_replacements = true,
             ReuseExhaustOnceEachTurn
             | ExtraPowerUpActivation
+            | ActivateAbilitiesAsThoughHaste(_)
             | FirstCoinFlipWins
             | HasChosenCreatureType
+            | PayLifeForMana { .. }
             | AttachedSetsCharacteristics(_) => {
                 profile.writes_non_pt = true;
             }
@@ -146,20 +143,17 @@ impl BoardArithmeticProfile {
             | Foretell(_)
             | SkipStep(_)
             | OpponentsCastOnlyFromHand
-            | AdditionalLandPlayEachPlayer
             | CantLoseAndOpponentsCantWin
             | Ward(_)
             | Vanishing(_)
             | LookAtLibraryTop
             | RevealLibraryTop
             | OpponentsRevealHands
-            | CantCast { .. }
             | SpendAnyManaToCast(_)
             | Restriction(_)
             | CombatRule { .. }
             | AttackTax { .. }
             | SuppressEntersTriggers(_)
-            | EntersUntapped { .. }
             | KeepMarkedDamage
             | TriggersAdditionalTime(_)
             | TriggeredGrant(_)
@@ -184,18 +178,18 @@ impl BoardArithmeticProfile {
             }
             LifeTotalCantChange => self.life_replacements = true,
             CantActivatePowerUp => {}
-            DamageCantBePrevented
-            | ProtectionFromEverything
-            | ProtectionFromOpponents
-            | PreventCombatDamage
-            | PreventDamageDealtBy
-            | PreventDamageTo(_)
-            | DoubleDamageReceived => {
+            DamageCantBePrevented | ProtectionFromEverything | ProtectionFromOpponents => {
                 self.damage_replacements = true;
             }
-            ExileIfWouldDie | ExileIfWouldLeave => self.counter_or_zone_replacements = true,
+            ExileIfWouldLeave => self.counter_or_zone_replacements = true,
+            Replacement(effect) => self.add_replacement(effect),
+            Restriction(kind) => {
+                use crate::state::card::Restriction::*;
+
+                self.writes_non_pt |=
+                    matches!(kind, CantActivateAbilities | CantActivateNonmanaAbilities);
+            }
             Copy(_)
-            | CantCast(_)
             | StateBasedActionDoesntApply(_)
             | SetName(_)
             | SetCreatureTypes(_)
@@ -209,9 +203,9 @@ impl BoardArithmeticProfile {
             | LoseLandTypes
             | BecomeCreature
             | Nonlegendary
+            | Legendary
             | LoseAllAbilities
             | LoseNonManaAbilities
-            | CantActivateAbilities
             | PhasedOut
             | Control
             | HasAbilitiesOfSource
@@ -221,25 +215,22 @@ impl BoardArithmeticProfile {
             | Firebending(_)
             | SetBasePt { .. }
             | ModifyPt { .. }
-            | CantBeBlocked
-            | CantBlock
-            | DoesntUntap
             | Saddled
             | Prepared
             | Harnessed
-            | MustBeBlockedByAllAble
-            | MustBeBlocked
             | KeepUnspentMana(_)
             | MaxHandSize(_)
             | AdditionalLandPlay
             | LoyaltyAtInstantSpeed(_)
             | NextCreatureCastFlash
-            | CantBeCountered
+            | SpellCost(_)
+            | NextSpellFree(_)
+            | CombatRule(_)
+            | CantBeBlockedBy(_)
+            | CantCast(_)
             | SkipsCombatPhasesNextTurn
             | Hexproof
-            | EntersWithCounters { .. }
-            | ModeChosen { .. }
-            | MultiplyTokens(_) => {}
+            | ModeChosen { .. } => {}
         }
     }
 
@@ -263,13 +254,25 @@ impl BoardArithmeticProfile {
             } => {
                 self.damage_replacements = true;
                 let mut reads = ReadSet::default();
-                for predicate in source.predicate.iter().chain(&recipient.permanents) {
+                for predicate in source
+                    .predicate()
+                    .into_iter()
+                    .chain(recipient.permanent_predicate())
+                {
                     reads.predicate(predicate);
                 }
                 if let DamageTransform::Add(value) = transform {
                     reads.value(value);
                 }
                 self.reads.merge(reads.state);
+            }
+            ReplacementEffect::MultiplyTappedMana { predicate, .. } => {
+                self.mana_multipliers = true;
+                self.stateful_triggers |= *predicate
+                    != (CardPredicate {
+                        card_type: predicate.card_type,
+                        ..Default::default()
+                    });
             }
             ReplacementEffect::ModifyLifeGain { .. } => self.life_replacements = true,
             ReplacementEffect::ExileIfWouldDie { .. }
@@ -282,9 +285,8 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::ModifyMill { .. }
             | ReplacementEffect::ConniveInstead { .. }
             | ReplacementEffect::EntersPrepared
-            | ReplacementEffect::PreventCombatDamage
             | ReplacementEffect::EntersTapped { .. }
-            | ReplacementEffect::EntersUntapped
+            | ReplacementEffect::EntersUntapped { .. }
             | ReplacementEffect::EntersTappedUnless(_)
             | ReplacementEffect::EntersWithCounters { .. }
             | ReplacementEffect::UnspentManaBecomesRed
@@ -297,15 +299,16 @@ impl BoardArithmeticProfile {
     }
 
     pub(in crate::flow) fn add_effect(&mut self, modification: &Modification) {
-        self.counter_or_zone_replacements |= matches!(
-            modification,
-            Modification::ExileIfWouldDie | Modification::ExileIfWouldLeave
-        );
+        match modification {
+            Modification::Replacement(effect) => self.add_replacement(effect),
+            Modification::ExileIfWouldLeave => self.counter_or_zone_replacements = true,
+            _ => {}
+        }
     }
 
     pub(in crate::flow) fn merge(&mut self, other: Self) {
-        self.triggers |= other.triggers;
         self.stateful_triggers |= other.stateful_triggers;
+        self.mana_multipliers |= other.mana_multipliers;
         self.writes_non_pt |= other.writes_non_pt;
         self.stateful_abilities |= other.stateful_abilities;
         self.damage_replacements |= other.damage_replacements;

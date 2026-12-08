@@ -169,6 +169,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "exile instants and sorceries",
     "cast from library",
     "cast predicate",
+    "cast owner",
     "cards to exile remaining",
     "choice",
     "copy entry counters",
@@ -324,6 +325,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "retarget",
     "retargeted stack object",
     "return",
+    "returns remaining",
     "sacrificed object",
     "sacrifices remaining",
     "sacrificing player",
@@ -1584,9 +1586,9 @@ impl ManaSpent {
 
 /// What one object did toward a cost, as `viewer` may name it: "tapped Gray
 /// Ogre to crew". A departed object is named by what it last was. A chosen
-/// sacrifice or graveyard exile is carried out as the payment completes (CR
-/// 601.2h), so while its object is still where it was the phrase says so,
-/// not "sacrificed X" or "exiled X".
+/// sacrifice, return to hand, or graveyard exile is carried out as the payment
+/// completes (CR 601.2h). The phrase reports the reservation while the object
+/// is still in its original zone.
 pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribution) -> String {
     let how = match paid.how {
         How::Tapped => "tapped",
@@ -1614,8 +1616,13 @@ pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribut
     let game = visible.game;
     let object = Projection::label(visible.reference(paid.object));
     let pending = game.state.live(paid.object).is_some();
-    if paid.how == How::Sacrificed && pending {
-        format!("{object}, sacrificed{toward} when the payment completes")
+    if matches!(paid.how, How::Sacrificed | How::Returned) && pending {
+        let how = if paid.how == How::Returned {
+            "returned to its owner's hand"
+        } else {
+            how
+        };
+        format!("{object}, {how}{toward} when the payment completes")
     } else if paid.how == How::Exiled
         && pending
         && game.state.zones.zone_of(paid.object) == Some(crate::state::zone::ZoneType::Graveyard)
@@ -1712,9 +1719,16 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) -> Resul
         }
         _ => {}
     }
-    if let Some(count) = payment.sacrifices_remaining() {
-        out.field("sacrifices remaining", &count);
-        out.summary(|| format!("{count} still to sacrifice."));
+    match payment.reserved_remaining() {
+        Some((How::Sacrificed, count)) => {
+            out.field("sacrifices remaining", &count);
+            out.summary(|| format!("{count} still to sacrifice."));
+        }
+        Some((How::Returned, count)) => {
+            out.field("returns remaining", &count);
+            out.summary(|| format!("{count} still to return to hand."));
+        }
+        _ => {}
     }
     // Chosen graveyard cards are reserved until the payment completes.
     let exiles = match required {
@@ -1860,6 +1874,17 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
             .filter(|_| game.stack_object_reads(object, ContextRead::TriggeringObject))
         {
             out.retained_target(target, ability.departed_spell.as_deref());
+        }
+    }
+    if let StackObject::Spell(spell) = object {
+        if let Some(extra) = spell
+            .extra_entry_counters
+            .as_deref()
+            .filter(|counters| !counters.is_empty())
+        {
+            let counters: Vec<_> = extra.iter().collect();
+            out.field("entry counters", &counters);
+            out.summary(|| format!("Additional entry counters: {counters:?}."));
         }
     }
     if let Some(spent) = super::continuation::stack_receipt(object) {
@@ -2478,17 +2503,27 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                     out.field("cast from graveyard", &offer.predicate)
                 }
                 OfferedCards::Zone(_) => out.field("cast from hand", &offer.predicate),
-                OfferedCards::Exiled(objects) => {
-                    for object in objects {
-                        out.object_id("cast from exile", *object);
+                OfferedCards::Objects(objects) => {
+                    for (object, zone) in game.live_cast_objects(objects) {
+                        let field = if zone == ZoneType::Exile {
+                            "cast from exile"
+                        } else {
+                            "cast from graveyard"
+                        };
+                        out.object_id(field, object);
                     }
                 }
-                OfferedCards::LibraryTop(object_id) => {
-                    out.object_id("cast from library", *object_id)
+                OfferedCards::Library(objects) => {
+                    for object in objects {
+                        out.object_id("cast from library", *object);
+                    }
                 }
-                OfferedCards::ExiledWith(source) => {
+                OfferedCards::ExiledWith { source, owner } => {
                     out.object("exiled with", source.creator);
                     out.field("cast predicate", &offer.predicate);
+                    if !owner.is_any() {
+                        out.field("cast owner", owner);
+                    }
                 }
             }
             if offer.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard {

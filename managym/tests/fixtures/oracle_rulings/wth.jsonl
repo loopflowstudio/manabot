@@ -1,0 +1,1 @@
+{"card":"wth.fervor","published_at":"2012-07-01","ruling_hash":"5cc0af7d36d0","status":"tested","test":"cards::wth::fervor_lets_a_new_creature_attack_at_once","summary":"Losing haste after declaring an attacker does not remove it from combat."}

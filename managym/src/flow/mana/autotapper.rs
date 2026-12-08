@@ -941,6 +941,7 @@ mod tests {
                 .collect::<Vec<_>>()
                 .into(),
             life: super::super::tests::life_budget(20),
+            life_colors: 0,
             cache: None,
         }
     }

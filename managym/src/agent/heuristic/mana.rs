@@ -53,8 +53,14 @@ impl Mana {
                 .flat_map(|price| [price.cost, price.kicker])
                 .flatten()
         };
-        let fixed: [i32; 6] =
-            std::array::from_fn(|color| costs().map(|cost| i32::from(cost.cost[color])).sum());
+        let fixed: [i32; 6] = std::array::from_fn(|color| {
+            costs()
+                .map(|cost| {
+                    i32::from(cost.cost[color])
+                        + i32::from(cost.phyrexian.get(color).copied().unwrap_or_default())
+                })
+                .sum()
+        });
         let hybrid = || {
             costs()
                 .flat_map(|cost| cost.hybrid.iter())
@@ -120,6 +126,26 @@ impl<'a> Price<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn combined_prices_reserve_colored_mana_for_phyrexian_pips() {
+        let red = ManaCost::parse("{R}");
+        let hybrid = ManaCost::parse("{U/R}");
+        let phyrexian = ManaCost::parse("{U/P}");
+        let prices = [red, hybrid, phyrexian].each_ref().map(Price::printed);
+        let mut mana = Mana {
+            total: 3,
+            colors: [0; 6],
+            flexible: vec![Color::Red.bit() | Color::Blue.bit()],
+        };
+        mana.colors[Color::Red as usize] = 1;
+        mana.colors[Color::Colorless as usize] = 1;
+        assert!(!mana.covers(prices));
+
+        mana.colors[Color::Colorless as usize] = 0;
+        mana.colors[Color::Blue as usize] = 1;
+        assert!(mana.covers(prices));
+    }
 
     #[test]
     fn heuristic_mana_cannot_spend_one_flexible_source_twice() {

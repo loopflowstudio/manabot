@@ -1,0 +1,2 @@
+{"card":"ons.arcanis_the_omnipotent","published_at":"2022-12-08","ruling_hash":"717a712ebd8a","status":"tested","summary":"Arcanis can activate its return ability only on the battlefield.","test":"cards::ons::foundations_permanent_arcanis_the_omnipotent"}
+{"card":"ons.insurrection","published_at":"2004-10-04","ruling_hash":"158f31ab3643","status":"tested","test":"cards::ons::insurrection_untaps_and_steals_every_creature_with_haste_this_turn","summary":"Insurrection untaps, gains control of, and grants haste to all creatures."}

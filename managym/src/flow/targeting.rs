@@ -20,6 +20,7 @@ use crate::{
         ability::{TargetRelation, TargetRequirement},
         card::ActivatedAbilityDefinition,
         game_object::{AbilitySource, ObjectId, PlayerId, PublicId, Target},
+        payment::PaymentReceipt,
     },
 };
 
@@ -132,28 +133,31 @@ struct TargetContext<'a> {
     controller: PlayerId,
     identity: Option<AbilitySource>,
     x: i32,
+    spent: &'a PaymentReceipt,
     kicked: bool,
     follows_departure: bool,
     producer: TargetProducer<'a>,
 }
 
-impl TargetContext<'_> {
+impl<'a> TargetContext<'a> {
     fn spell(controller: PlayerId, object: ObjectId, cast: CastChoices) -> Self {
         Self {
             controller,
             identity: Some(AbilitySource::new(object, None)),
             x: i32::from(cast.x),
+            spent: PaymentReceipt::none(),
             kicked: cast.kicked,
             follows_departure: false,
             producer: TargetProducer::Spell { object, cast },
         }
     }
 
-    fn trigger(trigger: &PendingTrigger) -> Self {
+    fn trigger(trigger: &'a PendingTrigger) -> Self {
         Self {
             controller: trigger.controller,
             identity: Some(trigger.source_identity),
             x: trigger.x,
+            spent: &trigger.spent,
             kicked: trigger.kicked,
             follows_departure: trigger.follows_departure,
             producer: TargetProducer::Trigger,
@@ -250,6 +254,7 @@ impl Game {
                 .activation_object(source)
                 .map(|object| AbilitySource::new(object, Some(object))),
             x,
+            spent: PaymentReceipt::none(),
             kicked: false,
             follows_departure: false,
             producer: TargetProducer::Activation {
@@ -292,9 +297,20 @@ impl Game {
                 identity,
                 targeting,
                 context.x,
+                context.spent,
                 context.follows_departure,
             )
-            .filter(|target| spell.is_none_or(|(object, _)| *target != Target::StackSpell(object)))
+            .filter(|target| {
+                // CR 601.2a/c: the card being cast is already on the stack, so
+                // it cannot be chosen from its former graveyard or exile zone.
+                spell.is_none_or(|(object, _)| match *target {
+                    Target::StackSpell(other) => other != object,
+                    Target::GraveyardCard(other) | Target::ExiledCard(other) => {
+                        other != object && self.state.card_id(other) != self.state.card_id(object)
+                    }
+                    _ => true,
+                })
+            })
         };
         let pricing = match context.producer {
             TargetProducer::Activation {
@@ -964,6 +980,7 @@ impl Game {
             TargetRelation::DistinctFromEarlier => {
                 others.all(|(other, chosen)| other >= clause || chosen != target)
             }
+            TargetRelation::OtherThanHost => true,
             TargetRelation::AttachedToEarlier(host) => others
                 .filter(|(other, _)| *other == host)
                 .any(|(_, chosen)| self.target_attached_to(target, chosen)),
@@ -1030,7 +1047,7 @@ impl Game {
                             | TargetRelation::SameControllerAs(host)
                             | TargetRelation::OwnedByEarlier(host),
                         ) => host == clause,
-                        None => false,
+                        Some(TargetRelation::OtherThanHost) | None => false,
                     }
             })
             .all(|(index, later)| {

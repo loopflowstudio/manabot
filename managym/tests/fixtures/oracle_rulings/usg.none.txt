@@ -1,0 +1,3 @@
+usg.blanchwood_armor
+usg.duress
+usg.telepathy

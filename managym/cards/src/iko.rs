@@ -2,12 +2,13 @@
 use managym_state::payment::How;
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, TargetSpec,
+        Ability, Actor, Effect, EffectValue, LibraryEnd, ObjectSelector, PaymentCost, TargetSpec,
         TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
         Keyword, Keywords, PrintedCharacteristics, SacrificeCost, StaticAbility, StaticScope,
+        TriggeredManaAbility, TriggeredManaOutput,
     },
     effect::Modification,
     mana::ManaCost,
@@ -23,7 +24,58 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         drannith_magistrate(),
         weaponize_the_monsters(),
         fiend_artisan(),
+        kinnan_bonder_prodigy(),
     ]
+}
+
+fn kinnan_bonder_prodigy() -> CardDefinition {
+    let text_box = "Whenever you tap a nonland permanent for mana, add one mana of any type that permanent produced.\n{5}{G}{U}: Look at the top five cards of your library. You may put a non-Human creature card from among them onto the battlefield. Put the rest on the bottom of your library in a random order.";
+    CardDefinition {
+        key: "iko.kinnan_bonder_prodigy",
+        scryfall_id: "63cda4a0-0dff-4edb-ae67-a2b7e2971350",
+        printed: PrintedCharacteristics {
+            name: "Kinnan, Bonder Prodigy".into(),
+            mana_cost: Some(ManaCost::parse("{G}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Druid".into()],
+            power: Some(2),
+            toughness: Some(2),
+            triggered_mana_abilities: vec![TriggeredManaAbility {
+                who: Actor::You,
+                predicate: CardPredicate::nonland(),
+                output: TriggeredManaOutput::OneProducedType,
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{5}{G}{U}"),
+                effects: vec![Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
+                    random: false,
+                    from: ObjectSelector::LibraryTop(Box::new(5.into())),
+                    predicate: CardPredicate::creature().and_not(CardPredicate::subtype("Human")),
+                    max_mana_value: None,
+                    min: 0,
+                    max: 1.into(),
+                    effects: vec![
+                        Effect::put_onto_battlefield(ObjectSelector::Selected, false),
+                        Effect::put_in_library(
+                            ObjectSelector::Unselected,
+                            LibraryEnd::BottomRandom,
+                        ),
+                    ],
+                    if_declined: vec![Effect::put_in_library(
+                        ObjectSelector::Unselected,
+                        LibraryEnd::BottomRandom,
+                    )],
+                }],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn fiend_artisan() -> CardDefinition {
@@ -54,6 +106,7 @@ fn fiend_artisan() -> CardDefinition {
                         count: 1,
                         predicate: CardPredicate::creature(),
                         another: true,
+                        attached_to_source: false,
                     }),
                 ],
                 mana_cost: ManaCost::parse("{X}{B/G}"),
@@ -93,13 +146,7 @@ fn bastion_of_remembrance() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{B}")),
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![
-                Ability::Triggered {
-                    intervening_if: None,
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
-                    program: vec![Effect::create_tokens("token.human_soldier", 1)].into(),
-                },
+                Ability::enters(vec![Effect::create_tokens("token.human_soldier", 1)]),
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::dies(TriggerSubject::you_control(CardPredicate {
@@ -137,6 +184,7 @@ fn weaponize_the_monsters() -> CardDefinition {
                         ..Default::default()
                     },
                     another: false,
+                    attached_to_source: false,
                 })],
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::deal_damage(
