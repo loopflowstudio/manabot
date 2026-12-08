@@ -84,7 +84,7 @@ impl Game {
 
     /// The cards the payment's chosen sacrifices and discards will put into
     /// its payer's graveyard, while they have not yet happened (`CostStage`).
-    pub(super) fn graveyard_arrivals<A>(
+    pub(in crate::flow) fn graveyard_arrivals<A>(
         &self,
         player: PlayerId,
         payment: &Payment<A>,

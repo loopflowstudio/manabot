@@ -526,12 +526,7 @@ fn underworld_breach_and_flashback_offer_separate_casts() {
     use crate::support::inspect::now;
     use managym::agent::action::Action;
 
-    let mut s = five_color_setup(&[
-        "Underworld Breach",
-        "Bulk Up",
-        "Gray Ogre",
-        "Forest",
-    ]);
+    let mut s = five_color_setup(&["Underworld Breach", "Bulk Up", "Gray Ogre", "Forest"]);
     s.force_permanent_on_battlefield(0, "Gray Ogre");
     for _ in 0..6 {
         s.force_permanent_on_battlefield(0, "Mountain");
@@ -552,7 +547,11 @@ fn underworld_breach_and_flashback_offer_separate_casts() {
             _ => None,
         })
         .collect();
-    assert_eq!(routes.len(), 2, "escape and flashback are separate casts: {routes:?}");
+    assert_eq!(
+        routes.len(),
+        2,
+        "escape and flashback are separate casts: {routes:?}"
+    );
     assert_ne!(routes[0], routes[1]);
 }
 
@@ -585,4 +584,53 @@ fn underworld_breach_offers_each_half_of_an_adventure_card() {
         .collect();
     assert_eq!(profiles.len(), 2, "creature and Chop Down: {profiles:?}");
     assert_ne!(profiles[0], profiles[1]);
+}
+
+/// CR 601.2h: costs are paid in any order, so the card an escaped Thrill of
+/// Possibility discards can be one of the three cards escape exiles.
+#[test]
+fn underworld_breach_escape_exiles_the_card_its_discard_cost_adds() {
+    use crate::support::game::{
+        five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard,
+    };
+    use crate::support::inspect::{can_cast, now, offered_cards, zone_of};
+    use crate::support::play::{cast_card, pay_rest, select_card, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Underworld Breach",
+        "Thrill of Possibility",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Hill Giant",
+    ]);
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.force_permanent_on_battlefield(0, "Underworld Breach");
+    let thrill = plant_in_graveyard(&mut s, 0, "Thrill of Possibility");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, thrill), "nothing to discard");
+    let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, thrill), "the discard is the third exiled card");
+
+    cast_card(&mut s, thrill);
+    select_card(&mut s, giant);
+    for card in [ogre, wurm] {
+        select_card(&mut s, card);
+    }
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 1, "{offered:?}");
+    select_card(&mut s, giant);
+    pay_rest(&mut s);
+    for card in [ogre, wurm, giant] {
+        assert_eq!(
+            zone_of(&s, now(&s, card)),
+            Some(ZoneType::Exile),
+            "{card:?}"
+        );
+    }
+    settle(&mut s);
 }

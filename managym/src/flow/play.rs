@@ -1547,9 +1547,11 @@ impl Game {
                 CostPermissionContext::from_help(help),
                 life.into(),
                 sacrifice,
-                graveyard
-                    .clone()
-                    .filter(|cost| !game.graveyard_holds(player, cost)),
+                graveyard.clone().and_then(|mut cost| {
+                    // Each discarded card is one more the cost may exile.
+                    cost.count = cost.count.saturating_sub(arrivals as u8);
+                    (!game.graveyard_holds(player, &cost)).then_some(cost)
+                }),
             )
         };
         let discards = extra
@@ -1561,13 +1563,13 @@ impl Game {
                 )
             })
             .count();
-        let discarded = match help.delve {
-            Some(_) if discards > 0 => self
-                .discard_candidates(player, Some(object))
+        let discarded = if discards > 0 && (help.delve.is_some() || graveyard.is_some()) {
+            self.discard_candidates(player, Some(object))
                 .filter(|card| self.joins_graveyard_unreplaced(player, *card, ZoneType::Hand))
                 .take(discards)
-                .count(),
-            _ => 0,
+                .count()
+        } else {
+            0
         };
         let bargain = (cast.kicked && cast.spell(&self.state[object]).bargain()).then(bargain_cost);
         let sacrifice = extra

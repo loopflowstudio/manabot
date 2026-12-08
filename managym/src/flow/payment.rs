@@ -1673,6 +1673,7 @@ impl Game {
         player: PlayerId,
         operation: &Operation<A>,
         owed: Option<&[CostComponent]>,
+        arrivals: usize,
     ) -> Option<GraveyardExile> {
         let (predicate, count) = if let Some(owed) = owed {
             owed.iter().find_map(|component| match component {
@@ -1692,6 +1693,9 @@ impl Game {
         } else {
             None
         }?;
+        // Each card a chosen discard or sacrifice is about to put there is
+        // one more the cost may exile (CR 601.2h).
+        let count = count.saturating_sub(u8::try_from(arrivals).unwrap_or(u8::MAX));
         let cost = self.graveyard_exile_cost(operation, predicate, count);
         (!self.graveyard_holds(player, &cost)).then_some(cost)
     }
@@ -1733,9 +1737,18 @@ impl Game {
         };
         let cost = self.graveyard_exile_cost(&payment.operation, predicate, remaining);
         let reserved = reserved_graveyard_exiles(&payment.receipt).collect::<Vec<_>>();
+        // CR 601.2h: a card a chosen discard or sacrifice is about to put in
+        // the graveyard is one more the cost may exile.
+        let asker = Asker::if_present(cost.source);
+        let arriving = self
+            .graveyard_arrivals(player, payment)
+            .into_iter()
+            .filter(|object| Some(*object) != cost.excluded)
+            .filter(|object| self.object_matches_predicate(*object, &cost.predicate, asker));
         let matches = self
             .graveyard_exile_matches(player, cost.source, cost.excluded, &cost.predicate)
             .filter(|card| !reserved.contains(card))
+            .chain(arriving)
             .collect();
         self.graveyard_choices(matches, remaining)
     }
@@ -2490,6 +2503,12 @@ impl Game {
                         "not a graveyard card this cost can exile".into(),
                     ));
                 }
+                if self.state.zones.zone_of(object) != Some(ZoneType::Graveyard) {
+                    // A card a chosen discard or sacrifice puts there: those
+                    // costs are paid first, then it is exiled.
+                    self.pending_choice = None;
+                    return self.pay_chosen_costs(player, payment, Some(object));
+                }
                 payment
                     .receipt
                     .contribute(object, How::Exiled, Toward::GraveyardExile);
@@ -2762,7 +2781,31 @@ impl Game {
                     && self.state.zones.zone_of(*object) == Some(ZoneType::Graveyard)
             });
         if let Some(object) = arrival {
-            self.delve(&mut payment, object);
+            if let Some(CostComponent::ExileFromGraveyard { predicate, remaining }) =
+                payment.owed.first().cloned()
+            {
+                // The chosen costs are already paid: exile the arrival now.
+                if let Some(exiled) = self
+                    .latest_appearance(object)
+                    .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
+                {
+                    payment.receipt.contribute(
+                        exiled.arrival.into_id(),
+                        How::Exiled,
+                        Toward::GraveyardExile,
+                    );
+                    if remaining > 1 {
+                        payment.owed[0] = CostComponent::ExileFromGraveyard {
+                            predicate,
+                            remaining: remaining - 1,
+                        };
+                    } else {
+                        payment.owed.remove(0);
+                    }
+                }
+            } else {
+                self.delve(&mut payment, object);
+            }
         }
         self.advance_payment(player, payment)
     }
