@@ -24,6 +24,7 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         plasma_bolt(),
+        bygone_colossus(),
         lumen_class_frigate(),
         virulent_silencer(),
         the_dominion_bracelet(),
@@ -193,6 +194,30 @@ fn unravel() -> CardDefinition {
                 },
             ],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn bygone_colossus() -> CardDefinition {
+    use managym_state::permission::{PlayScope, StaticPlay};
+    use managym_state::zone::ZoneType;
+    CardDefinition {
+        key: "eoe.bygone_colossus",
+        scryfall_id: "4bb8f2ef-4398-4a07-9130-5005356a3b4a",
+        printed: PrintedCharacteristics {
+            name: "Bygone Colossus".into(),
+            mana_cost: Some(ManaCost::parse("{9}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Robot".into(), "Giant".into()],
+            power: Some(9),
+            toughness: Some(9),
+            statics: vec![StaticAbility::PlayPermission(std::sync::Arc::new(StaticPlay::warp(
+                PlayScope::ThisCard(ZoneType::Hand),
+                ManaCost::parse("{3}"),
+            )))],
+            text_box: "Warp {3} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)".into(),
             ..Default::default()
         },
         ..Default::default()

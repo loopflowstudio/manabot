@@ -87,6 +87,7 @@ struct RouteCast {
     instant_timing: bool,
     alternative_cost: bool,
     flash_surcharge: bool,
+    warped: bool,
 }
 
 /// The terms fixed by a priority offer before X, optional costs, or targets.
@@ -432,7 +433,13 @@ impl Game {
         spell: &PrintedCharacteristics,
         permission: Option<&PlayPermission<'_>>,
     ) -> Option<CastChoices> {
-        let base = Self::play_terms_cast(profile, permission.map(PlayPermission::terms))?;
+        let base = if permission.and_then(PlayPermission::keyword) == Some(PlayKeyword::Warp) {
+            CastChoices::default()
+                .with_profile(profile)?
+                .choose_alternative(AlternativeCost::Warp)?
+        } else {
+            Self::play_terms_cast(profile, permission.map(PlayPermission::terms))?
+        };
         let mut cast = CastChoices {
             route: (route != PlayRoute::Hand).then_some(route),
             leave_stack: permission.map_or(LeaveStack::Normal, |p| p.terms().leave_stack),
@@ -551,14 +558,19 @@ impl Game {
             return Cow::Borrowed(&[]);
         }
         let hand = zone == ZoneType::Hand && card.owner == player;
-        if hand && rules.play_permissions.is_empty() {
+        if hand
+            && rules.play_permissions.is_empty()
+            && !card
+                .play_permissions()
+                .any(|play| play.from == PlayScope::ThisCard(zone))
+        {
             return Cow::Borrowed(&[PlayRoute::Hand]);
         }
         let mut routes = Vec::new();
         if hand {
             routes.push(PlayRoute::Hand);
         }
-        // Foretell opens on a later turn. All routes check the shared timing
+        // Turn-gated grants open on a later turn. All routes check shared timing
         // and condition once the face has been selected.
         for (grant, caster) in self.play_grants_on(object) {
             if caster == player
@@ -814,6 +826,7 @@ impl Game {
                     ),
                     alternative_cost: self.alternative_cost_available(player, object, cast),
                     flash_surcharge: cast.flash_surcharge,
+                    warped: cast.alternative == Some(AlternativeCost::Warp),
                 };
                 if admitted.contains(&signature) {
                     return None;
@@ -924,7 +937,7 @@ impl Game {
     ) -> Option<ManaCost> {
         let permission = matches!(
             cast.alternative,
-            Some(AlternativeCost::Permission | AlternativeCost::Sneak)
+            Some(AlternativeCost::Permission | AlternativeCost::Sneak | AlternativeCost::Warp)
         )
         .then(|| self.cast_play_permission(object, cast))
         .flatten();
@@ -958,7 +971,7 @@ impl Game {
             Some(AlternativeCost::WebSlinging(index)) => {
                 self.web_slinging_costs(object, cast).into_iter().nth(index)
             }
-            Some(AlternativeCost::Permission) | None => match permission {
+            Some(AlternativeCost::Permission | AlternativeCost::Warp) | None => match permission {
                 Some(permission) => permission.mana_cost(spell),
                 None => spell.mana_cost.clone(),
             },
@@ -2862,7 +2875,12 @@ impl Game {
             self.state.effects.bind_next_spell(player, object);
         }
         let permission = self.cast_play_permission(object, cast);
-        let keyword = permission.as_ref().and_then(PlayPermission::keyword);
+        let warped = cast.alternative == Some(AlternativeCost::Warp);
+        let keyword = if warped {
+            Some(PlayKeyword::Warp)
+        } else {
+            permission.as_ref().and_then(PlayPermission::keyword)
+        };
         if let Some(kind) = permission.and_then(|p| p.terms().enters_with) {
             self.push_object_effect(
                 object,
@@ -2884,7 +2902,9 @@ impl Game {
         let paid = u32::from(receipt.total());
         let targets = spell.targets.clone();
         spell.spent = receipt;
-        let total = &mut self.state.turn_history_mut(player).mana_spent_casting;
+        let history = self.state.turn_history_mut(player);
+        history.warped_this_turn |= warped;
+        let total = &mut history.mana_spent_casting;
         let spend_before = *total;
         *total = total.saturating_add(paid);
         let spend_after = *total;
@@ -3565,7 +3585,7 @@ impl Game {
 mod alternative_cost_tests {
     use super::*;
 
-    const ALL: [AlternativeCost; 7] = [
+    const ALL: [AlternativeCost; 8] = [
         AlternativeCost::Free,
         AlternativeCost::Permission,
         AlternativeCost::Cleave,
@@ -3573,6 +3593,7 @@ mod alternative_cost_tests {
         AlternativeCost::Sneak,
         AlternativeCost::AlternativeMana,
         AlternativeCost::ExileFromHand,
+        AlternativeCost::Warp,
     ];
 
     #[test]

@@ -2190,6 +2190,10 @@ Effect::GrantPlay {
   `PayLifeManaValue` (Inside Information) charges life equal to the face's
   mana value and no mana, so X is zero; additional costs and taxes such as
   Thalia's still apply. Observations mark such a grant `pay_life`.
+  Warp uses a separate alternative-cost choice with the ordinary timing rules.
+  A paid Warp cast schedules exile for the exact permanent it becomes. If that
+  trigger exiles the permanent, the card's owner can cast that exile appearance
+  on a later turn. The exile permission does not itself set an alternative cost.
 - **Overlapping permissions.** For one face, unlimited statics that grant the
   same cost, timing, mana spending and stack departure share an offer. The
   first qualifying static supplies the route. Omnipresence and Omniscience

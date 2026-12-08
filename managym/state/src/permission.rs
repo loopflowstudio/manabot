@@ -68,6 +68,19 @@ pub struct StaticPlay {
 }
 
 impl StaticPlay {
+    pub fn warp(from: PlayScope, cost: ManaCost) -> Self {
+        Self {
+            keyword: Some(PlayKeyword::Warp),
+            ..Self::new(
+                from,
+                PlayTerms {
+                    cost: PlayCost::Mana(cost),
+                    ..PlayTerms::default()
+                },
+            )
+        }
+    }
+
     pub fn new(from: PlayScope, terms: PlayTerms) -> Self {
         Self {
             from,
@@ -102,6 +115,8 @@ pub enum PlayDuration {
     WhileControllingSource,
     WhileSourceOnBattlefield,
     WhileSourceFunctions,
+    /// Exact exile appearance, playable only after the turn it was exiled.
+    WhileInExileAfterThisTurn,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -117,10 +132,11 @@ pub enum PlayKeyword {
     /// Escape granted to a card without it (CR 702.138a): its mana cost plus
     /// exiling other cards from the graveyard.
     Escape,
+    Warp,
 }
 
 impl PlayKeyword {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Flashback,
         Self::Disturb,
         Self::Foretold,
@@ -129,6 +145,7 @@ impl PlayKeyword {
         Self::Mayhem,
         Self::Sneak,
         Self::Escape,
+        Self::Warp,
     ];
 }
 

@@ -540,7 +540,7 @@ fn unravel_draws_when_the_countered_spell_cost_less_than_its_mana_value() {
 /// battlefield this turn, whoever controlled it, or once any player warped
 /// a spell; a departing land is not enough.
 #[test]
-fn plasma_bolt_deals_three_after_a_nonland_departure_or_a_warp() {
+fn warp_counts_for_plasma_bolt_alongside_nonland_departure() {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand, move_card},
         play::{cast_card, settle},
@@ -569,8 +569,12 @@ fn plasma_bolt_deals_three_after_a_nonland_departure_or_a_warp() {
     move_card(&mut s, ogre, ZoneType::Graveyard);
     assert_eq!(bolt(&mut s), 3, "the opponent's creature left");
 
-    let mut s = five_color_setup(&["Plasma Bolt"]);
-    s.game_mut().state.turn.history[1].warped_this_turn = true;
+    let mut s = five_color_setup(&["Plasma Bolt", "Bygone Colossus", "High Fae Trickster"]);
+    s.force_permanent_on_battlefield(1, "High Fae Trickster");
+    let card = force_new_card_in_hand(&mut s, 1, "Bygone Colossus");
+    s.pass_priority();
+    cast_colossus_for_warp(&mut s, card);
+    settle(&mut s);
     assert_eq!(bolt(&mut s), 3, "the opponent warped");
 }
 
@@ -671,4 +675,187 @@ fn tapestry_warden_does_not_replace_power_for_fling() {
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     s.assert_life(1, 18);
+}
+
+fn cast_colossus_for_warp(
+    s: &mut crate::support::game::Scenario,
+    card: managym::state::game_object::ObjectId,
+) {
+    use crate::support::play::{command, pay_rest};
+    use managym::flow::cast_permission::PlayRoute;
+
+    s.game_mut().scenario_refresh_priority().unwrap();
+    command(s, |a| {
+        matches!(a, Action::CastSpell {
+        object, route: Some(PlayRoute::SelfCard(_)), ..
+    } if *object == card)
+    });
+    pay_rest(s);
+}
+
+#[test]
+fn warp_colossus_returns_from_its_exact_exile_appearance_on_a_later_turn() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{can_cast, top_spell},
+        play::{cast_card, castable},
+    };
+    use managym::state::permission::PlayKeyword;
+
+    for warp in [true, false] {
+        let mut s = five_color_unfunded_setup(&["Bygone Colossus", "High Fae Trickster"]);
+        s.force_permanent_on_battlefield(0, "High Fae Trickster");
+        s.force_permanent_on_battlefield(1, "High Fae Trickster");
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.set_player_mana_pool(0, "9");
+        let card = force_new_card_in_hand(&mut s, 0, "Bygone Colossus");
+        let unrelated = force_new_card_in_hand(&mut s, 0, "Bygone Colossus");
+        let unrelated = move_card(&mut s, unrelated, ZoneType::Exile);
+        s.game_mut().skip_trivial = true;
+        assert!(castable(&mut s, card));
+        let frame = s.game().semantic_decision_frame().unwrap();
+        let cast_offers: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .zip(&frame.offers)
+            .filter(
+                |(action, _)| matches!(action, Action::CastSpell { object, .. } if *object == card),
+            )
+            .collect();
+        assert_eq!(cast_offers.len(), 2);
+        assert!(cast_offers
+            .iter()
+            .any(|(_, offer)| offer.label.contains("with warp for {3}")));
+        s.game_mut().skip_trivial = false;
+        if warp {
+            s.assert_exact_restore(|s| cast_colossus_for_warp(s, card));
+        } else {
+            cast_card(&mut s, card);
+        }
+        let spell = top_spell(&s);
+        assert_eq!(spell.spent.total(), if warp { 3 } else { 9 });
+        assert_eq!(spell.spent.was_cast_with(PlayKeyword::Warp), warp);
+        let stack_object = spell.object;
+        settle(&mut s);
+        let entered = s.game().state.zones.successor(stack_object).unwrap();
+        assert_eq!(
+            s.game().state.zones.zone_of(entered),
+            Some(ZoneType::Battlefield)
+        );
+        s.assert_exact_restore(|s| {
+            s.advance_to_step(StepKind::End);
+            settle(s);
+        });
+        if !warp {
+            assert_eq!(
+                s.game().state.zones.zone_of(entered),
+                Some(ZoneType::Battlefield)
+            );
+            continue;
+        }
+        let exiled = s.game().state.zones.successor(entered).unwrap();
+        assert_eq!(s.game().state.zones.zone_of(exiled), Some(ZoneType::Exile));
+        let exiled_turn = s.game().state.turn.turn_number;
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let observation = Observation::for_player(s.game(), viewer);
+            let row = observation
+                .agent_cards
+                .iter()
+                .chain(&observation.opponent_cards)
+                .find(|row| row.id == s.game().state[exiled].id.0 as i32)
+                .unwrap();
+            assert!(!row.face_down);
+            assert_eq!(row.cast_permissions.len(), 1);
+            assert_eq!(row.cast_permissions[0].after_turn, Some(exiled_turn));
+        }
+        s.set_player_mana_pool(0, "9");
+        assert!(
+            !castable(&mut s, exiled),
+            "flash does not bypass the turn gate"
+        );
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "9");
+        assert!(!castable(&mut s, exiled), "the opponent has no permission");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "9");
+        assert!(castable(&mut s, exiled));
+        assert!(!can_cast(&s, unrelated));
+        cast_card(&mut s, exiled);
+        let spell = top_spell(&s);
+        assert_eq!(spell.spent.total(), 9);
+        assert!(!spell.spent.was_cast_with(PlayKeyword::Warp));
+        let stack_object = spell.object;
+        settle(&mut s);
+        let entered = s.game().state.zones.successor(stack_object).unwrap();
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.zones.zone_of(entered),
+            Some(ZoneType::Battlefield)
+        );
+    }
+}
+
+#[test]
+fn warp_delayed_exile_ignores_reentered_and_phased_out_permanents() {
+    use crate::support::{game::force_new_card_in_hand, inspect::top_spell, play::castable};
+    use managym::state::effect::Affected;
+
+    for disposition in ["exiled", "blinked", "phased out"] {
+        let mut s = five_color_unfunded_setup(&["Bygone Colossus"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.set_player_mana_pool(0, "3");
+        let hand = force_new_card_in_hand(&mut s, 0, "Bygone Colossus");
+        cast_colossus_for_warp(&mut s, hand);
+        let spell = top_spell(&s).object;
+        settle(&mut s);
+        let entered = s.game().state.zones.successor(spell).unwrap();
+        let (appearance, zone) = match disposition {
+            "phased out" => {
+                s.game_mut()
+                    .phase_out(None, PlayerId(0), [Affected::Object(entered)]);
+                (entered, ZoneType::Battlefield)
+            }
+            "blinked" => {
+                let exiled = move_card(&mut s, entered, ZoneType::Exile);
+                (
+                    move_card(&mut s, exiled, ZoneType::Battlefield),
+                    ZoneType::Battlefield,
+                )
+            }
+            _ => (move_card(&mut s, entered, ZoneType::Exile), ZoneType::Exile),
+        };
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.game().state.zones.zone_of(appearance), Some(zone));
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "9");
+        assert!(!castable(&mut s, appearance));
+    }
+}
+
+#[test]
+fn warp_countered_spell_still_counts_but_creates_no_delayed_exile() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{top_spell, zone_of},
+        play::cast_card,
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Bygone Colossus", "Unravel"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let hand = force_new_card_in_hand(&mut s, 0, "Bygone Colossus");
+    cast_colossus_for_warp(&mut s, hand);
+    let spell = top_spell(&s).object;
+    s.pass_priority();
+    let unravel = force_new_card_in_hand(&mut s, 1, "Unravel");
+    cast_card(&mut s, unravel);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    settle(&mut s);
+
+    assert!(s.game().state.turn.history[0].warped_this_turn);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    assert!(s.game().state.delayed_triggers.is_empty());
 }
