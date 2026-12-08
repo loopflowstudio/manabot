@@ -3191,7 +3191,7 @@ pub enum Effect {
         modification: Modification<EffectValue>,
         duration: EffectDuration,
     },
-    /// Put `amount` counters of `kind` on each permanent `on` names,
+    /// Put `amount` counters of `kind` on each permanent or player `on` names,
     /// `amount` read as the instruction resolves.
     PutCounters {
         on: ObjectSelector,
@@ -3385,16 +3385,12 @@ pub enum Effect {
     DrainLife {
         amount: EffectValue,
     },
-    /// Mill `count` cards (CR 701.17a), all milled cards one simultaneous
-    /// move bound as `CardsThisWay`.
+    /// Each selected player mills `count` cards (CR 701.17a), in APNAP
+    /// order in one simultaneous move bound as `CardsThisWay`.
     MillCards {
+        #[serde(skip_serializing_if = "PlayerSelector::is_you")]
+        player: PlayerSelector,
         count: EffectValue,
-        /// The target player mills instead of the controller.
-        target: Option<TargetSpec>,
-        /// The players who mill ("each player mills X cards"), in APNAP
-        /// order; `None` means `target`, else the controller.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        player: Option<PlayerSelector>,
     },
     /// For each selected player: reveal cards from the top of their library
     /// until a card matching `predicate` is revealed or the library runs
@@ -3815,11 +3811,6 @@ pub enum Effect {
         player: PlayerSelector,
         amount: EffectValue,
     },
-    GivePlayerCounters {
-        player: PlayerSelector,
-        kind: CounterKind,
-        count: i32,
-    },
     /// Create the emblem with these catalog abilities in your command zone.
     CreateEmblem {
         #[serde(rename = "emblem_key")]
@@ -3955,11 +3946,9 @@ pub enum Effect {
     },
     /// Choose any subset of permanents and players with counters (CR 701.34).
     Proliferate,
-    /// "For each kind of counter on target permanent or player, give that
-    /// permanent or player another counter of that kind" (CR 122.1): the
-    /// `what`, chosen from targets that may be permanents or players. Not
-    /// proliferate (CR 701.34), so it does not announce
-    /// `KeywordAction::Proliferate`.
+    /// Put another counter of each existing kind on each permanent or player
+    /// `what` names (CR 122.1). Does not announce `KeywordAction::Proliferate`
+    /// (CR 701.34).
     AddCounterOfEachKind {
         what: ObjectSelector,
     },
@@ -5106,6 +5095,13 @@ impl Effect {
         }
     }
 
+    pub fn mill(count: impl Into<EffectValue>) -> Self {
+        Self::MillCards {
+            player: PlayerSelector::You,
+            count: count.into(),
+        }
+    }
+
     pub fn retains_copy_ability(&self) -> bool {
         matches!(
             self,
@@ -5121,6 +5117,9 @@ impl Effect {
             && matches!(self, Self::TargetClause { requirement, .. } if requirement.reads_source_power()))
             || self
                 .find_selector(|s| s.reads(read).then_some(()))
+                .is_some()
+            || self
+                .find_player_selector(|s| s.reads(read).then_some(()))
                 .is_some()
             || self.amount().is_some_and(|amount| amount.reads(read))
         {
@@ -5190,13 +5189,7 @@ impl Effect {
             Self::Modal(Modes {
                 up_to: Some(limit), ..
             }) if limit.reads(read) => true,
-            Self::ForPlayer { player, effects } => player.reads(read) || read.in_effects(effects),
             Self::DealDamage { by: None, .. } if read == ContextRead::SourceObject => true,
-            Self::DrawCards { who, .. }
-            | Self::DiscardHand { who }
-            | Self::LoseLife { player: who, .. }
-            | Self::GivePlayerCounters { player: who, .. } => who.reads(read),
-            Self::MillCards { player, .. } => player.as_ref().is_some_and(|who| who.reads(read)),
             _ => self.any_child_effect(|effect| effect.reads(read)),
         }
     }
@@ -5378,6 +5371,35 @@ impl Effect {
         }
     }
 
+    fn find_player_selector<'a, T>(
+        &'a self,
+        mut f: impl FnMut(&'a PlayerSelector) -> Option<T>,
+    ) -> Option<T> {
+        match self {
+            Self::DiscardHand { who }
+            | Self::DrawCards { who, .. }
+            | Self::Sacrifice { who, .. }
+            | Self::ExchangeLifeTotals { with: who }
+            | Self::RevealTopCrossLoseLife { players: who }
+            | Self::MillCards { player: who, .. }
+            | Self::MillUntil { player: who, .. }
+            | Self::ExileUntil { player: who, .. }
+            | Self::LoseLife { player: who, .. }
+            | Self::ChangeSpeed { player: who, .. }
+            | Self::ForPlayer { player: who, .. }
+            | Self::GainControl { player: who, .. }
+            | Self::SearchAndExileNamed { player: who, .. }
+            | Self::ShuffleIntoLibrary { player: who, .. } => f(who),
+            Self::EachPlayerChooses { chooser, .. } => chooser.as_ref().and_then(f),
+            Self::Move {
+                attacking_player,
+                under,
+                ..
+            } => [attacking_player, under].into_iter().flatten().find_map(f),
+            _ => None,
+        }
+    }
+
     /// The choice a `Chosen` selector asks of the resolving player, if the
     /// verb has one; an optional `Sacrifice` or `Attach` lets them decline.
     pub fn chosen(&self) -> Option<(&ObjectClause, Option<&Except>, bool)> {
@@ -5500,27 +5522,14 @@ impl Effect {
     }
 
     pub fn target_spec(&self) -> Option<&TargetSpec> {
-        if let Some(spec) = self.find_selector(ObjectSelector::target_spec) {
+        if let Some(spec) = self
+            .find_selector(ObjectSelector::target_spec)
+            .or_else(|| self.find_player_selector(PlayerSelector::target_spec))
+        {
             return Some(spec);
         }
         match self {
-            Effect::DiscardHand { who: player }
-            | Effect::DrawCards { who: player, .. }
-            | Effect::GivePlayerCounters { player, .. }
-            | Effect::LoseLife { player, .. }
-            | Effect::ChangeSpeed { player, .. }
-            | Effect::SearchAndExileNamed { player, .. } => player.target_spec(),
             Effect::TargetClause { requirement, .. } => Some(&requirement.spec),
-            Effect::MillCards {
-                target,
-                player: None,
-                ..
-            } => target.as_ref(),
-            Effect::MillCards {
-                player: Some(player),
-                ..
-            }
-            | Effect::MillUntil { player, .. } => player.target_spec(),
             Effect::ExileLinked { target, .. } => Some(target),
             Effect::ChangeTarget {
                 what: ObjectSelector::Target(target),
@@ -5548,23 +5557,13 @@ impl Effect {
                 .iter()
                 .chain(otherwise.iter())
                 .find_map(Effect::target_spec),
-            Effect::ShuffleIntoLibrary { player, what } => {
-                player.target_spec().or_else(|| what.target_spec())
-            }
-            Effect::ForPlayer { player, effects } => player
-                .target_spec()
-                .or_else(|| effects.iter().find_map(Effect::target_spec)),
-            Effect::EachPlayerChooses {
-                chooser, effects, ..
-            } => chooser
-                .as_ref()
-                .and_then(PlayerSelector::target_spec)
-                .or_else(|| effects.iter().find_map(Effect::target_spec)),
             Effect::Move {
                 attach_to: Some(host),
                 ..
             } => host.target_spec(),
             Effect::MayOnceEachTurn { effects }
+            | Effect::ForPlayer { effects, .. }
+            | Effect::EachPlayerChooses { effects, .. }
             | Effect::EachPlayerMay { effects }
             | Effect::OpponentChoosesRevealed { effects, .. }
             | Effect::RevealUntil { effects, .. }
@@ -5600,6 +5599,14 @@ impl Effect {
             | Effect::Counter { .. }
             | Effect::Earthbend { .. }
             | Effect::Discard { .. }
+            | Effect::DiscardHand { .. }
+            | Effect::DrawCards { .. }
+            | Effect::LoseLife { .. }
+            | Effect::ChangeSpeed { .. }
+            | Effect::MillCards { .. }
+            | Effect::MillUntil { .. }
+            | Effect::SearchAndExileNamed { .. }
+            | Effect::ShuffleIntoLibrary { .. }
             | Effect::Reveal { .. }
             | Effect::DrainLife { .. }
             | Effect::ExchangeLifeTotals { .. }
@@ -6820,6 +6827,38 @@ impl TriggerCondition {
 #[cfg(test)]
 mod tests {
     use super::TriggerCondition;
+
+    #[test]
+    fn player_selectors_supply_trigger_reads_and_target_specs() {
+        use super::{ContextRead, Effect, PlayerSelector, TargetSpec};
+
+        let targeting = TargetSpec::opponent();
+        let target = PlayerSelector::Target(Box::new(targeting.clone()));
+        for effect in [
+            Effect::MillCards {
+                player: target.clone(),
+                count: 2.into(),
+            },
+            Effect::ExchangeLifeTotals { with: target },
+        ] {
+            assert_eq!(effect.target_spec(), Some(&targeting));
+        }
+        for effect in [
+            Effect::MillCards {
+                player: PlayerSelector::TriggeringPlayer,
+                count: 2.into(),
+            },
+            Effect::ExileUntil {
+                player: PlayerSelector::TriggeringPlayer,
+                predicate: Default::default(),
+                effects: vec![],
+                linked: false,
+            },
+        ] {
+            assert!(effect.reads(ContextRead::TriggeringEventValue));
+            assert!(effect.target_spec().is_none());
+        }
+    }
 
     #[test]
     fn explicit_target_clauses_override_inference_and_keep_repeated_specs() {

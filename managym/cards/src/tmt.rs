@@ -320,7 +320,7 @@ fn jennikas_technique() -> CardDefinition {
 }
 
 fn kitsunes_technique() -> CardDefinition {
-    let opponent = TargetSpec::opponent();
+    let opponent = PlayerSelector::Target(Box::new(TargetSpec::opponent()));
     technique(
         "tmt.kitsunes_technique",
         "9ca5327e-df90-483c-875f-73a23781f56d",
@@ -330,13 +330,8 @@ fn kitsunes_technique() -> CardDefinition {
         CardType::Instant,
         "Target opponent mills half their library, rounded up.",
         vec![Effect::MillCards {
-            count: EffectValue::player(
-                PlayerSelector::Target(Box::new(opponent.clone())),
-                PlayerQuantity::CardsInLibrary,
-            )
-            .div_up(2),
-            target: Some(opponent),
-            player: None,
+            player: opponent.clone(),
+            count: EffectValue::player(opponent, PlayerQuantity::CardsInLibrary).div_up(2),
         }],
     )
 }
@@ -4166,11 +4161,7 @@ fn does_machines() -> CardDefinition {
         PrintedCharacteristics {
             abilities: vec![
                 Ability::enters(vec![
-                    Effect::MillCards {
-                        count: 2.into(),
-                        target: None,
-                        player: Some(PlayerSelector::You),
-                    },
+                    Effect::mill(2),
                     Effect::draw_cards(2.into()),
                     Effect::Discard {
                         what: ObjectSelector::you(),
@@ -4927,11 +4918,7 @@ fn paramecia_coloniex() -> CardDefinition {
         "When this creature enters, mill three cards. (Put the top three cards of your library into your graveyard.)\nWhen this creature dies, you may exile it. When you do, put target creature card from your graveyard on top of your library.",
         PrintedCharacteristics {
             abilities: vec![
-                Ability::enters(vec![Effect::MillCards {
-                    count: 3.into(),
-                    target: None,
-                    player: Some(PlayerSelector::You),
-                }]),
+                Ability::enters(vec![Effect::mill(3)]),
                 Ability::Triggered {
                     condition: TriggerCondition::dies(TriggerSubject::This),
                     intervening_if: None,
@@ -6131,11 +6118,7 @@ fn the_last_ronin() -> CardDefinition {
                 Ability::chapter(
                     2,
                     vec![
-                        Effect::MillCards {
-                            count: 4.into(),
-                            target: None,
-                            player: None,
-                        },
+                        Effect::mill(4),
                         Effect::WhenYouDo {
                             x: None,
                             program: vec![Effect::TargetClause {

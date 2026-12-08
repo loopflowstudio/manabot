@@ -64,11 +64,7 @@ fn ashcoat_of_the_shadow_swarm() -> CardDefinition {
                     intervening_if: None,
                     program: vec![Effect::choose_one(vec![
                         vec![
-                            Effect::MillCards {
-                                count: 4.into(),
-                                target: None,
-                                player: None,
-                            },
+                            Effect::mill(4),
                             Effect::SelectCards {
                                 from: ObjectSelector::Zone(ZoneType::Graveyard),
                                 predicate: CardPredicate {

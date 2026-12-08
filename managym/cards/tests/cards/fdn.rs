@@ -3733,11 +3733,11 @@ fn conqueror_drain_loop(
                 amount: EffectValue::Fixed(1),
             }]
             .into_iter()
-            .chain(poison.then_some(Effect::GivePlayerCounters {
-                player: PlayerSelector::EachOpponent,
-                kind: CounterKind::Poison,
-                count: 1,
-            }))
+            .chain(poison.then_some(Effect::put_counters(
+                ObjectSelector::Players(PlayerSelector::EachOpponent),
+                CounterKind::Poison,
+                1,
+            )))
             .collect::<Vec<_>>()
             .into(),
         },

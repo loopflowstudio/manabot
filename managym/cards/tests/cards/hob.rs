@@ -6537,12 +6537,7 @@ fn bolgs_company_mana_ability_reserves_goblin_jointly_and_library_mover_uses_sta
     };
     assert!(tap_for_green(vec![]).is_mana_ability());
     assert!(!tap_for_green(vec![Effect::draw_cards(EffectValue::Fixed(1))]).is_mana_ability());
-    assert!(!tap_for_green(vec![Effect::MillCards {
-        count: EffectValue::Fixed(1),
-        target: None,
-        player: None,
-    }])
-    .is_mana_ability());
+    assert!(!tap_for_green(vec![Effect::mill(1)]).is_mana_ability());
 }
 
 /// Storied Kíli lets its controller pay {0} rather than the whole equip

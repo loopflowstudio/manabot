@@ -1,7 +1,7 @@
 //! Kaldheim.
 use managym_state::ability::{
     Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per,
-    TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+    PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition, CardType,
@@ -186,13 +186,14 @@ fn fynn_the_fangbearer() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::DealsCombatDamage {
                     subject: managym_state::ability::TriggerSubject::you_control(CardPredicate { keyword: Some(Keyword::Deathtouch), ..CardPredicate::creature() }),
-                    to: Some(Actor::Opponent),
+                    to: Some(Actor::AnyPlayer),
                     per: managym_state::ability::Per::Object,
                 },
-                program: vec![Effect::GivePlayerCounters {
-                    player: managym_state::ability::PlayerSelector::EachOpponent,
-                    kind: managym_state::permanent::CounterKind::Poison, count: 2,
-                }].into(),
+                program: vec![Effect::put_counters(
+                    ObjectSelector::Players(PlayerSelector::TriggeringPlayer),
+                    CounterKind::Poison,
+                    2,
+                )].into(),
             }],
             text_box: "Deathtouch (Any amount of damage this deals to a creature is enough to destroy it.)\nWhenever a creature you control with deathtouch deals combat damage to a player, that player gets two poison counters. (A player with ten or more poison counters loses the game.)".into(),
             ..Default::default()

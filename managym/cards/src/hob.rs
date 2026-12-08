@@ -1073,11 +1073,7 @@ fn beorn_reluctant_host() -> CardDefinition {
 /// Keep the mill result bound while the caster chooses from those cards.
 fn mill_then_recover(count: i32, predicate: CardPredicate, min: usize, max: i32) -> Vec<Effect> {
     vec![
-        Effect::MillCards {
-            count: EffectValue::Fixed(count),
-            target: None,
-            player: None,
-        },
+        Effect::mill(count),
         Effect::select_cards(
             ObjectSelector::CardsThisWay,
             predicate,
@@ -1430,11 +1426,7 @@ fn glamdring_foe_hammer() -> CardDefinition {
         types: CardTypes::new([CardType::Sorcery]),
         subtypes: vec!["Adventure".into()],
         spell_effects: vec![
-            Effect::MillCards {
-                count: EffectValue::Fixed(6),
-                target: None,
-                player: None,
-            },
+            Effect::mill(6),
             Effect::return_to_hand(ObjectSelector::Matching {
                 of: Box::new(ObjectSelector::CardsThisWay),
                 predicate: spells(),
@@ -2756,11 +2748,7 @@ fn cantankerous_keepers() -> CardDefinition {
             )
             .into()],
             abilities: vec![Ability::enters(vec![
-                Effect::MillCards {
-                    count: EffectValue::Fixed(4),
-                    target: None,
-                    player: None,
-                },
+                Effect::mill(4),
                 Effect::return_to_hand(ObjectSelector::CardsThisWay.matching(elf())),
             ])],
             text_box: text_box.into(),
@@ -5240,9 +5228,8 @@ fn masters_councillors() -> CardDefinition {
                 }],
             )],
             abilities: vec![second_draw(vec![Effect::MillCards {
+                player: PlayerSelector::Target(Box::new(TargetSpec::player())),
                 count: 3.into(),
-                target: Some(TargetSpec::player()),
-                player: None,
             }])],
             text_box: text_box.into(),
             ..Default::default()
@@ -5269,9 +5256,8 @@ fn the_master_of_laketown() -> CardDefinition {
                     },
                     intervening_if: None,
                     program: vec![Effect::MillCards {
+                        player: PlayerSelector::TriggeringPlayer,
                         count: EffectValue::TriggeringAmount,
-                        target: None,
-                        player: Some(PlayerSelector::TriggeringPlayer),
                     }]
                     .into(),
                 },
