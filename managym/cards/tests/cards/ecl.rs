@@ -1537,6 +1537,7 @@ fn high_perfect_morcant_proliferates_only_the_chosen_permanents() {
     let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
     set_counters(&mut s, mine, CounterKind::PlusOnePlusOne, 1);
     set_counters(&mut s, theirs, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, theirs, CounterKind::Fire, 2);
     s.game_mut().scenario_refresh_priority().unwrap();
     activate(&mut s, morcant, 0);
     for _ in 0..4 {
@@ -1560,6 +1561,12 @@ fn high_perfect_morcant_proliferates_only_the_chosen_permanents() {
     assert!(s.choose_target(Target::Permanent(theirs)));
     choose(&mut s, |action| matches!(action, Action::Decline { .. }));
     assert_eq!(counters_of(&s, theirs, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(
+        counters_of(&s, theirs, CounterKind::Fire),
+        3,
+        "each kind present gains one"
+    );
+    assert_eq!(counters_of(&s, theirs, CounterKind::Stun), 0);
     assert_eq!(
         counters_of(&s, mine, CounterKind::PlusOnePlusOne),
         1,
