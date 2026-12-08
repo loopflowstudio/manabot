@@ -31,10 +31,11 @@ Training windows together cap at $30.60, leaving $4.40 under the study limit
 for settled parity spend and scoring.
 
 The December 7 parity attempt from `a55b10057a` lost its machine before
-startup. Etude deleted the pod after
-the rental guardian failed to start and recorded about $0.05 in spend. The
-CUDA check produced no receipt. Probe and screen launch after the bootstrap
-issue is fixed and parity passes.
+startup. Etude deleted the pod after the rental guardian failed to start.
+The CUDA check produced no receipt. After the guardian fix deployed, the
+study synced the Rust Scene batch preparer and quiet state-based checks
+from main. The parity job now allows two attempts under a cumulative
+$6.20 cap so the same run can resume on the synced source.
 [Etude run record](https://server.etude.gg/runs/5880dc8aa4b142498f49e10bd135766a)
 
 ## Run the study
@@ -62,7 +63,8 @@ uv run --no-sync etude launch experiments/tla_scene_stabilized.py --revision COM
   --stage screen --rent rp-pro6000-s8 --quote
 ```
 
-1. Launch with `--stage parity` and wait for a successful
+1. Launch with `--stage parity --job cuda-collection-parity`. To resume the
+   December 7 run from the synced revision, add `--resume`. Wait for a successful
    `cuda-collection-parity` run before launching training. The stored
    `collection-parity.txt` shows legal log-probability and critic agreement
    before and after fused Adam at w256l8-p4 and w384l8-p4 with both backbones.

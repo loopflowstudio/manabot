@@ -38,7 +38,7 @@ FINALISTS = "MANABOT_SCENE_FINALISTS"
 BLACKWELL_USD_PER_HOUR = Decimal("2.69")
 L40S_USD_PER_HOUR = Decimal("1.09")
 STARTUP_HOURS = Decimal("0.25")
-PARITY_USD = Decimal("6.10")
+PARITY_USD = Decimal("6.20")
 PROBE_USD = Decimal("7.20")
 SCREEN_USD = Decimal("23.40")
 SCORING_USD_PER_RENTAL = Decimal("2.50")
@@ -173,9 +173,9 @@ def training_jobs(
                 setup=machine_setup(" --extra dev"),
                 extras=("dev",),
                 resources=tla_trophy.DEFAULT_TRAINING_RESOURCES,
-                max_hours=work_hours(PARITY_USD, BLACKWELL_USD_PER_HOUR),
+                max_hours=2.01,
                 max_usd=PARITY_USD,
-                max_attempts=1,
+                max_attempts=2,
             )
         ]
     if stage == "evaluate":

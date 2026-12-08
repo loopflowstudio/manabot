@@ -513,6 +513,8 @@ def test_scene_stabilized_declares_matched_probe_and_screen() -> None:
     file = EXPERIMENTS / "tla_scene_stabilized.py"
     (parity,) = read_training_jobs(file, ("--stage", "parity"))
     assert parity.job.name == "cuda-collection-parity"
+    assert parity.job.max_attempts == 2
+    assert parity.job.max_usd == Decimal("6.20")
     probe_jobs = read_training_jobs(file, ("--stage", "probe"))
     probe = {request.job.name: request.job.config for request in probe_jobs}
     assert len(probe) == 4
@@ -542,7 +544,7 @@ def test_scene_stabilized_declares_matched_probe_and_screen() -> None:
         ),
     )
     assert {request.seed for request in screen} == {40902}
-    assert parity.job.max_hours >= 2
+    assert parity.job.max_hours == 2.01
     assert {request.job.max_hours for request in probe_jobs} == {2.42}
     # The packed screen gives every arm time for 500 updates at about 60 s/update.
     assert {request.job.max_hours for request in screen} == {8.44}
