@@ -1478,28 +1478,37 @@ fn station_uthros_requires_other_blue_and_counts_only_controlled_artifacts() {
 
 #[test]
 fn station_other_animation_sets_base_stats() {
-    let mut s = five_color_unfunded_setup(&["Lumen-Class Frigate"]);
-    let ship = s.force_permanent_on_battlefield(0, "Lumen-Class Frigate");
-    set_counters(&mut s, ship, CounterKind::Charge, 11);
-    until_end_of_turn(&mut s, ship, Modification::BecomeCreature);
-    let view = s.game().characteristics(ship);
-    assert!(view.is_creature());
-    assert_eq!((view.power, view.toughness), (0, 0));
-
-    until_end_of_turn(
-        &mut s,
-        ship,
-        Modification::SetBasePt {
-            power: Some(2.into()),
-            toughness: Some(4.into()),
-        },
-    );
-    for (charge, lifelink) in [(11, false), (12, true), (11, false)] {
-        set_counters(&mut s, ship, CounterKind::Charge, charge);
+    for (name, threshold, keyword) in [
+        ("Lumen-Class Frigate", 12, Keyword::Lifelink),
+        (GREENHOUSE, 8, Keyword::Trample),
+    ] {
+        let mut s = five_color_unfunded_setup(&[name]);
+        let ship = s.force_permanent_on_battlefield(0, name);
+        set_counters(&mut s, ship, CounterKind::Charge, threshold - 1);
+        until_end_of_turn(&mut s, ship, Modification::BecomeCreature);
         let view = s.game().characteristics(ship);
         assert!(view.is_creature());
-        assert_eq!((view.power, view.toughness), (2, 4));
-        assert_eq!(view.keywords.has(Keyword::Lifelink), lifelink);
+        assert_eq!((view.power, view.toughness), (0, 0));
+
+        until_end_of_turn(
+            &mut s,
+            ship,
+            Modification::SetBasePt {
+                power: Some(2.into()),
+                toughness: Some(4.into()),
+            },
+        );
+        for (charge, active) in [
+            (threshold - 1, false),
+            (threshold, true),
+            (threshold - 1, false),
+        ] {
+            set_counters(&mut s, ship, CounterKind::Charge, charge);
+            let view = s.game().characteristics(ship);
+            assert!(view.is_creature());
+            assert_eq!((view.power, view.toughness), (2, 4));
+            assert_eq!(view.keywords.has(keyword), active);
+        }
     }
 }
 
@@ -1560,4 +1569,318 @@ fn station_wedgelight_rammer_uses_its_new_robot() {
     assert_eq!((view.power, view.toughness), (3, 4));
     assert!(view.keywords.has(Keyword::Flying));
     assert!(view.keywords.has(Keyword::FirstStrike));
+}
+
+const GREENHOUSE: &str = "Atmospheric Greenhouse";
+
+#[test]
+fn station_printed_thresholds() {
+    use crate::support::{inspect::permanent_of, play::enter_and_settle};
+
+    let mut s = five_color_unfunded_setup(&[GREENHOUSE, "Hill Giant", "Sol Ring"]);
+    let ally = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let foe = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let object = enter_and_settle(&mut s, GREENHOUSE);
+    let ship = permanent_of(&s, object).unwrap();
+    for (id, count) in [(ally, 1), (foe, 0), (ring, 0), (ship, 0)] {
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), count);
+    }
+
+    for (charge, active) in [(7, false), (8, true), (7, false)] {
+        set_counters(&mut s, ship, CounterKind::Charge, charge);
+        let view = s.game().characteristics(ship);
+        assert!(view.types.is_artifact());
+        assert_eq!(view.is_creature(), active);
+        assert_eq!(view.keywords.has(Keyword::Flying), active);
+        assert_eq!(view.keywords.has(Keyword::Trample), active);
+        assert_eq!(
+            (view.power, view.toughness),
+            if active { (5, 4) } else { (0, 0) }
+        );
+    }
+}
+
+#[test]
+fn station_paid_tap_is_sorcery_speed() {
+    let mut s = five_color_unfunded_setup(&[GREENHOUSE, "Hill Giant", "Gray Ogre"]);
+    let ship = s.force_permanent_on_battlefield(0, GREENHOUSE);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    set_counters(&mut s, ship, CounterKind::Charge, 8);
+    activate(&mut s, ship, 0);
+    let contributor = card_of(&s, giant);
+    assert_eq!(offered_cards(&s), [contributor]);
+    select_card(&mut s, contributor);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ship, CounterKind::Charge), 11);
+    s.game_mut().state.permanents[giant]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(!has_action(
+        &s,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == ship)
+    ));
+}
+
+#[test]
+fn station_live_and_departure_lki() {
+    for (pump, depart, expected) in [(2, false, 7), (3, true, 8), (-4, false, 2)] {
+        let mut s = five_color_unfunded_setup(&[GREENHOUSE, "Hill Giant"]);
+        let ship = s.force_permanent_on_battlefield(0, GREENHOUSE);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let contributor = card_of(&s, giant);
+        set_counters(&mut s, ship, CounterKind::Charge, 2);
+        activate(&mut s, ship, 0);
+        select_card(&mut s, contributor);
+        until_end_of_turn(&mut s, giant, Modification::pump(pump, 0));
+        if depart {
+            move_card(&mut s, contributor, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        assert_eq!(counters_of(&s, ship, CounterKind::Charge), expected);
+    }
+}
+
+#[test]
+fn station_copy_keeps_striation_without_counters() {
+    use crate::support::{
+        inspect::permanent_of,
+        play::{cast, resolve_top},
+    };
+
+    let mut s = five_color_unfunded_setup(&[GREENHOUSE, "Copy Artifact", "Hill Giant"]);
+    let ship = s.force_permanent_on_battlefield(0, GREENHOUSE);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    set_counters(&mut s, ship, CounterKind::Charge, 8);
+    s.set_player_mana_pool(0, "1U");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let copy = cast(&mut s, "Copy Artifact");
+    resolve_top(&mut s);
+    assert!(s.choose_target(managym::state::target::Target::Permanent(ship)));
+    settle(&mut s);
+    let copy = permanent_of(&s, copy).unwrap();
+    assert_eq!(counters_of(&s, copy, CounterKind::Charge), 0);
+    let view = s.game().characteristics(copy);
+    assert!(!view.is_creature());
+    assert_eq!(view.activated_abilities.len(), 1);
+    set_counters(&mut s, copy, CounterKind::Charge, 8);
+    let view = s.game().characteristics(copy);
+    assert!(view.is_creature() && view.keywords.has(Keyword::Trample));
+    assert_eq!((view.power, view.toughness), (5, 4));
+}
+
+#[test]
+fn station_spacecraft_is_only_a_subtype() {
+    let mut s = five_color_unfunded_setup(&[GREENHOUSE, "Hill Giant"]);
+    let ship = s.force_permanent_on_battlefield(0, GREENHOUSE);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    until_end_of_turn(&mut s, ship, Modification::LoseAllAbilities);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        s.game()
+            .characteristics(ship)
+            .subtypes
+            .iter()
+            .any(|ty| ty == "Spacecraft")
+    );
+    assert!(!has_action(
+        &s,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == ship)
+    ));
+}
+
+#[test]
+fn station_printed_pt_not_live_off_battlefield() {
+    use crate::support::{game::force_new_card_in_hand, inspect::now, play::cast_card};
+
+    let mut s = five_color_unfunded_setup(&[GREENHOUSE]);
+    let card = force_new_card_in_hand(&mut s, 0, GREENHOUSE);
+    for zone in [ZoneType::Hand, ZoneType::Stack, ZoneType::Graveyard] {
+        let object = now(&s, card);
+        assert_eq!(s.game().state.zones.zone_of(object), Some(zone));
+        assert_eq!(
+            (
+                s.game().state[object].power,
+                s.game().state[object].toughness
+            ),
+            (None, None)
+        );
+        match zone {
+            ZoneType::Hand => {
+                s.set_player_mana_pool(0, "4G");
+                s.game_mut().mana_payment[0] = ManaPayment::Auto;
+                cast_card(&mut s, card);
+            }
+            ZoneType::Stack => {
+                move_card(&mut s, object, ZoneType::Graveyard);
+            }
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn station_control_age_not_animation_age() {
+    use crate::support::{game::combat_priority_setup, play::pass_until};
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = combat_priority_setup(&[GREENHOUSE, "Hill Giant"]);
+    let old = s.force_permanent_on_battlefield(0, GREENHOUSE);
+    crate::support::game::clear_summoning_sickness(&mut s, old);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.advance_to_active_step(0, StepKind::Main);
+    let new = s.force_permanent_on_battlefield(0, GREENHOUSE);
+    set_counters(&mut s, new, CounterKind::Charge, 8);
+    set_counters(&mut s, old, CounterKind::Charge, 5);
+    activate(&mut s, old, 0);
+    let contributor = card_of(&s, giant);
+    select_card(&mut s, contributor);
+    settle(&mut s);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    assert!(has_action(
+        &s,
+        |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == old)
+    ));
+    assert!(!has_action(
+        &s,
+        |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == new)
+    ));
+}
+
+#[test]
+fn station_pinnacle_can_decline_or_hit_a_creature() {
+    use crate::support::{inspect::zone_of, play::enter_until_target};
+    use managym::state::target::Target;
+
+    for hit in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Pinnacle Kill-Ship", "Hill Giant", "Sol Ring"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let card = card_of(&s, giant);
+        s.force_permanent_on_battlefield(1, "Sol Ring");
+        enter_until_target(&mut s, "Pinnacle Kill-Ship");
+        let targets: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ChooseTarget { target, .. } => Some(*target),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(targets, [Target::Permanent(giant)]);
+        if hit {
+            assert!(s.choose_target(Target::Permanent(giant)));
+        }
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, card),
+            Some(if hit {
+                ZoneType::Graveyard
+            } else {
+                ZoneType::Battlefield
+            })
+        );
+    }
+}
+
+#[test]
+fn station_warmaker_counts_artifacts_at_resolution() {
+    use crate::support::{inspect::permanent, play::enter_until_target};
+    use managym::state::target::Target;
+
+    let mut s = five_color_unfunded_setup(&["Warmaker Gunship", "Hill Giant", "Sol Ring"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    until_end_of_turn(&mut s, giant, Modification::pump(0, 3));
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    enter_until_target(&mut s, "Warmaker Gunship");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.game_mut()
+        .create_token("token.robot_2_2", PlayerId(0))
+        .unwrap();
+    settle(&mut s);
+    assert_eq!(permanent(&s, giant).damage, 3);
+}
+
+#[test]
+fn station_scanship_draws_two_then_requires_a_discard() {
+    use crate::support::{
+        game::{clear_hand, pin_top},
+        inspect::zone_of,
+        play::{cast, pass_until},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Uthros Scanship", "Hill Giant", "Gray Ogre"]);
+    clear_hand(&mut s, 0);
+    s.set_player_mana_pool(0, "3U");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast(&mut s, "Uthros Scanship");
+    pin_top(&mut s, &["Hill Giant", "Gray Ogre"]);
+    pass_until(&mut s, managym::agent::action::ActionSpaceKind::Discard);
+    let choices = offered_cards(&s);
+    assert_eq!(choices.len(), 2);
+    assert!(!has_action(&s, |a| matches!(a, Action::Decline { .. })));
+    for card in choices {
+        let mut fork = fork_selecting(&s, card);
+        settle(&mut fork);
+        assert_eq!(zone_of(&fork, card), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+    }
+}
+
+#[test]
+fn station_crusher_damage_and_pump_are_independent_of_animation() {
+    use crate::support::{
+        inspect::permanent_of,
+        play::{enter_until_target, settle_targeting_opponent},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Debris Field Crusher"]);
+    let object = enter_until_target(&mut s, "Debris Field Crusher");
+    settle_targeting_opponent(&mut s);
+    s.assert_life(1, 17);
+    let ship = permanent_of(&s, object).unwrap();
+    assert!(!s.game().characteristics(ship).is_creature());
+    s.set_player_mana_pool(0, "1R");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    activate(&mut s, ship, 1);
+    settle(&mut s);
+    set_counters(&mut s, ship, CounterKind::Charge, 8);
+    let view = s.game().characteristics(ship);
+    assert_eq!((view.power, view.toughness), (3, 5));
+    assert!(view.keywords.has(Keyword::Flying));
+}
+
+#[test]
+fn station_other_effects_can_cross_threshold() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, choose, resolve_top},
+    };
+    use managym::state::{ability::Effect, target::Target};
+
+    let mut s = five_color_unfunded_setup(&[GREENHOUSE, "Unsummon", "Sol Ring"]);
+    let ship = s.force_permanent_on_battlefield(0, GREENHOUSE);
+    let other = s.force_permanent_on_battlefield(0, "Sol Ring");
+    set_counters(&mut s, other, CounterKind::Charge, 1);
+    let spell = force_new_card_in_hand(&mut s, 0, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![Effect::Proliferate];
+    set_counters(&mut s, ship, CounterKind::Charge, 7);
+    s.set_player_mana_pool(0, "U");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast_card(&mut s, spell);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ship)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, other, CounterKind::Charge), 1);
+    assert_eq!(counters_of(&s, ship, CounterKind::Charge), 8);
+    assert!(s.game().characteristics(ship).is_creature());
+    set_counters(&mut s, ship, CounterKind::Charge, 7);
+    assert!(!s.game().characteristics(ship).is_creature());
 }

@@ -42,6 +42,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         lumen_class_frigate(),
         galvanizing_sawship(),
         wedgelight_rammer(),
+        pinnacle_kill_ship(),
+        atmospheric_greenhouse(),
+        warmaker_gunship(),
+        uthros_scanship(),
+        debris_field_crusher(),
         the_eternity_elevator(),
         uthros_titanic_godcore(),
         virulent_silencer(),
@@ -703,6 +708,115 @@ fn wedgelight_rammer() -> CardDefinition {
             statics: vec![stationed_creature(9, 3, 4, &[Keyword::Flying, Keyword::FirstStrike])],
             abilities: vec![Ability::enters(vec![Effect::create_tokens("token.robot_2_2", 1)])],
             text_box: "When this Spacecraft enters, create a 2/2 colorless Robot artifact creature token.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 9+.)\n9+ | Flying, first strike".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn pinnacle_kill_ship() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.pinnacle_kill_ship",
+        scryfall_id: "bf784de8-5ae2-4c07-92bb-a5b7f593b773",
+        printed: PrintedCharacteristics {
+            name: "Pinnacle Kill-Ship".into(),
+            mana_cost: Some(ManaCost::parse("{7}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Spacecraft".into()],
+            activated_abilities: vec![station()],
+            statics: vec![stationed_creature(7, 7, 7, &[Keyword::Flying])],
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
+                    effects: vec![Effect::deal_damage(10, ObjectSelector::Targets(TargetSpec::creature()))],
+                }])],
+            text_box: "When this Spacecraft enters, it deals 10 damage to up to one target creature.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 7+.)\n7+ | Flying".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn atmospheric_greenhouse() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.atmospheric_greenhouse",
+        scryfall_id: "bf05e378-7a0c-49e3-8c6e-c0fd56796434",
+        printed: PrintedCharacteristics {
+            name: "Atmospheric Greenhouse".into(),
+            mana_cost: Some(ManaCost::parse("{4}{G}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Spacecraft".into()],
+            activated_abilities: vec![station()],
+            statics: vec![stationed_creature(8, 5, 4, &[Keyword::Flying, Keyword::Trample])],
+            abilities: vec![Ability::enters(vec![Effect::put_counters(
+                    ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Creature)),
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )])],
+            text_box: "When this Spacecraft enters, put a +1/+1 counter on each creature you control.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 8+.)\n8+ | Flying, trample".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn warmaker_gunship() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.warmaker_gunship",
+        scryfall_id: "9e5957f4-1cae-4989-8b40-27fc6e2fcf5e",
+        printed: PrintedCharacteristics {
+            name: "Warmaker Gunship".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Spacecraft".into()],
+            activated_abilities: vec![station()],
+            statics: vec![stationed_creature(6, 4, 3, &[Keyword::Flying])],
+            abilities: vec![Ability::enters(vec![Effect::deal_damage(
+                    ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact)).count(),
+                    ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
+                )])],
+            text_box: "When this Spacecraft enters, it deals damage equal to the number of artifacts you control to target creature an opponent controls.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 6+.)\n6+ | Flying".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn uthros_scanship() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.uthros_scanship",
+        scryfall_id: "1f93887f-35c5-472f-83d0-54227b3bd1d2",
+        printed: PrintedCharacteristics {
+            name: "Uthros Scanship".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Spacecraft".into()],
+            activated_abilities: vec![station()],
+            statics: vec![stationed_creature(8, 4, 4, &[Keyword::Flying])],
+            abilities: vec![Ability::enters(vec![Effect::draw_cards(2.into()), Effect::discard()])],
+            text_box: "When this Spacecraft enters, draw two cards, then discard a card.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 8+.)\n8+ | Flying".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn debris_field_crusher() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.debris_field_crusher",
+        scryfall_id: "ea713f35-6442-4388-8839-2714374fb4b6",
+        printed: PrintedCharacteristics {
+            name: "Debris Field Crusher".into(),
+            mana_cost: Some(ManaCost::parse("{4}{R}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Spacecraft".into()],
+            activated_abilities: vec![station(), ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}{R}"),
+                effects: vec![Effect::until_end_of_turn(ObjectSelector::This, Modification::pump(2, 0))],
+                ..Default::default()
+            }],
+            statics: vec![stationed_creature(8, 1, 5, &[Keyword::Flying])],
+            abilities: vec![Ability::enters(vec![Effect::deal_damage(3, ObjectSelector::Target(TargetSpec::any_target()))])],
+            text_box: "When this Spacecraft enters, it deals 3 damage to any target.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 8+.)\n8+ | Flying\n{1}{R}: This Spacecraft gets +2/+0 until end of turn.".into(),
             ..Default::default()
         },
         ..Default::default()
