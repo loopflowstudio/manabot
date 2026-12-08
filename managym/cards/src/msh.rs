@@ -457,7 +457,7 @@ fn surveillance_room() -> CardDefinition {
             name: "Surveillance Room".into(),
             types: CardTypes::new([CardType::Land]),
             mana_abilities: vec![colorless_mana_ability()],
-            abilities: vec![Ability::enters(vec![Effect::Surveil { count: 1 }])],
+            abilities: vec![Ability::enters(vec![Effect::surveil(1)])],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
                 costs: vec![PaymentCost::source(How::Tapped)],
@@ -2804,7 +2804,7 @@ fn hour_of_defeat() -> CardDefinition {
             creature.clone(),
             vec![
                 Effect::destroy(ObjectSelector::Target(creature)),
-                Effect::Surveil { count: 1 },
+                Effect::surveil(1),
             ],
         )],
     )
@@ -6737,7 +6737,7 @@ fn aim_synthoids() -> CardDefinition {
         (1, 3),
         PrintedCharacteristics {
             types: CardTypes::new([CardType::Artifact]),
-            abilities: vec![Ability::enters(vec![Effect::Surveil { count: 2 }])],
+            abilities: vec![Ability::enters(vec![Effect::surveil(2)])],
             text_box: "When this creature enters, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)".into(),
             ..Default::default()
         },

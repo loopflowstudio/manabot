@@ -3376,9 +3376,12 @@ zone.
 ## Experimental Scene graph
 
 The chooser sees a graph of players, objects, effects, and the turn.
-Player nodes carry life, zone counts, opening-hand progress, floating mana,
+Player nodes carry life, zone counts, opening-hand progress, floating mana
+(including combat-expiring, spend-restricted, and spend-effect mana classes),
 and how many lands the active player has played this turn (zero for the
-non-active player; lands put onto the battlefield by effects do not count).
+non-active player; lands put onto the battlefield by effects do not count),
+plus sparse programs for player counters, schedule entries, and turn history
+([runtime facts, history gating and coverage](#runtime-facts-history-gating-and-coverage)).
 
 Each object node links to its printing when disclosed and uses one of two
 column layouts selected by `SceneConfig.card_frames` (both share the object's
@@ -3440,14 +3443,16 @@ hand and reduces the remaining count. A Pop Quiz left in the sideboard cannot
 disclose that inventory on its own.
 
 Effects hold text for abilities, continuous rules (including `Harnessed`,
-`NextCreatureCastFlash`, `CantActivatePowerUp`, and continuous `MinBlockers`),
+`NextCreatureCastFlash`, `CantActivatePowerUp`, `CastOnlyFromHand`,
+`GraveyardInstead` exile-on-death replacements, and continuous `MinBlockers`),
 and resolving instructions, linked to their subject permanent or player by
 `Affects` edges. The turn node holds the game clock (turn, phase, step, step
 after passes, and remaining count) and carries the active `day_night` program
-(`DayNight::Day` or `DayNight::Night`) when day or night is set. Encoding these
-runtime facts as node programs leaves both the 20-column and 47-column layouts
-unchanged so 0.3.x Scene checkpoints keep loading, giving newly added program
-words a zero embedding while preserving existing weights.
+(`DayNight::Day` or `DayNight::Night`) when day or night is set. Encoding
+runtime facts as sparse node programs and standing edges leaves both the
+20-column and 47-column layouts unchanged so 0.3.x Scene checkpoints keep
+loading, giving newly added program words a zero embedding while preserving
+existing weights.
 
 The engine's decision view attaches the current question to a span of its
 holder's text. For example, a modal spell's target offer points to the exact
@@ -3532,6 +3537,62 @@ Scene applies the same action capacity as v11. A first-legal prefix keeps
 the engine's original indexes, and the native action kinds determine the
 action-type-uniform learning reference. Step outcomes and replay records use
 the ordinary vector game path.
+
+### Runtime facts, history gating and coverage
+
+A permanent carries its effective types and keywords in `EffectiveCharacteristics`.
+Additional programs record differences from its shown printing in color, subtype
+(including Ally, Lesson, and all creature types), name, ward, conditional
+hexproof, and protection. For example, Honest Work changes a Gray Ogre's name
+to Humble Merchant and its subtype to Citizen. Its color stays red, so there
+is no color program. Face-down objects and anonymous tokens have an empty
+printed baseline for these comparisons. `AbilitiesLost` clears printed
+abilities and `HexproofFromLost` clears printed conditional hexproof. Later
+grants appear even when they restore a printed ability.
+
+**History and folding.** Two identical Gray Ogres can fold into one node even
+if only one attacked. If a disclosed roster includes Varragoth, Bloodsky Sire,
+its boast ability reads that history. The attacker then carries
+`AttackedThisTurn` and has its own node. Scene and
+[object interchangeability](../managym/README.md#indistinguishable-objects)
+use the same history mask over both rosters, sideboards and reachable cards.
+Closed decklists enable all history. Source-specific reads also follow the
+permanent's effective abilities.
+
+- Player nodes carry positive counts as `[word, n]` and previous-turn counts as
+  `[word, LastTurn, n]`. Flags omit the count. Creature deaths use the
+  respective player's `CreaturesDied` count.
+- Permanent history distinguishes damage taken (`DealtDamageThisTurn`), damage
+  dealt (`HasDealtDamageThisTurn`), combat damage, attacking, and becoming
+  tapped. `Damaged` and `Crewed` edges identify other live permanents.
+  `DealtCombatDamageTo` links a live source to the hit player. The player's
+  deduplicated `CombatDamageSource` summaries retain legendary status, types,
+  colors and creature types after the source leaves.
+- `EnteredThisTurn` and `CounterPutThisTurn` keep their unconditional 0.3.x
+  encoding.
+
+**Current state.** Player nodes carry counters, enduring story, previous-turn
+ownership, extra turns, additional combats and additional end steps. Scheduled
+turns and combats appear in play order per player, with consecutive identical
+entries counted together. Permanents carry transform count, first-strike
+participation, loyalty activation, granted firebending and unblockability.
+`EntryController` identifies the original controller after control changes.
+Spent graveyard types belong to the granting permanent, with a false boolean
+when the other player spent the permission. `UsedAbility`, `AbilityResolved`,
+and `AbilityTriggered` identify the ability by its text. Acquired trigger
+counts follow the effective grant while it lasts.
+
+**Coverage.** The compile-time inventory covers `TurnData`, `PlayerData`,
+`PermanentData`, and `CharacteristicsData`. It omits the initial main and
+sideboard counts. Scene describes the live inventory through zones, the
+unseen pool and the disclosed remaining sideboard. The other two omissions,
+permanent and keyword counter timestamps, are inputs to layer evaluation. Projecting them would split
+otherwise foldable permanents. [Scene field inventory](../managym/src/scene/coverage.rs)
+
+When a 0.3.x checkpoint rebinds, a new one-token flag such as
+`WasActiveLastTurn` adds a zero embedding to the text sum and preserves logits
+and values. Facts that reuse learned words, carry numbers, or add edges can
+change scores through the checkpoint's existing weights.
 
 ## Resolution contracts
 

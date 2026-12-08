@@ -1785,6 +1785,9 @@ pub enum ObjectProperty {
     /// How many counters of this kind are on it ("the number of soul
     /// counters on this artifact").
     Counters(CounterKind),
+    /// How many counters of every kind are on it ("the number of counters
+    /// on it", CR 122.1).
+    TotalCounters,
     ManaSpent,
     CardTypes,
     /// Effective keyword abilities, restricted to the listed set when supplied.
@@ -3744,7 +3747,8 @@ pub enum Effect {
     /// Surveil `count` (CR 701.25): look at the top cards and put any
     /// number of them into the graveyard, then order the kept cards on top.
     Surveil {
-        count: usize,
+        #[serde(serialize_with = "serialize_fixed_as_count")]
+        count: EffectValue,
     },
     /// Choose any subset of permanents and players with counters (CR 701.34).
     Proliferate,
@@ -4547,6 +4551,9 @@ pub enum TargetsTogether {
     DistinctCardTypes,
     /// All targeted graveyard cards come from a single graveyard.
     SameGraveyard,
+    /// No two targets share a name (CR 201.2); a target with no name shares
+    /// none.
+    DistinctNames,
 }
 
 impl TargetsTogether {
@@ -6261,6 +6268,28 @@ impl EffectValue {
             | Self::StationAmount
             | Self::ManaSpentToCast { .. }
             | Self::ColorsSpentToCast => Needs::FRAME,
+        }
+    }
+}
+
+/// A fixed count serializes as the bare integer it always did, so cards whose
+/// counts never vary keep their serialized form.
+fn serialize_fixed_as_count<S: serde::Serializer>(
+    value: &EffectValue,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use serde::Serialize;
+    match value {
+        EffectValue::Fixed(count) if *count >= 0 => serializer.serialize_u64(*count as u64),
+        other => other.serialize(serializer),
+    }
+}
+
+impl Effect {
+    /// Surveil a fixed number of cards (CR 701.25).
+    pub fn surveil(count: i32) -> Self {
+        Effect::Surveil {
+            count: EffectValue::Fixed(count),
         }
     }
 }

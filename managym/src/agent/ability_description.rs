@@ -1611,6 +1611,7 @@ fn together_description(together: TargetsTogether) -> &'static str {
         TargetsTogether::ShareCreatureType => " that share a creature type",
         TargetsTogether::ShareCardType => " that share a card type",
         TargetsTogether::DistinctCardTypes => " that each have a different card type",
+        TargetsTogether::DistinctNames => " with different names",
         TargetsTogether::SameGraveyard => " from a single graveyard",
     }
 }
@@ -2205,6 +2206,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ObjectProperty::Counters(kind) => {
                     format!("number of {} counters", counter_description(*kind))
                 }
+                ObjectProperty::TotalCounters => "number of counters".into(),
                 ObjectProperty::CardTypes => "card types".into(),
             };
             let is_set = matches!(
@@ -3280,7 +3282,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Proliferate => "Proliferate".into(),
         AddCounterOfEachKind { what } => format!("For each kind of counter on {}, give it another counter of that kind", selector_description(triggering, what)),
         FlipCoin => "Flip a coin".into(),
-        Surveil { count } => format!("Surveil {count}"),
+        Surveil { count } => format!("Surveil {}", describe_value(count)),
         RevealLibraryTop => "Reveal the top card of your library".into(),
         PutTopCardsInHand { count } => format!("Put the top {count} cards of your library into your hand"),
         Learn => "Learn: you may reveal a Lesson you own from outside the game and put it into your hand, or discard a card to draw a card, or decline".into(),
