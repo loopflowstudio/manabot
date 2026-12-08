@@ -143,6 +143,10 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
       addMinBlockers(effect.amount, effectLabel(effect));
       continue;
     }
+    if (effect.modification === 'ClassLevel' && effect.amount !== undefined) {
+      addStatus(`Level ${effect.amount}`, effectLabel(effect));
+      continue;
+    }
     const label = recordStatuses[effect.modification];
     if (label) addStatus(label, effectLabel(effect));
   }

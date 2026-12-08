@@ -2293,6 +2293,12 @@ def test_continuous_effect_records_are_stated_in_order_with_duration(
             "duration": "EndOfTurn",
             "timestamp": 94,
         },
+        {
+            "modification": "ClassLevel",
+            "amount": 2,
+            "duration": "Indefinite",
+            "timestamp": 96,
+        },
     ]
     state["agent"]["effects"] = [
         {
@@ -2348,6 +2354,7 @@ def test_continuous_effect_records_are_stated_in_order_with_duration(
             "flying, first strike",
             "is also a creature",
             "can't be blocked except by 4 or more creatures",
+            "level 2",
             "keeps unspent red mana",
         ]
         positions = [
@@ -2363,7 +2370,8 @@ def test_continuous_effect_records_are_stated_in_order_with_duration(
         "; effect until end of turn: +2/+0"
         "; effect until end of turn: flying, first strike"
         "; effect is also a creature"
-        "; effect until end of turn: can't be blocked except by 4 or more creatures;"
+        "; effect until end of turn: can't be blocked except by 4 or more creatures"
+        "; effect level 2;"
         in text
     )
     assert "Effect: until end of turn: keeps unspent red mana." in text
