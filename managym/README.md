@@ -941,16 +941,22 @@ with native trivial-decision skipping enabled. Run it in debug (without
 cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
   coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000 \
   --report target/semantic-conformance/ability-coverage.json \
+  --summary-md target/semantic-conformance/summary.md \
   --failure-dir target/semantic-conformance/coverage-failures
 ```
 
-A passing sweep writes the JSON report and prints its summary:
+A passing sweep prints the report paths and counts.
 
 ```text
 coverage: <definitions> definitions, <abilities> abilities (resolved <N>/<M> rated, <S> stacked_never_resolved, <U> never_reached; <A> applied, <P> never_applied), 0 failures
 report: target/semantic-conformance/ability-coverage.json
+summary: target/semantic-conformance/summary.md
 played <cases> cases / <commands> commands
 ```
+
+The optional `--summary-md` writes the Markdown that nightly CI publishes,
+including coverage totals by ability kind and status and a replay command for
+each recorded failure.
 
 Scope selection takes either `--sets all|<csv>` (for example `--sets fdn` or
 `--sets vow,fra,hob,tla,fdn`) or `--cards <csv>` using comma-separated catalog
@@ -1053,10 +1059,10 @@ receipts require those defaults and empty edits for an ordinary turn-one start.
 The watchdog bounds each step and the initial setup by `--case-timeout-ms`
 (default `30000`). On Unix it measures process CPU time. Other platforms use
 wall time. A timed-out step writes a receipt with the pending action on the
-tape and exits non-zero. Coverage also writes a partial report for the
-completed cases and prints its `coverage:` summary line. Its `stopped_at`
-names the card that timed out, and `not_run` lists the remaining front-face
-keys. Pass those keys back as
+tape and exits non-zero. Coverage writes partial reports for the completed cases
+and prints its `coverage:` summary line. The Markdown names the stopped card.
+In the JSON, `stopped_at` names that card and `not_run` lists the remaining
+front-face keys. Pass those keys back as
 `--cards "$(jq -r '.not_run | join(",")' report.json)"` when the list is nonempty.
 A completed sweep also exits non-zero if any failure was recorded. The
 `fuzz` watchdog uses the same 30-second default.
