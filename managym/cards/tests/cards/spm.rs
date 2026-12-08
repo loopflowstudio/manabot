@@ -6598,7 +6598,6 @@ fn rhinos_rampage_destroys_an_artifact_only_on_excess_damage() {
         let foe = s.force_permanent_on_battlefield(1, victim);
         let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
         let ring_card = card_of(&s, ring);
-        let foe_card = card_of(&s, foe);
         cast(&mut s, "Rhino's Rampage");
         assert!(s.choose_target(Target::Permanent(ogre)));
         assert!(s.choose_target(Target::Permanent(foe)));
