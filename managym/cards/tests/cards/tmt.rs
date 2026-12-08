@@ -1732,7 +1732,11 @@ fn west_wind_avatar_sacrifices_a_token_or_land_for_life() {
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         let land_card = card_of(&s, land);
         let offered = crate::support::inspect::offered_cards(&s);
-        assert_eq!(offered, vec![land_card], "a nontoken creature is not offered");
+        assert_eq!(
+            offered,
+            vec![land_card],
+            "a nontoken creature is not offered"
+        );
         if accept {
             crate::support::play::select_card(&mut s, land_card);
         } else {
