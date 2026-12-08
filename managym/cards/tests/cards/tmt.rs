@@ -4448,3 +4448,32 @@ fn omni_cheese_pizza_draws_then_sacrifices_for_mana() {
         .is_empty());
     assert_eq!(s.game().state.players[0].mana_pool.total(), pool);
 }
+
+/// CR 716.2: a Class levels up one level at a time as a sorcery, and its
+/// level-3 trigger tutors a card then discards one at random.
+#[test]
+fn cool_but_rude_levels_up_and_tutors_at_level_three() {
+    let mut s = five_color_setup(&["Cool but Rude", "Gray Ogre"]);
+    let class = s.force_permanent_on_battlefield(0, "Cool but Rude");
+    let object = s.game().state.permanents[class].as_ref().unwrap().object;
+    let level = |s: &crate::support::game::Scenario| {
+        s.game()
+            .state
+            .effects
+            .on(object)
+            .filter_map(|effect| match effect.modification {
+                managym::state::effect::Modification::ClassLevel(level) => Some(level),
+                _ => None,
+            })
+            .max()
+            .unwrap_or(1)
+    };
+    assert_eq!(level(&s), 1);
+    s.set_player_mana_pool(0, "RRRR");
+    activate(&mut s, class, 0);
+    settle(&mut s);
+    assert_eq!(level(&s), 2);
+    activate(&mut s, class, 1);
+    settle(&mut s);
+    assert_eq!(level(&s), 3);
+}

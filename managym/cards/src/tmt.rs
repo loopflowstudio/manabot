@@ -29,6 +29,7 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         michelangelo_game_master(),
+        cool_but_rude(),
         leonardo_big_brother(),
         leonardo_cutting_edge(),
         splinter_hamato_yoshi(),
@@ -1358,6 +1359,29 @@ fn ray_fillet_man_ray() -> CardDefinition {
     );
     card.printed.supertypes = vec!["Legendary".into()];
     card
+}
+
+/// "{cost}: Level `level`" (CR 716.2a): sorcery-speed, only from the previous level.
+fn class_level_up(cost: &str, level: u8) -> ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse(cost),
+        restrictions: ActivationRestrictions {
+            sorcery_timing: true,
+            condition: Some(Condition::SourceClassLevel(level - 1)),
+            ..Default::default()
+        },
+        effects: vec![Effect::SetClassLevel(level)],
+        ..Default::default()
+    }
+}
+
+/// A triggered level ability's condition: it functions once the Class
+/// reaches `level` (CR 716.2b).
+fn at_class_level(level: u8, condition: TriggerCondition) -> TriggerCondition {
+    TriggerCondition::ActiveIf {
+        active_if: Condition::SourceClassLevelAtLeast(level),
+        condition: Box::new(condition),
+    }
 }
 
 fn legendary(mut card: CardDefinition) -> CardDefinition {
@@ -3799,5 +3823,62 @@ fn bot_bashing_time() -> CardDefinition {
                 ),
             ],
         }],
+    )
+}
+
+fn cool_but_rude() -> CardDefinition {
+    noncreature_card(
+        "tmt.cool_but_rude",
+        "a566ab2d-6ec8-4833-8ad6-210378b1a20e",
+        "Cool but Rude",
+        "{1}{R}",
+        &[CardType::Enchantment],
+        &["Class"],
+        "(Gain the next level as a sorcery to add its ability.)\nWhenever you attack, you may discard a card. If you do, draw a card.\n{1}{R}: Level 2\nWhenever you discard a card, this Class deals 2 damage to each opponent.\n{1}{R}: Level 3\nWhen this Class becomes level 3, search your library for a card, put it into your hand, shuffle, then discard a card at random.",
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(
+                        TriggerSubject::you_control(CardPredicate::creature()),
+                        Per::Batch,
+                    ),
+                    intervening_if: None,
+                    program: vec![Effect::may_discard(1, vec![Effect::draw_cards(1.into())])]
+                        .into(),
+                },
+                Ability::Triggered {
+                    condition: at_class_level(
+                        2,
+                        TriggerCondition::Discards {
+                            who: Actor::You,
+                            per: Per::Object,
+                            card: TriggerSubject::any(CardPredicate::default()),
+                        },
+                    ),
+                    intervening_if: None,
+                    program: vec![Effect::DealDamageToPlayer {
+                        by: None,
+                        player: PlayerSelector::EachOpponent,
+                        amount: 2.into(),
+                    }]
+                    .into(),
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::BecomesClassLevel(3),
+                    intervening_if: None,
+                    program: vec![
+                        Effect::search_library(
+                            CardPredicate::default(),
+                            1.into(),
+                            vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Hand)],
+                        ),
+                        Effect::discard_at_random(ObjectSelector::Zone(ZoneType::Hand), 1),
+                    ]
+                    .into(),
+                },
+            ],
+            activated_abilities: vec![class_level_up("{1}{R}", 2), class_level_up("{1}{R}", 3)],
+            ..Default::default()
+        },
     )
 }
