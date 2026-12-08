@@ -3700,6 +3700,13 @@ fn continuous_description_in(
         Modification::CantCastOrActivateNonmana => {
             format!("{subject} can't cast spells or activate nonmana abilities{until}")
         }
+        Modification::CantLoseAndOpponentsCantWin => {
+            let possessive = match affected {
+                ObjectSelector::You | ObjectSelector::Players(PlayerSelector::You) => "your",
+                _ => "their",
+            };
+            format!("{subject} can't lose the game and {possessive} opponents can't win the game{until}")
+        }
         Modification::CantCast(spells) => format!(
             "{subject} can't cast {}{until}",
             predicate_description(spells, "spells")
@@ -3825,6 +3832,27 @@ pub(crate) mod value_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn loss_protection_description_addresses_the_affected_player() {
+        let describe = |affected| {
+            continuous_description(
+                &affected,
+                &Modification::CantLoseAndOpponentsCantWin,
+                EffectDuration::EndOfTurn,
+            )
+        };
+        let you = describe(ObjectSelector::You);
+        assert_eq!(
+            you,
+            "You can't lose the game and your opponents can't win the game until end of turn"
+        );
+        assert_eq!(describe(ObjectSelector::Players(PlayerSelector::You)), you);
+        assert_eq!(
+            describe(ObjectSelector::Players(PlayerSelector::EachOpponent)),
+            "Each opponent can't lose the game and their opponents can't win the game until end of turn"
+        );
+    }
 
     #[test]
     fn predicate_description_keeps_idiomatic_and_compound_exclusions() {

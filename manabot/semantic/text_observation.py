@@ -591,6 +591,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "CantGainLife": "can't gain life",
         "CastOnlyFromHand": "can cast spells only from their hand",
         "CantCastOrActivateNonmana": "can't cast spells or activate nonmana abilities",
+        "CantLoseAndOpponentsCantWin": "can't lose the game and their opponents can't win the game",
         "CantActivatePowerUp": "can't activate power-up abilities",
         "Hexproof": "has hexproof",
         "ProtectionFromEverything": "protection from everything",
