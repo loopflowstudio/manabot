@@ -11,6 +11,11 @@ The study caps hosted training, parity, and scoring at USD 35. One training
 seed per arm leaves seed variance unmeasured, and shared GPU contention can
 affect elapsed training time.
 
+All six screen checkpoints reached u500 on one Blackwell. Against native-v4
+on held-out TLA, w256l8-p2 led at the matched active time and w256l8-p6 led
+at u500. Direct v11 games and zero-shot FDN scoring will determine whether
+either policy earns promotion.
+
 ## Probe at update 200
 
 All four corrected runs saved u200 on the same RTX PRO 6000. The
@@ -117,6 +122,13 @@ screen sends the 384 program-depth and 256 board-shape head-to-head deals in
 separate jobs. Each reserves the L40S to itself. The schedule retains all
 match keys, and both checkpoint panels use the probe's scorer and card
 catalog. Submit one scoring job after the preceding rental settles.
+
+The first 384-deal program-depth pod lost its Etude join response before play.
+Etude returned HTTP 502 on two L40S resubmissions. On December 8 at 07:22 UTC
+Etude held the rebuilt program-depth schedule in the Blackwell queue and
+the board-shape schedule in the L40S queue. Both were waiting for rentals.
+[Program-depth head-to-head](https://server.etude.gg/runs/0bcc06964a524999ad290e3d4495cdb4)
+· [Board-shape head-to-head](https://server.etude.gg/runs/bd7bf54eaf864f12b08bcf9e17b13389)
 
 ### Held-out TLA against native-v4
 

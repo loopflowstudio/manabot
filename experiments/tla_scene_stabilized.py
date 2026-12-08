@@ -453,9 +453,14 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 def report() -> Report:
     return Report(
         title="Stabilized ScenePolicy on TLA and FDN",
-        summary="Compare stabilized Scene policies with the standing v11 control at matched time and updates.",
+        summary=(
+            "On held-out TLA against native-v4, w256l8-p2 led at matched time "
+            "and w256l8-p6 led at u500. Direct v11 and zero-shot FDN scoring are pending."
+        ),
         tier="experiment",
+        verdict="open",
         tags=("scene", "training", "tla", "fdn"),
+        revisit=("Complete the matched v11 head-to-head and zero-shot FDN comparisons.",),
         body=markdown_file("reports/tla_scene_stabilized.md"),
         clock="updates",
         baseline=CONTROL,
