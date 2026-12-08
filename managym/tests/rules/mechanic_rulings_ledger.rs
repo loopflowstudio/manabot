@@ -15,7 +15,7 @@ const SETS: &[(&str, &str, usize)] = &[
     (
         "dft",
         "https://magic.wizards.com/en/news/feature/aetherdrift-release-notes",
-        18,
+        26,
     ),
     (
         "fin",
