@@ -168,7 +168,12 @@ impl Game {
         let CostSubject::Spells { predicate, origin } = &source.modifier.subject else {
             return false;
         };
-        (*origin == CastOrigin::Any || self.casting_zone(object) != ZoneType::Hand)
+        let from_origin = match origin {
+            CastOrigin::Any => true,
+            CastOrigin::OutsideHand => self.casting_zone(object) != ZoneType::Hand,
+            CastOrigin::Graveyard => self.casting_zone(object) == ZoneType::Graveyard,
+        };
+        from_origin
             && cast.matches_spell(self, object, predicate, Asker::Source(source.object))
             && self.modifier_condition(&source.modifier, source.controller, source.object)
     }

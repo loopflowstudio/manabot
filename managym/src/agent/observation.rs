@@ -1149,7 +1149,7 @@ impl crate::flow::game::PendingChoice {
             Self::ActivatedTarget(targeting) => game.activation_object(targeting.source),
             Self::ActivationX { permanent, .. } => game.permanent_object(*permanent),
             Self::Pay { payment, .. } => match &payment.owed[0] {
-                CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(_) => None,
+                CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(..) => None,
                 CostComponent::Mana { .. } if !payment.waterbends() => None,
                 CostComponent::TapPays { tapped, .. } => Some(*tapped),
                 CostComponent::RemoveCounters {

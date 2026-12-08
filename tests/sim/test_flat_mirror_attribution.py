@@ -89,6 +89,30 @@ def observation(
             ),
             "mana_payment",
         ),
+        (
+            observation(
+                Space.MODAL, continuation=[SimpleNamespace(kind=6, decision=31)]
+            ),
+            "mana_payment",
+        ),
+        (
+            observation(
+                Space.MODAL,
+                continuation=[
+                    SimpleNamespace(kind=6, decision=1),
+                    SimpleNamespace(kind=6, decision=3, parent=0),
+                ],
+            ),
+            "mana_payment",
+        ),
+        (
+            observation(
+                Space.MODAL,
+                continuation=[SimpleNamespace(kind=6, decision=3, parent=None)],
+            ),
+            "targeting_modes",
+        ),
+        (observation(Space.PAY_OR_NOT, action=Action.PAY_COST), "mulligan_other"),
         (observation(Space.SCRY), "mulligan_other"),
     ],
 )
@@ -124,9 +148,7 @@ def test_gate_uses_common_raw_draw_without_sampling_worlds():
         seed for seed in range(100) if sample_search_target(prior, seed=seed) == 1
     )
     ctx = DecisionContext(None, None, 0, prior, (), seed, 0, draw, "error", 1, bucket)
-    arm = SearchArm(
-        algorithm="flat_mirror", params={"worlds": 32, "gate": "no_mana_payment"}
-    )
+    arm = SearchArm(algorithm="flat_mirror", params={"worlds": 32})
     choice = flat_mirror_choice(ctx, arm)
     assert choice.skipped and choice.reason == "gate-skip" and choice.evidence is None
     assert choice.action == raw_choice(ctx, SearchArm(algorithm="raw")).action == 1
@@ -137,6 +159,13 @@ def test_gate_uses_common_raw_draw_without_sampling_worlds():
         flat_mirror_choice(replace(ctx, bucket=None), arm)
     with pytest.raises(ValueError, match="set only one"):
         flat_mirror_choice(ctx, arm.model_copy(update={"budget": 96}))
+    with pytest.raises(ValueError, match="rollout_mana_payment"):
+        flat_mirror_choice(
+            ctx,
+            arm.model_copy(
+                update={"params": {**arm.params, "rollout_mana_payment": True}}
+            ),
+        )
 
 
 def test_fixed_worlds_and_total_rollouts_share_the_native_world_prefix():
@@ -242,7 +271,13 @@ def test_turn_boundary_stops_each_branch_at_its_first_eligible_leaf(turns, cap):
         bucket,
     )
     arm = SearchArm(
-        algorithm="flat_mirror", params={"worlds": 2, "depth": cap, "turns": turns}
+        algorithm="flat_mirror",
+        params={
+            "worlds": 2,
+            "depth": cap,
+            "turns": turns,
+            "rollout_mana_payment": None,
+        },
     )
     choice = flat_mirror_choice(ctx, arm)
     target = obs.turn.turn_number + turns

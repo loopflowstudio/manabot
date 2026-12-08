@@ -104,7 +104,8 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         }
         StaticAbility::PlayPermission(_)
         | StaticAbility::Flashback { .. }
-        | StaticAbility::Disturb(_) => match ability.play_scope() {
+        | StaticAbility::Disturb(_)
+        | StaticAbility::Mayhem(_) => match ability.play_scope() {
             Some(PlayScope::ThisCard(zone)) => FunctionZones::InZone(zone),
             _ => FunctionZones::Default,
         },

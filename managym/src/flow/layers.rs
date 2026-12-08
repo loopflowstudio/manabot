@@ -702,6 +702,7 @@ struct Eval<'b, 's, I> {
     objects: Vec<Option<LayerObject>>,
     owned_views: Vec<Option<Characteristics>>,
     live: &'b [PermanentId],
+    has_attachments: bool,
     reads: StateReads,
 }
 
@@ -821,8 +822,12 @@ impl ReadSet {
             fields |= SUPERTYPES;
         }
         // "Equipped" reads the Equipment subtype of each attachment.
-        if p.equipped {
+        if p.equipped || p.modified {
             fields |= SUBTYPES;
+        }
+        // "Modified" counts only Auras its controller controls (CR 700.9).
+        if p.modified {
+            fields |= CONTROL;
         }
         if !p.colors_any.is_empty() {
             fields |= COLORS;
@@ -843,7 +848,7 @@ impl ReadSet {
         }
         self.fields |= fields;
         self.state.tapped |= p.tapped;
-        self.state.counters |= p.no_counters || p.with_counter.is_some();
+        self.state.counters |= p.no_counters || p.with_counter.is_some() || p.modified;
         self.state.history |= p.entered_this_turn
             || p.dealt_damage_this_turn
             || p.has_dealt_damage_this_turn
@@ -1809,6 +1814,7 @@ pub(super) fn evaluate_board<T>(
     let mut command_static_sources: [Vec<ObjectId>; 2] = Default::default();
     let mut active_layers = 0u16;
     let mut has_pt_counters = false;
+    let mut has_attachments = false;
     let has_effects = !game.state.effects.is_empty();
     seeds.resize(slot_count, None);
     let permanents = game
@@ -1825,6 +1831,7 @@ pub(super) fn evaluate_board<T>(
             objects.push(None);
             continue;
         };
+        has_attachments |= p.attached_object().is_some();
         let id = PermanentId(slot);
         let (source, copy_timestamp) = match input.entry(id) {
             Some(entrant) => (Cow::Borrowed(&entrant.record), None),
@@ -2003,6 +2010,7 @@ pub(super) fn evaluate_board<T>(
         objects: std::mem::take(objects),
         owned_views: std::mem::take(owned_views),
         live: battlefield,
+        has_attachments,
         reads,
     };
     if active_layers != 0 || has_pt_counters {
@@ -2978,6 +2986,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 objects: std::mem::take(probe_objects),
                 owned_views: std::mem::take(probe_views),
                 live: self.live,
+                has_attachments: self.has_attachments,
                 targets: self.targets,
                 input: self.input,
                 reads: self.reads,
@@ -3371,9 +3380,39 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Condition::SourceHarnessed => {
                     return self.input.game().is_harnessed(source.object);
                 }
-                Condition::CastFrom { .. }
-                | Condition::SourceSaddled
-                | Condition::SourceDealtCombatDamage => return false,
+                Condition::CastFrom { zone, owner } => {
+                    return entry
+                        .permanent
+                        .spell_entry
+                        .as_ref()
+                        .and_then(|spell| spell.cast_from)
+                        .is_some_and(|from| {
+                            self.input.game().cast_from_matches(
+                                source.object,
+                                entry.permanent.controller,
+                                from,
+                                *zone,
+                                *owner,
+                            )
+                        })
+                }
+                Condition::SourceSaddled | Condition::SourceDealtCombatDamage => return false,
+                Condition::PaidToward(toward) => {
+                    return entry
+                        .permanent
+                        .spell_entry
+                        .as_ref()
+                        .and_then(|spell| spell.payment.as_ref())
+                        .is_some_and(|paid| paid.paid_toward(*toward))
+                }
+                Condition::CastWithKeyword(keyword) => {
+                    return entry
+                        .permanent
+                        .spell_entry
+                        .as_ref()
+                        .and_then(|spell| spell.payment.as_ref())
+                        .is_some_and(|paid| paid.was_cast_with(*keyword))
+                }
                 Condition::Kicked => {
                     return entry
                         .permanent
@@ -3511,14 +3550,33 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             if reads_abilities {
                 view.statics_present = Some(!self.statics(id).is_empty());
             }
+            if predicate.reads_modified() {
+                // Read attachments' in-progress views: a live query would
+                // re-enter this evaluation (CR 613.8).
+                let game = self.input.game();
+                let host = self.controller(id);
+                view.modified = Some(
+                    !self.input.permanent(id).counters.is_empty()
+                        || self.has_attachments
+                            && game.attachments(id).any(|attachment| {
+                                let attached = self.view(attachment);
+                                attached.subtypes.iter().any(|s| s == "Equipment")
+                                    || (attached.subtypes.iter().any(|s| s == "Aura")
+                                        && self.controller(attachment) == host)
+                            }),
+                );
+            }
             if predicate.reads_equipped() {
                 let game = self.input.game();
-                view.equipped = Some(game.attachments(id).any(|attachment| {
-                    self.view(attachment)
-                        .subtypes
-                        .iter()
-                        .any(|s| s == "Equipment")
-                }));
+                view.equipped = Some(
+                    self.has_attachments
+                        && game.attachments(id).any(|attachment| {
+                            self.view(attachment)
+                                .subtypes
+                                .iter()
+                                .any(|s| s == "Equipment")
+                        }),
+                );
             }
             view.matches(predicate, source)
         })
@@ -4382,6 +4440,7 @@ fn permanent_predicate_view<'a>(
         keywords: view.keywords,
         statics_present: None,
         equipped: None,
+        modified: None,
         power: view.power,
         toughness: view.toughness,
         is_legendary: view.is_legendary,
@@ -4407,6 +4466,8 @@ struct CharacteristicView<'a> {
     statics_present: Option<bool>,
     /// At intermediate layers, attachments' subtypes live beside the view.
     equipped: Option<bool>,
+    /// At intermediate layers, counters and attachments live beside the view.
+    modified: Option<bool>,
     power: i32,
     toughness: i32,
     is_legendary: bool,
@@ -4460,6 +4521,14 @@ impl DerivedStatus<'_> {
             Self::Live { game, object, .. } => game.object_mana_value(*object),
             Self::Entering { entry, .. } => entry.mana_value,
             Self::Departed { facts, .. } => facts.mana_value,
+        }
+    }
+
+    fn modified(&self) -> bool {
+        match self {
+            Self::Live { game, id, .. } => game.permanent_modified(*id),
+            Self::Departed { facts, .. } => facts.modified,
+            Self::Entering { .. } => false,
         }
     }
 
@@ -4536,6 +4605,7 @@ pub(super) fn matches_departure(
         keywords: lki.keywords,
         statics_present: None,
         equipped: None,
+        modified: None,
         power: lki.power,
         toughness: lki.toughness,
         is_legendary: facts.is_legendary,
@@ -4560,6 +4630,7 @@ impl CharacteristicView<'_> {
             // A permanent is on the battlefield, never a graveyard card.
             !p.from_battlefield_this_turn
                 && !p.put_into_graveyard_this_turn
+                && !p.discarded_this_turn
                 && p.accepts_name(self.name)
                 && p.keyword.is_none_or(|k| self.keywords.has(k))
                 && !p.has_flashback
@@ -4568,6 +4639,7 @@ impl CharacteristicView<'_> {
                 && (!p.in_combat || self.derived.in_combat())
                 && (!p.attacking_alone || self.derived.attacking_alone())
                 && (!p.equipped || self.equipped.unwrap_or_else(|| self.derived.equipped()))
+                && (!p.modified || self.modified.unwrap_or_else(|| self.derived.modified()))
                 && p.with_counter
                     .is_none_or(|kind| self.counters.get(kind) > 0)
                 && (!p.attacking || self.attacking)
@@ -4648,6 +4720,7 @@ fn effect_value_respects_layer_bindings() {
         objects: Vec::new(),
         owned_views: Vec::new(),
         live: &[],
+        has_attachments: false,
         reads: StateReads::default(),
     };
     let env = LayerValueEnv {

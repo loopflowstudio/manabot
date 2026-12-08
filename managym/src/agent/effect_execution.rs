@@ -355,6 +355,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "delve",
     "choose the next conniver",
     "still to connive",
+    "cast with",
 ];
 
 /// The text products of a walk: every fact in `name: value` form for the LLM
@@ -983,6 +984,10 @@ impl<'a> Projection<'a> {
             self.field("life paid", &spent.life());
             self.summary(|| format!("Life paid: {}.", spent.life()));
         }
+        if let Some(keyword) = spent.cast_keyword() {
+            self.field("cast with", &keyword);
+            self.summary(|| format!("Cast with {keyword:?}."));
+        }
         let mut shown = shown_contributions(spent, source).peekable();
         if shown.peek().is_none() {
             return;
@@ -1607,6 +1612,7 @@ pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribut
         Toward::Convoke => " to convoke",
         Toward::Improvise => " to improvise",
         Toward::Teamwork => " to teamwork",
+        Toward::WebSlinging => " to web-sling",
         Toward::Delve => " to delve",
         Toward::Bargain => " to bargain",
         Toward::Forage => " to forage",
@@ -1684,6 +1690,7 @@ pub(crate) fn receipt_matters(
     if spent.mana().iter().any(|unit| unit.effect.is_some())
         || shown_contributions(spent, source).next().is_some()
         || spent.life() > 0
+        || spent.cast_keyword().is_some()
     {
         return true;
     }

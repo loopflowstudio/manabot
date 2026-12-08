@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from enum import IntEnum
 import os
 from typing import (
@@ -244,6 +244,8 @@ def decision_memory_names() -> list[tuple[str, int]]:
 def card_definitions_json() -> str:
     """Every catalog definition as the JSON its catalog tokens serialize."""
 
+def definitions_digest(names: Iterable[str]) -> str: ...
+
 def catalog_token_value(name: str) -> int:
     """The catalog's stable token value for a Rust or printed name."""
 
@@ -347,7 +349,7 @@ class RestoreOptions:
     def forced_first_action(self) -> int | None: ...
     def __init__(self) -> None: ...
     @staticmethod
-    def _rollout() -> RestoreOptions: ...
+    def _rollout(*, mana_payment: ManaPayment | None = None) -> RestoreOptions: ...
     @staticmethod
     def exact(
         *,

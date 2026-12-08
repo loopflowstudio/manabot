@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 import managym
-from managym._managym import _decision_digest
 from managym.academy.server import DecisionContext, GameSession
 from managym.academy.trace import TraceEvent
 from managym.bots import BotDecision, BotPolicy
@@ -212,7 +211,7 @@ class ConformanceGameSession(GameSession):
     ) -> Callable[[TraceEvent], None]:
         assert self.obs is not None and self.trace is not None
         before = self.obs
-        state_before = _decision_digest(env_before)
+        state_before = env_before.state_digest()
         root = env_before.clone_env()
         tracks = self.trace.presentation_tracks
         first = (len(tracks["0"]), len(tracks["1"]))
@@ -252,7 +251,7 @@ class ConformanceGameSession(GameSession):
                     offer=deepcopy(offer),
                     command=deepcopy(command),
                     state_before=state_before,
-                    state_after=_decision_digest(self.env),
+                    state_after=self.env.state_digest(),
                     semantic_events=semantic_events,
                     presentation_events=presentation[self.human_seat],
                     viewer_presentation_events=presentation,

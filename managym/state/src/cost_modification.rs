@@ -206,6 +206,7 @@ impl CostSubject {
 pub enum CastOrigin {
     Any,
     OutsideHand,
+    Graveyard,
 }
 
 // Cost modifications live in shared statics or ability lists. Keep the

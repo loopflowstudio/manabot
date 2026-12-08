@@ -521,6 +521,7 @@ pub(super) struct StaticKinds {
     pub(super) nonmana_lock: bool,
     /// Grants keywords to its controller's spells.
     pub(super) spell_keyword_grant: bool,
+    pub(super) spells_have: bool,
     pub(super) spell_spending: bool,
     /// Makes triggered abilities trigger an additional time (CR 603.2d).
     pub(super) trigger_doubler: bool,
@@ -533,6 +534,7 @@ impl StaticKinds {
             StaticAbility::AttackTax { .. } => self.attack_tax = true,
             StaticAbility::SuppressEntersTriggers(_) => self.entry_trigger_suppression = true,
             StaticAbility::SpendAnyManaToCast(_) => self.spell_spending = true,
+            StaticAbility::SpellsHave { .. } => self.spells_have = true,
             StaticAbility::Prohibit {
                 what: crate::state::card::ProhibitedAction::CastOrActivateNonmana,
                 ..
@@ -1783,6 +1785,7 @@ impl Game {
             GraveyardArrival {
                 from_battlefield_this_turn: self.state.turn.in_graveyard_from_battlefield(object),
                 put_into_graveyard_this_turn: self.state.turn.in_graveyard_this_turn(object),
+                discarded_this_turn: self.state.turn.discarded_into_graveyard(object),
             }
         } else {
             GraveyardArrival::default()
@@ -2200,6 +2203,28 @@ impl Game {
     pub(crate) fn permanent_equipped(&self, host: PermanentId) -> bool {
         self.attachments(host)
             .any(|id| self.with_layer_view(id, |view| view.has_subtype("Equipment")))
+    }
+
+    /// "Modified" (CR 700.9): a counter, an Equipment, or an Aura controlled
+    /// by the host's controller. Phased-out attachments do not count.
+    pub(crate) fn permanent_modified(&self, host: PermanentId) -> bool {
+        let Some(permanent) = self.state.permanents[host].as_ref() else {
+            return false;
+        };
+        !permanent.counters.is_empty()
+            || self
+                .attachments(host)
+                .any(|id| self.attachment_modifies(id, permanent.controller))
+    }
+
+    pub(super) fn attachment_modifies(&self, id: PermanentId, host_controller: PlayerId) -> bool {
+        self.with_layer_view(id, |view| {
+            view.has_subtype("Equipment")
+                || (view.has_subtype("Aura")
+                    && self.state.permanents[id]
+                        .as_ref()
+                        .is_some_and(|aura| aura.controller == host_controller))
+        })
     }
 
     /// The attached permanent, if it is still a creature.
@@ -2636,19 +2661,28 @@ impl Game {
             Condition::Not(condition) => {
                 !self.condition_holds(condition, controller, frame, source, triggering)
             }
-            Condition::CastFrom { zone, owner } => source
-                .and_then(|object| self.spell_on_stack(object))
-                .is_some_and(|spell| {
-                    self.state[spell.object].is_card()
-                        && spell.controller == controller
-                        && self.cast_from_matches(
-                            spell.object,
-                            controller,
-                            spell.cast_from,
-                            *zone,
-                            *owner,
-                        )
-                }),
+            Condition::CastFrom { zone, owner } => {
+                source.is_some_and(|object| match self.spell_on_stack(object) {
+                    Some(spell) => {
+                        self.state[spell.object].is_card()
+                            && spell.controller == controller
+                            && self.cast_from_matches(
+                                spell.object,
+                                controller,
+                                spell.cast_from,
+                                *zone,
+                                *owner,
+                            )
+                    }
+                    None => self
+                        .state
+                        .spell_entry(object)
+                        .and_then(|entry| entry.cast_from)
+                        .is_some_and(|from| {
+                            self.cast_from_matches(object, controller, from, *zone, *owner)
+                        }),
+                })
+            }
             Condition::Kicked => frame.map_or_else(
                 || {
                     source
@@ -2656,6 +2690,24 @@ impl Game {
                         .is_some_and(|entry| entry.kicked)
                 },
                 |frame| frame.kicked,
+            ),
+            Condition::PaidToward(toward) => frame.map_or_else(
+                || {
+                    source
+                        .and_then(|object| self.state.spell_entry(object))
+                        .and_then(|entry| entry.payment.as_ref())
+                        .is_some_and(|paid| paid.paid_toward(*toward))
+                },
+                |frame| frame.spent.paid_toward(*toward),
+            ),
+            Condition::CastWithKeyword(keyword) => frame.map_or_else(
+                || {
+                    source
+                        .and_then(|object| self.state.spell_entry(object))
+                        .and_then(|entry| entry.payment.as_ref())
+                        .is_some_and(|paid| paid.was_cast_with(*keyword))
+                },
+                |frame| frame.spent.was_cast_with(*keyword),
             ),
             Condition::AllTargetsLegal => frame.is_some_and(|frame| {
                 !frame.targets.is_empty() && frame.targets.iter().all(|slot| slot.legal)
