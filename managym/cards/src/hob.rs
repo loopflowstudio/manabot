@@ -1073,7 +1073,7 @@ fn beorn_reluctant_host() -> CardDefinition {
 /// Keep the mill result bound while the caster chooses from those cards.
 fn mill_then_recover(count: i32, predicate: CardPredicate, min: usize, max: i32) -> Vec<Effect> {
     vec![
-        Effect::mill(EffectValue::Fixed(count)),
+        Effect::mill(count),
         Effect::select_cards(
             ObjectSelector::CardsThisWay,
             predicate,

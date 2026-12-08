@@ -2273,29 +2273,8 @@ impl Game {
                 None
             }
             Effect::PutCounters { on, kind, amount } => {
-                // CR 107.1b: a negative result is zero. Putting counters
-                // cannot become a removal through the signed event delta.
                 let put = |recipient, count| {
-                    if count <= 0 {
-                        return None;
-                    }
-                    let by = Some(frame.controller);
-                    match recipient {
-                        Affected::Object(target) => Some(ProposedEvent::CounterChange {
-                            provenance: CounterProvenance::new(EventCause::Effect),
-                            target,
-                            kind: *kind,
-                            delta: count,
-                            by,
-                        }),
-                        Affected::Player(player) => Some(ProposedEvent::PlayerCounterChange {
-                            player,
-                            kind: *kind,
-                            delta: count,
-                            by,
-                        }),
-                        Affected::NextSpell(_) => None,
-                    }
+                    ProposedEvent::put_counters(recipient, *kind, count, frame.controller)
                 };
                 let batch = if let Some(slots) = frame.slots(on) {
                     self.event_batch(

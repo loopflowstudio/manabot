@@ -28,7 +28,7 @@ use crate::{
     flow::{event::GameEvent, game::Game},
     state::{
         card::{CardDefId, Keyword, ReplacementEffect, StaticAbility},
-        effect::{ContinuousEffect, Modification},
+        effect::{Affected, ContinuousEffect, Modification},
         game_object::{
             AbilitySource, CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId,
             PublicId, Target,
@@ -479,6 +479,37 @@ pub(crate) enum ProposedEvent {
         conniver: ObjectId,
         controller: PlayerId,
     },
+}
+
+impl ProposedEvent {
+    pub(super) fn put_counters(
+        recipient: Affected,
+        kind: CounterKind,
+        count: i32,
+        by: PlayerId,
+    ) -> Option<Self> {
+        // CR 107.1b: a negative placement cannot become a removal.
+        if count <= 0 {
+            return None;
+        }
+        let by = Some(by);
+        match recipient {
+            Affected::Player(player) => Some(Self::PlayerCounterChange {
+                player,
+                kind,
+                delta: count,
+                by,
+            }),
+            Affected::Object(target) => Some(Self::CounterChange {
+                target,
+                provenance: CounterProvenance::new(EventCause::Effect),
+                kind,
+                delta: count,
+                by,
+            }),
+            Affected::NextSpell(_) => None,
+        }
+    }
 }
 
 // V16 records the former bare row and optional exact identity. Project both

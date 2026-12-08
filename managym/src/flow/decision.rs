@@ -5487,21 +5487,10 @@ impl Game {
         recipients: impl IntoIterator<Item = Affected>,
         by: PlayerId,
     ) -> EventBatch {
-        use super::proposed_event::{CounterProvenance, EventCause};
-
         let mut events = Vec::new();
         for recipient in recipients {
-            match recipient {
-                Affected::Player(seat) => {
-                    events.extend(self.state.players[seat.0].counters.iter().map(|(kind, _)| {
-                        ProposedEvent::PlayerCounterChange {
-                            player: seat,
-                            kind,
-                            delta: 1,
-                            by: Some(by),
-                        }
-                    }));
-                }
+            let counters = match recipient {
+                Affected::Player(seat) => &self.state.players[seat.0].counters,
                 Affected::Object(object) => {
                     let Some(permanent) = self
                         .state
@@ -5510,18 +5499,15 @@ impl Game {
                     else {
                         continue;
                     };
-                    events.extend(permanent.counters.iter().map(|(kind, _)| {
-                        ProposedEvent::CounterChange {
-                            target: object,
-                            provenance: CounterProvenance::new(EventCause::Effect),
-                            kind,
-                            delta: 1,
-                            by: Some(by),
-                        }
-                    }));
+                    &permanent.counters
                 }
-                Affected::NextSpell(_) => {}
-            }
+                Affected::NextSpell(_) => continue,
+            };
+            events.extend(
+                counters
+                    .iter()
+                    .filter_map(|(kind, _)| ProposedEvent::put_counters(recipient, kind, 1, by)),
+            );
         }
         self.event_batch(EventBinding::None, events)
     }
