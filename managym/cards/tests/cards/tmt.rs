@@ -1687,3 +1687,99 @@ fn the_last_ronins_technique_offers_both_costs() {
     assert_eq!(tokens.len(), 3);
     assert!(tokens.iter().all(|t| !tapped(&s, *t)));
 }
+
+/// Lord Dregg's {3}{G} ability sacrifices a token as a cost and draws a
+/// card; a nontoken permanent is never offered as the cost.
+#[test]
+fn lord_dregg_sacrifices_a_token_to_draw() {
+    let mut s = five_color_setup(&["Lord Dregg, Insect Invader", "Gray Ogre", "Gray Ogre"]);
+    let dregg = s.force_permanent_on_battlefield(0, "Lord Dregg, Insect Invader");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let departed = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let object = s.game().state.permanents[departed].as_ref().unwrap().object;
+    move_card(&mut s, object, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    let insects = s.battlefield_permanents_named(0, "Insect Warrior Token");
+    assert_eq!(insects.len(), 1);
+
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "3G");
+    activate(&mut s, dregg, 0);
+    let insect_card = card_of(&s, insects[0]);
+    let offered = crate::support::inspect::offered_cards(&s);
+    assert_eq!(offered, vec![insect_card], "only the token is offered");
+    crate::support::play::select_card(&mut s, insect_card);
+    settle(&mut s);
+    assert!(s.game().state.permanents[insects[0]].is_none());
+    assert!(s.game().state.permanents[ogre].is_some());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// West Wind Avatar's enters and attacks trigger each offer a token or a
+/// land to sacrifice for 3 life; declining gains nothing.
+#[test]
+fn west_wind_avatar_sacrifices_a_token_or_land_for_life() {
+    for accept in [true, false] {
+        let mut s = five_color_setup(&["West Wind Avatar", "Forest", "Gray Ogre"]);
+        let avatar = s.force_permanent_on_battlefield(0, "West Wind Avatar");
+        let land = s.force_permanent_on_battlefield(0, "Forest");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, avatar);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let life = s.life(0);
+        attack_with(&mut s, avatar);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let land_card = card_of(&s, land);
+        let offered = crate::support::inspect::offered_cards(&s);
+        assert_eq!(offered, vec![land_card], "a nontoken creature is not offered");
+        if accept {
+            crate::support::play::select_card(&mut s, land_card);
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(s.game().state.permanents[land].is_none(), accept);
+        assert!(s.game().state.permanents[ogre].is_some());
+        assert_eq!(s.life(0), life + if accept { 3 } else { 0 });
+    }
+}
+
+/// Karai's "sneak cost was paid this turn" lapses: a sneaked Karai that
+/// connects on a later turn returns the creature card to hand.
+#[test]
+fn a_sneaked_karai_returns_to_hand_when_she_connects_on_a_later_turn() {
+    let (mut s, _) = sneak_in("Karai, Future of the Foot", &["Hill Giant"]);
+    // Karai connects on the sneak turn with no creature card to return.
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    move_card(&mut s, giant, ZoneType::Graveyard);
+    let karai = s.battlefield_permanents_named(0, "Karai, Future of the Foot")[0];
+    s.advance_to_active_step(1, StepKind::End);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    clear_summoning_sickness(&mut s, karai);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, karai);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+    assert_eq!(zone_of(&s, now(&s, giant)), Some(ZoneType::Hand));
+}
+
+/// Ruling d8572b1f0b2f: an "equal to" life gain from a real spell is one
+/// event, so Leonardo, Cutting Edge triggers once for Lantern Flare.
+#[test]
+fn leonardo_cutting_edge_counts_one_event_for_an_equal_to_life_gain() {
+    let mut s = five_color_setup(&["Leonardo, Cutting Edge", "Lantern Flare", "Gray Ogre"]);
+    let leo = s.force_permanent_on_battlefield(0, "Leonardo, Cutting Edge");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let life = s.life(0);
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Lantern Flare");
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    assert_eq!(s.life(0), life + 2, "X is the creatures you control");
+    assert_eq!(counters(&s, leo), 1, "one event for the whole gain");
+}
