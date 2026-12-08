@@ -5992,3 +5992,92 @@ fn kitsune_exchanges_control_of_creatures_controlled_by_different_players() {
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre"), [ogre]);
     assert_eq!(s.battlefield_permanents_named(0, "Hill Giant"), [giant]);
 }
+
+/// Ruling 2026-01-27: Savanti Romero counts every counter on it, not just
+/// +1/+1 counters.
+#[test]
+fn savanti_romero_counts_counters_of_every_kind() {
+    let mut s = five_color_setup(&["Savanti Romero, Time's Exile"]);
+    let savanti = s.force_permanent_on_battlefield(0, "Savanti Romero, Time's Exile");
+    set_counters(&mut s, savanti, CounterKind::Finality, 2);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let life = s.life(0);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, savanti, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 3, "2 finality + 1");
+    assert_eq!(s.life(0), life - 3);
+}
+
+/// Ruling 2026-01-27: Lessons from Life's land is not a land play, so it
+/// enters even after the turn's land play and leaves the play available.
+#[test]
+fn lessons_from_life_land_is_not_a_land_play() {
+    for already_played in [false, true] {
+        let mut s = five_color_setup(&["Lessons from Life", "Forest"]);
+        pin_top(&mut s, &["Forest", "Forest", "Forest"]);
+        s.set_player_mana_pool(0, "2GU");
+        let spell = force_new_card_in_hand(&mut s, 0, "Lessons from Life");
+        if already_played {
+            s.game_mut().state.turn.lands_played = 1;
+        }
+        cast_card(&mut s, spell);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Forest").len(),
+            1,
+            "already_played {already_played}"
+        );
+        assert_eq!(s.game().state.turn.lands_played, u32::from(already_played));
+    }
+}
+
+/// Ruling 2026-01-27: Mondo Gecko becomes only the chosen color, losing its
+/// printed blue.
+#[test]
+fn mondo_gecko_becomes_only_the_chosen_color() {
+    use managym::state::mana::{Color, Colors};
+    let mut s = five_color_setup(&["Mondo Gecko", "Gray Ogre"]);
+    let gecko = s.force_permanent_on_battlefield(0, "Mondo Gecko");
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "1");
+    assert_eq!(
+        s.game().characteristics(gecko).colors,
+        Colors::from_iter([Color::Blue])
+    );
+    activate(&mut s, gecko, 0);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    s.step_action(0);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 3, .. }));
+    settle(&mut s);
+    assert_eq!(
+        s.game().characteristics(gecko).colors,
+        Colors::from_iter([Color::Red])
+    );
+}
+
+/// Ruling 2026-01-27: if Old Hob's Mutant survives the end-step destroy
+/// because it gained indestructible, the delayed trigger is spent and does
+/// not fire again at a later end step.
+#[test]
+fn old_hob_delayed_destroy_does_not_retrigger() {
+    let mut s = combat_priority_setup(&["Old Hob, Alleycat Blues"]);
+    let hob = s.force_permanent_on_battlefield(0, "Old Hob, Alleycat Blues");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let token = s.battlefield_permanents_named(0, "Mutant Token")[0];
+    clear_summoning_sickness(&mut s, token);
+    attack_with(&mut s, token);
+    s.set_player_mana_pool(0, "1W");
+    activate(&mut s, hob, 0);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::Cleanup);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Mutant Token").len(), 1);
+    s.advance_to_active_step(1, StepKind::Cleanup);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Mutant Token").len(), 1);
+}
