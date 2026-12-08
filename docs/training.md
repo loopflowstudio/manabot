@@ -489,7 +489,7 @@ The pieces that are manabot's:
 
 | Piece | What it does |
 | --- | --- |
-| `SelfPlay` | The loop's settings: match and decks, model and observation configs, the update and its learning record, streams, transitions, learning seats, batch closure, game-error policy, workers, device, precision and `checkpoint_every`. A Pydantic model holding data only; everything the loop does with it is a function. A recipe builds one in its body (`elemental_self_play()`). |
+| `SelfPlay` | The loop's settings: match and decks, model and observation configs, the update and its learning record, streams, transitions, learning seats, batch closure, game-error policy, workers, device, precision, `checkpoint_every`, and `checkpoint_every_seconds`. A Pydantic model holding data only; everything the loop does with it is a function. A recipe builds one in its body (`elemental_self_play()`). |
 | `create(settings, seed=)` | A `Learner` (model and Adam) with fresh weights from `seed`, and the EMA as a copy, or `None` when the learning record keeps none. `run.resume` then loads a saved run over them. |
 | `Counts` | Cumulative work across every attempt: completed updates, `training_seconds`, games, decisions, learner transitions and optimizer calls. A Pydantic model, saved in each save's `state.json`. |
 | `self_play_games(settings, run, counts)` | A context manager around the `Collector` (`open_collector` in `manabot.training.rollout.collection`), the game-error ledger and failure capture under `run.out`. On portable resume it reconstructs committed stream roots and action prefixes. Fresh streams use the run seed and starting update. |
@@ -1307,9 +1307,15 @@ values and measured cost, see [Combat probe](experiment-metrics.md#combat-probe)
 ### Checkpoint cadence
 
 `SelfPlay.checkpoint_every` (`n`) makes the loop publish a policy at absolute
-updates n, 2n, … with `run.checkpoint`. The loop always publishes the starting
-policy at update 0 and the policy at its last update. A run's final checkpoint
-is the last one of a finished run, including after extension.
+updates n, 2n, … with `run.checkpoint`. `SelfPlay.checkpoint_every_seconds`
+(`t`, optional and excluded from `learner_digest`) publishes a milestone policy
+whenever cumulative active `training_seconds` crosses a multiple of `t` (for
+example, `checkpoint_every_seconds=3600.0` saves hourly active-time milestones
+even when compared arms run at different updates per hour, such as `pure-rl`
+versus `exit-pure`). Either cadence can be used alone or together. The loop
+always publishes the starting policy at update 0 and the policy at its last
+update. A run's final checkpoint is the last one of a finished run, including
+after extension.
 Elemental uses a 50-update grid, chosen by the recipe rather than estimated
 from wall time. The grid is absolute: a run taken further from 26,000 with
 `checkpoint_every=1000` publishes 27,000 next. A failed milestone write

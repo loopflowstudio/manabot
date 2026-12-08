@@ -149,7 +149,9 @@ resumes only under the setting it started with.
 
 Train on rented machines through Etude: see [remote training](../docs/training.md#remote-training).
 Self-play writes checkpoints at exact absolute updates (`SelfPlay.checkpoint_every`,
-50 in Elemental); freeze targets and shared intervals before launch.
+50 in Elemental) and/or active `training_seconds` intervals
+(`SelfPlay.checkpoint_every_seconds`); freeze targets and shared intervals
+before launch.
 Lease and spending limits remain in hours and dollars. See
 [checkpoint cadence](../docs/training.md#checkpoint-cadence) and
 [continuation](../docs/training.md#portable-learner-continuation).

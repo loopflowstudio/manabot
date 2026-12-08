@@ -80,7 +80,7 @@ has not been run, so typing the command again launches what is new.
 | [search_ladder](search_ladder.py) | matched-wall-time search evaluation and compute-scaling curves ([guide](../docs/evaluation.md#search-evaluation)) | — | calibrated open-deck TLA trophy deals against raw and native-v4 across pinned deployments | [leaderboard](reports/search_program.md) |
 | [search_u1868_meta](search_u1868_meta.py) | strong-policy (`u1868`) search meta-parameter sweep and per-bucket attribution across TLA and FDN ([guide](../docs/evaluation.md#decision-bucket-attribution-and-selective-search)) | — | open-deck TLA (`380..435`) and FDN (`200..255`) screen, confirm, and selective-gate ablation deals | [report](reports/search_u1868_meta.md) |
 | [search_auto_mana](search_auto_mana.py) | rollout-only automatic mana payment in `flat_mirror` search and live `auto` vs `manual` parity on `u1868` ([guide](../docs/evaluation.md#rollout-only-automatic-mana-payment)) | — | closed-deck TLA/FDN (`0..63`) live parity and open-deck TLA (`380..395`, `404..435`) / FDN (`200..215`, `224..255`) rollout benchmarks | [report](reports/search_auto_mana.md) |
-| [search_exit](search_exit.py) | Search Expert Iteration (ExIt) vs continued pure RL at equal compute ([loop guide](../docs/training-loop.md#search-expert-iteration-exit)) | `pure-rl`, `exit-pure`, and `exit-hybrid` from warm `champion-u4000` u1600, two seeds each | 64-deal closed-deck TLA H2H, vs warm start and `native-v4`, Value Lens, and `search_benchmark` `SCREEN` | equal-compute learning curves, paired H2H and behavioral breakdown |
+| [search_exit](search_exit.py) | Search Expert Iteration (ExIt) throughput optimization and 6-hour ExIt vs pure-RL trial on `u400` and `u1600` ([loop guide](../docs/training-loop.md#search-expert-iteration-exit)) | `throughput-opt` probe (`--probe`) or matched 6-hour `pure-rl`, `exit-pure`, and `exit-hybrid` arms on `--cohort {u400,u1600,all}` (seed `79101`) | hourly (`0h` anchor + `1h..6h`) 64-deal closed-deck TLA `vs native-v4` and pairwise H2H on hosted L40S, plus `vs anchor` at `6h` | throughput breakdown and cohort-separated `0h -> 6h` learning curves |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
 a language model against a frozen checkpoint over the Elemental decks; they are
@@ -363,43 +363,69 @@ per searched root, and realized plies and turn advances by phase.
 
 ### Search Expert Iteration (ExIt) experiment
 
-Run the three training arms and the two-stage probe on CPU fixtures.
+Run the three training arms (`pure-rl`, `exit-pure`, `exit-hybrid`) and the
+throughput optimization probe locally on CPU fixtures:
 
 ```sh
 uv run --no-sync etude smoke experiments/search_exit.py --step train --fixture --keep
 ETUDE_HOME="$(mktemp -d)" ETUDE_TRACK_DIR="$(mktemp -d)" \
   uv run --no-sync etude train experiments/search_exit.py \
-    --probe --fixture --job throughput-finalists --seed 79101
+    --probe --fixture --job throughput-opt --seed 79101
 ```
 
-The probe fixture plays two raw-policy games. At each root it draws four fit
-worlds and two disjoint judge worlds. Each teacher fits a prefix at its rollout
-budget and is scored on both judge horizons at the student's `target_beta`.
-The fixture then times whole collection and learning updates from the same
-starting weights. Exclude the warmup when comparing labels and reproducible
-overrides per wall second.
+Each CPU fixture runs on two Gray Ogre streams (`workers=1`, `checkpoint_every=1`,
+`checkpoint_every_seconds=None`) and logs `exit/*`, `labels/*`, `throughput/*`,
+and `probe/phase_seconds/*` without cloud spend.
 
-Hosted `throughput-finalists` reads the pinned quality table from
-`search_exit/throughput-probe@79101`. It times the shortlisted teachers at
-the incumbent's acting temperature and 25% root sampling on 64 streams,
-then repeats the fastest finalist on 32 streams. Each timing cell restores
-the warm weights, EMA, and Adam. The hosted quote checks the same packed
-resources as training (10 GiB VRAM, 9 GiB RAM, two vCPUs).
+On hosted RunPod L40S (`rp-l40s-s6`), quote and run either the throughput
+optimization probe (`--probe`) or a 6-hour training cohort (`--cohort u400`,
+`--cohort u1600`, or `--cohort all`):
 
 ```sh
-doppler run -p manabot -c prd -- doppler run -p etude -c prd -- \
+doppler run -p manabot -c prd -- \
   uv run --no-sync etude launch experiments/search_exit.py --probe --rent rp-l40s-s6 --quote
+doppler run -p manabot -c prd -- \
+  uv run --no-sync etude launch experiments/search_exit.py --cohort u400 --rent rp-l40s-s6 --quote
+doppler run -p manabot -c prd -- \
+  uv run --no-sync etude launch experiments/search_exit.py --cohort u1600 --rent rp-l40s-s6 --quote
 ```
 
-The six matched training runs remain on hold pending the choice of judge
-and matched-temperature timing. At 64 streams, the probe must also stay
-below 8 GiB process-tree RAM and 9 GiB VRAM with zero CUDA numerical errors.
-The [study report](reports/search_exit.md) gives the gate, held measurements,
-cost caps, and readout command. Evaluation jobs request 6 GiB each of VRAM
-and RAM and six vCPUs. Scope `--source` to the six training lines. Each
-milestone seats the nearest checkpoint once every line has ended and covered it.
-The [loop guide](../docs/training-loop.md#search-expert-iteration-exit)
-explains teacher settings, label metrics, and clocks.
+- **Locked teacher:** `flat_mirror` with 16 worlds per retained offer,
+  end-of-turn horizon (`turn_horizon=1`, `depth=48` cap), `beta=0.05`,
+  `alpha=0.02`, `prior_floor=0.01`, `gate="no_mana_payment"`,
+  `rollout_mana_payment="auto"`, `search_probability=0.50`, and student
+  `target_beta=0.10`.
+- **Throughput probe (`--probe`, job `throughput-opt`):** Restores the `u1600`
+  warm weights, EMA, and optimizer before each cell and sweeps five
+  `(search_streams, forward_rows, rollout_mana_payment)` cells —
+  `(64, 512, manual)`, `(64, 512, auto)`, `(64, 1024, auto)`,
+  `(128, 1024, auto)`, and `(256, 2048, auto)` — logging `probe/phase_seconds/*`,
+  `torch._dynamo` frame/recompile counts, `labels_per_update`,
+  `updates_per_hour`, GPU utilization, and peak RAM/VRAM.
+- **6-hour matched cohorts (`--cohort {u400,u1600,all}`):** Compares
+  `{cohort}-pure-rl`, `{cohort}-exit-pure`, and `{cohort}-exit-hybrid` for
+  `21,600 s` active training time on seed `79101` starting from either
+  `u400` (mid-ramp pure-TLA `w384l8` from `tla_w384l8_promotion/w384l8-qk@40902`)
+  or `u1600` (late-stage `g4_champion_credit/champion-u4000@65501`). Each job
+  reserves `13 GiB` VRAM, `14 GiB` RAM, and `4` vCPUs so all three arms of a
+  cohort pack onto one 12-vCPU `rp-l40s-s6` and publish hourly checkpoints via
+  `checkpoint_every_seconds=3600.0`.
+- **Hourly evaluations and readout:** Once a cohort's three lines finish,
+  `eval_jobs(state)` scores the `0h` anchor (`vs native-v4`) and hourly
+  `1h..6h` checkpoints (`vs native-v4`, all three pairwise arm H2Hs per hour,
+  and `vs anchor` at `6h`) on 64 held-out closed-deck TLA deals (`256` games
+  per pair, CUDA bf16 on hosted L40S). Print cohort-separated `0h -> 6h` tables
+  and seated checkpoint digests with:
+
+```sh
+doppler run -p manabot -c prd -- \
+  uv run --no-sync python -m experiments.search_exit \
+    --source r2://manabot/jobs <raw-cohort-folders...>
+```
+
+See the [study report](reports/search_exit.md) for held measurements and
+decisions, and the [loop guide](../docs/training-loop.md#search-expert-iteration-exit)
+for teacher settings, label metrics, and clocks.
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck

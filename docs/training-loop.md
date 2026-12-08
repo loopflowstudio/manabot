@@ -574,12 +574,13 @@ from manabot.training.loops.search_exit import SearchExit, SearchTeacher, search
 from manabot.training.updates.search_target import SearchTargetLearning
 
 settings = SearchExit(
-    self_play=base,  # closed-deck SelfPlay with a non-recurrent v11 scalar policy
+    self_play=base,  # closed-deck SelfPlay (e.g. checkpoint_every_seconds=3600.0) with a non-recurrent v11 scalar policy
     teacher=SearchTeacher(
-        worlds=16,              # worlds per retained offer (or set rollouts=... instead)
-        depth=48,               # rollout ply cap
-        turn_horizon=1,         # cut each root's rollouts at root turn + 1 (end of turn)
-        gate="no_mana_payment", # SEARCH_GATES key; skip mana-payment decisions pre-determinization
+        worlds=16,                    # worlds per retained offer (or set rollouts=... instead)
+        depth=48,                     # rollout ply cap
+        turn_horizon=1,               # cut each root's rollouts at root turn + 1 (end of turn)
+        gate="no_mana_payment",       # SEARCH_GATES key; skip mana-payment decisions pre-determinization
+        rollout_mana_payment="auto",  # auto mana payment inside rollouts; live decisions stay manual
         prior_floor=0.01,
         alpha=0.02,
         beta=0.05,
@@ -587,15 +588,17 @@ settings = SearchExit(
     search_probability=0.5,
     target_learning=SearchTargetLearning(target_beta=0.1),
     search_streams=64,
+    forward_rows=1024,          # GPU forward batch size; excluded from search_digest
     batch_roots=2048,
     hybrid_rl_steps=1,          # 0 for pure ExIt; k > 0 interleaves k self-play RL updates
 )
-final_checkpoint = search_exit(settings, run, updates=10_000, max_training_seconds=9000.0)
+final_checkpoint = search_exit(settings, run, updates=10_000, max_training_seconds=21_600.0)
 ```
 
 Each generation collects completed-game search targets, updates the shared Adam
 and EMA state, logs `exit/*`, `labels/*`, `throughput/*`, and `time/*` metrics,
-and publishes checkpoints on the configured cadence. See the
+and publishes checkpoints on the configured cadence (`checkpoint_every` and/or
+`checkpoint_every_seconds`). See the
 [experiment recipe](../experiments/search_exit.py) for a full runnable study.
 
 ### Closed-deck target generation
@@ -612,15 +615,24 @@ sampled roots.
 Set either `worlds` (per retained offer) or `rollouts` (a total divided across
 retained offers, rounded up). ExIt draws at least two worlds for split-half
 cross-fitting. The teacher receives the opponent's submitted decklist for
-determinization. Hands and library order remain hidden. Both student and
-rollout observations use closed decklists with `mana_payment="manual"`.
+determinization, which runs in parallel in native Rust directly on live vector
+slots without serializing decision frames through JSON; hands and library order
+remain hidden. Live games and student observations always use closed decklists
+with `mana_payment="manual"`, while search rollouts default to
+`teacher.rollout_mana_payment="auto"` to skip routine mana-tap plies inside
+rollouts (set `"manual"` to force manual payment inside rollouts as well).
 
-All selected roots in a wave are scored in one batched `rollout_values` call up
-to `teacher.depth` plies. When `teacher.turn_horizon` is set, each root carries
-its own absolute cutoff `bucket.turn_number + teacher.turn_horizon` so mixed-turn
-roots in the same wave stop at their own turn boundary, sign-flipping leaf critic
-estimates whenever the frontier actor differs from the root viewer and scoring
-terminal leaves directly in `{-1, 0, +1}`.
+Selected roots in a wave are chunked to a bounded rollout-slot budget
+(`max(2048, 2 * forward_rows)`) and scored by batched `rollout_values` calls
+reusing a generation-scoped rollout vector cache up to `teacher.depth` plies,
+keeping peak rollout memory bounded even at high `search_streams`.
+`SearchExit.forward_rows` (default `1024`) controls the rollout forward batch
+size and is excluded from `search_digest`, so tuning batch size for a GPU does
+not invalidate run resumes. When `teacher.turn_horizon` is set, each root
+carries its own absolute cutoff `bucket.turn_number + teacher.turn_horizon` so
+mixed-turn roots in the same wave stop at their own turn boundary, sign-flipping
+leaf critic estimates whenever the frontier actor differs from the root viewer
+and scoring terminal leaves directly in `{-1, 0, +1}`.
 
 The live game plays an action sampled from the regularized search policy at
 `teacher.beta`. Unselected, gate-skipped, and failed-determinization decisions
@@ -673,11 +685,11 @@ play, and learning. Compare it with `coordinates/wall_seconds` to see checkpoint
 and setup overhead. ExIt and time-bounded runs save recovery state after each
 update and publish policies on the configured cadence and at the end.
 The `forward` timing includes observation preparation (`prepare`), model
-dispatch and the finite check (`model_and_check`), and result transfer
-(`readback`). `cuda_model` measures the CUDA stream interval for the model
-itself. It overlaps `model_and_check`, whose wall time can also include
-waiting for queued input copies.
-See the [experiment fixtures and two-stage probe](../experiments/README.md#search-expert-iteration-exit-experiment) for runnable examples.
+dispatch (`model_and_check`), and the single combined logits/value transfer
+plus CPU finiteness check (`readback`). `cuda_model` measures the CUDA stream
+interval for the model itself from CUDA events once `readback` completes,
+without adding an extra GPU synchronization.
+See the [experiment fixtures, throughput probe, and cohorts](../experiments/README.md#search-expert-iteration-exit-experiment) for runnable examples.
 
 ## Write your own loop
 
