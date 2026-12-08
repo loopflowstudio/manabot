@@ -2916,6 +2916,7 @@ impl Game {
                     Some(
                         CostComponent::Sacrifice(..)
                         | CostComponent::ReturnToHand(..)
+                        | CostComponent::Tap(..)
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }
@@ -3886,6 +3887,7 @@ impl Game {
                 Some(
                     CostComponent::Sacrifice(..)
                         | CostComponent::ReturnToHand(..)
+                        | CostComponent::Tap(..)
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }

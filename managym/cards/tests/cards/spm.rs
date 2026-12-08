@@ -6553,3 +6553,33 @@ fn urban_retreat_returns_a_tapped_creature_to_enter_from_hand() {
     assert_eq!(zone_of(&s, land), Some(ZoneType::Battlefield));
     assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Hand));
 }
+
+/// Rent Is Due taps two untapped creatures to draw; declining sacrifices it.
+#[test]
+fn rent_is_due_draws_when_two_creatures_tap_and_otherwise_sacrifices() {
+    use crate::support::{game::five_color_setup, inspect::hand, play::{choose, play_and_settle, resolve_top, settle}};
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+    for pay in [true, false] {
+        let mut s = five_color_setup(&["Rent Is Due", "Gray Ogre"]);
+        let ogre_a = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        play_and_settle(&mut s, "Rent Is Due");
+        let before = hand(&s, 0).len();
+        s.advance_to_step(StepKind::End);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        if pay {
+            for _ in 0..2 {
+                choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            }
+            settle(&mut s);
+            assert_eq!(s.battlefield_permanents_named(0, "Rent Is Due").len(), 1);
+            assert!(s.game().state.permanents[ogre_a].as_ref().unwrap().tapped);
+            assert_eq!(hand(&s, 0).len(), before + 1);
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            settle(&mut s);
+            assert!(s.battlefield_permanents_named(0, "Rent Is Due").is_empty());
+        }
+    }
+}

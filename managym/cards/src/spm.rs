@@ -14,7 +14,7 @@ use managym_state::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost, BlockRestriction,
         CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
         EntryChoiceKind, EntryCopyScope, EntryScope, EntryUnless, Keyword, Keywords, ManaAbility,
-        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, StaticAbility, StaticKeywordGrant,
+        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, TapCost, StaticAbility, StaticKeywordGrant,
         StaticRestriction, StaticScope,
     },
     cost_modification::{CastOrigin, CostModification, CostSubject, CostTarget},
@@ -115,6 +115,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         spider_man_2099(),
         vibrant_cityscape(),
         urban_retreat(),
+        rent_is_due(),
         gallant_citizen(),
         hot_dog_cart(),
         news_helicopter(),
@@ -5011,6 +5012,40 @@ fn urban_retreat() -> CardDefinition {
             ],
             replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: "This land enters tapped.\n{T}: Add {G}, {W}, or {U}.\n{2}, Return a tapped creature you control to its owner's hand: Put this card from your hand onto the battlefield. Activate only as a sorcery.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn rent_is_due() -> CardDefinition {
+    CardDefinition {
+        key: "spm.rent_is_due",
+        scryfall_id: "b3f8d221-081f-49f5-a501-07e5eb21a840",
+        printed: PrintedCharacteristics {
+            name: "Rent Is Due".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: None,
+                program: vec![Effect::OptionalPayment {
+                    cost: PaymentCost::Tap(
+                        TapCost {
+                            predicate: CardPredicate {
+                                any_of: vec![CardPredicate::creature(), CardPredicate::subtype("Treasure")],
+                                ..Default::default()
+                            },
+                            count: 2,
+                        },
+                        Toward::Printed,
+                    ),
+                    if_paid: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                    if_declined: vec![Effect::sacrifice_this()],
+                }]
+                .into(),
+            }],
+            text_box: "At the beginning of your end step, you may tap two untapped creatures and/or Treasures you control. If you do, draw a card. Otherwise, sacrifice this enchantment.".into(),
             ..Default::default()
         },
         ..Default::default()

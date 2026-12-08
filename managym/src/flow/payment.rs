@@ -1104,6 +1104,11 @@ impl Game {
                     })
                     .collect()
             }
+            CostComponent::Tap(cost, _) => self
+                .tap_candidates(player, &cost.predicate, Asker::Frame(frame))
+                .into_iter()
+                .filter_map(|id| self.permanent_object(id))
+                .collect(),
             CostComponent::RemoveCounters { from, kind, .. } => self
                 .select(from, frame)
                 .into_iter()
@@ -1223,6 +1228,17 @@ impl Game {
                 cost.count -= 1;
                 cost.count == 0
             }
+            CostComponent::Tap(cost, toward) => {
+                // A resolving tap is made as each permanent is chosen; it is
+                // not a {T} cost, so summoning sickness doesn't matter.
+                let Some(permanent) = self.state.permanent_of(object) else {
+                    return false;
+                };
+                self.tap_permanent(permanent, false);
+                receipt.contribute(object, How::Tapped, *toward);
+                cost.count -= 1;
+                cost.count == 0
+            }
             CostComponent::RemoveCounters {
                 kind,
                 remaining,
@@ -1316,6 +1332,11 @@ impl Game {
                 !self.behold_candidates(player, source, predicate).is_empty()
             }
             CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
+                self.cost_objects(player, source, frame, component, receipt)
+                    .len()
+                    >= cost.count
+            }
+            CostComponent::Tap(cost, _) => {
                 self.cost_objects(player, source, frame, component, receipt)
                     .len()
                     >= cost.count
