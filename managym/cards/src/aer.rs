@@ -153,7 +153,7 @@ fn metallic_mimic() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}")),
             types: CardTypes::new([CardType::Artifact, CardType::Creature]),
             subtypes: vec!["Shapeshifter".into()],
-            power: Some(1),
+            power: Some(2),
             toughness: Some(1),
             replacement_effects: vec![
                 ReplacementEffect::AsEntersChoose {

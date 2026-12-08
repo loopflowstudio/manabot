@@ -20,7 +20,7 @@ fn trouble_in_pairs() -> CardDefinition {
         scryfall_id: "0dd4d070-38cf-4517-8152-84c9fcf2c984",
         printed: PrintedCharacteristics {
             name: "Trouble in Pairs".into(),
-            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            mana_cost: Some(ManaCost::parse("{2}{W}{W}")),
             types: CardTypes::new([CardType::Enchantment]),
             replacement_effects: vec![ReplacementEffect::SkipExtraTurn {
                 who: Actor::Opponent,

@@ -56,6 +56,7 @@ fn umezawas_jitte() -> CardDefinition {
             name: "Umezawa's Jitte".into(),
             mana_cost: Some(ManaCost::parse("{2}")),
             types: CardTypes::new([CardType::Artifact]),
+            supertypes: vec!["Legendary".into()],
             subtypes: vec!["Equipment".into()],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::DealsCombatDamage {
