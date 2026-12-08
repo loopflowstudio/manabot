@@ -1170,6 +1170,7 @@ fn observed_predicate_atoms(
         discarded_this_turn,
         subtypes_any,
         colors_any,
+        has_mana_symbol,
         no_abilities,
         has_flashback,
         even_mana_value,
@@ -1201,6 +1202,7 @@ fn observed_predicate_atoms(
         || subtype.is_some()
         || !subtypes_any.is_empty()
         || !colors_any.is_empty()
+        || has_mana_symbol.is_some()
         || *no_abilities
         || *has_flashback
         || *no_counters

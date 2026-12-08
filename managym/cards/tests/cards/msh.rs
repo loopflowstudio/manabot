@@ -10,7 +10,7 @@ use managym::{
     flow::turn::StepKind,
     state::{
         game_object::PlayerId,
-        mana::Color,
+        mana::{Color, Colors},
         payment::{How, Toward},
         player::ManaPayment,
     },
@@ -11587,38 +11587,33 @@ fn speed_young_avenger_blocker_restriction_follows_the_payment() {
     }
 }
 
-/// Namor makes one Merfolk per blue symbol in a noncreature spell's cost; the
-/// token raises his power, and a spell with no blue symbols makes none.
+/// A colorless spell with a blue symbol makes a Merfolk, raising Namor's power.
 #[test]
-fn namor_makes_a_merfolk_per_blue_symbol_in_a_noncreature_spell() {
-    let mut s = five_color_unfunded_setup(&["Namor the Sub-Mariner", "Opt", "Lightning Bolt"]);
+fn namor_counts_blue_symbols_in_a_colorless_noncreature_spell() {
+    let mut s = five_color_unfunded_setup(&["Namor the Sub-Mariner", "Opt"]);
     let namor = s.force_permanent_on_battlefield(0, "Namor the Sub-Mariner");
     assert_eq!(observed(&s, namor).characteristics.power, 1);
-    hand_card(&mut s, "Lightning Bolt", "R");
-    choose(&mut s, |a| {
-        matches!(
-            a,
-            Action::ChooseTarget {
-                target: Target::Player(PlayerId(1)),
-                ..
-            }
-        )
-    });
-    settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Merfolk Token").len(), 0);
-    hand_card(&mut s, "Opt", "U");
+    let opt = force_new_card_in_hand(&mut s, 0, "Opt");
+    s.game_mut().state[opt].color_override = Some(Default::default());
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, opt);
+    assert!(s.game().state[top_spell(&s).object].colors().is_empty());
+    assert_eq!(s.game().state.stack_objects.len(), 2);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Merfolk Token").len(), 1);
     assert_eq!(observed(&s, namor).characteristics.power, 2);
 }
 
-/// Namor's trigger filters on blue noncreature spells: a red spell puts nothing
-/// on the stack, so no trigger is left to resolve.
+/// A blue spell without a blue symbol leaves no trigger on the stack.
 #[test]
-fn namor_ignores_a_spell_without_a_blue_symbol() {
+fn namor_ignores_a_blue_spell_without_a_blue_symbol() {
     let mut s = five_color_unfunded_setup(&["Namor the Sub-Mariner", "Lightning Bolt"]);
     s.force_permanent_on_battlefield(0, "Namor the Sub-Mariner");
-    hand_card(&mut s, "Lightning Bolt", "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let blue = Colors::from([Color::Blue]);
+    s.game_mut().state[bolt].color_override = Some(blue.clone());
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
     choose(&mut s, |a| {
         matches!(
             a,
@@ -11628,6 +11623,7 @@ fn namor_ignores_a_spell_without_a_blue_symbol() {
             }
         )
     });
+    assert_eq!(s.game().state[top_spell(&s).object].colors(), blue);
     assert_eq!(
         s.game().state.stack_objects.len(),
         1,

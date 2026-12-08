@@ -1354,6 +1354,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         discarded_this_turn,
         subtypes_any,
         colors_any,
+        has_mana_symbol,
         no_abilities,
         has_flashback,
         even_mana_value,
@@ -1519,6 +1520,12 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *even_mana_value {
         terms.push("with even mana value".into());
+    }
+    if let Some(color) = has_mana_symbol {
+        terms.push(format!(
+            "with one or more {} mana symbols in its mana cost",
+            color_word(*color)
+        ));
     }
     terms.extend(suffixes);
     if let Some(n) = max_mana_value {
@@ -3926,6 +3933,18 @@ mod tests {
         assert_eq!(
             predicate_description(&unrelated, "permanent"),
             "not (flying creature) permanent"
+        );
+    }
+
+    #[test]
+    fn predicate_description_names_the_mana_symbol() {
+        let predicate = CardPredicate {
+            has_mana_symbol: Some(Color::Blue),
+            ..CardPredicate::noncreature()
+        };
+        assert_eq!(
+            predicate_description(&predicate, "spell"),
+            "noncreature spell with one or more blue mana symbols in its mana cost"
         );
     }
 
