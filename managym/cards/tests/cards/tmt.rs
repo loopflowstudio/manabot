@@ -448,6 +448,50 @@ fn weirdness_adds_a_counter_and_mutagen_man_discounts_the_mutagen() {
     assert_eq!(counters(&s, ogre), 2, "one counter plus Michelangelo's one");
 }
 
+/// CR 616.1: Michelangelo's "plus one" and Doubling Season's doubling both
+/// replace the same Mutagen counter; the controller picks the order, giving
+/// (1 + 1) * 2 = 4 or 1 * 2 + 1 = 3. (Two Michelangelos cannot coexist: the
+/// legend rule keeps one.)
+#[test]
+fn weirdness_and_doubling_season_apply_in_the_controllers_order() {
+    use managym::flow::decision::Decision;
+    let mut results = Vec::new();
+    for pick in [0, 1] {
+        let mut s = five_color_setup(&[
+            "Michelangelo, Weirdness to 11",
+            "Mutagen Man, Living Ooze",
+            "Doubling Season",
+            "Gray Ogre",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        enter_and_settle(&mut s, "Michelangelo, Weirdness to 11");
+        s.force_permanent_on_battlefield(0, "Mutagen Man, Living Ooze");
+        let mutagen = s.battlefield_permanents_named(0, "Mutagen Token")[0];
+        s.set_player_mana_pool(0, "");
+        activate(&mut s, mutagen, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        for _ in 0..20 {
+            let ordering = matches!(
+                s.game().state.suspended_decision.as_ref().map(|d| &d.decision),
+                Some(Decision::OrderReplacement { .. })
+            );
+            if ordering {
+                s.step_action(pick);
+            } else if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            } else {
+                s.pass_priority();
+            }
+        }
+        results.push(counters(&s, ogre));
+    }
+    results.sort();
+    assert_eq!(results, [3, 4]);
+}
+
 /// Death in the Family and Leonardo's Technique read an X creature as mana
 /// value with X = 0 (CR 202.3e, 107.3b).
 #[test]
