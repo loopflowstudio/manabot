@@ -28,7 +28,7 @@ Start here if you are catching up on what we have learned since the Elemental er
 | Milestone | [Scene Architecture & Imperfect-Information Search](reports/milestone_scene_and_search.md) | Scene architecture, imperfect-information search, and belief modeling |
 | Digest | [Scene Architecture & Program Encoder Digest](reports/digest_scene_architecture.md) | `tla_scene_scale`, `tla_scene_encoder_2x2`, `tla_scene_throughput`, `tla_scene_parity`, `tla_scene_object_stats`, `scene_mode_binding` |
 | Digest | [Imperfect-Information Search Digest](reports/digest_search.md) | `search_beta_and_heuristic`, `search_ladder`, `search_world_sampling`, `search_tree_architecture`, `search_filtering`, `search_sweep`, `jace_vs_manabot_search`, `eval_precision_profile` |
-| Digest | [TLA Trophy Training Recipe & Curriculum Digest](reports/digest_tla_training_recipe.md) | `tla_trophies`, `tla_trophies_floor`, `tla_trophies_colab`, `tla_trophies_kickstart`, `tla_learning_utilization`, `tla_frontier_snapshots`, `tla_aligned_bf16`, `fdn_vs_fdn_tla`, `tla_fdn_epoch_bracket`, `tla_turn_lambda`, `credit_assignment_forks`, `state_reinjection`, `fra_vow_curriculum` |
+| Digest | [TLA Trophy Training Recipe & Curriculum Digest](reports/digest_tla_training_recipe.md) | `tla_trophies`, `tla_trophies_floor`, `tla_trophies_colab`, `tla_trophies_kickstart`, `tla_learning_utilization`, `tla_frontier_snapshots`, `tla_aligned_bf16`, `fdn_vs_fdn_tla`, `tla_fdn_epoch_bracket`, `tla_turn_lambda`, `credit_assignment_forks`, `state_reinjection`, `fra_vow_curriculum`, `four_set_curriculum` |
 | Digest | [Closed-Decklist Deck & Hand Belief Digest](reports/digest_belief_modeling.md) | `deck_belief`, `hand_belief`, `cross_set_deck_belief` |
 | Digest | [Training, Evaluation & GPU Packing Throughput Digest](reports/digest_throughput_and_infra.md) | `gpu_packing_bench`, `collection_overlap`, `eval_throughput`, `eval_precision_profile`, `tla_compile`, `tla_teacher_actor_rows`, `etude_execution`, `mini_baseline_backends`, `native_heuristic_v4` |
 
@@ -68,7 +68,7 @@ has not been run, so typing the command again launches what is new.
 | [seat_comparison](seat_comparison.py) | comparing method arms | `seat-comparison-one` and `seat-comparison-both`, four seeds each | — | score by update, one-seat dotted |
 | [tla_trial_template](tla_trial_template.py) | TLA trophy trials against frozen controls ([standing recipe](../docs/experiments.md#the-standing-tla-recipe), [recipe promotion history](../manabot/recipes/tla_trophy.md)) | standing recipe with an `epochs=2` override on the `MEDIUM` preset | `COMPARISON = "tla-v2"` selects the retained controls and anchor | heuristic, equal-update, equal-time, and anchor curves |
 | [tla_trophies](tla_trophies.py) | monitoring combat decisions on the full TLA trophy population | packed w64 seeds on 7,859 training pools | fixed four-leg deals from 873 held-out pools against the capped heuristic | strength, play behaviour and combat probes |
-| [four_set_curriculum](four_set_curriculum.py) | continuous expansion across FDN, VOW, FRA and TLA | joint, uniform expansion and 75%-newest expansion, two seeds each | all four held-out formats against native-v4, with same-seed cross-arm and same-arm cross-seed endpoint matches | per-format held-out curves and training metrics |
+| [four_set_curriculum](four_set_curriculum.py) | continuous expansion across FDN, VOW, FRA and TLA | joint, uniform expansion and 75%-newest expansion, two seeds each | all four held-out formats against native-v4, with same-seed cross-arm and same-arm cross-seed endpoint matches | per-format held-out curves, paired contrasts, and [report](reports/four_set_curriculum.md) |
 | [tla_nested_curriculum](tla_nested_curriculum.py) | restricting early deck diversity on TLA | flat human builds, nested card pools and a guild ramp, two seeds each | unchanged held-out human builds at u100, u200, u300, u400 and u600, plus endpoint head-to-heads | held-out curves, training metrics and projection audit |
 | [curriculum_2x2](curriculum_2x2.py) | 2×2 expansion across sets and color-pair guilds | `flat-all`, `expand-set`, `expand-archetype`, and `expand-piecewise`, two seeds each | all four held-out formats against native-v4 (`bf16` on rented L40S), plus u600 cross-arm and cross-seed head-to-heads | per-format held-out curves, paired 2×2 contrasts, and [report](reports/curriculum_2x2.md) |
 | [tla_frontier](tla_frontier.py) | comparing model sizes on a deck corpus | one wall-bounded job per size, named for the regime record whose settings it restates | each size against its earlier self, the heuristic and the other size | progress curves and head to head |
@@ -91,14 +91,6 @@ hold the frozen evaluation schedules `elemental` plays, and
 [`tla_corpus`](tla_corpus.py) and [`tla_pools`](tla_pools.py) build the TLA
 deck corpus; they declare no jobs.
 
-The four-set screen deals both players decks from the same format. Its two
-expansion arms add a format every 100 updates, with a ten-update blend, and
-both return to the joint 25% mix after update 400. The separate
-`--updates 400` recipe scales the four edges to 66, 133, 200 and 266 so it
-still includes consolidation. Train on packed `colab-g4-s8` with one
-worker and one thread per run and evaluate on `mini-r2`. Size `--hours`
-to the remaining allocated lease.
-
 The TLA screen expands at u101 and u201, then spends 400 updates on the full
 population. The guild ramp ends with every original deck equally likely per
 seat, including mirrors. The card-pool arm keeps main-deck sizes, but replaces
@@ -110,6 +102,36 @@ actually available during play. Pool size, card power, copies and deck
 coherence all change. The separate 90 → 900 → full deck-count control would
 use nested real human builds with zero replacements. It is not one of these
 six runs.
+
+### Four-set curriculum experiment
+
+In the [E1 report](reports/four_set_curriculum.md), joint training led at u400.
+After 200 more updates on the shared four-set mix, uniform expansion led joint
+training by 4.19 percentage points against native-v4. The separate
+`--updates 400` screen scales the four stage edges to 66, 133, 200 and 266
+to leave room for consolidation.
+
+Read the stored scores from R2 without running any games:
+
+```sh
+doppler run -p manabot -c prd -- uv run --no-sync python -m experiments.four_set_curriculum \
+    --source r2://manabot/jobs > e1-strength.md
+```
+
+The reader combines all stored tournaments in `four_set_curriculum_v2`
+and checks for conflicting checkpoints, environments, and scores. To inspect
+a subset, append physical launch or tournament paths relative to `--source`.
+The tables include per-format and pooled scores, matched consolidation gains,
+paired arm and seed differences, and direct head-to-heads.
+
+The interactive report needs the rerun's store name because the default
+`four_set_curriculum` store contains the interrupted first run.
+
+```sh
+doppler run -p manabot -c prd -- uv run --no-sync etude report \
+    experiments/four_set_curriculum.py --experiment four_set_curriculum_v2 \
+    --source r2://manabot/jobs --open
+```
 
 ### Automated 2×2 curriculum experiment
 
