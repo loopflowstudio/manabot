@@ -12,6 +12,7 @@ use crate::{
         combat::AttackTarget,
         decision::EffectFrame,
         game::{Game, Revisions},
+        history_reads::HistoryReads,
         layers::{
             evaluate_board, matches_view, EnteringPermanent, EntryLayers, EntryMoment,
             GraveyardReads, SourceSeed, StateReads,
@@ -175,6 +176,7 @@ pub struct Characteristics {
     pub exempt_sbas: crate::state::card::StateBasedActions,
     pub power: i32,
     pub toughness: i32,
+    pub(super) source_history_reads: HistoryReads,
     pub(super) details: Arc<CharacteristicDetails>,
 }
 
@@ -192,6 +194,7 @@ impl Default for Characteristics {
             exempt_sbas: Default::default(),
             power: 0,
             toughness: 0,
+            source_history_reads: HistoryReads::default(),
             details: empty_details(),
         }
     }
@@ -288,6 +291,7 @@ impl Characteristics {
             exempt_sbas: _,
             power: _,
             toughness: _,
+            source_history_reads: _,
             details,
         } = self;
         let CharacteristicDetails {

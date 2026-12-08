@@ -7,7 +7,11 @@ use serde_json::Value;
 
 use crate::{
     cards::content_pack::{default_content_pack, ContentPack},
-    state::{card::CardDefId, predicate::CardPredicate},
+    state::{
+        ability::EffectiveTrigger,
+        card::{ActivatedAbilityDefinition, CardDefId},
+        predicate::CardPredicate,
+    },
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -28,6 +32,7 @@ impl HistoryReads {
     pub(super) const SOURCE_COUNTERS_PUT: u16 = 1 << 11;
     pub(super) const ENTERED_PERMANENTS: u16 = 1 << 12;
     pub(super) const ALL: Self = Self(u16::MAX);
+    const SOURCE_FACTS: u16 = Self::SOURCE_COMBAT_DAMAGE | Self::SOURCE_COUNTERS_PUT;
 
     #[inline]
     pub(super) fn reads(self, facts: u16) -> bool {
@@ -36,6 +41,16 @@ impl HistoryReads {
 
     pub(super) fn include(&mut self, reads: Self) {
         self.0 |= reads.0;
+    }
+
+    /// Known definitions gate source-only reads on the effective ability.
+    /// Unknown definitions keep the conservative pool gate.
+    pub(super) fn for_pool(self) -> Self {
+        if self == Self::ALL {
+            self
+        } else {
+            Self(self.0 & !Self::SOURCE_FACTS)
+        }
     }
 
     pub(super) fn definition(id: CardDefId) -> Self {
@@ -50,6 +65,29 @@ impl HistoryReads {
         let mut reads = Self::default();
         reads.walk(&value, &mut |_, _| {});
         reads
+    }
+
+    pub(super) fn source_abilities(
+        triggered: &[EffectiveTrigger],
+        activated: &[ActivatedAbilityDefinition],
+        possible: Self,
+    ) -> Self {
+        let mut facts = 0;
+        if activated
+            .iter()
+            .any(|ability| ability.restrictions.power_up)
+        {
+            facts |= Self::ENTRY;
+        }
+        if possible.reads(Self::SOURCE_FACTS) {
+            for trigger in triggered {
+                facts |= Self::program(&trigger.ability).0 & Self::SOURCE_FACTS;
+            }
+            for ability in activated {
+                facts |= Self::program(ability).0 & Self::SOURCE_FACTS;
+            }
+        }
+        Self(facts)
     }
 
     /// Walk the rules tree also used by the content digest. This visits
@@ -174,6 +212,74 @@ fn definition_reference(pack: &ContentPack, field: &str, name: &str) -> Option<C
 mod tests {
     use super::*;
     use crate::state::ability::Condition;
+
+    #[test]
+    fn catalog_history_readers() {
+        // A new reader variant needs a catalog witness for the fact it reads.
+        let cases = [
+            (
+                HistoryReads::FIRST_TAP,
+                "FIRST_TAP",
+                "msh.captain_america_living_legend",
+            ),
+            (
+                HistoryReads::DAMAGE_TAKEN,
+                "DAMAGE_TAKEN",
+                "fin.qutrub_forayer",
+            ),
+            (
+                HistoryReads::DAMAGE_DEALT,
+                "DAMAGE_DEALT",
+                "msh.red_guardian_super_soldier",
+            ),
+            (HistoryReads::COUNTERS_PUT, "COUNTERS_PUT", "msh.kid_loki"),
+            (
+                HistoryReads::ATTACKS,
+                "ATTACKS",
+                "khm.varragoth_bloodsky_sire",
+            ),
+            (HistoryReads::ENTRY, "ENTRY", "fra.gallia_the_merrymaker"),
+            (
+                HistoryReads::DAMAGE_PAIRS,
+                "DAMAGE_PAIRS",
+                "dka.predator_ooze",
+            ),
+            (HistoryReads::COMBAT_HITS, "COMBAT_HITS", "fin.blitzball"),
+            (HistoryReads::CREWED, "CREWED", "fin.balthier_and_fran"),
+            (
+                HistoryReads::GRAVEYARD_ARRIVAL,
+                "GRAVEYARD_ARRIVAL",
+                "msh.night_nurse_healer_of_heroes",
+            ),
+            (
+                HistoryReads::SOURCE_COMBAT_DAMAGE,
+                "SOURCE_COMBAT_DAMAGE",
+                "fra.ruric_thar_magecrusher",
+            ),
+            (
+                HistoryReads::SOURCE_COUNTERS_PUT,
+                "SOURCE_COUNTERS_PUT",
+                "sos.fractal_tender",
+            ),
+            (
+                HistoryReads::ENTERED_PERMANENTS,
+                "ENTERED_PERMANENTS",
+                "msh.iron_man_master_of_machines",
+            ),
+        ];
+        let pack = default_content_pack();
+        for (fact, name, key) in cases {
+            let (id, _) = pack
+                .definition_entries()
+                .find(|(_, row)| row.key == key)
+                .unwrap_or_else(|| panic!("missing catalog witness {key} for {name}"));
+            let reads = HistoryReads::definition(id);
+            assert_ne!(reads, HistoryReads::ALL, "{key} fell back to all reads");
+            assert!(reads.reads(fact), "{key} should read {name}");
+        }
+        let forest = pack.definition_id("Forest").unwrap();
+        assert_eq!(HistoryReads::definition(forest), HistoryReads::default());
+    }
 
     #[test]
     fn only_filtered_turn_events_read_object_history() {

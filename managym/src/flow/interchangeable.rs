@@ -52,7 +52,9 @@ use crate::{
             AttachmentTarget, CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId,
             Target,
         },
-        permanent::{EntryChoice, Permanent, PermanentHistoryFlag, SpellEntry},
+        permanent::{
+            EntryChoice, Permanent, PermanentDamageHistory, PermanentHistoryFlag, SpellEntry,
+        },
         player::Player,
         stack_object::{
             ActivatedAbilityOnStack, SpellOnStack, StackObject, TriggeredAbilityOnStack,
@@ -2156,13 +2158,20 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         && loyalty_activated_this_turn == r_loyalty_activated
 }
 
-fn damage_history_read(flag: PermanentHistoryFlag) -> u16 {
-    match flag {
-        PermanentHistoryFlag::TakenThisTurn => HistoryReads::DAMAGE_TAKEN,
-        PermanentHistoryFlag::DealtCombat => HistoryReads::SOURCE_COMBAT_DAMAGE,
-        PermanentHistoryFlag::DealtThisTurn => HistoryReads::DAMAGE_DEALT,
-        PermanentHistoryFlag::TappedThisTurn => HistoryReads::FIRST_TAP,
-    }
+fn distinguishes_damage_history(
+    reads: HistoryReads,
+    left: PermanentDamageHistory,
+    right: PermanentDamageHistory,
+) -> bool {
+    left != right
+        && left.differences(right).any(|flag| {
+            reads.reads(match flag {
+                PermanentHistoryFlag::TakenThisTurn => HistoryReads::DAMAGE_TAKEN,
+                PermanentHistoryFlag::DealtCombat => HistoryReads::SOURCE_COMBAT_DAMAGE,
+                PermanentHistoryFlag::DealtThisTurn => HistoryReads::DAMAGE_DEALT,
+                PermanentHistoryFlag::TappedThisTurn => HistoryReads::FIRST_TAP,
+            })
+        })
 }
 
 fn can_become_creature(view: &Characteristics) -> bool {
@@ -2623,17 +2632,7 @@ impl Game {
             return false;
         }
         let reads = self.history_reads();
-        if left.damage_history != right.damage_history
-            && left
-                .damage_history
-                .differences(right.damage_history)
-                .any(|flag| {
-                    // Source-only combat damage reads depend on the layered source.
-                    reads.reads(damage_history_read(flag))
-                        && (reads == HistoryReads::ALL
-                            || !matches!(flag, PermanentHistoryFlag::DealtCombat))
-                })
-        {
+        if distinguishes_damage_history(reads, left.damage_history, right.damage_history) {
             return false;
         }
         let turn = &self.state.turn;
@@ -2662,7 +2661,7 @@ impl Game {
 
     fn history_reads(&self) -> HistoryReads {
         if self.state.disclosure.is_open() {
-            self.pool_history_reads
+            self.pool_history_reads.for_pool()
         } else {
             HistoryReads::ALL
         }
@@ -2786,43 +2785,21 @@ impl Game {
         {
             return false;
         }
-        let turn = self.state.turn.turn_number;
-        if left.entered_this_turn(turn) != right.entered_this_turn(turn)
-            && left_view
-                .activated_abilities
-                .iter()
-                .any(|ability| ability.restrictions.power_up)
+        let turn = &self.state.turn;
+        let own = left_view.source_history_reads;
+        if (own.reads(HistoryReads::ENTRY)
+            && left.entered_this_turn(turn.turn_number)
+                != right.entered_this_turn(turn.turn_number))
+            || distinguishes_damage_history(own, left.damage_history, right.damage_history)
         {
             return false;
         }
-        let reads = self.history_reads();
-        let mut source_facts = 0;
-        if left.damage_history.dealt_combat() != right.damage_history.dealt_combat() {
-            source_facts |= HistoryReads::SOURCE_COMBAT_DAMAGE;
-        }
-        if !self.state.turn.counters_put_this_turn.is_empty()
-            && !self
-                .state
-                .turn
+        turn.counters_put_this_turn.is_empty()
+            || !(self.history_reads().reads(HistoryReads::COUNTERS_PUT)
+                || own.reads(HistoryReads::SOURCE_COUNTERS_PUT))
+            || turn
                 .counters_put_entries(left.object)
-                .eq(self.state.turn.counters_put_entries(right.object))
-        {
-            if reads.reads(HistoryReads::COUNTERS_PUT) {
-                return false;
-            }
-            source_facts |= HistoryReads::SOURCE_COUNTERS_PUT;
-        }
-        if source_facts == 0 {
-            return true;
-        }
-        !left_view
-            .triggered_abilities
-            .iter()
-            .any(|trigger| HistoryReads::program(&trigger.ability).reads(source_facts))
-            && !left_view
-                .activated_abilities
-                .iter()
-                .any(|ability| HistoryReads::program(ability).reads(source_facts))
+                .eq(turn.counters_put_entries(right.object))
     }
 
     /// Find `wanted` in `space`, falling back to `self.action_aliases()` when

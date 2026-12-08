@@ -4,9 +4,11 @@
 
 use crate::state::cost_modification::{CostChange, CostModification, CostTarget, ManaAmount};
 use crate::{
+    cards::content_pack::default_content_pack,
     flow::{
         combat::AttackTarget,
         game::Game,
+        history_reads::HistoryReads,
         mana::BoardArithmeticProfile,
         proposed_event::{EntryFace, ZoneEntry},
         statics::{Asker, CharacteristicDetails, Characteristics},
@@ -2139,7 +2141,7 @@ pub(super) fn evaluate_board<T>(
             };
             (object.view_index, dirty)
         };
-        if dirty != 0 {
+        if dirty != 0 || view_index != SEED_VIEW {
             let permanent = input.permanent(id);
             let record = &seeds_slice[id.0].as_ref().unwrap().source;
             let statics = eval.objects[id.0]
@@ -2160,7 +2162,20 @@ pub(super) fn evaluate_board<T>(
                 dirty,
                 permanent.chosen.as_deref(),
             );
-            if let Cow::Owned(v) = view {
+            if let Cow::Owned(mut v) = view {
+                let seed = &seeds_slice[id.0].as_ref().unwrap().view;
+                // A grant can change only the trigger list, with no dirty
+                // derived fields. Unchanged ability lists reuse the seed's mask.
+                if !Arc::ptr_eq(&v.details, &seed.details)
+                    && (v.triggered_abilities != seed.triggered_abilities
+                        || v.activated_abilities != seed.activated_abilities)
+                {
+                    v.source_history_reads = HistoryReads::source_abilities(
+                        &v.triggered_abilities,
+                        &v.activated_abilities,
+                        HistoryReads::ALL,
+                    );
+                }
                 if view_index != SEED_VIEW {
                     eval.owned_views[view_index as usize] = Some(v);
                 } else {
@@ -2259,7 +2274,22 @@ fn build_seed(
         DIRTY_ACTIVATIONS | DIRTY_STATICS,
         permanent.chosen.as_deref(),
     );
-    let view = view.into_owned();
+    let mut view = view.into_owned();
+    if !view.triggered_abilities.is_empty() || !view.activated_abilities.is_empty() {
+        // The catalog can rule out source-history readers on a shared face.
+        // Copies with exceptions and edited faces have their own programs.
+        let possible = default_content_pack()
+            .definition(source.definition_id)
+            .filter(|row| Arc::ptr_eq(&row.printed, source.copiable_face()))
+            .map_or(HistoryReads::ALL, |_| {
+                HistoryReads::definition(source.definition_id)
+            });
+        view.source_history_reads = HistoryReads::source_abilities(
+            &view.triggered_abilities,
+            &view.activated_abilities,
+            possible,
+        );
+    }
     let node_source = NodeSource::permanent(permanent.object, id);
     let nodes: Vec<SeedNode> = statics
         .iter()

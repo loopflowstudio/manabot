@@ -2930,3 +2930,46 @@ fn counter_history_readers_distinguish_counters_put_this_turn() {
         .record_counter_put(o0, p1, CounterKind::PlusOnePlusOne);
     assert!(!game.interchangeable(o0, o1));
 }
+
+#[test]
+fn granted_source_history_reader_distinguishes_combat_damage() {
+    use managym::state::{
+        ability::{Ability, Actor, Condition, Effect, TriggerCondition, TurnStep},
+        card::StaticScope,
+        predicate::CardPredicate,
+    };
+
+    let entries = [("Mountain", 24), ("Gray Ogre", 16)];
+    let mut game = position(&["Mountain"], &entries, "Gray Ogre");
+    let player = PlayerId(0);
+    let first = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let second = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let left = game.permanent_object(first).unwrap();
+    let right = game.permanent_object(second).unwrap();
+    let grantor = game.state.zones.zone_objects(ZoneType::Battlefield, player)[0];
+    let grant = StaticAbility::continuous(
+        StaticScope::you_control(CardPredicate::creature()),
+        None,
+        vec![Modification::GrantTriggered(Box::new(Ability::Triggered {
+            condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+            intervening_if: Some(Condition::SourceDealtCombatDamage),
+            program: vec![Effect::gain_life(1)].into(),
+        }))],
+    );
+
+    game.state[grantor].statics.push(grant);
+    assert!(game.interchangeable(left, right));
+    game.state.permanents[first]
+        .as_mut()
+        .unwrap()
+        .damage_history
+        .record_dealt_combat();
+    assert!(!game.interchangeable(left, right));
+
+    game.state[grantor].statics.clear();
+    assert!(game.interchangeable(left, right));
+}
