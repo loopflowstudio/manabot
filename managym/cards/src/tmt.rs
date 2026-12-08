@@ -166,6 +166,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         mouser_attack(),
         lessons_from_life(),
         sally_pride_lioness_leader(),
+        featherbrained_filcher(),
+        shredders_revenge(),
+        south_wind_avatar(),
+        mouser_foundry(),
+        sewer_veillance_cam(),
     ]
 }
 
@@ -4377,4 +4382,179 @@ fn sally_pride_lioness_leader() -> CardDefinition {
             ..Default::default()
         },
     ))
+}
+
+fn featherbrained_filcher() -> CardDefinition {
+    creature_card(
+        "tmt.featherbrained_filcher",
+        "78c55706-4d00-4b97-965c-0b2d0963e59d",
+        "Featherbrained Filcher",
+        "{W}",
+        &["Bird", "Mutant"],
+        (0, 2),
+        "Flying\nWhen this creature leaves the battlefield, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::LeavesTheBattlefield {
+                    subject: TriggerSubject::This,
+                    to: None,
+                },
+                intervening_if: None,
+                program: vec![Effect::create_tokens("token.food", 1)].into(),
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn shredders_revenge() -> CardDefinition {
+    let player = || PlayerSelector::Target(Box::new(TargetSpec::player()));
+    spell_card(
+        "tmt.shredders_revenge",
+        "72fadf47-2e0b-4b24-b1bc-7c86780716b6",
+        "Shredder's Revenge",
+        "{2}{B}",
+        CardType::Sorcery,
+        "Choose one —\n• Target player discards two cards.\n• Target player draws two cards and loses 2 life.",
+        vec![Effect::choose_one(vec![
+            vec![Effect::ForPlayer {
+                player: player(),
+                effects: vec![Effect::Discard {
+                    what: ObjectSelector::You,
+                    count: 2.into(),
+                }],
+            }],
+            vec![
+                Effect::DrawCards {
+                    who: player(),
+                    count: 2.into(),
+                },
+                Effect::LoseLife {
+                    player: player(),
+                    amount: 2.into(),
+                },
+            ],
+        ])],
+    )
+}
+
+fn south_wind_avatar() -> CardDefinition {
+    creature_card(
+        "tmt.south_wind_avatar",
+        "c17bc07c-7147-4c84-aa0b-8a0865fba94e",
+        "South Wind Avatar",
+        "{3}{B}",
+        &["Snake", "Spirit", "Avatar"],
+        (3, 4),
+        "Deathtouch\nWhenever another creature you control dies, you gain life equal to its toughness.\nWhenever you gain life, each opponent loses 1 life.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::dies(TriggerSubject::another_you_control(
+                        CardPredicate::creature(),
+                    )),
+                    intervening_if: None,
+                    program: vec![Effect::gain_life(
+                        ObjectSelector::Triggering
+                            .property(ObjectProperty::Toughness, Aggregate::Sum),
+                    )]
+                    .into(),
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::GainsLife {
+                        who: Actor::You,
+                        nth: None,
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::LoseLife {
+                        player: PlayerSelector::EachOpponent,
+                        amount: 1.into(),
+                    }]
+                    .into(),
+                },
+            ],
+            ..Default::default()
+        },
+    )
+}
+
+fn mouser_foundry() -> CardDefinition {
+    let robot = || {
+        Ability::Triggered {
+            condition: TriggerCondition::LeavesTheBattlefield {
+                subject: TriggerSubject::This,
+                to: None,
+            },
+            intervening_if: None,
+            program: vec![Effect::create_tokens("token.robot_1_1", 1)].into(),
+        }
+    };
+    let mut card = spell_card(
+        "tmt.mouser_foundry",
+        "8aae3bd6-a935-44a5-aa4d-a525b00cbf50",
+        "Mouser Foundry",
+        "{1}{R}",
+        CardType::Artifact,
+        "When this artifact enters or leaves the battlefield, create a 1/1 colorless Robot artifact creature token.\n{4}{R}, Sacrifice this artifact: It deals 3 damage to target creature.",
+        Vec::new(),
+    );
+    let spec = TargetSpec::creature();
+    card.printed.abilities = vec![
+        Ability::enters(vec![Effect::create_tokens("token.robot_1_1", 1)]),
+        robot(),
+    ];
+    card.printed.activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{4}{R}"),
+        costs: vec![PaymentCost::source(How::Sacrificed)],
+        effects: vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(spec.clone()),
+            effects: vec![Effect::deal_damage(3, ObjectSelector::Target(spec))],
+        }],
+        ..Default::default()
+    }];
+    card
+}
+
+fn sewer_veillance_cam() -> CardDefinition {
+    let spec = TargetSpec::creature();
+    let tap_or_untap = || {
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(spec.clone()),
+            effects: vec![Effect::choose_one(vec![
+                vec![Effect::tap(ObjectSelector::Target(spec.clone()))],
+                vec![Effect::untap(ObjectSelector::Target(spec.clone()))],
+                vec![],
+            ])],
+        }]
+    };
+    let mut card = spell_card(
+        "tmt.sewer_veillance_cam",
+        "ab47a37b-b66d-4f70-9bf0-4d5ed6b518f3",
+        "Sewer-veillance Cam",
+        "{U}",
+        CardType::Artifact,
+        "Flash\nWhen this artifact enters or leaves the battlefield, you may tap or untap target creature.\n{3}{U}, Sacrifice this artifact: Draw two cards.",
+        Vec::new(),
+    );
+    card.printed.keywords = Keywords::of(&[Keyword::Flash]);
+    card.printed.abilities = vec![
+        Ability::enters(tap_or_untap()),
+        Ability::Triggered {
+            condition: TriggerCondition::LeavesTheBattlefield {
+                subject: TriggerSubject::This,
+                to: None,
+            },
+            intervening_if: None,
+            program: tap_or_untap().into(),
+        },
+    ];
+    card.printed.activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{3}{U}"),
+        costs: vec![PaymentCost::source(How::Sacrificed)],
+        effects: vec![Effect::draw_cards(2.into())],
+        ..Default::default()
+    }];
+    card
 }
