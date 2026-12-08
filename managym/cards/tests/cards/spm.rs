@@ -4594,3 +4594,78 @@ fn scout_the_city_look_around_without_a_permanent_still_gains_life() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 4);
 }
+
+/// Strength of Will's granted trigger puts that many +1/+1 counters on the
+/// indestructible creature when it is dealt damage.
+#[test]
+fn strength_of_will_turns_damage_into_counters_on_the_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent,
+        play::{cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&["Strength of Will", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Strength of Will");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    bolt_target(&mut s, Target::Permanent(ogre));
+    settle(&mut s);
+    let ogre = permanent(&s, ogre);
+    assert_eq!(ogre.damage, 3);
+    assert_eq!(ogre.counters.get(CounterKind::PlusOnePlusOne), 3);
+}
+
+/// Fateful Bite sacrifices the Spider and searches for a Spider Hero card only.
+#[test]
+fn radioactive_spider_fetches_a_spider_hero_and_sacrifices_itself() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, resolve_top, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&[
+        "Radioactive Spider",
+        "Spider-Man, Brooklyn Visionary",
+        "Gray Ogre",
+    ]);
+    let spider = s.force_permanent_on_battlefield(0, "Radioactive Spider");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, spider, 0);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let offered: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect();
+    assert!(!offered.is_empty());
+    for object in &offered {
+        let c = &s.game().state[*object];
+        assert!(
+            c.creature_types().contains("Spider") && c.creature_types().contains("Hero"),
+            "{} is not a Spider Hero",
+            c.name
+        );
+    }
+    let index = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::SelectCard { .. }))
+        .unwrap();
+    s.step_action(index);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Radioactive Spider")
+        .is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
