@@ -812,7 +812,7 @@ impl<A> Payment<A> {
     }
 
     /// Whether the mana is still to be spent.
-    fn owes_mana(&self) -> bool {
+    pub(super) fn owes_mana(&self) -> bool {
         self.owed
             .iter()
             .any(|component| matches!(component, CostComponent::Mana { .. }))
@@ -938,6 +938,25 @@ pub(crate) struct GraveyardExile {
     pub count: u8,
     pub source: Option<ObjectId>,
     pub excluded: Option<ObjectId>,
+}
+
+/// A return chosen after mana abilities, which may tap the permanent first.
+#[derive(Clone)]
+pub(super) struct TappedReturn {
+    pub(super) source: Option<ObjectId>,
+    pub(super) cost: SacrificeCost,
+}
+
+impl TappedReturn {
+    pub(super) fn owed(components: &[CostComponent], source: Option<ObjectId>) -> Option<Self> {
+        components.iter().find_map(|component| match component {
+            CostComponent::ReturnToHand(cost, _) if cost.predicate.tapped => Some(Self {
+                source,
+                cost: cost.clone(),
+            }),
+            _ => None,
+        })
+    }
 }
 
 /// What one payment made during resolution still owes, what has paid toward
@@ -1181,7 +1200,13 @@ impl Game {
     ) -> bool {
         let mut parts = parts
             .into_iter()
-            .filter(|part| !matches!(part.borrow(), CostComponent::Mana { .. }))
+            .filter(|part| {
+                !matches!(
+                    part.borrow(),
+                    CostComponent::Mana { .. }
+                        | CostComponent::ReturnToHand(_, Toward::WebSlinging)
+                )
+            })
             .peekable();
         if parts.peek().is_none() {
             return true;
@@ -1948,23 +1973,15 @@ impl Game {
                     CostComponent::Life(_)
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::ExileFromGraveyardSymbols { .. }
+                        | CostComponent::ReturnToHand(_, Toward::WebSlinging)
                 )
             });
         owed.extend(chosen);
-        // Web-slinging returns a creature tapped by now, possibly for this
-        // spell's own mana (CR 702.188a, 601.2h).
-        let web_slung = cast.web_slinging == Some(true);
         let cost = self
             .effective_spell_cost(player, object, cast, Some(targets))
             .unwrap_or_default();
         let help = self.spell_help(player, object, cast, &cost);
         owed.push(CostComponent::Mana { cost, help });
-        if web_slung {
-            owed.push(CostComponent::ReturnToHand(
-                web_slinging_return(),
-                Toward::WebSlinging,
-            ));
-        }
         owed.extend(after_mana);
         owed
     }
@@ -2173,7 +2190,7 @@ impl Game {
             }
         }
         let paying = payment.paying_mana();
-        let awaiting = paying && self.awaiting_tapped_return(player, &payment);
+        let awaiting = paying && self.awaiting_return_needs_tap(player, &payment);
         let paid = paying && payment.mana().0.mana_value == 0 && !awaiting;
         let chooses = !paying || payment.waterbends();
         let waterbent = paying
@@ -2712,6 +2729,9 @@ impl Game {
         if !payment.paying_mana() {
             return Err(AgentError("no mana payment pending".into()));
         }
+        if self.awaiting_return_needs_tap(player, payment) {
+            return Err(AgentError("a tapped return payment is still owed".into()));
+        }
         let cost = payment.mana().0.clone();
         // The solver reads the pending payment, so leave it installed until
         // production succeeds.
@@ -3107,13 +3127,7 @@ impl Game {
             .collect();
         candidates.retain(|(_, power)| available + (*power).min(0) >= owed);
         if teamwork {
-            self.retain_payable_teamwork_taps(
-                player,
-                payment.mana().0,
-                owed,
-                selected,
-                &mut candidates,
-            );
+            self.retain_payable_teamwork_taps(player, payment, owed, selected, &mut candidates);
         }
         candidates
     }
@@ -3425,17 +3439,20 @@ pub(super) fn forage_food_cost() -> SacrificeCost {
 }
 
 /// What web-slinging returns: a tapped creature (CR 702.188a).
-pub(super) fn web_slinging_return() -> SacrificeCost {
-    SacrificeCost {
-        count: 1,
-        predicate: CardPredicate {
-            card_types_any: vec![CardType::Creature],
-            tapped: true,
-            ..Default::default()
+pub(super) fn web_slinging_return() -> CostComponent {
+    CostComponent::ReturnToHand(
+        SacrificeCost {
+            count: 1,
+            predicate: CardPredicate {
+                card_types_any: vec![CardType::Creature],
+                tapped: true,
+                ..Default::default()
+            },
+            another: false,
+            attached_to_source: false,
         },
-        another: false,
-        attached_to_source: false,
-    }
+        Toward::WebSlinging,
+    )
 }
 
 /// What bargain sacrifices: an artifact, enchantment or token (CR 702.166a).

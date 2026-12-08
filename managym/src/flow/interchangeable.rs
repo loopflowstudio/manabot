@@ -646,6 +646,7 @@ impl<'a> ReferenceCensus<'a> {
             flash_surcharge: _,
             kicked: _,
             web_slinging: _,
+            web_slinging_index: _,
             x: _,
             additional_cost: _,
             tiered_mode: _,
