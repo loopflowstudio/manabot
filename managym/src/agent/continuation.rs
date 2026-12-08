@@ -1225,6 +1225,7 @@ impl Game {
                 }
             }
             PendingChoice::AdditionalCost { object, cast, .. }
+            | PendingChoice::FreeCastChoice { object, cast, .. }
             | PendingChoice::KickerChoice { object, cast, .. }
             | PendingChoice::AnnounceX { object, cast, .. } => {
                 frame.source = self.object_reference(*object, viewer);
@@ -2008,6 +2009,8 @@ mod tests {
                 pool: vec![],
                 candidates: vec![],
                 selected: vec![],
+                max_total_mana_value: None,
+                slots: None,
                 min: 0,
                 max: 1,
                 effects: vec![],
@@ -2024,6 +2027,8 @@ mod tests {
                 pool: vec![],
                 candidates: vec![],
                 selected: vec![],
+                max_total_mana_value: None,
+                slots: None,
                 min: 0,
                 max: 1,
                 effects: vec![],

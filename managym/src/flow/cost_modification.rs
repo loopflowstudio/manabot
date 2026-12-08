@@ -11,12 +11,13 @@ use crate::state::{
     cost_modification::{
         CastOrigin, CostChange, CostModification, CostSubject, CostTarget, ManaAmount,
     },
-    game_object::{ObjectId, PermanentId, PlayerId, Target},
+    effect::{ContinuousEffect, Modification, SpellCostRecord},
+    game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
     mana::{ManaCost, ManaSpending},
     permanent::CounterKind,
     zone::ZoneType,
 };
-use std::{iter, sync::Arc};
+use std::sync::Arc;
 
 /// A functioning battlefield or command-zone modifier, indexed by the payer.
 #[derive(Clone, Debug, PartialEq)]
@@ -46,10 +47,15 @@ fn mana_amount(amount: &ManaAmount, value: impl FnOnce(&EffectValue) -> i32) -> 
     }
 }
 
-fn mana_increase(change: &CostChange, value: impl FnOnce(&EffectValue) -> i32) -> Option<ManaCost> {
-    match change {
-        CostChange::Increase(amount) => Some(mana_amount(amount, value)),
-        _ => None,
+fn increase_spell_cost(
+    cost: ManaCost,
+    modifier: &CostModification,
+    applies: impl FnOnce() -> bool,
+    value: impl FnOnce(&EffectValue) -> i32,
+) -> ManaCost {
+    match &modifier.change {
+        CostChange::Increase(amount) if applies() => cost.plus(&mana_amount(amount, value)),
+        _ => cost,
     }
 }
 
@@ -66,26 +72,39 @@ fn mana_reduction(
     }
 }
 
-/// Increases apply before reductions. Callers supply reductions in
-/// announcement order, with each floor limiting only its own reduction.
-fn fold_mana_cost(
+/// Each floor limits only the reduction that supplied it.
+fn apply_mana_reduction(cost: ManaCost, (reduction, minimum_mana): (ManaCost, u8)) -> ManaCost {
+    if minimum_mana == 0 {
+        cost.reduced_by(&reduction)
+    } else {
+        // The reductions with a floor are generic (Training Grounds).
+        cost.reduced_generic(
+            reduction
+                .generic()
+                .min(cost.mana_value.saturating_sub(minimum_mana)),
+        )
+    }
+}
+
+/// Avoid matching subjects, enumerating targets or evaluating dynamic amounts
+/// for generic discounts once no generic mana remains (CR 118.7b).
+fn reduce_spell_cost(
     cost: ManaCost,
-    increases: impl Iterator<Item = ManaCost>,
-    reductions: impl Iterator<Item = (ManaCost, u8)>,
+    modifier: &CostModification,
+    applies: impl FnOnce() -> bool,
+    value: impl FnOnce(&EffectValue) -> i32,
 ) -> ManaCost {
-    let cost = increases.fold(cost, |cost, increase| cost.plus(&increase));
-    reductions.fold(cost, |cost, (reduction, minimum_mana)| {
-        if minimum_mana == 0 {
-            cost.reduced_by(&reduction)
-        } else {
-            // The reductions with a floor are generic (Training Grounds).
-            cost.reduced_generic(
-                reduction
-                    .generic()
-                    .min(cost.mana_value.saturating_sub(minimum_mana)),
-            )
-        }
-    })
+    let CostChange::Reduce {
+        amount,
+        minimum_mana,
+    } = &modifier.change
+    else {
+        return cost;
+    };
+    if (cost.generic() == 0 && matches!(amount, ManaAmount::Generic(_))) || !applies() {
+        return cost;
+    }
+    apply_mana_reduction(cost, (mana_amount(amount, value), *minimum_mana))
 }
 
 impl Game {
@@ -93,12 +112,18 @@ impl Game {
         &self,
         modifier: &CostModification,
         controller: PlayerId,
-        object: ObjectId,
+        source: Option<ObjectId>,
     ) -> bool {
         modifier
             .condition
             .as_ref()
-            .is_none_or(|condition| self.check_source_condition(condition, controller, object))
+            .is_none_or(|condition| match source {
+                Some(object) => self.check_source_condition(condition, controller, object),
+                None => {
+                    condition.needs().fits(Default::default())
+                        && self.check_static_condition(condition, controller)
+                }
+            })
     }
 
     /// A matching target earns the reduction once, or once for each named
@@ -154,45 +179,75 @@ impl Game {
                 let modifier = cost_modification(ability)?;
                 (matches!(modifier.subject, CostSubject::This)
                     && self.static_ability_functions(object, ability)
-                    && self.modifier_condition(modifier, player, object))
+                    && self.modifier_condition(modifier, player, Some(object)))
                 .then_some(modifier)
             })
     }
 
-    fn battlefield_spell_modifier_applies(
+    fn spell_modifier_applies(
         &self,
-        source: &CostModifierSource,
+        modifier: &CostModification,
+        controller: PlayerId,
+        source: Option<ObjectId>,
         object: ObjectId,
         cast: CastChoices,
     ) -> bool {
-        let CostSubject::Spells { predicate, origin } = &source.modifier.subject else {
+        let CostSubject::Spells { predicate, origin } = &modifier.subject else {
             return false;
         };
-        (*origin == CastOrigin::Any || self.casting_zone(object) != ZoneType::Hand)
-            && cast.matches_spell(self, object, predicate, Asker::Source(source.object))
-            && self.modifier_condition(&source.modifier, source.controller, source.object)
+        let from_origin = match origin {
+            CastOrigin::Any => true,
+            CastOrigin::OutsideHand => self.casting_zone(object) != ZoneType::Hand,
+            CastOrigin::Graveyard => self.casting_zone(object) == ZoneType::Graveyard,
+        };
+        from_origin
+            && cast.matches_spell(self, object, predicate, Asker::if_present(source))
+            && self.modifier_condition(modifier, controller, source)
     }
 
     /// Spell price changes recorded on `player` by resolved effects ("artifact
     /// spells you cast this turn cost {1} less"), CR 601.2f.
-    fn player_spell_modifiers(
+    pub(super) fn player_spell_modifiers(
+        &self,
+        player: PlayerId,
+    ) -> impl Iterator<Item = (&ContinuousEffect, &CostModification)> {
+        self.player_effects(player)
+            .filter_map(|effect| match &effect.modification {
+                Modification::SpellCost(modifier) | Modification::NextSpellCost(modifier) => {
+                    Some((effect, &**modifier))
+                }
+                _ => None,
+            })
+    }
+
+    /// Lock in every matching one-shot grant with the total cost (CR 601.2f),
+    /// including redundant discounts. Paying the cost can change eligibility.
+    pub(super) fn next_spell_costs(
         &self,
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-    ) -> impl Iterator<Item = &CostModification> {
-        self.player_effects(player)
-            .filter_map(|effect| match &effect.modification {
-                crate::state::effect::Modification::SpellCost(modifier) => Some(&**modifier),
-                _ => None,
+    ) -> Vec<PublicId> {
+        if !self
+            .state
+            .effects
+            .has_spell_cost(player, SpellCostRecord::OneShot)
+        {
+            return Vec::new();
+        }
+        self.player_spell_modifiers(player)
+            .filter_map(|(effect, modifier)| {
+                (matches!(effect.modification, Modification::NextSpellCost(_))
+                    && self.spell_modifier_applies(
+                        modifier,
+                        effect.controller,
+                        effect.source_object,
+                        object,
+                        cast,
+                    ))
+                .then_some(effect.timestamp)
             })
-            .filter(move |modifier| {
-                let CostSubject::Spells { predicate, origin } = &modifier.subject else {
-                    return false;
-                };
-                (*origin == CastOrigin::Any || self.casting_zone(object) != ZoneType::Hand)
-                    && cast.matches_spell(self, object, predicate, Asker::Source(object))
-            })
+            .collect()
     }
 
     /// Usually either half leaves the same total cost. A colored reduction
@@ -214,14 +269,35 @@ impl Game {
             } if cost.hybrid.iter().flatten().any(|&color| reduction.cost[color as usize] != 0))
         };
         self.own_spell_modifiers(player, object, cast)
-            .chain(self.player_spell_modifiers(player, object, cast))
             .any(reduces_half)
+            || self
+                .state
+                .effects
+                .has_spell_cost(player, SpellCostRecord::ManaReduction)
+                && self
+                    .player_spell_modifiers(player)
+                    .any(|(effect, modifier)| {
+                        reduces_half(modifier)
+                            && self.spell_modifier_applies(
+                                modifier,
+                                effect.controller,
+                                effect.source_object,
+                                object,
+                                cast,
+                            )
+                    })
             || self.layer_board().play_rules[player.0]
                 .spell_cost_modifiers
                 .iter()
                 .any(|source| {
                     reduces_half(&source.modifier)
-                        && self.battlefield_spell_modifier_applies(source, object, cast)
+                        && self.spell_modifier_applies(
+                            &source.modifier,
+                            source.controller,
+                            Some(source.object),
+                            object,
+                            cast,
+                        )
                 })
     }
 
@@ -248,69 +324,103 @@ impl Game {
     ) -> ManaCost {
         let card_ref = cast.spell(&self.state[object]);
         let board = self.layer_board();
-        let battle = |increase: bool| {
-            board.play_rules[player.0]
-                .spell_cost_modifiers
-                .iter()
-                .filter(move |source| {
-                    increase == matches!(source.modifier.change, CostChange::Increase(_))
-                        && self.battlefield_spell_modifier_applies(source, object, cast)
-                })
-        };
+        let battlefield = &board.play_rules[player.0].spell_cost_modifiers;
+        let effects = &self.state.effects;
         // The catalog guard admits own taxes only without a target.
-        let own = |targeted: bool| {
+        let untargeted = || {
             self.own_spell_modifiers(player, object, cast)
-                .filter(move |modifier| modifier.target.is_some() == targeted)
+                .filter(|modifier| modifier.target.is_none())
         };
-        let bound = |value: &EffectValue| self.spell_cost_value(value, player, object, card_ref);
-        let recorded = || self.player_spell_modifiers(player, object, cast);
-        let increases = own(false)
-            .chain(recorded())
-            .filter_map(|modifier| mana_increase(&modifier.change, bound))
-            .chain(battle(true).filter_map(|source| {
-                mana_increase(&source.modifier.change, |value| {
-                    self.spell_cost_value(value, source.controller, source.object, card_ref)
-                })
-            }));
-        let own_reductions = own(false)
-            .chain(recorded())
-            .filter_map(|modifier| mana_reduction(&modifier.change, bound));
-        let battlefield_reductions = battle(false).filter_map(|source| {
-            mana_reduction(&source.modifier.change, |value| {
-                self.spell_cost_value(value, source.controller, source.object, card_ref)
-            })
+        let bound =
+            |value: &EffectValue| self.spell_cost_value(value, player, Some(object), card_ref);
+        let recorded = || {
+            self.player_spell_modifiers(player)
+                .map(|(effect, modifier)| (modifier, effect.controller, effect.source_object))
+        };
+        let battlefield = || {
+            battlefield
+                .iter()
+                .map(|source| (&*source.modifier, source.controller, Some(source.object)))
+        };
+        let mut cost = untargeted().fold(cost, |cost, modifier| {
+            increase_spell_cost(cost, modifier, || true, bound)
         });
-        let target_reductions = own(true).filter_map(|modifier| {
-            let test = modifier.target.as_ref()?;
-            let multiplier = match targets {
-                Some(targets) => self.target_multiplier(test, object, targets.iter().copied()),
-                None => self.target_multiplier(
-                    test,
-                    object,
-                    card_ref
-                        .target_requirements()
-                        .iter()
-                        .flat_map(|requirement| {
-                            self.legal_spell_targets(player, object, card_ref, requirement)
-                        }),
-                ),
+        let increases = effects.has_spell_cost(player, SpellCostRecord::Increase);
+        for (modifier, controller, source) in increases
+            .then(recorded)
+            .into_iter()
+            .flatten()
+            .chain(battlefield())
+        {
+            cost = increase_spell_cost(
+                cost,
+                modifier,
+                || self.spell_modifier_applies(modifier, controller, source, object, cast),
+                |value| self.spell_cost_value(value, controller, source, card_ref),
+            );
+        }
+
+        for modifier in untargeted() {
+            cost = reduce_spell_cost(cost, modifier, || true, bound);
+        }
+        let mana_reduction = effects.has_spell_cost(player, SpellCostRecord::ManaReduction);
+        if mana_reduction
+            || (cost.generic() != 0
+                && effects.has_spell_cost(player, SpellCostRecord::GenericReduction))
+        {
+            for (modifier, controller, source) in recorded() {
+                cost = reduce_spell_cost(
+                    cost,
+                    modifier,
+                    || self.spell_modifier_applies(modifier, controller, source, object, cast),
+                    |value| self.spell_cost_value(value, controller, source, card_ref),
+                );
+                if cost.generic() == 0 && !mana_reduction {
+                    break;
+                }
+            }
+        }
+        for (modifier, controller, source) in battlefield() {
+            cost = reduce_spell_cost(
+                cost,
+                modifier,
+                || self.spell_modifier_applies(modifier, controller, source, object, cast),
+                |value| self.spell_cost_value(value, controller, source, card_ref),
+            );
+        }
+        for modifier in self.own_spell_modifiers(player, object, cast) {
+            let Some(test) = &modifier.target else {
+                continue;
             };
-            mana_reduction(&modifier.change, |value| {
-                bound(value).saturating_mul(multiplier)
-            })
-        });
-        let cost = fold_mana_cost(
-            cost,
-            increases,
-            own_reductions
-                .chain(battlefield_reductions)
-                .chain(target_reductions),
-        );
+            cost = reduce_spell_cost(
+                cost,
+                modifier,
+                || true,
+                |value| {
+                    let multiplier = match targets {
+                        Some(targets) => {
+                            self.target_multiplier(test, object, targets.iter().copied())
+                        }
+                        None => self.target_multiplier(
+                            test,
+                            object,
+                            card_ref
+                                .target_requirements()
+                                .iter()
+                                .flat_map(|requirement| {
+                                    self.legal_spell_targets(player, object, card_ref, requirement)
+                                }),
+                        ),
+                    };
+                    bound(value).saturating_mul(multiplier)
+                },
+            );
+        }
 
         // CR 601.2h applies spending permissions after settling the total.
         let route_spending = self
             .cast_play_permission(object, cast)
-            .and_then(|permission| permission.terms.spending)
+            .and_then(|permission| permission.terms().spending)
             .or(cast.spending);
         let spending = if board.static_kinds.spell_spending
             && self.has_functioning_static(Some(player), |source, ability| {
@@ -358,7 +468,9 @@ impl Game {
             .cost_modifications
             .iter()
             .filter_map(move |modifier| {
-                if modifier.target.is_some() || !self.modifier_condition(modifier, player, object) {
+                if modifier.target.is_some()
+                    || !self.modifier_condition(modifier, player, Some(object))
+                {
                     return None;
                 }
                 mana_reduction(&modifier.change, |value| {
@@ -379,11 +491,8 @@ impl Game {
         ability: &ActivatedAbilityDefinition,
         cost: ManaCost,
     ) -> ManaCost {
-        fold_mana_cost(
-            cost,
-            iter::empty(),
-            self.own_activation_reductions(player, object, ability),
-        )
+        self.own_activation_reductions(player, object, ability)
+            .fold(cost, apply_mana_reduction)
     }
 
     pub(super) fn price_activation_cost(
@@ -428,7 +537,8 @@ impl Game {
                     }
                     CostSubject::This | CostSubject::Spells { .. } => false,
                 };
-                if !subject || !self.modifier_condition(modifier, source.controller, source.object)
+                if !subject
+                    || !self.modifier_condition(modifier, source.controller, Some(source.object))
                 {
                     return None;
                 }
@@ -441,14 +551,11 @@ impl Game {
         .then(|| self.copiable_printed(object).mana_cost.as_ref())
         .flatten()
         .map(|cost| (cost.clone(), 0));
-        fold_mana_cost(
-            cost,
-            iter::empty(),
-            power_up
-                .into_iter()
-                .chain(self.own_activation_reductions(player, object, ability))
-                .chain(battlefield),
-        )
+        power_up
+            .into_iter()
+            .chain(self.own_activation_reductions(player, object, ability))
+            .chain(battlefield)
+            .fold(cost, apply_mana_reduction)
     }
 
     pub(crate) fn activation_priced_by_targets(
@@ -495,7 +602,7 @@ impl Game {
             }
             CostSubject::This | CostSubject::Spells { .. } => false,
         };
-        subject && self.modifier_condition(&source.modifier, source.controller, source.object)
+        subject && self.modifier_condition(&source.modifier, source.controller, Some(source.object))
     }
 
     /// The printed and battlefield prices are already fixed. Target choices
@@ -514,7 +621,7 @@ impl Game {
         };
         let own = ability.cost_modifications.iter().filter_map(|modifier| {
             let test = modifier.target.as_ref()?;
-            if !self.modifier_condition(modifier, player, object) {
+            if !self.modifier_condition(modifier, player, Some(object)) {
                 return None;
             }
             let multiplier = self.target_multiplier(test, object, targets.clone());
@@ -540,7 +647,7 @@ impl Game {
                     })
                 })
         });
-        fold_mana_cost(cost, iter::empty(), own.chain(battlefield))
+        own.chain(battlefield).fold(cost, apply_mana_reduction)
     }
 
     /// When every target-dependent price on this activation is a generic
@@ -565,7 +672,8 @@ impl Game {
         };
         let mut hosts = Vec::new();
         for modifier in &ability.cost_modifications {
-            if modifier.target.is_none() || !self.modifier_condition(modifier, player, object) {
+            if modifier.target.is_none() || !self.modifier_condition(modifier, player, Some(object))
+            {
                 continue;
             }
             if !generic_self_reduction(modifier) {

@@ -144,20 +144,23 @@ impl Game {
                     PlayRoute::Hand => "from hand".into(),
                     _ => {
                         let permission = self.resolve_play_permission(*object, route)?;
-                        match (route, permission.scope, permission.keyword) {
+                        let play = permission.static_play()?;
+                        match (route, play.from, play.keyword) {
                             (_, _, Some(PlayKeyword::Flashback)) => "with printed flashback".into(),
-                            (_, _, Some(PlayKeyword::Disturb)) => match &permission.terms.cost {
+                            (_, _, Some(PlayKeyword::Mayhem)) => match &play.terms.cost {
+                                PlayCost::Mana(cost) => {
+                                    format!("with mayhem for {}", cost_description(cost))
+                                }
+                                _ => "with mayhem".into(),
+                            },
+                            (_, _, Some(PlayKeyword::Disturb)) => match &play.terms.cost {
                                 PlayCost::Mana(cost) => {
                                     format!("with disturb for {}", cost_description(cost))
                                 }
                                 _ => "with disturb".into(),
                             },
-                            (_, Some(PlayScope::LibraryTop { .. }), _) => "from library".into(),
-                            (
-                                PlayRoute::Static { source, .. },
-                                Some(PlayScope::ExiledWithSource),
-                                _,
-                            ) => {
+                            (_, PlayScope::LibraryTop { .. }, _) => "from library".into(),
+                            (PlayRoute::Static { source, .. }, PlayScope::ExiledWithSource, _) => {
                                 format!(
                                     "from among the cards exiled with {}",
                                     self.state[source].name
@@ -165,26 +168,26 @@ impl Game {
                             }
                             (
                                 _,
-                                Some(PlayScope::Zone {
+                                PlayScope::Zone {
                                     zone: ZoneType::Hand,
                                     ..
-                                }),
+                                },
                                 _,
-                            ) if permission.terms.cost == PlayCost::WithoutPayingManaCost => {
+                            ) if play.terms.cost == PlayCost::WithoutPayingManaCost => {
                                 "from hand without paying its mana cost".into()
                             }
                             (
                                 _,
-                                Some(PlayScope::Zone {
+                                PlayScope::Zone {
                                     zone: ZoneType::Graveyard,
                                     ..
-                                }),
+                                },
                                 _,
-                            ) if permission.terms.leave_stack == LeaveStack::Exile => {
+                            ) if play.terms.leave_stack == LeaveStack::Exile => {
                                 "with granted flashback".into()
                             }
-                            (_, Some(PlayScope::ThisCard(ZoneType::Graveyard)), _) => {
-                                match permission.terms.additional_costs.as_slice() {
+                            (_, PlayScope::ThisCard(ZoneType::Graveyard), _) => {
+                                match play.terms.additional_costs.as_slice() {
                                     [crate::state::ability::PaymentCost::RemoveCounters {
                                         count,
                                         ..
@@ -192,7 +195,7 @@ impl Game {
                                     _ => "from graveyard".into(),
                                 }
                             }
-                            (_, Some(PlayScope::ExiledWithCounter { counter, .. }), _) => {
+                            (_, PlayScope::ExiledWithCounter { counter, .. }, _) => {
                                 format!(
                                     "from exile with a {} counter",
                                     counter.name().replace('_', " ")
@@ -352,14 +355,18 @@ impl Game {
             } => Some(format!("Foretell {}", self.state[*object_id].name)),
             Action::ChooseMode { mode, .. } => self.mode_description(*mode),
             Action::PayCost { .. } => match &self.pending_choice {
-                Some(PendingChoice::KickerChoice { object, cast, .. }) => {
-                    let Some(option) = cast.spell(&self.state[*object]).cast_option() else {
-                        return Some("Cast without paying its mana cost".into());
-                    };
-                    match option {
+                Some(PendingChoice::FreeCastChoice { .. }) => {
+                    Some("Cast without paying its mana cost".into())
+                }
+                Some(PendingChoice::KickerChoice { object, cast, .. }) => self
+                    .describe_cast_option(*object, *cast, |option| match option? {
                         CastOption::ExileFromHand => Some(
                             "Exile a card from your hand instead of paying the mana cost".into(),
                         ),
+                        CastOption::WebSlinging(cost) => Some(format!(
+                            "Web-slinging: pay {} and return a tapped creature to hand",
+                            cost_description(cost)
+                        )),
                         CastOption::AlternativeMana(cost) => Some(format!(
                             "Pay {} instead of the mana cost",
                             cost_description(cost)
@@ -382,8 +389,7 @@ impl Game {
                             cost_description(cost)
                         )),
                         CastOption::Kicker => None,
-                    }
-                }
+                    }),
                 Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
                     CostComponent::TapPower { toward, .. } => Some(
                         match toward {
@@ -428,7 +434,7 @@ impl Game {
                         Some(format!("Sacrifice {name} (bargain)"))
                     }
                     CostComponent::Sacrifice(..) => Some(format!("Sacrifice {name}")),
-                    CostComponent::ReturnToHand(_) => Some(format!("Return {name} to hand")),
+                    CostComponent::ReturnToHand(..) => Some(format!("Return {name} to hand")),
                     CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::ExileFromGraveyardSymbols { .. } => {
                         Some(format!("Exile {name} to pay"))
@@ -475,7 +481,7 @@ impl Game {
                 {
                     match progress.current() {
                         Some(CostComponent::Sacrifice(..)) => Some(format!("Sacrifice {name}")),
-                        Some(CostComponent::ReturnToHand(_)) => {
+                        Some(CostComponent::ReturnToHand(..)) => {
                             Some(format!("Return {name} to hand"))
                         }
                         Some(CostComponent::RemoveCounters {
@@ -558,8 +564,18 @@ impl Game {
             Action::Decline { .. }
                 if matches!(
                     &self.pending_choice,
+                    Some(PendingChoice::FreeCastChoice { .. })
+                ) =>
+            {
+                Some("Pay the mana cost".into())
+            }
+            Action::Decline { .. }
+                if matches!(
+                    &self.pending_choice,
                     Some(PendingChoice::KickerChoice { object, cast, .. })
-                        if cast.spell(&self.state[*object]).cast_option() == Some(CastOption::ExileFromHand)
+                        if self.describe_cast_option(*object, *cast, |option| {
+                            option == Some(CastOption::ExileFromHand)
+                        })
                 ) =>
             {
                 Some("Pay the mana cost".into())
@@ -774,6 +790,21 @@ impl Game {
                     (EntryChoiceKind::LifeToPay, NameOption::Name(row)) => {
                         format!("Pay {row} life")
                     }
+                    (EntryChoiceKind::Riot, NameOption::Name(row)) => if row == 0 {
+                        "Riot: +1/+1 counter"
+                    } else {
+                        "Riot: haste"
+                    }
+                    .into(),
+                    (EntryChoiceKind::NoncreatureCardType, NameOption::Name(row)) => {
+                        format!(
+                            "Choose {:?}",
+                            crate::state::card::CardType::NONCREATURE[row]
+                        )
+                    }
+                    (EntryChoiceKind::BasicLandType, NameOption::Name(row)) => {
+                        format!("Choose {}", crate::state::subtype::BASIC_LAND_TYPES[row])
+                    }
                     (EntryChoiceKind::Parity, NameOption::Name(row)) => {
                         match crate::state::permanent::Parity::ALL[row] {
                             crate::state::permanent::Parity::Odd => "Choose odd".into(),
@@ -975,6 +1006,7 @@ impl Game {
                         || spell
                             .optional_cost()
                             .is_some_and(|cost| cost.mana_value > 0)
+                        || spell.sneak_cost().is_some_and(|cost| cost.mana_value > 0)
                         || spell
                             .payment_costs()
                             .any(crate::state::ability::PaymentCost::may_spend_mana)
@@ -1007,9 +1039,8 @@ impl Game {
                         || zone_permission
                         || self.issued_grants(object).next().is_some()
                         || definition
-                            .statics
-                            .iter()
-                            .any(|s| s.play_scope() == Some(PlayScope::ThisCard(zone)))
+                            .play_permissions()
+                            .any(|play| play.from == PlayScope::ThisCard(zone))
                     {
                         self.priority_actions_for_object(player, object, locked, rules, &mut offer);
                     }
@@ -1309,48 +1340,26 @@ impl Game {
         if self.cast_source_prohibited(player, object) {
             return None;
         }
-        let cast = self.cast_with_available_targets(player, object, cast)?;
+        if self.free_cast_offered(player, object, cast) {
+            return self
+                .free_cast_branch_cost(player, object, cast, prohibitions)
+                .or_else(|| {
+                    self.free_cast_branch_cost(
+                        player,
+                        object,
+                        cast.without_mana_cost(),
+                        prohibitions,
+                    )
+                })
+                .map(|cost| cost.mana_value);
+        }
         if !prohibitions.is_empty() {
             self.check_cast_prohibitions(player, object, cast, prohibitions)
                 .ok()?;
         }
 
-        if let Some(rule) = cast.spell(&self.state[object]).spell_modes() {
-            // For a choose-one tier, the first targetable, payable bullet
-            // proves both mode legality and price. If pricing moves the spell,
-            // preserve the separate mode check on its original board.
-            if !rule.costs.is_empty()
-                && rule.up_to.is_none()
-                && rule.when_kicked.is_none()
-                && cast.tiered_mode.is_none()
-                && self.spell_cost_reads_cast_move(player, object) != Some(true)
-            {
-                return self
-                    .payable_spell_cost(player, object, cast, None)
-                    .map(|cost| cost.mana_value);
-            }
-            if matches!(
-                self.spell_mode_selection(player, object, cast, &[]),
-                super::modes::ModeSelection::Impossible
-            ) {
-                return None;
-            }
-        }
-        if let Some(cost) = self.payable_spell_cost(player, object, cast, None) {
-            return Some(cost.mana_value);
-        }
-        ((self.alternative_cost_available(player, object, cast)
-            && self.can_pay_cast(
-                player,
-                object,
-                CastChoices {
-                    kicked: true,
-                    ..cast
-                },
-            ))
-            || (self.free_cast_offered(player, object, cast)
-                && self.can_pay_cast(player, object, CastChoices { free: true, ..cast })))
-        .then_some(0)
+        self.payable_cast_cost(player, object, cast)
+            .map(|cost| cost.mana_value)
     }
 
     pub(crate) fn pending_choice_action_space(&self) -> Option<ActionSpace> {
@@ -1441,7 +1450,8 @@ impl Game {
                     .collect(),
                 focus: vec![self.state[object].id],
             }),
-            PendingChoice::KickerChoice { player, object, .. } => Some(ActionSpace {
+            PendingChoice::FreeCastChoice { player, object, .. }
+            | PendingChoice::KickerChoice { player, object, .. } => Some(ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::PayOrNot,
                 actions: vec![
@@ -1607,7 +1617,7 @@ impl Game {
                 select(self.forage_objects(player, payment)),
                 Vec::new(),
             ),
-            component @ (CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(_)) => (
+            component @ (CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(..)) => (
                 ActionSpaceKind::LookAndSelect,
                 select(self.announced_cost_objects(player, payment, component)),
                 Vec::new(),
@@ -1902,6 +1912,9 @@ impl Game {
                     Some(
                         PendingChoice::ActivatedTarget(_) | PendingChoice::ChooseTargets { .. },
                     ) => self.announcement_target_action(*player, None),
+                    Some(PendingChoice::FreeCastChoice { .. }) => {
+                        self.free_cast_choice_action(*player, false)
+                    }
                     Some(PendingChoice::KickerChoice { .. }) => {
                         self.kicker_choice_action(*player, false)
                     }
@@ -1916,6 +1929,9 @@ impl Game {
                     return self.execute_decision_action(action);
                 }
                 match self.pending_choice {
+                    Some(PendingChoice::FreeCastChoice { .. }) => {
+                        self.free_cast_choice_action(*player, true)
+                    }
                     Some(PendingChoice::KickerChoice { .. }) => {
                         self.kicker_choice_action(*player, true)
                     }
@@ -2004,6 +2020,7 @@ fn choice_verb(effect: &Effect) -> &'static str {
         Effect::Prepare { .. } => "Prepare",
         Effect::Unprepare { .. } => "Unprepare",
         Effect::Harness { .. } => "Harness",
+        Effect::Suspect { .. } => "Suspect",
         Effect::Connive { .. } => "Connive",
         Effect::Tap { .. } => "Tap",
         Effect::Untap { .. } => "Untap",

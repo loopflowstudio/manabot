@@ -161,7 +161,19 @@ impl Game {
             }
         }
 
+        use super::history_reads::HistoryReads;
+        let pool_history_reads = if disclosure.is_open() {
+            let mut reads = HistoryReads::default();
+            for card in &cards {
+                reads.include(HistoryReads::definition(card.definition));
+            }
+            reads
+        } else {
+            HistoryReads::ALL
+        };
+
         Self {
+            pool_history_reads,
             derived: Default::default(),
             payment_cache: Default::default(),
             staged_announced: Default::default(),

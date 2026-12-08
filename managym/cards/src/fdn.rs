@@ -256,10 +256,7 @@ fn revenge_of_the_rats() -> CardDefinition {
             name: "Revenge of the Rats".into(),
             mana_cost: Some(ManaCost::parse("{2}{B}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{2}{B}{B}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{2}{B}{B}"))],
             // Counted as it resolves; cast with flashback, the spell is on
             // the stack and not among the creature cards (CR 702.34a).
             spell_effects: vec![Effect::CreateToken {
@@ -295,7 +292,7 @@ fn vanguard_seraph() -> CardDefinition {
                     nth: Some(1),
                 },
                 intervening_if: None,
-                program: vec![Effect::Surveil { count: 1 }].into(),
+                program: vec![Effect::surveil(1)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -1176,7 +1173,7 @@ fn chart_a_course() -> CardDefinition {
             spell_effects: vec![
                 Effect::draw_cards(EffectValue::Fixed(2)),
                 Effect::If {
-                    condition: Condition::AttackedThisTurn,
+                    condition: Condition::attacked_this_turn(),
                     then: vec![],
                     otherwise: vec![Effect::discard()],
                 },
@@ -1232,7 +1229,9 @@ fn herald_of_eternal_dawn() -> CardDefinition {
             power: Some(6),
             toughness: Some(6),
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Flash]),
-            statics: vec![StaticAbility::CantLoseAndOpponentsCantWin],
+            statics: vec![StaticAbility::controller_has(
+                Modification::CantLoseAndOpponentsCantWin,
+            )],
             text_box: "Flash (You may cast this spell any time you could cast an instant.)\nFlying\nYou can't lose the game and your opponents can't win the game.".into(),
             ..Default::default()
         },
@@ -1296,7 +1295,7 @@ fn skyship_buccaneer() -> CardDefinition {
                     subject: TriggerSubject::This,
                     per: managym_state::ability::Per::Object,
                 },
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![Effect::draw_cards(1.into())].into(),
             }],
             text_box: text_box.into(),
@@ -1317,7 +1316,7 @@ fn midnight_snack() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![Effect::create_tokens("token.food", 1)].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -1395,7 +1394,7 @@ fn goblin_boarders() -> CardDefinition {
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
                 on: EntryScope::This,
                 count: 1.into(),
-                condition: Some(Condition::AttackedThisTurn),
+                condition: Some(Condition::attacked_this_turn()),
                 kind: CounterKind::PlusOnePlusOne,
             }],
             text_box: text_box.into(),
@@ -1422,7 +1421,7 @@ fn gorehorn_raider() -> CardDefinition {
                     subject: TriggerSubject::This,
                     per: managym_state::ability::Per::Object,
                 },
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![Effect::deal_damage(
                     2,
                     ObjectSelector::Target(TargetSpec::any_target()),
@@ -1450,7 +1449,7 @@ fn searslicer_goblin() -> CardDefinition {
             toughness: Some(1),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![Effect::create_tokens("token.goblin_1_1_r", 1)].into(),
             }],
             text_box: text_box.into(),
@@ -1488,7 +1487,7 @@ fn alesha_who_laughs_at_fate() -> CardDefinition {
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                    intervening_if: Some(Condition::AttackedThisTurn),
+                    intervening_if: Some(Condition::attacked_this_turn()),
                     program: vec![Effect::TargetClause {
                         requirement: TargetRequirement {
                             max_mana_value: Some(Box::new(
@@ -1564,10 +1563,7 @@ fn bulk_up() -> CardDefinition {
             name: "Bulk Up".into(),
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Instant]),
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{4}{R}{R}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{4}{R}{R}"))],
             spell_effects: vec![Effect::until_end_of_turn(
                 ObjectSelector::Target(TargetSpec::creature()),
                 Modification::ModifyPt {
@@ -1987,6 +1983,7 @@ fn niv_mizzet_visionary() -> CardDefinition {
                     source: TriggerSubject::you_control(CardPredicate::default()),
                     to: DamageRecipientFilter::Player(Actor::Opponent),
                     per: managym_state::ability::Per::Object,
+                    min_amount: None,
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(EffectValue::TriggeringAmount)].into(),
@@ -2054,7 +2051,7 @@ fn ingenious_leonin() -> CardDefinition {
                     effects: vec![
                         Effect::put_counters(target(), CounterKind::PlusOnePlusOne, 1),
                         Effect::If {
-                            condition: Condition::TargetMatches(CardPredicate::subtype("Cat")),
+                            condition: Condition::target_matches(CardPredicate::subtype("Cat")),
                             then: vec![Effect::until_end_of_turn(
                                 target(),
                                 Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike])),
@@ -2174,7 +2171,7 @@ fn lightshell_duo() -> CardDefinition {
             toughness: Some(4),
             abilities: vec![
                 Ability::prowess(),
-                Ability::when_enters(TriggerSubject::This, vec![Effect::Surveil { count: 2 }]),
+                Ability::when_enters(TriggerSubject::This, vec![Effect::surveil(2)]),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -2781,7 +2778,7 @@ fn rune_sealed_wall() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Defender]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
-                effects: vec![Effect::Surveil { count: 1 }],
+                effects: vec![Effect::surveil(1)],
                 ..Default::default()
             }],
             text_box: text_box.into(),
@@ -2976,7 +2973,7 @@ fn uncharted_voyage() -> CardDefinition {
                     target: TargetSpec::creature(),
                     top: true,
                 },
-                Effect::Surveil { count: 1 },
+                Effect::surveil(1),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -3614,6 +3611,8 @@ fn loot_exuberant_explorer() -> CardDefinition {
                     random: false,
                     from: ObjectSelector::LibraryTop(Box::new(6.into())),
                     predicate: CardPredicate::creature(),
+                    max_total_mana_value: None,
+                    slots: Vec::new(),
                     max_mana_value: Some(Box::new(
                         ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
                             .count(),
@@ -3682,6 +3681,7 @@ fn tinybones_bauble_burglar() -> CardDefinition {
                         with_counter: Some(CounterKind::Stash.into()),
                         entry_modifications: Vec::new(),
                         linked: None,
+                        attacking_player: None,
                         attach_to: None,
                     }],
                     otherwise: vec![],
@@ -3879,10 +3879,7 @@ fn electroduplicate() -> CardDefinition {
             name: "Electroduplicate".into(),
             mana_cost: Some(ManaCost::parse("{2}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{2}{R}{R}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{2}{R}{R}"))],
             spell_effects: vec![Effect::CreateTokenCopy {
                 count: 1.into(),
                 of: ObjectSelector::Target(TargetSpec::creature_you_control()),
@@ -3997,6 +3994,7 @@ fn nine_lives_familiar() -> CardDefinition {
                         }),
                         entry_modifications: Vec::new(),
                         linked: None,
+                        attacking_player: None,
                         attach_to: None,
                         library_end: None,
                     }],
@@ -4072,6 +4070,7 @@ fn kykar_zephyr_awakener() -> CardDefinition {
                     nth: None,
                     targets: managym_state::ability::SpellTargetFilter::Any,
                     cast_from: None,
+                    cast_outside_hand: false,
                 },
                 intervening_if: None,
                 program: TriggerProgram::Modes(Modes {
@@ -4421,7 +4420,7 @@ fn gutless_plunderer() -> CardDefinition {
                     subject: TriggerSubject::This,
                     per: managym_state::ability::Per::Object,
                 },
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![Effect::select_cards(
                     ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(3))),
                     CardPredicate::default(),
@@ -4462,7 +4461,7 @@ fn strongbox_raider() -> CardDefinition {
                     subject: TriggerSubject::This,
                     per: managym_state::ability::Per::Object,
                 },
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![
                     Effect::exile(ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(2)))),
                     Effect::select_cards(
@@ -4634,9 +4633,13 @@ fn cephalid_inkmage() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
-                vec![Effect::Surveil { count: 3 }],
+                vec![Effect::surveil(3)],
             )],
-            statics: vec![StaticAbility::CantBeBlockedIf(threshold())],
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::CantBeBlocked,
+                unless: Some(Condition::not(threshold())),
+            })],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -4653,10 +4656,7 @@ fn inspiration_from_beyond() -> CardDefinition {
             name: "Inspiration from Beyond".into(),
             mana_cost: Some(ManaCost::parse("{2}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{5}{U}{U}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{5}{U}{U}"))],
             spell_effects: vec![
                 Effect::MillCards {
                     count: 3.into(),
@@ -4888,7 +4888,7 @@ fn perforating_artist() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Deathtouch]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![Effect::ForPlayer {
                     player: PlayerSelector::EachOpponent,
                     effects: vec![Effect::OptionalPayment {

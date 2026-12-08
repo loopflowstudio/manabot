@@ -27,7 +27,6 @@ from conformance.authority_probe import (
 )
 from manabot.semantic.learning import TOKEN_KINDS
 import managym
-from managym._managym import _decision_digest
 from managym.academy import server, trace as trace_store
 from managym.academy.curated_pack import load_curated_pack
 from managym.academy.recording import Recording
@@ -304,7 +303,7 @@ def _checkpoint(
         observation_digests.append(_sha256(_canonical_bytes(payload)))
     return {
         "revision": revision,
-        "state_witness": _decision_digest(env),
+        "state_witness": env.state_digest(),
         "semantic_event_cursor": env.semantic_event_cursor(),
         "ordered_consequences_sha256": _sha256(_canonical_bytes(events)),
         "viewer_state_sha256": state_digests,

@@ -344,19 +344,21 @@ stopped early these describe the replayed prefix, never the original unknown
 outcome. Reproducing a failed or pending call prints the full native summary
 instead, with seed, stream and generation.
 
-A record opens only in the world that played it. A different world or card
-content is refused, and the message names the recorded and the running
-managym version, world and engine digest, so you know which build to install:
+A record with decision digests (`GameInputs.digests`) or a final digest
+(`GameEnd.digest`) can replay across unrelated card additions. The digest
+binds the definitions in each verified state, including sideboards and tokens
+created during play. A missing deck card prevents replay. A record without
+digests requires the original catalog. The refusal names both builds.
 
 ```text
-record world or cards differ: recorded managym 0.3.2 world w17 cards 5be01c9a2f31… engine 9c0e…; running managym 0.3.4 world w18 cards e07a44d1c8b2… engine 42da…. Open it with managym 0.3.2.
+record cards differ: recorded managym 0.3.2 cards 5be01c9a2f31… engine 9c0e…; running managym 0.3.4 cards e07a44d1c8b2… engine 42da…. Open it with managym 0.3.2.
 ```
 
-The same world on a different engine build (another platform, or a patch that
-left the world alone) opens, says the build differs, and is checked decision by
-decision like any other; if the builds do not play the game alike it stops as
-`diverged` with the same names. To keep a game readable across worlds, write
-its [Arena-style log](#export-an-arena-style-log).
+On a different build, the walker sets `build_differs = True` and checks the
+retained digests as it plays. At the first mismatch it stops as `diverged` and
+names both builds. A verified walk reports the game's recorded ending. To keep
+a game readable across incompatible rules changes, write its
+[Arena-style log](#export-an-arena-style-log).
 
 A record holds the seed and both decks, so it holds both hands. Files use mode
 0600 and directories 0700. Share one as you would share both players' hidden
@@ -532,12 +534,22 @@ at a terminal and skips the board summary.
 `snapshot.to_replay_json()` exports the seed, both decks, chooser and memory
 settings, committed external actions, and ordered branch interventions. It
 retains fingerprints for issued semantic frames so Commands keep their object
-bindings. `GameSnapshot.from_replay_json(raw)` checks the schema, catalog and
-replay checksum, replays the inputs, and verifies the final state digest.
+bindings. The `replay_digest` checksum covers every other field, including
+the writer's `managym_version` and `card_digest`.
 
-`read_record(path)` checks the snapshot replay and its intervention offsets before
-simulation. `walk(record)` then yields the verified decisions and reports
-the first detected divergence if the rules have changed.
+`GameSnapshot.from_replay_json(raw)` checks the schema, checksum, and
+intervention offsets, replays the inputs, then verifies the terminal status
+and `state_digest`. Unrelated catalog additions preserve the digest because
+it binds referenced definitions by stable card key. A missing deck or
+sideboard card fails at setup. A changed definition or rule can surface at
+the first divergent action or the final digest check. Pre-v52 numeric-key
+digests fail the final check. When restore fails after validation and the
+catalogs differ, the error includes the writer's version and catalog digest.
+
+`read_record(path)` validates the snapshot replay before simulation.
+`walk(record)` and Academy Watch verify the final digest and report divergence
+with both builds. A catalog difference sets the walker's `cards_differ` and
+`build_differs` flags and Academy Watch's `build_differs` flag.
 
 Unrecorded operations such as `scenario_*`, hidden-world materialization,
 structured submissions, and external `random_action_index()` calls still

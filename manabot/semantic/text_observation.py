@@ -420,6 +420,10 @@ def _turn_history(player: managym.Player) -> str:
         parts.append("proliferated")
     if history.flipped_coin:
         parts.append("flipped a coin")
+    if count := history.plays_outside_hand:
+        parts.append(
+            f"played {count} land{'' if count == 1 else 's'} or spell{'' if count == 1 else 's'} from outside their hand"
+        )
     if count := history.plus_one_counters_put_on_creatures:
         parts.append(
             f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"
@@ -568,6 +572,11 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "Saddled": "saddled",
         "Prepared": "prepared",
         "Harnessed": "harnessed",
+        "Suspected": "suspected (menace, can't block)",
+        "NothingCanBeCountered": "spells and abilities can't be countered",
+        "EachCreatureAttacksAndAvoidsController": (
+            "each creature attacks a player other than the effect's controller if able"
+        ),
         "CantActivateAbilities": "its activated abilities can't be activated",
         "CantActivateNonmanaAbilities": "its nonmana abilities can't be activated",
         "MustBeBlocked": "must be blocked if able",
@@ -585,8 +594,13 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "CombatRule": "creatures it controls follow a combat exception",
         "CantBeBlockedBy": "can't be blocked except by creatures that match",
         "SpellCost": "spells it casts cost a different amount",
+        "NextSpellCost": "the next matching spell it casts costs a different amount",
         "SkipsCombatPhasesNextTurn": "skips all combat phases of their next turn",
         "LifeTotalCantChange": "life total can't change",
+        "CantGainLife": "can't gain life",
+        "CastOnlyFromHand": "can cast spells only from their hand",
+        "CantCastOrActivateNonmana": "can't cast spells or activate nonmana abilities",
+        "CantLoseAndOpponentsCantWin": "can't lose the game and their opponents can't win the game",
         "CantActivatePowerUp": "can't activate power-up abilities",
         "Hexproof": "has hexproof",
         "ProtectionFromEverything": "protection from everything",
@@ -1200,6 +1214,8 @@ class _Renderer:
                 optional += "; put into the graveyard from the battlefield this turn"
             elif card.put_into_graveyard_this_turn:
                 optional += "; put into the graveyard this turn"
+            if card.discarded_this_turn:
+                optional += "; discarded this turn"
             for kind, count in sorted(card.counters.items()):
                 optional += f"; {kind.replace('_', ' ')} counters {count}"
             for permission in card.cast_permissions:
@@ -1385,6 +1401,8 @@ class _Renderer:
             parts.append(f"used-up abilities {used}")
         if permanent.attacked_this_turn:
             parts.append("attacked this turn")
+        if permanent.kicked:
+            parts.append(self.taken_cost(permanent.registry_key).taken)
         if permanent.entered_this_turn:
             parts.append("entered this turn")
         for seat in permanent.combat_damage_to_players:
@@ -1643,6 +1661,10 @@ class _Renderer:
                 details.append(f"spent {item.mana_spent} mana to cast")
             if item.kicked:
                 details.append(self.taken_cost(item.source_card_registry_key).taken)
+            if item.sneak_defender is not None:
+                details.append(
+                    f"enters attacking {self.name(item.sneak_defender)} if still legal"
+                )
             if item.from_prepared:
                 details.append("prepare spell")
             if item.flashback:

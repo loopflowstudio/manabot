@@ -435,6 +435,7 @@ class PlayerTurnHistoryView(ProtocolModel):
     scried: bool = Field(default=False, exclude_if=lambda value: not value)
     surveilled: bool = Field(default=False, exclude_if=lambda value: not value)
     flipped_coin: bool = Field(default=False, exclude_if=lambda value: not value)
+    plays_outside_hand: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     proliferated: bool = Field(default=False, exclude_if=lambda value: not value)
     plus_one_counters_put_on_creatures: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
@@ -660,6 +661,7 @@ class LegacyPermanentView(ProtocolModel):
         default_factory=list, exclude_if=lambda value: not value
     )
     attacked_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
+    kicked: bool = Field(default=False, exclude_if=lambda value: not value)
     entered_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
     dealt_damage_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
@@ -845,6 +847,10 @@ class StackEntryView(ProtocolModel):
         default_factory=list, exclude_if=lambda value: not value
     )
     x: UInt32 | None = Field(default=None, exclude_if=lambda value: value is None)
+    # The player or permanent a Sneak spell enters attacking (CR 702.190b).
+    sneak_defender: SubjectRef | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     # A prepare spell, including copies of a prepare spell.
     from_prepared: bool = Field(default=False, exclude_if=lambda value: not value)
     # A spell cast with flashback, exiled as it leaves the stack.

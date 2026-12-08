@@ -114,12 +114,12 @@ impl BoardArithmeticProfile {
                 reads.state = mana_ability_reads(ability).unwrap_or_default();
                 profile.writes_non_pt = true;
             }
-            PlayersCantGainLife => profile.life_replacements = true,
             ReuseExhaustOnceEachTurn
             | ExtraPowerUpActivation
             | ActivateAbilitiesAsThoughHaste(_)
             | FirstCoinFlipWins
             | HasChosenCreatureType
+            | HasChosenBasicLandType
             | PayLifeForMana { .. }
             | AttachedSetsCharacteristics(_) => {
                 profile.writes_non_pt = true;
@@ -133,17 +133,12 @@ impl BoardArithmeticProfile {
             | SpellsCantBeCountered(_)
             | PlayPermission(_)
             | CastSpellsAsThoughFlash { .. }
-            | CantBeBlockedIf(_)
-            | CantAttackOrBlockUnlessYouControlAnother(_)
             | BlockRestriction(_)
-            | Prohibit { .. }
             | CantBeCountered
             | FlashIf(_)
-            | Flashback { .. }
+            | CastOnlyIf(_)
             | Foretell(_)
             | SkipStep(_)
-            | OpponentsCastOnlyFromHand
-            | CantLoseAndOpponentsCantWin
             | Ward(_)
             | Vanishing(_)
             | LookAtLibraryTop
@@ -158,8 +153,7 @@ impl BoardArithmeticProfile {
             | TriggersAdditionalTime(_)
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
-            | SpellsHave { .. }
-            | Disturb(_) => return None,
+            | SpellsHave { .. } => return None,
         }
         profile.reads = reads.state;
         Some(profile)
@@ -176,7 +170,7 @@ impl BoardArithmeticProfile {
             AddKeywords(keywords) | LoseKeywords(keywords) => {
                 self.writes_non_pt |= keywords.has(Keyword::Haste);
             }
-            LifeTotalCantChange => self.life_replacements = true,
+            LifeTotalCantChange | CantGainLife => self.life_replacements = true,
             CantActivatePowerUp => {}
             DamageCantBePrevented | ProtectionFromEverything | ProtectionFromOpponents => {
                 self.damage_replacements = true;
@@ -218,16 +212,23 @@ impl BoardArithmeticProfile {
             | Saddled
             | Prepared
             | Harnessed
+            | Suspected
             | KeepUnspentMana(_)
             | MaxHandSize(_)
+            | NothingCanBeCountered
+            | EachCreatureAttacksAndAvoidsController
             | AdditionalLandPlay
             | LoyaltyAtInstantSpeed(_)
             | NextCreatureCastFlash
             | SpellCost(_)
+            | NextSpellCost(_)
             | NextSpellFree(_)
             | CombatRule(_)
             | CantBeBlockedBy(_)
             | CantCast(_)
+            | CastOnlyFromHand
+            | CantCastOrActivateNonmana
+            | CantLoseAndOpponentsCantWin
             | SkipsCombatPhasesNextTurn
             | Hexproof
             | ModeChosen { .. } => {}
@@ -288,6 +289,7 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::EntersTapped { .. }
             | ReplacementEffect::EntersUntapped { .. }
             | ReplacementEffect::EntersTappedUnless(_)
+            | ReplacementEffect::Riot { .. }
             | ReplacementEffect::EntersWithCounters { .. }
             | ReplacementEffect::UnspentManaBecomesRed
             | ReplacementEffect::AsTransforms(_)
@@ -402,6 +404,14 @@ fn catalog_payment_rules_report_graveyard_and_exile_reads() {
             Value::String(value) => matches!(value.as_str(), "Graveyard" | "Exile"),
             Value::Array(values) => values.iter().any(mentions_zone),
             Value::Object(fields) => fields.iter().any(|(key, value)| {
+                // A granted trigger resolves later; it is not read while paying.
+                if key == "GrantTriggered" {
+                    return false;
+                }
+                // A spend restriction constrains mana later; paying never reads the zone.
+                if key == "restriction" {
+                    return false;
+                }
                 if let ("Move", Value::Object(movement)) = (key.as_str(), value) {
                     // A destination is a write. Selectors may still read zones.
                     return movement

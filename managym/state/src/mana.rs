@@ -326,6 +326,9 @@ pub enum ManaRestriction {
     /// Spend on anything but casting a spell from its caster's hand
     /// (Heartwood Crafter), resolving costs included.
     ExceptSpellsFromHand,
+    /// Spend only to cast spells from one zone ("only to cast spells from
+    /// exile", Interdimensional Web Watch).
+    OnlySpellsFrom(ZoneType),
 }
 
 impl ManaRestriction {
@@ -358,6 +361,9 @@ impl ManaRestriction {
                 context,
                 SpendingContext::Cast { spell, .. } if !spell.0.types.is_artifact()
             ),
+            Self::OnlySpellsFrom(zone) => {
+                matches!(context, SpendingContext::Cast { from, .. } if from == zone)
+            }
             Self::ExceptSpellsFromHand => !matches!(
                 context,
                 SpendingContext::Cast {
@@ -391,7 +397,9 @@ impl ManaRestriction {
     fn predicates(&self) -> impl Iterator<Item = &SpendPredicate> {
         match self {
             Self::Only(predicates) => Some(predicates.iter()),
-            Self::ExceptNonartifactSpells | Self::ExceptSpellsFromHand => None,
+            Self::ExceptNonartifactSpells
+            | Self::ExceptSpellsFromHand
+            | Self::OnlySpellsFrom(_) => None,
         }
         .into_iter()
         .flatten()
@@ -403,6 +411,9 @@ impl ManaRestriction {
         match self {
             Self::ExceptNonartifactSpells => return "anything but nonartifact spells".into(),
             Self::ExceptSpellsFromHand => return "anything but spells from hand".into(),
+            Self::OnlySpellsFrom(zone) => {
+                return format!("spells cast from {}", format!("{zone:?}").to_lowercase());
+            }
             Self::Only(_) => {}
         }
         let mut parts = Vec::new();
@@ -440,6 +451,10 @@ impl ManaRestriction {
                 } => {
                     format!("equip abilities of {} sources", subject(source))
                 }
+                SpendPredicate::Activated {
+                    source,
+                    equip: false,
+                } if source.is_default() => "activated abilities".into(),
                 SpendPredicate::Activated {
                     source,
                     equip: false,
@@ -2747,6 +2762,33 @@ mod tests {
                 .spending_choices(&cost(SpendingContext::ability(["Golem"])).with_generic(1))
                 .len(),
             2
+        );
+    }
+
+    #[test]
+    fn artifact_or_any_ability_restriction_admits_only_those_purposes() {
+        let restriction = ManaRestriction::only_predicates(
+            [
+                SpendPredicate::Spell(CardPredicate::card_type(CardType::Artifact)),
+                SpendPredicate::Activated {
+                    source: CardPredicate::default(),
+                    equip: false,
+                },
+            ]
+            .into(),
+        );
+        let pool = Mana::restricted_to(restriction.clone(), [0, 0, 0, 1, 0, 0]);
+        let cost = |purpose: SpendingContext| ManaCost {
+            purpose,
+            ..ManaCost::parse("R")
+        };
+        assert!(pool.can_pay(&cost(SpendingContext::cast([], [CardType::Artifact]))));
+        assert!(pool.can_pay(&cost(SpendingContext::ability(["Equipment"]))));
+        assert!(!pool.can_pay(&cost(SpendingContext::cast([], [CardType::Creature]))));
+        assert!(!pool.can_pay(&cost(SpendingContext::Resolving)));
+        assert_eq!(
+            restriction.describe(),
+            "artifact spells or activated abilities"
         );
     }
 }

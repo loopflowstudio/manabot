@@ -38,7 +38,7 @@ use crate::{
         selection_sampling::VisibleObjects,
     },
     state::{
-        ability::{ContextRead, Effect},
+        ability::{ContextRead, Effect, EffectValue},
         card::CardDefId,
         effect::CopyException,
         game_object::{AttachmentTarget, CopiableValues, ObjectId, ObjectLki, PlayerId, Target},
@@ -155,6 +155,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "batch",
     "bind moved",
     "bind moved attacking",
+    "bind moved attacking player",
     "bind result",
     "caller frame",
     "captured activation",
@@ -276,6 +277,9 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "mana spent",
     "spending option",
     "cost sacrifice",
+    "maximum total mana value",
+    "remaining total mana value",
+    "one card per slot, slots",
     "maximum total power",
     "may copy",
     CHOSEN_MODES,
@@ -355,6 +359,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "delve",
     "choose the next conniver",
     "still to connive",
+    "cast with",
 ];
 
 /// The text products of a walk: every fact in `name: value` form for the LLM
@@ -762,7 +767,7 @@ impl<'a> Projection<'a> {
         match completion {
             FrameCompletion::Priority => {}
             FrameCompletion::TurnFaceUp(object) => self.object_id("turn face up", *object),
-            FrameCompletion::Continue | FrameCompletion::PlayLand(_) => {
+            FrameCompletion::Continue | FrameCompletion::PlayLand { .. } => {
                 self.field("return", &"turn action")
             }
             FrameCompletion::EndTurn => {
@@ -904,7 +909,7 @@ impl<'a> Projection<'a> {
 
     fn payment(&mut self, payment: &Payment) -> Result<(), AgentError> {
         match &payment.operation {
-            Operation::Spell { object, cast } => {
+            Operation::Spell { object, cast, .. } => {
                 let spell = self.visible.game.announced_spell(*object)?;
                 self.object_id("paid spell", *object);
                 // Storage keys identify the chosen permission only within the game.
@@ -983,6 +988,10 @@ impl<'a> Projection<'a> {
             self.field("life paid", &spent.life());
             self.summary(|| format!("Life paid: {}.", spent.life()));
         }
+        if let Some(keyword) = spent.cast_keyword() {
+            self.field("cast with", &keyword);
+            self.summary(|| format!("Cast with {keyword:?}."));
+        }
         let mut shown = shown_contributions(spent, source).peekable();
         if shown.peek().is_none() {
             return;
@@ -1011,7 +1020,7 @@ impl<'a> Projection<'a> {
             Operation::Activation { .. } => None,
         };
         self.receipt(&payment.receipt, None, || match &payment.operation {
-            Operation::Spell { object, cast } => {
+            Operation::Spell { object, cast, .. } => {
                 let spell = spell.expect("checked announced spell");
                 spell_face(&game.state[*object], cast.profile).is_some_and(|face| {
                     ContextRead::PaidCost
@@ -1522,8 +1531,15 @@ impl<'a> Projection<'a> {
                 attacking,
             } => {
                 self.field("bind moved", &(shuffle, library_end, reveal));
-                if *attacking {
-                    self.field("bind moved attacking", attacking);
+                match attacking {
+                    None => {}
+                    Some(crate::flow::proposed_event::AttackingDestination::AnyDefender) => {
+                        self.field("bind moved attacking", &true);
+                    }
+                    Some(crate::flow::proposed_event::AttackingDestination::Player(player)) => {
+                        self.field("bind moved attacking", &true);
+                        self.field("bind moved attacking player", player);
+                    }
                 }
                 if let Some((linked_source, returns)) = linked {
                     self.object("linked source", linked_source.creator);
@@ -1574,7 +1590,7 @@ pub(crate) struct ManaSpent {
 }
 
 impl ManaSpent {
-    fn of(spent: &PaymentReceipt) -> Self {
+    pub(crate) fn of(spent: &PaymentReceipt) -> Self {
         Self {
             amounts: spent.amounts(),
             entry_counters: spent.entry_counters(),
@@ -1607,6 +1623,7 @@ pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribut
         Toward::Convoke => " to convoke",
         Toward::Improvise => " to improvise",
         Toward::Teamwork => " to teamwork",
+        Toward::WebSlinging => " to web-sling",
         Toward::Delve => " to delve",
         Toward::Bargain => " to bargain",
         Toward::Forage => " to forage",
@@ -1684,6 +1701,7 @@ pub(crate) fn receipt_matters(
     if spent.mana().iter().any(|unit| unit.effect.is_some())
         || shown_contributions(spent, source).next().is_some()
         || spent.life() > 0
+        || spent.cast_keyword().is_some()
     {
         return true;
     }
@@ -1823,6 +1841,21 @@ impl Game {
             out.finish(frame);
         }
         Ok(())
+    }
+
+    pub(crate) fn stack_source_power(&self, object: &StackObject) -> Option<i32> {
+        self.stack_object_reads(object, ContextRead::SourcePower)
+            .then(|| self.permanent_power_or_lki(object.source_object()))
+            .flatten()
+    }
+
+    pub(crate) fn stack_paid_amount(&self, object: &StackObject) -> Option<(EffectValue, i32)> {
+        let StackObject::ActivatedAbility(ability) = object else {
+            return None;
+        };
+        let amount = ability.effects.iter().find_map(Effect::paid_cost_amount)?;
+        let value = self.paid_cost_value(&amount, ability.controller, &ability.paid);
+        Some((amount, value))
     }
 
     pub(super) fn stack_object_reads(&self, object: &StackObject, read: ContextRead) -> bool {
@@ -2107,8 +2140,20 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             min,
             max,
             walk,
+            max_total_mana_value,
+            slots,
             ..
         } => {
+            if let Some(limit) = max_total_mana_value {
+                out.field("maximum total mana value", limit);
+                out.field(
+                    "remaining total mana value",
+                    &game.remaining_selection_mana_value(*limit, selected),
+                );
+            }
+            if let Some(slots) = slots {
+                out.field("one card per slot, slots", &slots.as_ref());
+            }
             if decision.library_look().is_some() {
                 out.object_ids("inspected", pool);
             }
@@ -2438,8 +2483,8 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             ..
         } => {
             out.object_id("entering card", *object_id);
-            for id in candidates {
-                out.target("may copy", Target::Permanent(*id));
+            for target in candidates {
+                out.target("may copy", *target);
             }
         }
         Decision::Retarget {
@@ -3185,7 +3230,11 @@ mod tests {
             player: viewer,
             payment: Box::new(Payment {
                 stage: Default::default(),
-                operation: Operation::Spell { object, cast },
+                operation: Operation::Spell {
+                    object,
+                    cast,
+                    next_spell_costs: Vec::new(),
+                },
                 owed: vec![CostComponent::Mana {
                     cost: ManaCost::parse("{1}"),
                     help: Default::default(),

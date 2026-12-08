@@ -8,7 +8,7 @@ use crate::state::{
         TurnCount, TurnOccurrence,
     },
     game_object::{AbilitySource, ObjectId, PlayerId},
-    predicate::CardPredicate,
+    predicate::{CardPredicate, GraveyardArrival},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
@@ -257,6 +257,10 @@ pub struct PlayerTurnHistory {
     /// their flip was replaced.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flipped_coin: bool,
+    /// Lands played and spells cast this turn from anywhere other than
+    /// their player's hand (CR 305.1, 601.2a).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub plays_outside_hand: u32,
 }
 
 impl PlayerTurnHistory {
@@ -275,6 +279,8 @@ impl PlayerTurnHistory {
             TurnCount::PlusOneCountersPutOnCreatures => self.plus_one_counters_put_on_creatures,
             TurnCount::DamageTaken => self.combat_damage_taken + self.noncombat_damage_taken,
             TurnCount::CombatDamageTaken => self.combat_damage_taken,
+            TurnCount::NoncombatDamageTaken => self.noncombat_damage_taken,
+            TurnCount::PlaysOutsideHand => self.plays_outside_hand,
         })
     }
 
@@ -384,13 +390,18 @@ pub struct CombatHitSource {
 pub struct RecordedCast {
     pub object: ObjectId,
     pub profile: crate::state::card::SpellProfile,
+    /// Cast from anywhere other than a hand ("from anywhere other than your
+    /// hand"), read as the spell was cast.
+    pub outside_hand: bool,
 }
 
 /// A front-face cast keeps the bare slot recorded before profiles existed;
 /// any other profile records `(slot, profile)`.
 impl serde::Serialize for RecordedCast {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        if self.profile.is_front() {
+        if self.outside_hand {
+            serde::Serialize::serialize(&(self.object, self.profile, true), serializer)
+        } else if self.profile.is_front() {
             serde::Serialize::serialize(&self.object, serializer)
         } else {
             serde::Serialize::serialize(&(self.object, self.profile), serializer)
@@ -458,13 +469,11 @@ pub struct TurnState {
     pub casts: Arc<TurnCasts>,
     /// Each player's history this turn, by player index. Resets every turn.
     pub history: [PlayerTurnHistory; 2],
-    /// Graveyard objects put there this turn, paired with whether they came
-    /// from the battlefield (Brought Back vs Abyssal Harvester), as the exact
-    /// graveyard incarnation: leaving the graveyard mints a new object that
-    /// no longer qualifies (CR 400.7).
+    /// Each graveyard arrival this turn, in order, with its origin and exact
+    /// appearance. Leaving the graveyard mints a new object (CR 400.7).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
-    pub graveyard_arrivals: Vec<(ObjectId, bool)>,
+    pub graveyard_arrivals: Vec<(ObjectId, GraveyardArrival)>,
     /// Each permanent that entered the battlefield this turn, as the exact
     /// appearance and the controller it entered under (CR 400.7). Its
     /// characteristics are read through the live object or its LKI
@@ -789,20 +798,16 @@ impl TurnState {
         }
     }
 
-    pub fn record_graveyard_arrival(&mut self, object: ObjectId, from_battlefield: bool) {
-        self.graveyard_arrivals.push((object, from_battlefield));
+    pub fn record_graveyard_arrival(&mut self, object: ObjectId, origin: GraveyardArrival) {
+        debug_assert!(self.graveyard_arrival(object).is_none());
+        self.graveyard_arrivals.push((object, origin));
     }
 
-    pub fn in_graveyard_this_turn(&self, object: ObjectId) -> bool {
+    /// How this exact graveyard appearance arrived, if it arrived this turn.
+    pub(crate) fn graveyard_arrival(&self, object: ObjectId) -> Option<GraveyardArrival> {
         self.graveyard_arrivals
             .iter()
-            .any(|(arrival, _)| *arrival == object)
-    }
-
-    pub fn in_graveyard_from_battlefield(&self, object: ObjectId) -> bool {
-        self.graveyard_arrivals
-            .iter()
-            .any(|(arrival, from_battlefield)| *arrival == object && *from_battlefield)
+            .find_map(|&(arrival, origin)| (arrival == object).then_some(origin))
     }
 
     pub fn current_phase_kind(&self) -> PhaseKind {
@@ -1023,7 +1028,37 @@ impl TurnState {
 #[cfg(test)]
 mod schedule_tests {
     use super::*;
-    use crate::state::card::CardType;
+    use crate::state::{
+        card::CardType,
+        zone::{ZoneManager, ZoneType},
+    };
+
+    #[test]
+    fn graveyard_arrival_tracks_each_origin_until_untap() {
+        let mut zones = ZoneManager::default();
+        let absent = zones.allocate();
+        let mut turn = TurnState::new(PlayerId(0));
+        let arrivals = [
+            (ZoneType::Library, false, GraveyardArrival::Other),
+            (ZoneType::Battlefield, false, GraveyardArrival::Battlefield),
+            (ZoneType::Hand, true, GraveyardArrival::Discarded),
+        ]
+        .map(|(from, discarded, expected)| {
+            let object = zones.allocate();
+            turn.record_graveyard_arrival(
+                object,
+                GraveyardArrival::from_move(Some(from), discarded),
+            );
+            (object, expected)
+        });
+        turn.advance_step();
+        assert_eq!(turn.graveyard_arrival(absent), None);
+        for (object, origin) in arrivals {
+            assert_eq!(turn.graveyard_arrival(object), Some(origin));
+        }
+        finish_turn(&mut turn);
+        assert!(turn.graveyard_arrivals.is_empty());
+    }
 
     #[test]
     fn own_turn_clock_counts_extra_turns_and_the_resumed_turn() {

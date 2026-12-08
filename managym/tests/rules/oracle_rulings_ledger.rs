@@ -14,6 +14,7 @@ const CLOSED_SETS: &[(&str, &str, usize)] = &[
     ("hob", "The Hobbit", 553),
     ("msh", "Marvel Super Heroes", 4),
     ("sos", "Secrets of Strixhaven", 729),
+    ("spm", "Marvel's Spider-Man", 264),
     ("tla", "Avatar: The Last Airbender", 826),
     ("tle", "Avatar: The Last Airbender Eternal", 230),
     ("vow", "Innistrad: Crimson Vow", 363),

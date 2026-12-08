@@ -20,15 +20,13 @@ use crate::{
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
     state::{
-        ability::{
-            AbilityKey, AbilitySet, ContextRead, DayNight, Effect, HistoryTurn, PaymentCost,
-            TurnCount,
-        },
+        ability::{AbilityKey, AbilitySet, DayNight, HistoryTurn, PaymentCost, TurnCount},
         card::{CardDefId, CardType, CardTypes, DamageTransform, ReplacementEffect, Restriction},
         effect::{Affected, ContinuousEffect, CopyEffect, MaxHandSize, Modification},
         game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target},
         mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicates},
         permanent::{CounterKind, Permanent},
+        predicate::GraveyardArrival,
         stack_object::StackObject,
         zone::ZoneType,
     },
@@ -399,6 +397,8 @@ pub struct CardData {
     /// A graveyard card that was put there from any zone this turn
     /// (`TurnState::graveyard_arrivals`); policy input v11.
     pub put_into_graveyard_this_turn: bool,
+    /// A graveyard card discarded there this turn (`TurnState::graveyard_arrivals`).
+    pub discarded_this_turn: bool,
     /// Counters on it off the battlefield ("with a stash counter on it"),
     /// by `CounterKind` name.
     pub counters: BTreeMap<String, i32>,
@@ -562,6 +562,9 @@ pub struct StackObjectData {
     pub granted_keywords: Option<KeywordData>,
     /// Whether a spell's kicker cost was paid (CR 702.33).
     pub kicked: bool,
+    /// The player or permanent a Sneak spell will enter attacking (CR 702.190b),
+    /// in the shared object-reference space; absent for every other spell.
+    pub sneak_defender: Option<i32>,
     /// A prepare spell, including copies of a prepare spell.
     pub from_prepared: bool,
     /// A spell cast with flashback, exiled when it leaves the stack
@@ -690,7 +693,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 72] = [
+pub const MODIFICATION_NAMES: [&str; 80] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -738,6 +741,7 @@ pub const MODIFICATION_NAMES: [&str; 72] = [
     "MultiplyTokens",
     "MaxHandSize",
     "DamageCantBePrevented",
+    "NothingCanBeCountered",
     "ModifyDamage",
     "CantCast",
     "Prepared",
@@ -746,6 +750,7 @@ pub const MODIFICATION_NAMES: [&str; 72] = [
     "ProtectionFromOpponents",
     "LoseLandTypes",
     "Harnessed",
+    "Suspected",
     "CantBecomeUntapped",
     Restriction::CantActivateNonmanaAbilities.name(),
     Restriction::CantAttackOrBlock.name(),
@@ -763,6 +768,12 @@ pub const MODIFICATION_NAMES: [&str; 72] = [
     "CantBeBlockedBy",
     Restriction::CantAttackYou.name(),
     Restriction::CantBlockYourCreatures.name(),
+    "CantGainLife",
+    "CastOnlyFromHand",
+    "CantCastOrActivateNonmana",
+    "CantLoseAndOpponentsCantWin",
+    "NextSpellCost",
+    "EachCreatureAttacksAndAvoidsController",
 ];
 
 impl ContinuousEffectData {
@@ -858,6 +869,9 @@ impl ContinuousEffectData {
             | Modification::GrantStatic(_) => {
                 data.describe_program(modification, &ObjectSelector::This);
             }
+            Modification::SpellCost(_) | Modification::NextSpellCost(_) => {
+                data.describe_program(modification, &ObjectSelector::You);
+            }
             Modification::AddKeywords(keywords) | Modification::LoseKeywords(keywords) => {
                 data.keywords = keywords.names().into_iter().map(str::to_owned).collect();
             }
@@ -927,15 +941,19 @@ impl ContinuousEffectData {
             | Modification::Saddled
             | Modification::Prepared
             | Modification::Harnessed
+            | Modification::Suspected
             | Modification::ExileIfWouldLeave
             | Modification::AdditionalLandPlay
             | Modification::NextCreatureCastFlash
-            | Modification::SpellCost(_)
             | Modification::NextSpellFree(_)
             | Modification::CombatRule(_)
             | Modification::CantBeBlockedBy(_)
             | Modification::SkipsCombatPhasesNextTurn
             | Modification::LifeTotalCantChange
+            | Modification::CantGainLife
+            | Modification::CastOnlyFromHand
+            | Modification::CantCastOrActivateNonmana
+            | Modification::CantLoseAndOpponentsCantWin
             | Modification::CantActivatePowerUp
             | Modification::Hexproof
             | Modification::ProtectionFromEverything
@@ -943,7 +961,9 @@ impl ContinuousEffectData {
             | Modification::PhasedOut
             | Modification::Control
             | Modification::HasAbilitiesOfSource
-            | Modification::DamageCantBePrevented => {}
+            | Modification::DamageCantBePrevented
+            | Modification::NothingCanBeCountered
+            | Modification::EachCreatureAttacksAndAvoidsController => {}
         }
         data
     }
@@ -1131,6 +1151,7 @@ impl crate::flow::game::PendingChoice {
             Self::SpellMode { object, .. }
             | Self::AnnounceHybrid { object, .. }
             | Self::AdditionalCost { object, .. }
+            | Self::FreeCastChoice { object, .. }
             | Self::KickerChoice { object, .. }
             | Self::AnnounceX { object, .. } => Some(*object),
             Self::ChooseTargets { targeting, .. } => Some(targeting.object),
@@ -1149,7 +1170,7 @@ impl crate::flow::game::PendingChoice {
             Self::ActivatedTarget(targeting) => game.activation_object(targeting.source),
             Self::ActivationX { permanent, .. } => game.permanent_object(*permanent),
             Self::Pay { payment, .. } => match &payment.owed[0] {
-                CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(_) => None,
+                CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(..) => None,
                 CostComponent::Mana { .. } if !payment.waterbends() => None,
                 CostComponent::TapPays { tapped, .. } => Some(*tapped),
                 CostComponent::RemoveCounters {
@@ -1978,6 +1999,11 @@ impl Observation {
             face_down,
             dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),
             attacked_this_turn: game.state.turn.attack_count(permanent.object) > 0,
+            kicked: !face_down
+                && permanent
+                    .spell_entry
+                    .as_deref()
+                    .is_some_and(|entry| entry.kicked),
             entered_this_turn: permanent.entered_this_turn(game.state.turn.turn_number),
             combat_damage_to_players: game
                 .state
@@ -2100,8 +2126,9 @@ impl Observation {
             face_down: game.is_face_down_in_exile(id),
             cast_permissions: card.cast_permissions,
             x: None,
-            from_battlefield_this_turn: card.from_battlefield_this_turn,
-            put_into_graveyard_this_turn: card.put_into_graveyard_this_turn,
+            from_battlefield_this_turn: card.arrival == Some(GraveyardArrival::Battlefield),
+            put_into_graveyard_this_turn: card.arrival.is_some(),
+            discarded_this_turn: card.arrival == Some(GraveyardArrival::Discarded),
             counters: card.counters,
         }
     }
@@ -2143,18 +2170,8 @@ impl Observation {
         let shown_source = viewer.is_some()
             || Self::public_card_zone(game, source).is_some()
             || game.object_lki(source).is_some();
-        let source_power = game
-            .stack_object_reads(stack_object, ContextRead::SourcePower)
-            .then_some(source)
-            .and_then(|object| game.permanent_power_or_lki(object));
-        let paid_amount = match stack_object {
-            StackObject::ActivatedAbility(a) => a
-                .effects
-                .iter()
-                .find_map(Effect::paid_cost_amount)
-                .map(|amount| game.paid_cost_value(&amount, a.controller, &a.paid)),
-            _ => None,
-        };
+        let source_power = game.stack_source_power(stack_object);
+        let paid_amount = game.stack_paid_amount(stack_object).map(|(_, value)| value);
         StackObjectData {
             paid_amount,
             mana_spent: match stack_object {
@@ -2269,7 +2286,20 @@ impl Observation {
                 _ => None,
             },
             kicked: stack_object.kicked(),
-
+            sneak_defender: match stack_object {
+                StackObject::Spell(spell) => match spell.sneak_defender {
+                    Some(crate::flow::combat::AttackTarget::Player(player)) => {
+                        Some(game.state.players[player.0].id.0 as i32)
+                    }
+                    Some(crate::flow::combat::AttackTarget::Permanent(object)) => game
+                        .state
+                        .permanent_of(object)
+                        .and_then(|id| game.state.permanents[id].as_ref())
+                        .map(|permanent| permanent.id.0 as i32),
+                    None => None,
+                },
+                _ => None,
+            },
             from_prepared: matches!(stack_object, StackObject::Spell(spell) if spell.from_prepared),
             flashback: matches!(stack_object, StackObject::Spell(spell) if spell.leave_stack == LeaveStack::Exile),
             spell: match stack_object {
@@ -3481,8 +3511,7 @@ pub(super) struct VisibleCard {
     pub power_toughness: (i32, i32),
     pub is_token: bool,
     pub cast_permissions: Vec<CastPermissionData>,
-    pub from_battlefield_this_turn: bool,
-    pub put_into_graveyard_this_turn: bool,
+    pub arrival: Option<GraveyardArrival>,
     pub counters: BTreeMap<String, i32>,
 }
 
@@ -3506,16 +3535,7 @@ impl VisibleCard {
                     Some(CastPermissionData::from_grant(game, grant, caster, face))
                 })
                 .collect(),
-            from_battlefield_this_turn: zone == ZoneType::Graveyard
-                && game
-                    .state
-                    .live(object_id)
-                    .is_some_and(|object| game.state.turn.in_graveyard_from_battlefield(object)),
-            put_into_graveyard_this_turn: zone == ZoneType::Graveyard
-                && game
-                    .state
-                    .live(object_id)
-                    .is_some_and(|object| game.state.turn.in_graveyard_this_turn(object)),
+            arrival: game.graveyard_arrival(object_id, zone == ZoneType::Graveyard),
             counters: game
                 .state
                 .object_counters

@@ -645,7 +645,7 @@ fn bilbo_luckwearer() -> CardDefinition {
         (1, 1),
         PrintedCharacteristics {
             supertypes: vec!["Legendary".into()],
-            statics: vec![StaticAbility::CantBeBlockedIf(Condition::Always)],
+            statics: vec![StaticAbility::restriction(StaticScope::This, Restriction::CantBeBlocked)],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::DealsCombatDamage {
                     subject: TriggerSubject::This,
@@ -699,6 +699,7 @@ fn eagles_rescue() -> CardDefinition {
                     under: None,
                     with_counter: None,
                     linked: None,
+                    attacking_player: None,
                     attach_to: Some(AttachHost::Permanent(Box::new(ObjectSelector::Target(
                         small,
                     )))),
@@ -792,7 +793,7 @@ fn vow_to_erebor() -> CardDefinition {
                 Modification::pump(2, 2),
             ),
             Effect::If {
-                condition: Condition::TargetMatches(CardPredicate::subtype("Dwarf")),
+                condition: Condition::target_matches(CardPredicate::subtype("Dwarf")),
                 then: vec![Effect::Attach {
                     attachment: ObjectSelector::chosen(equipment()),
                     what: ObjectSelector::Target(yours),
@@ -870,6 +871,7 @@ fn laketown_mariners() -> CardDefinition {
                     with_counter: None,
                     entry_modifications: Vec::new(),
                     linked: None,
+                    attacking_player: None,
                     attach_to: None,
                 },
             ],
@@ -1354,6 +1356,7 @@ fn supper_for_spiders() -> CardDefinition {
                 Modification::GrantActivated(Box::new(food)),
             ],
             linked: None,
+            attacking_player: None,
             attach_to: None,
         }],
     )
@@ -1405,6 +1408,7 @@ fn tom_bert_and_william() -> CardDefinition {
                         subtypes: vec![],
                     }],
                     linked: None,
+                    attacking_player: None,
                     attach_to: None,
                 }]
                 .into(),
@@ -1549,6 +1553,7 @@ fn gandalf_goblins_bane() -> CardDefinition {
                 with_counter: None,
                 entry_modifications: Vec::new(),
                 linked: None,
+                attacking_player: None,
                 attach_to: None,
             },
             Effect::GrantPlay {
@@ -1689,6 +1694,8 @@ fn getaway_barrel() -> CardDefinition {
                         random: true,
                         from: ObjectSelector::CardsThisWay,
                         predicate: CardPredicate::creature(),
+                        max_total_mana_value: None,
+                        slots: Vec::new(),
                         max_mana_value: None,
                         min: 1,
                         max: EffectValue::Fixed(1),
@@ -2828,7 +2835,7 @@ fn little_bear() -> CardDefinition {
                 effects: vec![
                     Effect::untap(target()),
                     Effect::If {
-                        condition: Condition::TargetMatches(CardPredicate::subtype("Bear")),
+                        condition: Condition::target_matches(CardPredicate::subtype("Bear")),
                         then: vec![plus_one_counter(target())],
                         otherwise: vec![],
                     },
@@ -3278,7 +3285,7 @@ fn azog_morias_ruin() -> CardDefinition {
                         )],
                     },
                     Effect::If {
-                        condition: Condition::TargetControlledByYou,
+                        condition: Condition::target_controlled_by(Actor::You),
                         then: vec![Effect::draw_cards(1.into())],
                         otherwise: Vec::new(),
                     },
@@ -4080,14 +4087,7 @@ fn great_gilded_boat() -> CardDefinition {
                 intervening_if: None,
                 program: recruit().into(),
             }],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::crew(2)],
-                effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::This,
-                    Modification::BecomeCreature,
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(2)],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -5523,6 +5523,7 @@ fn the_queen_of_dale() -> CardDefinition {
                     nth: Some(1),
                     targets: SpellTargetFilter::Any,
                     cast_from: None,
+                    cast_outside_hand: false,
                 },
                 intervening_if: None,
                 program: recruit().into(),
@@ -6492,10 +6493,7 @@ fn hob_flashback_spell(
         PrintedCharacteristics {
             types: CardTypes::new([card_type]),
             spell_effects,
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse(flashback),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse(flashback))],
             text_box: text_box.into(),
             ..Default::default()
         },

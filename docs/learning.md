@@ -610,7 +610,13 @@ independent forward pass on its stored observation, with no backpropagation
 through game time. The game's result reaches the weights only as those numbers.
 
 Both losses train one shared encoder. The gradient norm is clipped to 0.267
-before each Adam step.
+before each Adam step. The Scene probe also tested `separate_critic_clip=True`,
+which gives the critic readout and the remaining parameters independent
+`max_grad_norm` limits. The shared encoder and `value_token` belong to the
+second group. When both groups reach the limit, the global post-clip norm is
+`sqrt(2) * max_grad_norm`. The probe found no strength advantage and kept
+global clipping for the screen. [Probe results](../experiments/reports/tla_scene_stabilized.md#probe-at-update-200)
+
 Step sizes depend on the absolute iteration $i$:
 
 $$\text{lr}_i = \mathrm{clip}(0.5\,/\,i^{1.1},\ 5\times10^{-6},\ 10^{-4}) \qquad \tau_i = 0.05\,/\,i^{0.3}$$

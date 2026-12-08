@@ -4,27 +4,30 @@ Compare joint self-play with uniform and 75%-newest expansion. At u600 the
 expansion stages last 100 updates each, followed by 200 shared joint updates.
 A separate u400 screen scales the four edges to 66, 133, 200 and 266. Blends
 take ten updates. The learner and its rate schedule never restart at an edge.
-
-Coordinate packed colab-g4-s8 training with the scheduler after merge. Run
-held-out evaluations on mini-r2. Job caps can be shortened to the live lease.
 """
 
+from collections.abc import Mapping
 from dataclasses import replace
 from decimal import Decimal
 from typing import Literal
 
 from etude.jobs import EvalJob, ExperimentState, TrainingJob
-from etude.report import Report
+from etude.report import Report, markdown_file
 
 from experiments.deck_schedule_eval import (
+    BASE_DEALS,
     CHECKPOINT_EVERY,
+    DEAL_SEEDS,
+    EXTRA_DEALS,
     POPULATIONS,
     SEEDS,
+    Deal,
     corpus_input,
     corpus_path,
     held_out_jobs,
     screen_report,
 )
+from manabot.eval.study_scores import Study, print_readout
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_cohort import MEDIUM
 from manabot.recipes.tla_trophy_pools import deck, read_playable_pools
@@ -136,4 +139,73 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 
 def report() -> Report:
-    return screen_report(POPULATIONS)
+    screen = screen_report(POPULATIONS)
+    *other_formats, tla = screen.evals
+    return screen.model_copy(
+        update={
+            "title": "Uniform set expansion pulls ahead after consolidation",
+            "summary": (
+                "Uniform expansion gained 4.19 points over joint training against "
+                "native-v4 at u600 (95% paired interval 2.92 to 5.50). "
+                "Direct head-to-heads remained within the uncertainty of an even match."
+            ),
+            "tier": "experiment",
+            "verdict": "deferred",
+            "tags": ("training", "curriculum", "multi-set"),
+            "revisit": (
+                "E3 set expansion: repeat the paired gain through consolidation.",
+                "Calibrate the gain with more training seeds and direct opponents.",
+            ),
+            "baseline": "joint-4set",
+            "clock": "updates",
+            "lead": tla.model_copy(
+                update={
+                    "caption": "TLA entered at u300. The u600 game-row point includes the extra deals."
+                }
+            ),
+            "body": markdown_file(
+                "reports/four_set_curriculum.md",
+                exclude=("Held-out trajectory",),
+                slots={"other-format-curves": tuple(other_formats)},
+            ),
+        }
+    )
+
+
+def _locate_deal(config: Mapping[str, object], _update: int) -> tuple[str, int]:
+    deal = Deal.model_validate(config)
+    index = deal.seed - DEAL_SEEDS[deal.population]
+    if deal != Deal(
+        population=deal.population,
+        seed=deal.seed,
+        first=2 * index,
+        second=2 * index + 1,
+    ):
+        raise ValueError(f"unexpected deal for {deal.population} index {index}")
+    return deal.population, index
+
+
+STUDY = Study(
+    label="E1",
+    experiment="four_set_curriculum_v2",
+    environment_prefix="deck-schedule-",
+    populations=POPULATIONS,
+    arms=ARMS,
+    seeds=SEEDS,
+    updates=range(CHECKPOINT_EVERY, DEFAULT_UPDATES + 1, CHECKPOINT_EVERY),
+    endpoint=DEFAULT_UPDATES,
+    base_deals=len(BASE_DEALS),
+    endpoint_deals=EXTRA_DEALS.stop,
+    locate_deal=_locate_deal,
+    contrasts={
+        "uniform-expanding − joint-4set": (-1, 1, 0),
+        "asymmetric-75-25 − joint-4set": (-1, 0, 1),
+        "uniform-expanding − asymmetric-75-25": (0, 1, -1),
+    },
+    consolidation_from=400,
+    wilson=True,
+)
+
+
+if __name__ == "__main__":
+    print_readout(STUDY, discover=True)

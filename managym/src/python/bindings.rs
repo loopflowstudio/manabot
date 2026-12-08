@@ -1717,6 +1717,14 @@ impl PyCard {
     fn set_put_into_graveyard_this_turn(&mut self, value: bool) {
         self.data.put_into_graveyard_this_turn = value;
     }
+    #[getter]
+    fn discarded_this_turn(&self) -> bool {
+        self.data.discarded_this_turn
+    }
+    #[setter]
+    fn set_discarded_this_turn(&mut self, value: bool) {
+        self.data.discarded_this_turn = value;
+    }
     /// Counters on the card off the battlefield, by kind name.
     #[getter]
     fn counters(&self) -> BTreeMap<String, i32> {
@@ -2030,6 +2038,8 @@ impl PyPermanent {
             EntryChoice::Color(c) => format!("color {c:?}"),
             EntryChoice::CreatureType(s) => format!("creature type {s}"),
             EntryChoice::CardName(s) => format!("card name {s}"),
+            EntryChoice::CardType(t) => format!("card type {t:?}"),
+            EntryChoice::BasicLandType(s) => format!("basic land type {s}"),
             EntryChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
             EntryChoice::Number(number) => format!("number {number}"),
             // Never projected here: see `chosen_permanents`.
@@ -2155,6 +2165,10 @@ impl PyPermanent {
     #[getter]
     fn attacked_this_turn(&self) -> bool {
         self.data.attacked_this_turn
+    }
+    #[getter]
+    fn kicked(&self) -> bool {
+        self.data.kicked
     }
     #[getter]
     fn entered_this_turn(&self) -> bool {
@@ -2629,6 +2643,10 @@ impl PyStackObject {
     #[setter]
     fn set_kicked(&mut self, value: bool) {
         self.data.kicked = value;
+    }
+    #[getter]
+    fn sneak_defender(&self) -> Option<i32> {
+        self.data.sneak_defender
     }
     #[getter(from_prepared)]
     fn prepared_origin(&self) -> bool {
@@ -4989,6 +5007,18 @@ fn card_definitions_json() -> PyResult<String> {
     serde_json::to_string(&definitions).map_err(|error| PyValueError::new_err(error.to_string()))
 }
 
+/// Stable digest of the referenced card, token, and emblem definitions.
+#[pyfunction]
+fn definitions_digest(names: &Bound<'_, PyAny>) -> PyResult<String> {
+    let names = names
+        .iter()?
+        .map(|name| name?.extract::<String>())
+        .collect::<PyResult<Vec<_>>>()?;
+    default_content_pack()
+        .definitions_digest_for(names.iter().map(String::as_str))
+        .map_err(|name| PyValueError::new_err(format!("unknown card definition: {name}")))
+}
+
 /// The stable token value the learning catalog uses for a Rust name
 /// (`"Effect::DealDamage"`, a field, or a printed category such as `"Ally"`).
 #[pyfunction]
@@ -5272,17 +5302,6 @@ fn authored_deck_keys(setup: &str) -> PyResult<Vec<String>> {
         .collect())
 }
 
-#[pyfunction]
-fn _decision_digest(py: Python<'_>, env: &PyEnv) -> PyResult<String> {
-    py.allow_threads(|| {
-        let env = env
-            .inner
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-        crate::agent::env::decision_digest(&env).map_err(map_agent_err)
-    })
-}
-
 #[pymodule]
 pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
@@ -5334,6 +5353,7 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(naming_catalog, m)?)?;
     m.add_class::<crate::cards::names::NameCandidate>()?;
     m.add_function(wrap_pyfunction!(card_definitions_json, m)?)?;
+    m.add_function(wrap_pyfunction!(definitions_digest, m)?)?;
     m.add_function(wrap_pyfunction!(reduce_card_capture_json, m)?)?;
     m.add_function(wrap_pyfunction!(catalog_token_value, m)?)?;
     m.add_function(wrap_pyfunction!(catalog_token_renames, m)?)?;
@@ -5392,7 +5412,6 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     super::policy_input_bindings::register(m)?;
     super::scene_input_bindings::register(m)?;
     // add_function also appends to __all__, which managym re-exports.
-    m.setattr("_decision_digest", wrap_pyfunction!(_decision_digest, m)?)?;
     m.setattr("_Scene", py.get_type_bound::<crate::Scene>())?;
     m.setattr("_scene", wrap_pyfunction!(_scene, m)?)?;
     m.setattr(

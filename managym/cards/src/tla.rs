@@ -811,6 +811,7 @@ fn airbender_ascension() -> CardDefinition {
                                 with_counter: None,
                                 entry_modifications: Vec::new(),
                                 linked: None,
+                                attacking_player: None,
                                 attach_to: None,
                             },
                         ],
@@ -1194,6 +1195,7 @@ fn avatar_destiny() -> CardDefinition {
                             with_counter: None,
                             entry_modifications: Vec::new(),
                             linked: None,
+                            attacking_player: None,
                             attach_to: None,
                         }],
                         vec![],
@@ -1271,7 +1273,11 @@ fn avatar_s_wrath() -> CardDefinition {
                         },
                     }],
                 },
-                Effect::OpponentsCastOnlyFromHand,
+                Effect::ApplyContinuous {
+                    affected: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                    modification: Modification::CastOnlyFromHand,
+                    duration: EffectDuration::UntilYourNextTurn,
+                },
                 Effect::exile(ObjectSelector::This),
             ],
             targeting: vec![TargetRequirement {
@@ -1870,7 +1876,7 @@ fn boomerang_basics() -> CardDefinition {
                     CardPredicate::nonland(),
                 ))),
                 Effect::if_you_do(vec![Effect::If {
-                    condition: Condition::TargetControlledByYou,
+                    condition: Condition::target_controlled_by(Actor::You),
                     then: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     otherwise: vec![],
                 }]),
@@ -2368,7 +2374,7 @@ fn cruel_administrator() -> CardDefinition {
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
                 on: EntryScope::This,
                 count: 1.into(),
-                condition: Some(Condition::AttackedThisTurn),
+                condition: Some(Condition::attacked_this_turn()),
                 kind: CounterKind::PlusOnePlusOne,
             }],
             abilities: vec![Ability::Triggered {
@@ -3021,7 +3027,7 @@ fn earth_rumble_wrestlers() -> CardDefinition {
                 .count(),
                 1,
             ),
-            Condition::LandEnteredThisTurn,
+            Condition::PermanentEnteredThisTurn(CardPredicate::land()),
         ]))
     };
 
@@ -3571,10 +3577,7 @@ fn fire_nation_attacks() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{4}{R}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::create_tokens("token.soldier", 2)],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{8}{R}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{8}{R}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -3647,7 +3650,7 @@ fn fire_nation_engineer() -> CardDefinition {
             // condition still holds as the ability resolves (CR 603.4).
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::another(TargetSpec::permanent_you_control(
                         creature_or_vehicle.clone(),
@@ -3689,7 +3692,7 @@ fn fire_nation_raider() -> CardDefinition {
                     subject: TriggerSubject::This,
                     per: managym_state::ability::Per::Object,
                 },
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![Effect::create_tokens("token.clue", 1)].into(),
             }],
             text_box: text_box.into(),
@@ -3757,14 +3760,7 @@ fn fire_nation_warship() -> CardDefinition {
                 condition: TriggerCondition::dies(TriggerSubject::This),
                 program: vec![Effect::create_tokens("token.clue", 1)].into(),
             }],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::crew(2)],
-                effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::This,
-                    Modification::BecomeCreature,
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(2)],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -5432,7 +5428,7 @@ fn joo_dee_one_of_many() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![
-                    Effect::Surveil { count: 1 },
+                    Effect::surveil(1),
                     Effect::create_token_copies(ObjectSelector::This, 1),
                     Effect::Sacrifice {
                         who: PlayerSelector::You,
@@ -5467,9 +5463,15 @@ fn june_bounty_hunter() -> CardDefinition {
             subtypes: vec!["Human".into(), "Mercenary".into()],
             power: Some(2),
             toughness: Some(2),
-            statics: vec![StaticAbility::CantBeBlockedIf(
-                Condition::this_turn_at_least(PlayerSelector::You, TurnCount::CardsDrawn, 2),
-            )],
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::CantBeBlocked,
+                unless: Some(Condition::not(Condition::this_turn_at_least(
+                    PlayerSelector::You,
+                    TurnCount::CardsDrawn,
+                    2,
+                ))),
+            })],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::Sacrifice(SacrificeCost {
                     count: 1,
@@ -6919,14 +6921,7 @@ fn phoenix_fleet_airship() -> CardDefinition {
                     8,
                 )),
             })],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::crew(1)],
-                effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::This,
-                    Modification::BecomeCreature,
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(1)],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -7522,10 +7517,7 @@ fn rockalanche() -> CardDefinition {
                 count: ObjectSelector::each_you_control(CardPredicate::subtype("Forest")).count(),
                 what: ObjectSelector::Target(TargetSpec::land_you_control()),
             }],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{5}{G}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{5}{G}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -7861,7 +7853,10 @@ fn secret_tunnel() -> CardDefinition {
             name: "Secret Tunnel".into(),
             types: CardTypes::new([CardType::Land]),
             subtypes: vec!["Cave".into()],
-            statics: vec![StaticAbility::CantBeBlockedIf(Condition::Always)],
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBeBlocked,
+            )],
             mana_abilities: vec![ManaAbility {
                 mana: Mana::parse("1"),
             }],
@@ -8069,7 +8064,7 @@ fn sold_out() -> CardDefinition {
             spell_effects: vec![
                 Effect::exile(ObjectSelector::Target(TargetSpec::creature())),
                 Effect::If {
-                    condition: Condition::TargetMatches(CardPredicate {
+                    condition: Condition::target_matches(CardPredicate {
                         dealt_damage_this_turn: true,
                         ..Default::default()
                     }),
@@ -8229,10 +8224,7 @@ fn solstice_revelations() -> CardDefinition {
                 )),
                 ..CastWindow::new(CastFrom::UntilNonland).free()
             })],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{6}{R}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{6}{R}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8856,14 +8848,7 @@ fn the_fire_nation_drill() -> CardDefinition {
                     )],
                     ..Default::default()
                 },
-                ActivatedAbilityDefinition {
-                    costs: vec![PaymentCost::crew(2)],
-                    effects: vec![Effect::until_end_of_turn(
-                        ObjectSelector::This,
-                        Modification::BecomeCreature,
-                    )],
-                    ..Default::default()
-                },
+                ActivatedAbilityDefinition::crew(2),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -9160,6 +9145,7 @@ fn the_legend_of_yangchen() -> CardDefinition {
                     nth: Some(2),
                     targets: SpellTargetFilter::Any,
                     cast_from: None,
+                    cast_outside_hand: false,
                 },
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
@@ -9460,13 +9446,19 @@ fn tiger_dillo() -> CardDefinition {
             subtypes: vec!["Cat".into(), "Armadillo".into()],
             power: Some(4),
             toughness: Some(3),
-            statics: vec![StaticAbility::CantAttackOrBlockUnlessYouControlAnother(
-                CardPredicate {
-                    min_power: Some(4),
-                    card_type: Some(CardType::Creature),
-                    ..Default::default()
-                },
-            )],
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::CantAttackOrBlock,
+                unless: Some(Condition::at_least(
+                    ObjectSelector::each_other_you_control(CardPredicate {
+                        min_power: Some(4),
+                        card_type: Some(CardType::Creature),
+                        ..Default::default()
+                    })
+                    .count(),
+                    1,
+                )),
+            })],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -9808,14 +9800,7 @@ fn tundra_tank() -> CardDefinition {
                     Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
                 )]),
             ],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::crew(1)],
-                effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::This,
-                    Modification::BecomeCreature,
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(1)],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -10293,14 +10278,7 @@ fn war_balloon() -> CardDefinition {
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Flying]),
             activated_abilities: vec![
-                ActivatedAbilityDefinition {
-                    costs: vec![PaymentCost::crew(3)],
-                    effects: vec![Effect::until_end_of_turn(
-                        ObjectSelector::This,
-                        Modification::BecomeCreature,
-                    )],
-                    ..Default::default()
-                },
+                ActivatedAbilityDefinition::crew(3),
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{1}"),
                     effects: vec![Effect::put_counters(
@@ -10702,6 +10680,7 @@ fn wolfbat() -> CardDefinition {
                         with_counter: Some(CounterKind::Finality.into()),
                         entry_modifications: Vec::new(),
                         linked: None,
+                        attacking_player: None,
                         attach_to: None,
                     }],
                     if_declined: vec![],
@@ -10732,7 +10711,7 @@ fn yip_yip() -> CardDefinition {
                     Modification::pump(2, 2),
                 ),
                 Effect::If {
-                    condition: Condition::TargetMatches(CardPredicate {
+                    condition: Condition::target_matches(CardPredicate {
                         subtype: Some("Ally".into()),
                         ..Default::default()
                     }),
@@ -10957,6 +10936,7 @@ fn zuko_conflicted() -> CardDefinition {
                                 with_counter: None,
                                 entry_modifications: Vec::new(),
                                 linked: None,
+                                attacking_player: None,
                                 attach_to: None,
                             },
                         ]),

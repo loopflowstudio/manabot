@@ -149,10 +149,7 @@ fn recoup() -> CardDefinition {
                 until: PlayDuration::ThisTurn,
                 terms: Box::new(PlayTerms::flashback(PlayCost::OwnManaCost)),
             }],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{3}{R}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{3}{R}"))],
             text_box: text_box.into(),
             ..Default::default()
         },

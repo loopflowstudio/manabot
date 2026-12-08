@@ -45,6 +45,7 @@ use managym::{
         mana::Color,
         payment::How,
         permanent::CounterKind,
+        permission::PlayKeyword,
         predicate::CardPredicate,
         stack_object::StackObject,
         zone::ZoneType,
@@ -1754,6 +1755,7 @@ fn villager_copying_at_night() -> (Scenario, PermanentId) {
             on: EntryCopyScope::This(managym_state::ability::ObjectClause::creature()),
             exceptions: vec![],
             additional_counters: None,
+            then: Vec::new(),
         });
     while s.action_space().kind == ActionSpaceKind::Modal {
         s.step_action(0); // spend the pool's mana for the generic part
@@ -4134,6 +4136,7 @@ fn returning_attacking_outside_combat_just_enters() {
                     with_counter: None,
                     entry_modifications: Vec::new(),
                     linked: None,
+                    attacking_player: None,
                     attach_to: None,
                 }],
             }]
@@ -4232,6 +4235,8 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
         may: false,
         from,
         predicate: CardPredicate::default(),
+        max_total_mana_value: None,
+        slots: Vec::new(),
         max_mana_value: None,
         min: 0,
         max: EffectValue::Fixed(1),
@@ -6862,9 +6867,8 @@ fn drogskol_infantry_disturbs_its_back_face_from_the_graveyard_only() {
     let card = move_from_library(&mut s, 0, "Drogskol Infantry", ZoneType::Hand);
     let has_disturb = |object: &managym::state::game_object::Object| {
         object
-            .statics
-            .iter()
-            .any(|ability| matches!(ability, StaticAbility::Disturb(_)))
+            .play_permissions()
+            .any(|play| play.keyword == Some(PlayKeyword::Disturb))
     };
     assert!(has_disturb(current_object(&s, card)));
     refresh(&mut s);
@@ -7024,9 +7028,12 @@ fn mirrorhall_mimic_copies_as_a_spirit_then_disturbs_into_ghastly_mimicry() {
 
     move_card(&mut s, mimic, ZoneType::Graveyard);
     assert_eq!(current_object(&s, mimic).name, "Mirrorhall Mimic");
-    let card = disturb_onto(&mut s, "Mirrorhall Mimic", ogre);
+    play::cast_profile(&mut s, mimic, SpellProfile::BackFace);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
     settle(&mut s);
-    assert_eq!(current_object(&s, card).name, "Ghastly Mimicry");
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+    assert_eq!(current_object(&s, mimic).name, "Ghastly Mimicry");
 
     s.advance_to_active_step(0, StepKind::Upkeep);
     settle(&mut s);

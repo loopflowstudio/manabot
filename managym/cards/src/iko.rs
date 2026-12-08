@@ -54,6 +54,8 @@ fn kinnan_bonder_prodigy() -> CardDefinition {
                     random: false,
                     from: ObjectSelector::LibraryTop(Box::new(5.into())),
                     predicate: CardPredicate::creature().and_not(CardPredicate::subtype("Human")),
+                    max_total_mana_value: None,
+                    slots: Vec::new(),
                     max_mana_value: None,
                     min: 0,
                     max: 1.into(),
@@ -114,6 +116,8 @@ fn fiend_artisan() -> CardDefinition {
                 effects: vec![Effect::SelectCards {
                     from: ObjectSelector::Zone(ZoneType::Library),
                     predicate: CardPredicate::creature(),
+                    max_total_mana_value: None,
+                    slots: Vec::new(),
                     max_mana_value: Some(Box::new(EffectValue::X)),
                     min: 0,
                     max: 1.into(),
@@ -212,7 +216,11 @@ fn drannith_magistrate() -> CardDefinition {
             subtypes: vec!["Human".into(), "Wizard".into()],
             power: Some(1),
             toughness: Some(3),
-            statics: vec![StaticAbility::OpponentsCastOnlyFromHand],
+            statics: vec![StaticAbility::PlayerHas {
+                who: Actor::Opponent,
+                modification: Box::new(Modification::CastOnlyFromHand),
+                condition: None,
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

@@ -50,7 +50,7 @@ pub enum How {
 }
 
 /// The part of the cost an object paid.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Toward {
     /// The spell's or ability's own stated cost.
     Printed,
@@ -78,6 +78,8 @@ pub enum Toward {
     GraveyardExile,
     /// The creature tapped to teamwork (CR 702.194a).
     Teamwork,
+    /// The tapped creature returned to hand to web-sling (CR 702.188a).
+    WebSlinging,
 }
 
 /// An object that paid part of a cost instead of, or beside, mana. `object`
@@ -111,12 +113,16 @@ struct Paid {
     contributions: Vec<Contribution>,
     #[serde(skip_serializing_if = "crate::is_zero")]
     life: u32,
+    /// The play permission whose keyword cost paid for the cast (mayhem).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cast_with: Option<crate::permission::PlayKeyword>,
 }
 
 static NOTHING: Paid = Paid {
     mana: Vec::new(),
     contributions: Vec::new(),
     life: 0,
+    cast_with: None,
 };
 
 /// What one payment spent: one entry per unit of mana in spend order, the
@@ -156,6 +162,7 @@ impl PaymentReceipt {
             mana,
             contributions,
             life: _,
+            cast_with: _,
         } = paid;
         for SpentMana {
             color: _,
@@ -193,17 +200,37 @@ impl PaymentReceipt {
     }
 
     /// CR 707.10: a spell copy carries the original's contributing objects
-    /// but was never cast with the original's mana.
+    /// and whether its mayhem cost was paid, but was never cast, so it keeps
+    /// neither the original's mana nor its web-slinging payment.
     pub fn without_mana(&self) -> Self {
-        if self.mana().is_empty() {
-            return self.clone();
-        }
         let mut receipt = Self::default();
-        for paid in self.contributions() {
+        for paid in self
+            .contributions()
+            .iter()
+            .filter(|paid| paid.toward != Toward::WebSlinging)
+        {
             receipt.contribute(paid.object, paid.how, paid.toward);
         }
         receipt.pay_life(self.life());
+        if let Some(keyword) = self.paid().cast_with {
+            receipt.cast_with(keyword);
+        }
         receipt
+    }
+
+    /// Record that the cast was paid with `keyword`'s cost (CR 118.9).
+    pub fn cast_with(&mut self, keyword: crate::permission::PlayKeyword) {
+        Arc::make_mut(self.0.get_or_insert_with(Default::default)).cast_with = Some(keyword);
+    }
+
+    /// The keyword whose cost paid for the cast, if any.
+    pub fn cast_keyword(&self) -> Option<crate::permission::PlayKeyword> {
+        self.paid().cast_with
+    }
+
+    /// Whether the spell was cast paying `keyword`'s cost.
+    pub fn was_cast_with(&self, keyword: crate::permission::PlayKeyword) -> bool {
+        self.paid().cast_with == Some(keyword)
     }
 
     /// Append the units one spending choice committed.
@@ -227,6 +254,13 @@ impl PaymentReceipt {
             .iter()
             .filter(move |paid| paid.how == how && paid.toward == toward)
             .map(|paid| paid.object)
+    }
+
+    /// Whether any object paid toward `toward`.
+    pub fn paid_toward(&self, toward: Toward) -> bool {
+        self.contributions()
+            .iter()
+            .any(|paid| paid.toward == toward)
     }
 
     /// The objects that paid by being `how`, toward any part of the cost, in

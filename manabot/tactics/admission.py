@@ -1,10 +1,7 @@
 """Store proof-backed positions and bind scoring to their admitted identities."""
 
-from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
-from functools import cache
-import json
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
@@ -84,29 +81,6 @@ def require_position_path(root: Path, path: Path, position: Position) -> None:
         raise ValueError(f"{position.key} belongs at {expected}")
 
 
-@cache
-def _definition_digests() -> dict[str, dict[str, str]]:
-    definitions = json.loads(managym.card_definitions_json())
-    rows = managym.content_pool(managym.WORLD_SETUP)["definitions"]
-    back_faces = {
-        row["registry_name"]: definitions[row["card_def_id"]]
-        for row in rows
-        if row.get("kind") == "back_face"
-    }
-    by_reference: dict[str, dict[str, str]] = defaultdict(dict)
-    for row in rows:
-        definition = definitions[row["card_def_id"]]
-        name = row["registry_name"]
-        key = row["key"] or name
-        back_face = definition.get("back_face")
-        digest = canonical_sha256(
-            [definition, back_faces[back_face]] if back_face else [definition]
-        )
-        by_reference[name][key] = digest
-        by_reference[key][key] = digest
-    return by_reference
-
-
 def position_digest(position: Position) -> str:
     """Bind the position to both decks and the extra definitions it names."""
     record = position.model_dump(mode="json")
@@ -143,12 +117,7 @@ def position_digest(position: Position) -> str:
         for field in ("card", "attacker")
         if choice.get(field) is not None
     )
-    catalog = _definition_digests()
-    definitions = {
-        key: digest
-        for reference in references
-        for key, digest in catalog.get(reference, {}).items()
-    }
+    definitions = managym.definitions_digest(references)
     return canonical_sha256({"position": record, "definitions": definitions})
 
 

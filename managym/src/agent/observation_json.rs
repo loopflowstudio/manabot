@@ -219,6 +219,9 @@ impl Serialize for CardJson<'_> {
         if !value.counters.is_empty() {
             map.serialize_entry("counters", &value.counters)?;
         }
+        if value.discarded_this_turn {
+            map.serialize_entry("discarded_this_turn", &true)?;
+        }
         if value.face_down {
             map.serialize_entry("face_down", &true)?;
         }
@@ -415,6 +418,9 @@ impl Serialize for StackObjectJson<'_> {
         }
         if value.kicked {
             map.serialize_entry("kicked", &true)?;
+        }
+        if let Some(defender) = value.sneak_defender {
+            map.serialize_entry("sneak_defender", &defender)?;
         }
         map.serialize_entry("kind", &(value.kind as i32))?;
         map.serialize_entry("source_card_registry_key", &value.source_card_registry_key)?;
@@ -967,6 +973,9 @@ pub(super) struct WireCardData {
     /// (`TurnState::graveyard_arrivals`); policy input v11.
     #[serde(default)]
     pub put_into_graveyard_this_turn: bool,
+    /// A graveyard card discarded there this turn (`TurnState::graveyard_arrivals`).
+    #[serde(default)]
+    pub discarded_this_turn: bool,
     /// Counters on the card off the battlefield, by kind name.
     #[serde(default)]
     pub counters: BTreeMap<String, i32>,
@@ -1099,6 +1108,8 @@ pub(super) struct WirePermanentData {
     pub entered_this_turn: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub attacked_this_turn: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub kicked: bool,
     /// Continuous effects on this permanent, in timestamp order; the
     /// effective values above already apply them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1161,6 +1172,8 @@ pub(super) struct WireStackObjectData {
     #[serde(default)]
     pub kicked: bool,
     #[serde(default)]
+    pub sneak_defender: Option<i32>,
+    #[serde(default)]
     pub from_prepared: bool,
     #[serde(default)]
     pub flashback: bool,
@@ -1189,6 +1202,7 @@ impl From<WireCardData> for CardData {
             x: w.x,
             from_battlefield_this_turn: w.from_battlefield_this_turn,
             put_into_graveyard_this_turn: w.put_into_graveyard_this_turn,
+            discarded_this_turn: w.discarded_this_turn,
             counters: w.counters,
             characteristics: CharacteristicsData {
                 name: w.name,
@@ -1263,6 +1277,7 @@ impl From<WirePermanentData> for PermanentData {
             used_abilities: w.used_abilities,
             entered_this_turn: w.entered_this_turn,
             attacked_this_turn: w.attacked_this_turn,
+            kicked: w.kicked,
             dealt_damage_this_turn: w.dealt_damage_this_turn,
             effects: w.effects,
             timestamp: w.timestamp,
@@ -1296,6 +1311,7 @@ impl PermanentData {
             x: None,
             from_battlefield_this_turn: false,
             put_into_graveyard_this_turn: false,
+            discarded_this_turn: false,
             counters: BTreeMap::new(),
             characteristics: self.characteristics.clone(),
         })
@@ -1353,6 +1369,7 @@ impl Serialize for PermanentData {
             used_abilities: self.used_abilities.clone(),
             entered_this_turn: self.entered_this_turn,
             attacked_this_turn: self.attacked_this_turn,
+            kicked: self.kicked,
             dealt_damage_this_turn: self.dealt_damage_this_turn,
             effects: self.effects.clone(),
             timestamp: self.timestamp,
@@ -1386,6 +1403,7 @@ impl From<WireStackObjectData> for StackObjectData {
             x: w.x,
             granted_keywords: w.granted_keywords,
             kicked: w.kicked,
+            sneak_defender: w.sneak_defender,
             from_prepared: w.from_prepared,
             flashback: w.flashback,
             spell: w.card.map(|mut card| {
@@ -1430,6 +1448,7 @@ impl SpellData {
             x: self.has_announced_x.then_some(x),
             from_battlefield_this_turn: false,
             put_into_graveyard_this_turn: false,
+            discarded_this_turn: false,
             counters: BTreeMap::new(),
             characteristics: self.characteristics.clone(),
         }

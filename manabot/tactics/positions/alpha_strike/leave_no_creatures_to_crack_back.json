@@ -35,6 +35,7 @@
     {"kind": "pass"}, {"kind": "pass"},
     {"kind": "play_land", "card": "Plains"},
     {"kind": "cast", "card": "Earth Kingdom Soldier"},
+    {"kind": "pay"},
     {"kind": "target", "side": "hero", "card": "First-Time Flyer"},
     {"kind": "target", "side": "hero", "card": "Earth Kingdom Soldier"},
     {"kind": "attack", "card": "First-Time Flyer"}

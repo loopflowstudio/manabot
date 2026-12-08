@@ -613,12 +613,14 @@ impl Game {
                     game.state.turn.record_attack(object);
                     game.state.turn_history_mut(controller).attacked = true;
                 }
-                if card.entered_this_turn
-                    && content
+                if card.entered_this_turn {
+                    game.state.record_entered(object, controller);
+                    if content
                         .definition(game.state[object].definition_id)
                         .is_some_and(|definition| definition.printed.types.is_land())
-                {
-                    game.state.turn_history_mut(controller).land_entered = true;
+                    {
+                        game.state.turn_history_mut(controller).land_entered = true;
+                    }
                 }
                 Some(id)
             } else {
@@ -1443,7 +1445,13 @@ impl Game {
                     .attackers_to_declare = eligible;
                 self.state
                     .next_declarer(DeclarationKind::Attackers)
-                    .map(|attacker| self.declare_attacker_action_space(viewer, attacker))
+                    .map(|attacker| {
+                        self.declare_attacker_action_space(
+                            viewer,
+                            attacker,
+                            &mut Default::default(),
+                        )
+                    })
             }
             "declareBlockers" => {
                 if self.active_player() == viewer
@@ -1535,6 +1543,8 @@ impl Game {
                             look: None,
                             candidates: looked,
                             selected: Vec::new(),
+                            max_total_mana_value: None,
+                            slots: None,
                             min,
                             max,
                             may: false,

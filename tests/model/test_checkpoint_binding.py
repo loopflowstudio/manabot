@@ -473,29 +473,64 @@ def test_new_token_name_text_starts_from_its_old_spelling() -> None:
 
 @pytest.mark.parametrize("learned_successor", [False, True])
 @pytest.mark.parametrize(
-    ("kind", "before", "after"),
+    ("kind", "predecessors", "after"),
     [
-        ("variant", "PlayWindow::ThisTurn", "PlayDuration::ThisTurn"),
-        ("text", "cascade mana value limit", "spell mana value limit"),
-        ("variant", "EffectValue::CardsInHand", "PlayerQuantity::CardsInHand"),
-        ("variant", "EffectValue::SpellsCastThisTurn", "EffectValue::TurnHistory"),
+        ("variant", ("PlayWindow::ThisTurn",), "PlayDuration::ThisTurn"),
+        ("text", ("cascade mana value limit",), "spell mana value limit"),
+        ("variant", ("EffectValue::CardsInHand",), "PlayerQuantity::CardsInHand"),
+        ("variant", ("EffectValue::SpellsCastThisTurn",), "EffectValue::TurnHistory"),
+        ("variant", ("StaticAbility::Flashback",), "PlayKeyword::Flashback"),
+        ("variant", ("StaticAbility::Disturb",), "PlayKeyword::Disturb"),
+        ("variant", ("StaticAbility::Mayhem",), "PlayKeyword::Mayhem"),
+        (
+            "variant",
+            ("StaticAbility::PlayersCantGainLife",),
+            "Modification::CantGainLife",
+        ),
+        (
+            "variant",
+            ("StaticAbility::CantLoseAndOpponentsCantWin",),
+            "Modification::CantLoseAndOpponentsCantWin",
+        ),
+        ("variant", ("ProhibitedAction::CastSource",), "StaticAbility::CastOnlyIf"),
+        (
+            "variant",
+            ("ProhibitedAction::CastOrActivateNonmana",),
+            "Modification::CantCastOrActivateNonmana",
+        ),
+        (
+            "variant",
+            ("Effect::OpponentsCastOnlyFromHand",),
+            "Modification::CastOnlyFromHand",
+        ),
+        (
+            "variant",
+            (
+                "StaticAbility::OpponentsCastOnlyFromHand",
+                "Effect::OpponentsCastOnlyFromHand",
+            ),
+            "Modification::CastOnlyFromHand",
+        ),
     ],
 )
 def test_program_rename_preserves_learned_vectors(
-    kind: str, before: str, after: str, learned_successor: bool
+    kind: str, predecessors: tuple[str, ...], after: str, learned_successor: bool
 ) -> None:
-    old_key = catalog_key(TOKEN_KINDS[kind], before)
+    # Store predecessors in reverse priority so writer order cannot choose the live row.
+    learned = [catalog_key(TOKEN_KINDS[kind], name) for name in reversed(predecessors)]
     live_key = catalog_key(TOKEN_KINDS[kind], after)
-    learned_keys = [old_key, live_key] if learned_successor else [old_key]
-    writer = token_program(learned_keys)
+    if learned_successor:
+        learned.append(live_key)
+    writer = token_program(learned)
     running = token_program([live_key])
-    weights = np.arange(2 * (len(learned_keys) + 1), dtype=np.float32).reshape(-1, 2)
+    weights = np.arange(2 * (len(learned) + 1), dtype=np.float32).reshape(-1, 2)
     rows, report = rebind_program_tokens(len(weights), writer, running, 2, {0: 0})
-    table = rows.weights(weights)
 
-    np.testing.assert_array_equal(table[1], weights[2 if learned_successor else 1])
-    np.testing.assert_array_equal(table[running["tokens"][0]], weights[1:])
-    assert report.retired_keys == int(learned_successor)
+    assert rows.sources[1] == len(learned)
+    np.testing.assert_array_equal(
+        rows.weights(weights)[running["tokens"][0]], weights[1:]
+    )
+    assert report.retired_keys == len(learned) - 1
     assert report.renamed_keys == int(not learned_successor)
 
 
@@ -574,19 +609,26 @@ def test_champion_checkpoint_token_vocabulary_binds() -> None:
         "tokens": np.empty((0, 0), dtype=np.int64),
         "lengths": np.empty(0, dtype=np.int64),
     }
-    running = {
-        key: catalog.buffers[key]
-        for key in ("record_token_keys", "record_token_rows", "tokens", "lengths")
-    }
-    # The bind is the assertion: it raises on a key the ledger does not
-    # classify and on two learned rows reaching one runtime row.
-    rebind_program_tokens(
+    running = {key: catalog.buffers[key] for key in saved}
+    rows, _ = rebind_program_tokens(
         len(token_keys) + 1,
         saved,
         running,
         catalog.embedding_rows,
         {},
     )
+
+    for writer_name, running_name in [
+        ("Condition::Always", "Condition::Always"),
+        ("StaticAbility::Flashback", "PlayKeyword::Flashback"),
+    ]:
+        old_key = catalog_key(TOKEN_KINDS["variant"], writer_name)
+        live_key = catalog_key(TOKEN_KINDS["variant"], running_name)
+        learned_row = saved["record_token_rows"][token_keys == old_key].item()
+        live_row = running["record_token_rows"][
+            running["record_token_keys"] == live_key
+        ].item()
+        assert rows.sources[live_row] == learned_row
 
     # Record names can share token rows. The fixture only records their keys.
     missing = set(writer["record_name_keys"]).difference(

@@ -395,6 +395,14 @@ pub struct CastChoices {
     /// The optional additional cost (kicker, or a waterbend additional cost)
     /// is paid (CR 702.33).
     pub kicked: bool,
+    /// Web-slinging (CR 702.188a) chosen (`Some(true)`) or declined, once
+    /// asked. It is its own alternative cost, so it composes with kicker
+    /// and the other additional costs (CR 118.9d).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub web_slinging: Option<bool>,
+    /// The current or accepted web-slinging cost in announcement order.
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub web_slinging_index: usize,
     /// The announced value of X (CR 107.3, 601.2b).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub x: u8,
@@ -603,6 +611,14 @@ pub enum PendingChoice {
         #[serde(flatten)]
         cast: CastChoices,
     },
+    /// Use a temporary alternative cost before announcing X or kicker.
+    FreeCastChoice {
+        player: PlayerId,
+        #[serde(rename = "card")]
+        object: ObjectId,
+        #[serde(flatten)]
+        cast: CastChoices,
+    },
     /// "You may pay the kicker cost" (CR 601.2b) — asked before targeting.
     KickerChoice {
         player: PlayerId,
@@ -669,6 +685,7 @@ impl PendingChoice {
             Self::Pay { player, .. }
             | Self::AnnounceX { player, .. }
             | Self::AnnounceHybrid { player, .. }
+            | Self::FreeCastChoice { player, .. }
             | Self::KickerChoice { player, .. }
             | Self::AdditionalCost { player, .. }
             | Self::ActivationX { player, .. }
@@ -1493,6 +1510,7 @@ impl Game {
 
 #[derive(Debug)]
 pub struct Game {
+    pub(crate) pool_history_reads: super::history_reads::HistoryReads,
     /// Private counters allocated only when enabled. Search clones omit them;
     /// rollback snapshots preserve them. Never hashed or exposed to policies.
     pub(crate) statistics: Option<Box<crate::flow::statistics::Statistics>>,
@@ -1584,6 +1602,7 @@ impl Clone for Game {
     fn clone(&self) -> Self {
         Self {
             state: self.state.clone(),
+            pool_history_reads: self.pool_history_reads,
             derived: RefCell::new(self.derived.borrow().clone()),
             payment_cache: self.payment_cache.clone(),
             staged_announced: Default::default(),

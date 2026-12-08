@@ -466,6 +466,51 @@ fn ramos_counts_colors_only_after_the_spell_is_paid_for() {
 }
 
 #[test]
+fn teferis_protection_competes_with_damage_doubling_after_exiling_itself() {
+    use crate::support::{
+        inspect::{mode_labels, top_spell},
+        play::{choose_mode, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Teferi's Protection", "Twinflame Tyrant", "Aardvark Sloth"]);
+    cast(&mut s, "Teferi's Protection");
+    spend_colorless(&mut s);
+    let spell = top_spell(&s).object;
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+    let protection = s
+        .game()
+        .player_effects(PlayerId(0))
+        .find(|effect| effect.modification == Modification::ProtectionFromEverything)
+        .unwrap();
+    assert_eq!(protection.source_object, Some(spell));
+
+    let sloth = s.force_permanent_on_battlefield(1, "Aardvark Sloth");
+    s.force_permanent_on_battlefield(1, "Twinflame Tyrant");
+    clear_summoning_sickness(&mut s, sloth);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, sloth);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    let labels = mode_labels(&s);
+    assert_eq!(labels.len(), 2);
+    for label in [
+        "Teferi's Protection: Prevent all damage",
+        "Twinflame Tyrant: Double the damage",
+    ] {
+        let mut branch = s.clone();
+        choose_mode(
+            &mut branch,
+            labels.iter().position(|offer| offer == label).unwrap(),
+        );
+        branch.advance_to_step(StepKind::EndOfCombat);
+        branch.assert_life(0, 20);
+        branch.assert_life(1, 20);
+    }
+}
+
+#[test]
 fn teferis_protection_locks_life_without_preventing_unpreventable_combat_damage() {
     use crate::support::play::enter_and_settle;
     use managym::flow::event::GameEvent;

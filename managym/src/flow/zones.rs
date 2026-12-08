@@ -35,7 +35,7 @@ use crate::{
         permanent::CounterKind,
         permanent::EntryChoice,
         permanent::{Permanent, SpellEntry},
-        predicate::CardPredicate,
+        predicate::{CardPredicate, GraveyardArrival},
         stack_object::{CopiableSpell, SpellLki, SpellOnStack, StackObject},
         zone::ZoneType,
     },
@@ -760,6 +760,16 @@ impl Game {
     /// Allocate a newly created token or spell copy outside every zone.
     /// All companion stores grow here, in the same creation order.
     pub(super) fn add_object(&mut self, object: Object) -> ObjectId {
+        if self.state.disclosure.is_open() {
+            let (definition, printed) = object.retained_definition();
+            use super::history_reads::HistoryReads;
+            let reads = if definition == CardDefId::ANONYMOUS {
+                HistoryReads::program(printed)
+            } else {
+                HistoryReads::definition(definition)
+            };
+            self.pool_history_reads.include(reads);
+        }
         self.state.objects.push(object);
         self.state.object_to_permanent.push(None);
         self.state.zones.allocate()
@@ -820,6 +830,29 @@ impl Game {
             controller,
             [Affected::Object(source)],
             Modification::Harnessed,
+            EffectDuration::Indefinite,
+        );
+    }
+
+    /// CR 701.60a, 701.60c: a suspected permanent has menace and can't block,
+    /// both as Layer 6 effects from when it became suspected. Suspecting one
+    /// already suspected does nothing (CR 701.60b).
+    pub(super) fn suspect(&mut self, id: PermanentId) {
+        let permanent = self.live_permanent(id);
+        let (source, controller) = (permanent.object, permanent.controller);
+        let suspected = self
+            .state
+            .effects
+            .on(source)
+            .any(|effect| effect.modification == Modification::Suspected);
+        if suspected {
+            return;
+        }
+        self.apply_continuous(
+            None,
+            controller,
+            [Affected::Object(source)],
+            Modification::Suspected,
             EffectDuration::Indefinite,
         );
     }
@@ -1439,6 +1472,9 @@ impl Game {
                     payment: self.state[spell.object]
                         .is_card()
                         .then(|| lki.spent.clone()),
+                    cast_from: self.state[spell.object]
+                        .is_card()
+                        .then_some(spell.cast_from),
                 });
                 let object = spell.object;
                 self.retain_departed_spell(spell);
@@ -1511,9 +1547,10 @@ impl Game {
                 .or_default() += 1;
         }
         if to_zone == ZoneType::Graveyard {
-            self.state
-                .turn
-                .record_graveyard_arrival(object_id, old_zone == Some(ZoneType::Battlefield));
+            self.state.turn.record_graveyard_arrival(
+                object_id,
+                GraveyardArrival::from_move(old_zone, entry.discard.is_some()),
+            );
         }
         if to_zone == ZoneType::Exile && entry_face_down {
             self.state
@@ -1637,7 +1674,7 @@ impl Game {
             if to_zone == ZoneType::Graveyard {
                 self.state
                     .turn
-                    .record_graveyard_arrival(object, old_zone == Some(ZoneType::Battlefield));
+                    .record_graveyard_arrival(object, GraveyardArrival::from_move(old_zone, false));
                 // CR 713.8: a second physical card arrives, with no second
                 // permanent departing. The primary move represents both in
                 // the public event history.
@@ -2029,6 +2066,7 @@ impl Game {
             controller: spell.controller,
             profile: spell.profile,
             mana_value: object.mana_value_with_x(spell.x),
+            cast_from: spell.cast_from,
             spent: spell.spent.clone(),
             colors: object.colors(),
             targets: spell.targets.clone(),
@@ -2124,6 +2162,7 @@ mod tests {
         let operation = Operation::Spell {
             object: hand_object,
             cast: CastChoices::default(),
+            next_spell_costs: Vec::new(),
         };
         let cost_err = game.cost_components(player, &operation).unwrap_err();
         assert_eq!(cost_err.0, expected);

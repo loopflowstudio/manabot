@@ -1,6 +1,7 @@
 //! Marvel Super Heroes.
 use std::sync::Arc;
 
+use managym_cards_shared::gain_land;
 use managym_state::{
     ability::{
         Ability, AbilityTarget, Actor, Aggregate, ArithmeticOp, AttackSize, AttackedKind, CastFrom,
@@ -154,38 +155,6 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     .chain(events_cards())
     .chain(composing_cards())
     .collect()
-}
-
-/// A land of the MSH-01 cycle: enters tapped, gains 1 life on entering and
-/// taps for either of two colors.
-fn gain_land(
-    key: &'static str,
-    scryfall_id: &'static str,
-    name: &str,
-    colors: [&str; 2],
-) -> CardDefinition {
-    let text_box = format!(
-        "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{{T}}: Add {{{}}} or {{{}}}.",
-        colors[0], colors[1]
-    );
-    CardDefinition {
-        key,
-        scryfall_id,
-        printed: PrintedCharacteristics {
-            name: name.into(),
-            types: CardTypes::new([CardType::Land]),
-            abilities: vec![Ability::enters(vec![Effect::gain_life(1)])],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::source(How::Tapped)],
-                effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
-                ..Default::default()
-            }],
-            replacement_effects: vec![ReplacementEffect::enters_tapped()],
-            text_box: text_box.into(),
-            ..Default::default()
-        },
-        ..Default::default()
-    }
 }
 
 fn gain_lands() -> Vec<CardDefinition> {
@@ -417,6 +386,7 @@ fn baxter_building() -> CardDefinition {
                         amount: 4.into(),
                         colors: [Color::White, Color::Blue, Color::Black, Color::Red, Color::Green]
                             .into(),
+                        restriction: None,
                     }],
                     ..Default::default()
                 },
@@ -488,7 +458,7 @@ fn surveillance_room() -> CardDefinition {
             name: "Surveillance Room".into(),
             types: CardTypes::new([CardType::Land]),
             mana_abilities: vec![colorless_mana_ability()],
-            abilities: vec![Ability::enters(vec![Effect::Surveil { count: 1 }])],
+            abilities: vec![Ability::enters(vec![Effect::surveil(1)])],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
                 costs: vec![PaymentCost::source(How::Tapped)],
@@ -520,7 +490,7 @@ fn dependable_quinjet() -> CardDefinition {
                     effects: vec![Effect::any_color_mana()],
                     ..Default::default()
                 },
-                crew_ability(4),
+                ActivatedAbilityDefinition::crew(4),
             ],
             text_box: "Flying\n{T}: Add one mana of any color.\nCrew 4 (Tap any number of creatures you control with total power 4 or more: This Vehicle becomes an artifact creature until end of turn.)".into(),
             ..Default::default()
@@ -545,21 +515,10 @@ fn shield_helicarrier() -> CardDefinition {
                 "token.soldier_1_1_w",
                 2,
             )])],
-            activated_abilities: vec![crew_ability(6)],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(6)],
             text_box: "Flying\nWhen this Vehicle enters, create two 1/1 white Soldier creature tokens.\nCrew 6 (Tap any number of creatures you control with total power 6 or more: This Vehicle becomes an artifact creature until end of turn.)".into(),
             ..Default::default()
         },
-        ..Default::default()
-    }
-}
-
-fn crew_ability(power: i32) -> ActivatedAbilityDefinition {
-    ActivatedAbilityDefinition {
-        costs: vec![PaymentCost::crew(power)],
-        effects: vec![Effect::until_end_of_turn(
-            ObjectSelector::This,
-            Modification::BecomeCreature,
-        )],
         ..Default::default()
     }
 }
@@ -1059,11 +1018,11 @@ fn power_ups_with_other_abilities() -> Vec<CardDefinition> {
                 text: "Stature can't be blocked if her power is 1 or less.\nPower-up — {X}{U}{U}: Put X +1/+1 counters on Stature. (Activate each power-up ability only once. Reduce the cost by her mana cost if she entered this turn.)",
             },
             vec![],
-            vec![StaticAbility::CantBeBlockedIf(Condition::compare(
-                power(),
-                CompareOp::Le,
-                1,
-            ))],
+            vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::CantBeBlocked,
+                unless: Some(Condition::not(Condition::compare(power(), CompareOp::Le, 1))),
+            })],
         ),
     ]
 }
@@ -1556,6 +1515,8 @@ fn tony_stark() -> CardDefinition {
         random: false,
         from: ObjectSelector::LibraryTop(Box::new(4.into())),
         predicate: artifact(),
+        max_total_mana_value: None,
+        slots: Vec::new(),
         max_mana_value: None,
         min: 0,
         max: 1.into(),
@@ -1580,6 +1541,8 @@ fn tony_stark() -> CardDefinition {
             random: false,
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: artifact(),
+            max_total_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             min: 0,
             max: 1.into(),
@@ -2271,7 +2234,7 @@ fn super_adaptoid() -> CardDefinition {
     };
     let copy = |keyword: Keyword| Effect::If {
         condition: Condition::AllOf(vec![
-            Condition::TargetMatches(CardPredicate::keyword(keyword)),
+            Condition::target_matches(CardPredicate::keyword(keyword)),
             Condition::Not(Box::new(Condition::SourceMatches(CardPredicate::keyword(
                 keyword,
             )))),
@@ -2835,7 +2798,7 @@ fn hour_of_defeat() -> CardDefinition {
             creature.clone(),
             vec![
                 Effect::destroy(ObjectSelector::Target(creature)),
-                Effect::Surveil { count: 1 },
+                Effect::surveil(1),
             ],
         )],
     )
@@ -3001,7 +2964,10 @@ fn ghost_spectral_saboteur() -> CardDefinition {
         (2, 2),
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Flash]),
-            statics: vec![StaticAbility::CantBeBlockedIf(Condition::Always)],
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBeBlocked,
+            )],
             text_box: "Flash\nIntangibility — Ghost can't be blocked.".into(),
             ..Default::default()
         },
@@ -3181,10 +3147,11 @@ fn wakandan_royal_guard() -> CardDefinition {
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(target.clone()),
                     effects: vec![Effect::If {
-                        condition: Condition::AllOf(vec![
-                            Condition::TargetMatches(hero()),
-                            Condition::not(Condition::TargetIsSource),
-                        ]),
+                        condition: Condition::TargetMatches {
+                            whose: Whose::ANY,
+                            another: true,
+                            predicate: hero(),
+                        },
                         then: vec![Effect::put_counters(
                             ObjectSelector::Target(target.clone()),
                             CounterKind::PlusOnePlusOne,
@@ -3327,12 +3294,7 @@ fn madame_hydra() -> CardDefinition {
         (2, 3),
         PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Casts {
-                    owner: Default::default(),
-                    who: Actor::You,
-                    predicate: CardPredicate::subtype("Villain"),
-                    nth: None,
-                    targets: managym_state::ability::SpellTargetFilter::Any, cast_from: None, },
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::subtype("Villain")),
                 intervening_if: None,
                 program: vec![Effect::create_tokens("token.villain", 1)].into(),
             }],
@@ -3517,12 +3479,7 @@ fn quake_agent_of_shield() -> CardDefinition {
         (3, 3),
         PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Casts {
-                    owner: Default::default(),
-                    who: Actor::You,
-                    predicate: CardPredicate::noncreature(),
-                    nth: None,
-                    targets: managym_state::ability::SpellTargetFilter::Any, cast_from: None, },
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 intervening_if: None,
                 program: vec![on_target(
                     target.clone(),
@@ -4227,6 +4184,7 @@ fn the_thing_ben_grimm() -> CardDefinition {
                     source: TriggerSubject::you_control(hero()),
                     to: managym_state::ability::DamageRecipientFilter::Player(Actor::AnyPlayer),
                     per: Per::Batch,
+                    min_amount: None,
                 },
                 intervening_if: None,
                 program: vec![Effect::put_counters(
@@ -5298,6 +5256,7 @@ fn casts_spell_targeting_your_creature() -> TriggerCondition {
             permanent: Some(TriggerSubject::you_control(CardPredicate::creature())),
         },
         cast_from: None,
+        cast_outside_hand: false,
     }
 }
 
@@ -5731,6 +5690,8 @@ fn black_widow_super_spy() -> CardDefinition {
                         Effect::SelectCards {
                             from: ObjectSelector::This,
                             predicate: CardPredicate::default(),
+                            max_total_mana_value: None,
+                            slots: Vec::new(),
                             max_mana_value: None,
                             min: 1,
                             max: 1.into(),
@@ -5848,6 +5809,8 @@ fn cloak_and_dagger_entwined() -> CardDefinition {
                     may: true,
                     distinct_names: false,
                     random: false,
+                    max_total_mana_value: None,
+                    slots: Vec::new(),
                     max_mana_value: None,
                 },
             ])],
@@ -6221,7 +6184,7 @@ fn avengers_assemble() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
                 intervening_if: Some(Condition::AnyOf(vec![
-                    Condition::AttackedWithThisTurn(hero()),
+                    Condition::AttackedThisTurn(hero()),
                     Condition::PermanentEnteredThisTurn(hero()),
                 ])),
                 program: vec![Effect::draw_cards(1.into())].into(),
@@ -6764,7 +6727,7 @@ fn aim_synthoids() -> CardDefinition {
         (1, 3),
         PrintedCharacteristics {
             types: CardTypes::new([CardType::Artifact]),
-            abilities: vec![Ability::enters(vec![Effect::Surveil { count: 2 }])],
+            abilities: vec![Ability::enters(vec![Effect::surveil(2)])],
             text_box: "When this creature enters, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)".into(),
             ..Default::default()
         },
@@ -7455,7 +7418,10 @@ fn fin_fang_foom() -> CardDefinition {
                             false,
                         )),
                     },
-                    owner: Actor::AnyPlayer, cast_from: None, },
+                    owner: Actor::AnyPlayer,
+                    cast_from: None,
+                    cast_outside_hand: false,
+                },
                 program: vec![
                     Effect::CopyTriggeringObject,
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 2),
@@ -7599,7 +7565,7 @@ fn shield_flying_car() -> CardDefinition {
                     ),
                 ],
             }])],
-            activated_abilities: vec![crew_ability(1)],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(1)],
             text_box: "Flash\nFlying\nWhen this Vehicle enters, exile up to one target creature you control. Return that card to the battlefield under its owner's control at the beginning of the next end step.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)".into(),
             ..Default::default()
         },
@@ -7825,6 +7791,7 @@ fn grim_reaper_lethal_legionnaire() -> CardDefinition {
                                 }),
                                 entry_modifications: Vec::new(),
                                 linked: None,
+                                attacking_player: None,
                                 attach_to: None,
                                 library_end: None,
                             }],
@@ -8104,6 +8071,7 @@ fn vision_quest() -> CardDefinition {
                 }),
                 entry_modifications: Vec::new(),
                 linked: None,
+                attacking_player: None,
                 attach_to: None,
                 library_end: None,
             },
@@ -8120,6 +8088,8 @@ fn vision_quest() -> CardDefinition {
     let search = |from, min, effects, if_declined| Effect::SelectCards {
         from,
         predicate: artifact_creature.clone(),
+        max_total_mana_value: None,
+        slots: Vec::new(),
         max_mana_value: Some(Box::new(EffectValue::X)),
         min,
         max: 1.into(),
@@ -8206,6 +8176,7 @@ fn winter_soldier_icy_assassin() -> CardDefinition {
                         with_counter: Some(CounterKind::Finality.into()),
                         entry_modifications: Vec::new(),
                         linked: None,
+                        attacking_player: None,
                         attach_to: None,
                         library_end: None,
                     },
@@ -8259,25 +8230,6 @@ fn the_ten_rings() -> CardDefinition {
             ..Default::default()
         },
         ..Default::default()
-    }
-}
-
-fn spell_targets_your_creature() -> TriggerCondition {
-    TriggerCondition::Casts {
-        owner: Default::default(),
-        who: Actor::You,
-        predicate: CardPredicate::default(),
-        nth: None,
-        targets: SpellTargetFilter::Matches {
-            quantifier: SpellTargetQuantifier::Any,
-            player: None,
-            permanent: Some(TriggerSubject::matching(
-                Actor::You,
-                CardPredicate::creature(),
-                false,
-            )),
-        },
-        cast_from: None,
     }
 }
 
@@ -8337,7 +8289,7 @@ fn iron_fist_living_weapon() -> CardDefinition {
         (2, 3),
         PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
-                condition: spell_targets_your_creature(),
+                condition: casts_spell_targeting_your_creature(),
                 intervening_if: None,
                 program: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
@@ -8366,7 +8318,7 @@ fn ms_marvel_kamala_khan() -> CardDefinition {
                 MaxHandSize::Unlimited,
             ))],
             abilities: vec![Ability::Triggered {
-                condition: spell_targets_your_creature(),
+                condition: casts_spell_targeting_your_creature(),
                 intervening_if: None,
                 program: vec![
                     Effect::draw_cards(1.into()),
@@ -8479,6 +8431,7 @@ fn thunderbolts_conspiracy() -> CardDefinition {
                     with_counter: Some(CounterKind::Finality.into()),
                     entry_modifications: vec![Modification::AddSubtypes(vec!["Hero".into()])],
                     linked: None,
+                    attacking_player: None,
                     attach_to: None,
                     library_end: None,
                 }],
@@ -9125,7 +9078,10 @@ fn storm_windrider() -> CardDefinition {
                             false,
                         )),
                     },
-                    owner: Actor::AnyPlayer, cast_from: None, },
+                    owner: Actor::AnyPlayer,
+                    cast_from: None,
+                    cast_outside_hand: false,
+                },
                 vec![Effect::until_end_of_turn(
                     ObjectSelector::TriggeringSpellTargets.matching(CardPredicate::creature()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
@@ -9156,7 +9112,10 @@ fn speedball_new_warrior() -> CardDefinition {
                         player: None,
                         permanent: Some(TriggerSubject::This),
                     },
-                    owner: Actor::AnyPlayer, cast_from: None, },
+                    owner: Actor::AnyPlayer,
+                    cast_from: None,
+                    cast_outside_hand: false,
+                },
                 vec![
                     Effect::until_end_of_turn(
                         ObjectSelector::This,
@@ -9191,7 +9150,7 @@ fn namor_the_sub_mariner() -> CardDefinition {
             abilities: vec![trigger(
                 TriggerCondition::casts(
                     Actor::You,
-                    CardPredicate { colors_any: vec![Color::Blue], ..CardPredicate::noncreature() },
+                    CardPredicate { has_mana_symbol: Some(Color::Blue), ..CardPredicate::noncreature() },
                 ),
                 vec![Effect::create_tokens(
                     "token.merfolk_1_1_u",

@@ -5184,9 +5184,9 @@ fn warriors_blades_only_offers_targets_with_payable_equip_costs() {
 #[test]
 fn twinned_vision_draws_two_only_when_cast_from_outside_hand() {
     use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
         inspect::{top_spell, zone_of},
-        play::{cast, cast_card, castable, resolve_top, select_card, settle},
+        play::{cast, cast_card, resolve_top, select_card, settle},
     };
     use managym::agent::observation::Observation;
     use managym::state::{
@@ -5202,11 +5202,9 @@ fn twinned_vision_draws_two_only_when_cast_from_outside_hand() {
     cast_card(&mut s, hand_cast);
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
-    let flashback = plant_in_graveyard(&mut s, 0, "Twinned Vision");
     let discard = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     s.set_player_mana_pool(0, "1UR");
-    assert!(castable(&mut s, flashback));
-    cast_card(&mut s, flashback);
+    cast_card(&mut s, hand_cast);
     select_card(&mut s, discard);
     assert_eq!(top_spell(&s).spent.total(), 3);
     let original = top_spell(&s).object;
@@ -5228,7 +5226,7 @@ fn twinned_vision_draws_two_only_when_cast_from_outside_hand() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Library), library - 4);
     assert_eq!(zone_of(&s, discard), Some(ZoneType::Graveyard));
-    assert_eq!(zone_of(&s, flashback), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, original), Some(ZoneType::Exile));
 }
 
 #[test]
@@ -6035,7 +6033,12 @@ fn twinned_vision_flashback_hybrid_is_announced_before_colored_reduction() {
         inspect::top_spell,
         play::{cast_card, castable, select_card},
     };
-    use managym::state::{mana::ManaCost, player::ManaPayment};
+    use managym::state::{
+        effect::{Affected, EffectDuration, Modification},
+        game_object::PlayerId,
+        mana::ManaCost,
+        player::ManaPayment,
+    };
     let mut s =
         five_color_unfunded_setup(&["Twinned Vision", "Gray Ogre", "Geist of Saint Thalia"]);
     let vision = plant_in_graveyard(&mut s, 0, "Twinned Vision");
@@ -6044,17 +6047,29 @@ fn twinned_vision_flashback_hybrid_is_announced_before_colored_reduction() {
     s.set_player_mana_pool(0, "1U");
     assert!(!castable(&mut s, vision));
 
-    let reducer = s.force_permanent_on_battlefield(0, "Geist of Saint Thalia");
-    let reducer = s.game().permanent_object(reducer).unwrap();
-    s.game_mut().state[reducer].statics = vec![CostModification::reduce(
+    let discount = CostModification::reduce(
         CostSubject::spells(CardPredicate::default()),
         ManaCost::parse("{U}"),
-    )
-    .into()];
-    assert!(castable(&mut s, vision));
-    cast_card(&mut s, vision);
-    select_card(&mut s, discard);
-    assert_eq!(top_spell(&s).spent.total(), 2);
+    );
+    let mut recorded = s.clone();
+    let player = PlayerId(0);
+    recorded.game_mut().apply_continuous(
+        None,
+        player,
+        [Affected::Player(player)],
+        Modification::SpellCost(discount.clone().into()),
+        EffectDuration::EndOfTurn,
+    );
+    let reducer = s.force_permanent_on_battlefield(0, "Geist of Saint Thalia");
+    let reducer = s.game().permanent_object(reducer).unwrap();
+    s.game_mut().state[reducer].statics = vec![discount.into()];
+
+    for game in [&mut s, &mut recorded] {
+        assert!(castable(game, vision));
+        cast_card(game, vision);
+        select_card(game, discard);
+        assert_eq!(top_spell(game).spent.total(), 2);
+    }
 }
 
 #[test]

@@ -1582,12 +1582,7 @@ fn ascendant_packleader() -> CardDefinition {
                 condition: Some(you_control_at_least(1, mana_value_four(CardPredicate::permanent()))),
             }],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Casts {
-                    owner: Default::default(),
-                    who: Actor::You,
-                    predicate: mana_value_four(CardPredicate::default()),
-                    nth: None,
-                    targets: SpellTargetFilter::Any, cast_from: None, },
+                condition: TriggerCondition::casts(Actor::You, mana_value_four(CardPredicate::default())),
                 intervening_if: None,
                 program: vec![Effect::put_counters(
                     ObjectSelector::This,
@@ -1661,6 +1656,7 @@ fn howling_moon() -> CardDefinition {
                         nth: Some(2),
                         targets: SpellTargetFilter::Any,
                         cast_from: None,
+                        cast_outside_hand: false,
                     },
                     intervening_if: None,
                     program: vec![Effect::create_tokens("token.wolf_2_2_g", 1)].into(),
@@ -2755,6 +2751,7 @@ fn olivia_crimson_bride() -> CardDefinition {
                             with_counter: None,
                             entry_modifications: Vec::new(),
                             linked: None,
+                            attacking_player: None,
                             attach_to: None,
                         },
                         // A state trigger (CR 603.8) the returned creature
@@ -2864,7 +2861,7 @@ fn runo_stromkirk() -> CardDefinition {
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::another(attacking.clone()),
                     effects: vec![Effect::If {
-                        condition: Condition::TargetMatches(CardPredicate {
+                        condition: Condition::target_matches(CardPredicate {
                             subtypes_any: vec![
                                 "Kraken".into(),
                                 "Leviathan".into(),
@@ -2976,6 +2973,7 @@ fn vampire_slayer() -> CardDefinition {
                     source: TriggerSubject::This,
                     to: DamageRecipientFilter::Permanent(Box::new(TriggerSubject::any(vampire()))),
                     per: managym_state::ability::Per::Object,
+                    min_amount: None,
                 },
                 intervening_if: None,
                 program: vec![Effect::destroy(ObjectSelector::Triggering)].into(),
@@ -3017,7 +3015,7 @@ fn dominating_vampire() -> CardDefinition {
 
 fn gift_of_fangs() -> CardDefinition {
     let text_box = "Enchant creature\nEnchanted creature gets +2/+2 as long as it's a Vampire. Otherwise, it gets -2/-2.";
-    let is_vampire = Condition::AttachedMatches(vampire());
+    let is_vampire = Condition::attached_matches(vampire());
     CardDefinition {
         key: "vow.gift_of_fangs",
         scryfall_id: "a864375f-99c3-4c68-9440-bc25ff6d0dc0",
@@ -3153,6 +3151,7 @@ fn edgar_charmed_groom() -> CardDefinition {
                     with_counter: None,
                     entry_modifications: Vec::new(),
                     linked: None,
+                    attacking_player: None,
                     attach_to: None,
                 }]
                 .into(),
@@ -4473,7 +4472,7 @@ fn wedding_invitation() -> CardDefinition {
                         Modification::Restriction(Restriction::CantBeBlocked),
                     ),
                     Effect::If {
-                        condition: Condition::TargetMatches(vampire()),
+                        condition: Condition::target_matches(vampire()),
                         then: vec![Effect::until_end_of_turn(
                             target(),
                             Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])),
@@ -4707,6 +4706,8 @@ fn skywarp_skaab() -> CardDefinition {
                 random: false,
                 from: ObjectSelector::Zone(ZoneType::Graveyard),
                 predicate: CardPredicate::creature(),
+                max_total_mana_value: None,
+                slots: Vec::new(),
                 max_mana_value: None,
                 min: 2,
                 max: EffectValue::Fixed(2),
@@ -5037,7 +5038,7 @@ fn dormant_grove() -> CardDefinition {
                             1,
                         ),
                         Effect::If {
-                            condition: Condition::TargetMatches(CardPredicate {
+                            condition: Condition::target_matches(CardPredicate {
                                 min_toughness: Some(6),
                                 ..Default::default()
                             }),
@@ -5203,7 +5204,7 @@ fn sawblade_slinger() -> CardDefinition {
 fn disturb(cost: &str, mut front: PrintedCharacteristics) -> PrintedCharacteristics {
     front
         .statics
-        .push(StaticAbility::Disturb(ManaCost::parse(cost)));
+        .push(StaticAbility::disturb(ManaCost::parse(cost)));
     let separator = if front.text_box.is_empty() { "" } else { "\n" };
     front.text_box = format!(
         "{}{separator}Disturb {cost} (You may cast this card from your graveyard transformed for its disturb cost.)",
@@ -5487,6 +5488,7 @@ fn mirrorhall_mimic() -> CardDefinition {
                     on: EntryCopyScope::This(ObjectClause::creature()),
                     exceptions: vec![CopyException::AddSubtypes(vec!["Spirit".into()])],
                     additional_counters: None,
+                    then: Vec::new(),
                 }],
                 ..creature("Mirrorhall Mimic", "{3}{U}", &["Spirit"], 0, 0, text_box)
             }),
@@ -5884,6 +5886,7 @@ fn radiant_grace() -> CardDefinition {
                     with_counter: None,
                     entry_modifications: Vec::new(),
                     linked: None,
+                    attacking_player: None,
                     attach_to: Some(AttachHost::Player(PlayerSelector::Target(Box::new(
                         TargetSpec::opponent(),
                     )))),
@@ -5929,6 +5932,7 @@ fn curse_of_hospitality() -> CardDefinition {
                     source: TriggerSubject::any(CardPredicate::creature()),
                     to: DamageRecipientFilter::EnchantedPlayer,
                     per: managym_state::ability::Per::Object,
+                    min_amount: None,
                 },
                 intervening_if: None,
                 program: vec![
@@ -6034,7 +6038,11 @@ fn soulcipher_board() -> CardDefinition {
 /// "This creature can't be blocked as long as it's attacking alone"
 /// (CR 506.5): asked of the creature that has the ability.
 fn unblockable_attacking_alone() -> StaticAbility {
-    StaticAbility::CantBeBlockedIf(Condition::SourceAttackingAlone)
+    StaticAbility::Restriction(StaticRestriction {
+        scope: StaticScope::This,
+        kind: Restriction::CantBeBlocked,
+        unless: Some(Condition::not(Condition::SourceAttackingAlone)),
+    })
 }
 
 fn gutter_skulker() -> CardDefinition {
@@ -6612,7 +6620,7 @@ fn rending_flame() -> CardDefinition {
                     )),
                 ),
                 Effect::If {
-                    condition: Condition::TargetMatches(CardPredicate::subtype("Spirit")),
+                    condition: Condition::target_matches(CardPredicate::subtype("Spirit")),
                     then: vec![Effect::DealDamageToPlayer {
                         player: PlayerSelector::TargetController,
                         amount: 2.into(),
@@ -6631,7 +6639,7 @@ fn rending_flame() -> CardDefinition {
 fn natures_embrace() -> CardDefinition {
     let text_box = "Enchant creature or land\nAs long as enchanted permanent is a creature, it gets +2/+2.\nAs long as enchanted permanent is a land, it has \"{T}: Add two mana of any one color.\"";
     let enchanted_is = |card_type| {
-        Some(Condition::AttachedMatches(CardPredicate::card_type(
+        Some(Condition::attached_matches(CardPredicate::card_type(
             card_type,
         )))
     };
@@ -6783,7 +6791,7 @@ fn cruel_witness() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 intervening_if: None,
-                program: vec![Effect::Surveil { count: 1 }].into(),
+                program: vec![Effect::surveil(1)].into(),
             }],
             ..creature(
                 "Cruel Witness",
@@ -7221,10 +7229,7 @@ fn plays_sharing_exiled_type(who: Actor, effects: Vec<Effect>) -> Ability {
         CardPredicate::default().with_source(SourceRelation::SharesCardTypeWithExiledWithSource);
     Ability::Triggered {
         condition: TriggerCondition::AnyOf(vec![
-            TriggerCondition::PlaysLand {
-                who,
-                predicate: shares.clone(),
-            },
+            TriggerCondition::plays_land(who, shares.clone()),
             TriggerCondition::casts(who, shares),
         ]),
         intervening_if: None,
@@ -7801,6 +7806,7 @@ fn grolnok_the_omnivore() -> CardDefinition {
                         library_end: None,
                         unrevealed: false,
                         face_down: false,
+                        attacking_player: None,
                         attach_to: None,
                     }]
                     .into(),
@@ -7917,12 +7923,15 @@ fn wedding_attire(
                 ),
                 StaticAbility::continuous(
                     StaticScope::Attached,
-                    Some(Condition::AttachedToYours {
-                        attachment: CardPredicate {
-                            named: Some(partner.into()),
-                            ..CardPredicate::subtype("Equipment")
-                        },
-                        host: CardPredicate::creature(),
+                    Some(Condition::AttachedTo {
+                        attachment: Box::new(ObjectSelector::each(ObjectClause::permanent(
+                            CardPredicate {
+                                named: Some(partner.into()),
+                                ..CardPredicate::subtype("Equipment")
+                            },
+                        ))),
+                        host: Whose::controlled_by(Actor::You),
+                        predicate: CardPredicate::creature(),
                     }),
                     vec![
                         Modification::ModifyPt {
@@ -8287,6 +8296,7 @@ fn biolume_egg() -> CardDefinition {
         with_counter: None,
         entry_modifications: Vec::new(),
         linked: None,
+        attacking_player: None,
         attach_to: None,
     };
     CardDefinition {

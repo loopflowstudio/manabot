@@ -25,6 +25,7 @@ use super::{
         ActivatedAbilityDefinition, CardDefId, CardType, Keywords, PrintedCharacteristics,
         ReplacementEffect, Restriction, StaticAbility,
     },
+    cost_modification::{CostChange, ManaAmount},
     game_object::{CopiableValues, ObjectId, PlayerId, PublicId},
     mana::{Color, Colors},
 };
@@ -131,6 +132,15 @@ pub enum Modification<N = i32> {
     /// protection's damage prevention don't apply while it lasts; other
     /// replacement effects on damage still do.
     DamageCantBePrevented,
+    /// Rules effect on the game: spells and abilities can't be countered
+    /// (CR 101.2, 701.6). They stay legal targets and the countering object's
+    /// other effects still happen.
+    NothingCanBeCountered,
+    /// Rules effect on the game (CR 508.1d, 611.2c): each creature attacks
+    /// each combat if able, and its controller's creatures attack a player
+    /// other than the effect's controller if able. Applied to both players, it
+    /// binds creatures that enter later; it does not goad.
+    EachCreatureAttacksAndAvoidsController,
     /// One more land play for the affected player (CR 305.2).
     AdditionalLandPlay,
     /// CR 606.3 timing permission on the affected player.
@@ -143,6 +153,10 @@ pub enum Modification<N = i32> {
     /// without paying its mana cost (World War Hulk). Casting any matching
     /// spell ends every such record, whether or not the cost was waived.
     NextSpellFree(Box<super::predicate::CardPredicate>),
+    /// The next spell the player casts that the modifier's subject matches is
+    /// priced by it (Don & Raph's affinity). Casting any matching spell ends
+    /// every such record, even when the change reduced nothing.
+    NextSpellCost(std::sync::Arc<super::cost_modification::CostModification>),
     /// Rules effect on a player: an exception to attack declaration or combat
     /// damage assignment for the creatures they control (CR 611.2c), read as
     /// a record so it survives ability loss and covers creatures entering
@@ -207,9 +221,43 @@ pub enum Modification<N = i32> {
     /// infinity abilities (CR 702.186). It is not copiable (CR 701.64b) and
     /// ends when the permanent leaves the battlefield.
     Harnessed,
+    /// The permanent is suspected (CR 701.60a): a designation that is not
+    /// copiable (CR 701.60d) and ends when the permanent leaves the
+    /// battlefield. Menace and "can't block" are separate Layer 6 records
+    /// created with it, so losing abilities leaves the designation.
+    Suspected,
+    /// The affected player can't gain life.
+    CantGainLife,
+    /// The affected player can cast spells only from their hand.
+    CastOnlyFromHand,
+    /// The affected player can't cast spells or activate nonmana abilities.
+    CantCastOrActivateNonmana,
+    /// The affected player can't lose the game and their opponents can't win it.
+    CantLoseAndOpponentsCantWin,
 }
 
 impl<N> Modification<N> {
+    /// Whether this rule grants protection to a player.
+    pub fn is_player_protection(&self) -> bool {
+        matches!(
+            self,
+            Self::ProtectionFromEverything | Self::ProtectionFromOpponents
+        )
+    }
+
+    /// Whether this rule protects the player from the source (CR 702.16j–k).
+    pub fn protects_player_from(
+        &self,
+        player: PlayerId,
+        source_controller: Option<PlayerId>,
+    ) -> bool {
+        match self {
+            Self::ProtectionFromEverything => true,
+            Self::ProtectionFromOpponents => source_controller.is_some_and(|c| c != player),
+            _ => false,
+        }
+    }
+
     /// The flat observation name of the rule carried by this record.
     pub fn record_name(&self) -> &'static str {
         match self {
@@ -291,6 +339,7 @@ impl<N> Modification<N> {
             Self::Saddled => Modification::Saddled,
             Self::Prepared => Modification::Prepared,
             Self::Harnessed => Modification::Harnessed,
+            Self::Suspected => Modification::Suspected,
             Self::LoseKeywords(keywords) => Modification::LoseKeywords(*keywords),
             Self::ExileIfWouldLeave => Modification::ExileIfWouldLeave,
             Self::KeepUnspentMana(color) => Modification::KeepUnspentMana(*color),
@@ -298,8 +347,13 @@ impl<N> Modification<N> {
             Self::AdditionalLandPlay => Modification::AdditionalLandPlay,
             Self::MaxHandSize(change) => Modification::MaxHandSize(*change),
             Self::DamageCantBePrevented => Modification::DamageCantBePrevented,
+            Self::NothingCanBeCountered => Modification::NothingCanBeCountered,
+            Self::EachCreatureAttacksAndAvoidsController => {
+                Modification::EachCreatureAttacksAndAvoidsController
+            }
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::NextSpellFree(p) => Modification::NextSpellFree(p.clone()),
+            Self::NextSpellCost(modifier) => Modification::NextSpellCost(modifier.clone()),
             Self::CombatRule(rule) => Modification::CombatRule(*rule),
             Self::CantBeBlockedBy(p) => Modification::CantBeBlockedBy(p.clone()),
             Self::SpellCost(modifier) => Modification::SpellCost(modifier.clone()),
@@ -307,6 +361,10 @@ impl<N> Modification<N> {
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
             Self::CantActivatePowerUp => Modification::CantActivatePowerUp,
             Self::CantCast(spells) => Modification::CantCast(spells.clone()),
+            Self::CantGainLife => Modification::CantGainLife,
+            Self::CastOnlyFromHand => Modification::CastOnlyFromHand,
+            Self::CantCastOrActivateNonmana => Modification::CantCastOrActivateNonmana,
+            Self::CantLoseAndOpponentsCantWin => Modification::CantLoseAndOpponentsCantWin,
             Self::Hexproof => Modification::Hexproof,
             Self::ProtectionFromEverything => Modification::ProtectionFromEverything,
             Self::ProtectionFromOpponents => Modification::ProtectionFromOpponents,
@@ -744,8 +802,8 @@ pub struct ContinuousEffect {
     pub affected: Affected,
     pub modification: Modification,
     pub duration: EffectDuration,
-    /// The exact source object for a source-bound duration or a replacement
-    /// record on a player.
+    /// The exact source object for a source-bound duration or for a player
+    /// replacement, protection, or granted static.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::game_object::exact")]
     pub source_object: Option<ObjectId>,
@@ -758,6 +816,38 @@ impl ContinuousEffect {
 
     pub fn affects_player(&self, player: PlayerId) -> bool {
         self.affected == Affected::Player(player)
+    }
+}
+
+/// Categories of player records consulted while pricing or spending a spell.
+#[derive(Clone, Copy)]
+pub enum SpellCostRecord {
+    Increase = 1,
+    GenericReduction = 2,
+    ManaReduction = 4,
+    OneShot = 8,
+}
+
+impl SpellCostRecord {
+    fn bits(modification: &Modification) -> u8 {
+        let (modifier, one_shot) = match modification {
+            Modification::SpellCost(modifier) => (modifier, 0),
+            Modification::NextSpellCost(modifier) => (modifier, Self::OneShot as u8),
+            _ => return 0,
+        };
+        let price = match modifier.change {
+            CostChange::Increase(_) => Self::Increase as u8,
+            CostChange::Reduce {
+                amount: ManaAmount::Generic(_),
+                ..
+            } => Self::GenericReduction as u8,
+            CostChange::Reduce {
+                amount: ManaAmount::Mana(_),
+                ..
+            } => Self::ManaReduction as u8,
+            CostChange::Alternative(_) | CostChange::Loyalty(_) => 0,
+        };
+        price | one_shot
     }
 }
 
@@ -775,6 +865,8 @@ pub struct EffectRecords {
     next_spell: [Vec<usize>; 2],
     /// Common battlefield reads skip the object index when these records are absent.
     restriction_bits: u32,
+    /// Four SpellCostRecord bits per player.
+    spell_cost_bits: u8,
     phased_out: bool,
     has_copy: bool,
     has_replacement: bool,
@@ -785,7 +877,11 @@ impl EffectRecords {
         let index = self.records.len();
         match record.affected {
             Affected::Object(object) => self.by_object.entry(object).or_default().push(index),
-            Affected::Player(player) => self.by_player[player.0].push(index),
+            Affected::Player(player) => {
+                self.by_player[player.0].push(index);
+                self.spell_cost_bits |=
+                    SpellCostRecord::bits(&record.modification) << (4 * player.0);
+            }
             Affected::NextSpell(player) => self.next_spell[player.0].push(index),
         }
         match record.modification {
@@ -875,6 +971,14 @@ impl EffectRecords {
         self.records.is_empty()
     }
 
+    pub fn has_spell_cost(&self, player: PlayerId, kind: SpellCostRecord) -> bool {
+        self.spell_cost_bits & ((kind as u8) << (4 * player.0)) != 0
+    }
+
+    pub fn has_spell_costs(&self, player: PlayerId) -> bool {
+        (self.spell_cost_bits >> (4 * player.0)) & 0b1111 != 0
+    }
+
     /// Whether any record phases a permanent out.
     #[inline]
     pub fn any_phased_out(&self) -> bool {
@@ -903,6 +1007,7 @@ impl EffectRecords {
         self.has_copy = false;
         self.has_replacement = false;
         self.restriction_bits = 0;
+        self.spell_cost_bits = 0;
         self.extend(records.into_iter().filter(|record| keep(record)));
     }
 }
