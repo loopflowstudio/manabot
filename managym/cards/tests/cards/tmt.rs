@@ -4722,3 +4722,49 @@ fn does_machines_level_three_animates_an_artifact() {
     assert_eq!(counters(&s, ring), 3);
     assert_eq!(s.game().characteristics(ring).power, 3);
 }
+
+/// Henchbots can only target a tapped opposing creature, and exiles it only
+/// until Henchbots leaves the battlefield.
+#[test]
+fn henchbots_exiles_a_tapped_creature_until_it_leaves() {
+    let mut s = five_color_setup(&["Henchbots", "Gray Ogre"]);
+    let tapped_ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[tapped_ogre].as_mut().unwrap().tapped = true;
+    let untapped_ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, tapped_ogre);
+    let henchbots = enter_until_target(&mut s, "Henchbots");
+    assert_eq!(offered_targets(&s), vec![Target::Permanent(tapped_ogre)]);
+    assert!(s.choose_target(Target::Permanent(tapped_ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    assert!(s.game().state.permanents[untapped_ogre].is_some());
+    move_card(&mut s, henchbots, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+}
+
+/// Sally Pride makes a Mutant for each nontoken creature you control,
+/// counting itself and ignoring tokens.
+#[test]
+fn sally_pride_counts_only_nontoken_creatures() {
+    let mut s = five_color_setup(&["Sally Pride, Lioness Leader", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enter_and_settle(&mut s, "Sally Pride, Lioness Leader");
+    assert_eq!(s.battlefield_permanents_named(0, "Mutant Token").len(), 2);
+}
+
+/// Ragamuffin Raptor returns a creature or Food card, not other cards.
+#[test]
+fn ragamuffin_raptor_returns_a_creature_card_from_the_graveyard() {
+    let mut s = five_color_setup(&["Ragamuffin Raptor", "Gray Ogre", "Mountain"]);
+    let ogre = library_card(&s, 0, "Gray Ogre");
+    let mountain = library_card(&s, 0, "Mountain");
+    let ogre = move_card(&mut s, ogre, ZoneType::Graveyard);
+    let mountain = move_card(&mut s, mountain, ZoneType::Graveyard);
+    enter_until_target(&mut s, "Ragamuffin Raptor");
+    assert_eq!(offered_targets(&s), vec![Target::GraveyardCard(ogre)]);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, mountain), Some(ZoneType::Graveyard));
+}

@@ -158,6 +158,14 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         mind_transfer_protocol(),
         pain_101(),
         bot_bashing_time(),
+        cowabunga(),
+        henchbots(),
+        tunnel_rats(),
+        nobody(),
+        ragamuffin_raptor(),
+        mouser_attack(),
+        lessons_from_life(),
+        sally_pride_lioness_leader(),
     ]
 }
 
@@ -4159,4 +4167,214 @@ fn ninja_teen() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn cowabunga() -> CardDefinition {
+    spell_card(
+        "tmt.cowabunga",
+        "0ffce972-bed9-445a-a9a0-4816f156d88d",
+        "Cowabunga!",
+        "{G}",
+        CardType::Sorcery,
+        "Look at the top four cards of your library. You may reveal a Mutant, Ninja, Turtle, or land card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
+        vec![Effect::look_at_top(
+            4,
+            CardPredicate {
+                any_of: vec![
+                    CardPredicate::subtype("Mutant"),
+                    CardPredicate::subtype("Ninja"),
+                    CardPredicate::subtype("Turtle"),
+                    CardPredicate::land(),
+                ],
+                ..Default::default()
+            },
+            0,
+            1,
+            Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+            LibraryEnd::BottomRandom,
+        )],
+    )
+}
+
+fn henchbots() -> CardDefinition {
+    artifact_creature(creature_card(
+        "tmt.henchbots",
+        "d77aa46e-fa57-4427-b0a3-0a957dc994dc",
+        "Henchbots",
+        "{4}",
+        &["Robot"],
+        (2, 3),
+        "When this creature enters, exile target tapped creature an opponent controls until this creature leaves the battlefield.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::exile_until_source_leaves(
+                TargetSpec::permanent_opponent_controls(CardPredicate {
+                    tapped: true,
+                    ..CardPredicate::creature()
+                }),
+                1,
+            )])],
+            ..Default::default()
+        },
+    ))
+}
+
+fn tunnel_rats() -> CardDefinition {
+    creature_card(
+        "tmt.tunnel_rats",
+        "70faf7d8-008a-454a-a21b-702aa661b8f9",
+        "Tunnel Rats",
+        "{1}{B}",
+        &["Rat"],
+        (2, 2),
+        "{4}{B}: Return this card from your graveyard to the battlefield tapped.",
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                mana_cost: ManaCost::parse("{4}{B}"),
+                effects: vec![Effect::put_onto_battlefield(ObjectSelector::This, true)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn nobody() -> CardDefinition {
+    let spec = TargetSpec::permanent_you_control(CardPredicate::card_type(CardType::Artifact));
+    artifact_creature(creature_card(
+        "tmt.nobody",
+        "0966b8ff-61d3-4394-a357-97c35f042a29",
+        "Nobody",
+        "{1}{U/R}{U/R}",
+        &["Human", "Hero"],
+        (3, 2),
+        "When this creature enters, return up to one other target artifact you control to its owner's hand. Scry 1. (Look at the top card of your library. You may put that card on the bottom.)",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![
+                Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        another: true,
+                        ..TargetRequirement::up_to(1, spec.clone())
+                    },
+                    effects: vec![Effect::return_to_hand(ObjectSelector::Target(spec))],
+                },
+                Effect::Scry { count: 1 },
+            ])],
+            ..Default::default()
+        },
+    ))
+}
+
+fn ragamuffin_raptor() -> CardDefinition {
+    let spec = TargetSpec::graveyard_card_you_own(CardPredicate {
+        any_of: vec![
+            CardPredicate::creature(),
+            CardPredicate::subtype("Food"),
+        ],
+        ..Default::default()
+    });
+    creature_card(
+        "tmt.ragamuffin_raptor",
+        "2edc1d40-3154-4ec0-88c7-faf35fd5e560",
+        "Ragamuffin Raptor",
+        "{4}{G}",
+        &["Dinosaur"],
+        (4, 3),
+        "When this creature enters, return up to one target creature or Food card from your graveyard to your hand.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(1, spec.clone()),
+                effects: vec![Effect::return_to_hand(ObjectSelector::Target(spec))],
+            }])],
+            ..Default::default()
+        },
+    )
+}
+
+fn mouser_attack() -> CardDefinition {
+    let spec = TargetSpec::creature();
+    let mode_two = vec![Effect::TargetClause {
+        requirement: TargetRequirement::one(spec.clone()),
+        effects: Effect::pump_and_grant_until_end_of_turn(
+            ObjectSelector::Target(spec),
+            3,
+            0,
+            Keyword::FirstStrike,
+        ),
+    }];
+    spell_card(
+        "tmt.mouser_attack",
+        "058490f4-0ada-45e6-b4f0-e433537f52d6",
+        "Mouser Attack!",
+        "{1}{R}",
+        CardType::Instant,
+        "Choose one —\n• Create a 1/1 colorless Robot artifact creature token.\n• Target creature gets +3/+0 and gains first strike until end of turn.",
+        vec![Effect::Modal(Modes {
+            modes: vec![vec![Effect::create_tokens("token.robot_1_1", 1)], mode_two],
+            ..Default::default()
+        })],
+    )
+}
+
+fn lessons_from_life() -> CardDefinition {
+    spell_card(
+        "tmt.lessons_from_life",
+        "0f886117-aff3-4db7-9cf5-7cbe94c8cd02",
+        "Lessons from Life",
+        "{2}{G}{U}",
+        CardType::Sorcery,
+        "Draw three cards. You may put a land card from your hand onto the battlefield tapped.",
+        vec![
+            Effect::draw_cards(3.into()),
+            Effect::SelectCards {
+                from: ObjectSelector::Zone(ZoneType::Hand),
+                predicate: CardPredicate::land(),
+                max_mana_value: None,
+                max_total_mana_value: None,
+                slots: Vec::new(),
+                min: 0,
+                max: 1.into(),
+                may: false,
+                distinct_names: false,
+                random: false,
+                effects: vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                if_declined: Vec::new(),
+            },
+        ],
+    )
+}
+
+fn sally_pride_lioness_leader() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.sally_pride_lioness_leader",
+        "bcd8ee6b-7142-4548-8b7a-691a36411851",
+        "Sally Pride, Lioness Leader",
+        "{3}{W}{W}",
+        &["Cat", "Mutant", "Rebel"],
+        (2, 4),
+        "When Sally Pride enters, create X 2/2 red Mutant creature tokens, where X is the number of nontoken creatures you control.\nWhenever Sally Pride attacks, put a +1/+1 counter on each creature you control.",
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::enters(vec![Effect::create_tokens(
+                    "token.mutant_2_2_r",
+                    ObjectSelector::each_you_control(CardPredicate {
+                        token: false,
+                        ..CardPredicate::creature()
+                    })
+                    .count(),
+                )]),
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    program: vec![Effect::put_counters(
+                        ObjectSelector::each_you_control(CardPredicate::creature()),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )]
+                    .into(),
+                },
+            ],
+            ..Default::default()
+        },
+    ))
 }
