@@ -997,6 +997,7 @@ impl EntryQuestion {
                 end,
                 artifact_only: false,
             },
+            bid: None,
         }
     }
 }

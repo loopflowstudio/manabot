@@ -1039,6 +1039,17 @@ pub(crate) fn pile_members<'a>(
         .filter(move |object| first.contains(object) == (mode == 0))
 }
 
+/// Progress of a repeated life-payment bid: players pay in turn until each
+/// passes in a row, then each creates one `token` per life paid.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct LifeBid {
+    pub token: String,
+    /// Consecutive zero payments.
+    pub passes: u8,
+    /// Life paid so far, by seat.
+    pub totals: [u32; 2],
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Decision {
     EachPlayerMay {
@@ -1067,6 +1078,9 @@ pub enum Decision {
         player: PlayerId,
         question: super::proposed_event::EntryQuestion,
         scope: crate::cards::names::NameScope,
+        /// Plague of Vermin's repeated payment (`Effect::PayLifeBid`).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        bid: Option<LifeBid>,
     },
     OrderMeldedCards {
         player: PlayerId,
@@ -3704,6 +3718,7 @@ impl Game {
                     player,
                     question,
                     scope,
+                    bid,
                 },
                 Action::ChooseMode { mode, .. },
             ) => {
@@ -3715,6 +3730,50 @@ impl Game {
                     Some(NameOption::Group(child)) => {
                         *scope = child;
                         *self.state.suspended_decision_mut() = Some(suspended);
+                    }
+                    Some(NameOption::Name(row)) if bid.is_some() => {
+                        let life = row as u32;
+                        if !self.can_pay_life(*player, life) {
+                            *self.state.suspended_decision_mut() = Some(suspended);
+                            return Err(AgentError("unpayable life".into()));
+                        }
+                        let bid = bid.as_mut().expect("guarded");
+                        if life > 0 {
+                            self.change_life(*player, -(life as i32));
+                            bid.totals[player.0] += life;
+                            bid.passes = 0;
+                        } else {
+                            bid.passes += 1;
+                        }
+                        if usize::from(bid.passes) >= self.state.players.len() {
+                            let events = (0..self.state.players.len())
+                                .filter(|&seat| bid.totals[seat] > 0)
+                                .map(|seat| ProposedEvent::CreateTokens {
+                                    definition: Box::new(super::proposed_event::TokenSource::Registered {
+                                        key: bid.token.clone(),
+                                        base_pt: None,
+                                    }),
+                                    controller: PlayerId(seat),
+                                    count: bid.totals[seat] as i32,
+                                    added: None,
+                                    entry: ZoneEntry::default(),
+                                })
+                                .collect::<Vec<_>>();
+                            suspended.frame.batch = Some(self.event_batch(
+                                EventBinding::Created { attacking: false },
+                                events,
+                            ));
+                            self.run_frame(suspended.frame);
+                        } else {
+                            *player = self.next_player(*player);
+                            let Decision::ChooseEntryValue { scope: next, .. } =
+                                question.decision(self, *player)
+                            else {
+                                unreachable!("life questions are entry values")
+                            };
+                            *scope = next;
+                            *self.state.suspended_decision_mut() = Some(suspended);
+                        }
                     }
                     Some(NameOption::Name(row)) => {
                         let value = match question.kind {

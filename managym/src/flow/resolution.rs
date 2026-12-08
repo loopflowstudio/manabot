@@ -4449,6 +4449,21 @@ impl Game {
                 accepting: Vec::new(),
                 effects: effects.clone(),
             }),
+            Effect::PayLifeBid { token } => {
+                let question = super::proposed_event::EntryQuestion {
+                    object: None,
+                    kind: crate::state::card::EntryChoiceKind::LifeToPay,
+                };
+                let mut decision = question.decision(self, frame.controller);
+                if let Decision::ChooseEntryValue { bid, .. } = &mut decision {
+                    *bid = Some(super::decision::LifeBid {
+                        token: token.clone(),
+                        passes: 0,
+                        totals: [0; 2],
+                    });
+                }
+                Some(decision)
+            }
             Effect::ChooseValue { kind, effects } => {
                 frame.choose_value_scope(effects.clone());
                 Some(

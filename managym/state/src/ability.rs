@@ -3333,6 +3333,12 @@ pub enum Effect {
     EachPlayerMay {
         effects: Vec<Effect>,
     },
+    /// Plague of Vermin: starting with the controller, each player in turn
+    /// may pay any amount of life; bidding ends after every player passes
+    /// in a row, then each creates that many `token` creatures at once.
+    PayLifeBid {
+        token: String,
+    },
     ChooseValue {
         kind: crate::card::EntryChoiceKind,
         effects: Vec<Effect>,
@@ -5465,6 +5471,7 @@ impl Effect {
             | Effect::ControlPlayer { .. }
             | Effect::AdditionalCombatPhase { .. }
             | Effect::AdditionalEndStep
+            | Effect::PayLifeBid { .. }
             | Effect::MayExileTriggeringWithSource
             | Effect::ChooseExiledWithSource { .. }
             | Effect::HaveAbilitiesOf { .. }

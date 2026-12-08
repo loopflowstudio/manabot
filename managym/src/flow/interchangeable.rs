@@ -1773,6 +1773,7 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 question: EntryQuestion { object, kind: _ },
                 scope: _,
+                bid: _,
             } => {
                 if let Some(object) = object {
                     self.mark_object(*object);

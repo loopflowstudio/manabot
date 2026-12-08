@@ -240,3 +240,40 @@ fn wilt_leaf_lieges_owner_chooses_between_discard_replacements() {
     assert!(destinations.contains(&ZoneType::Battlefield));
     assert!(destinations.contains(&ZoneType::Exile));
 }
+
+/// Bidding starts with the caster and goes around until everyone passes in a
+/// row: paying resets the round, so a player who passed may pay later. Rats
+/// arrive only at the end, for every player at once (rulings 4 and 5).
+#[test]
+fn plague_of_vermin_bids_until_a_full_round_passes() {
+    use crate::support::play::{cast, pay_life, resolve_top};
+
+    // (payments in order, controller rats, opponent rats, life lost)
+    for (payments, mine, theirs) in [
+        (vec![2, 0, 0], 2, 0),
+        (vec![0, 3, 4, 0, 0], 4, 3),
+        (vec![0, 0], 0, 0),
+    ] {
+        let mut s = five_color_setup(&["Plague of Vermin"]);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        cast(&mut s, "Plague of Vermin");
+        resolve_top(&mut s);
+        for (turn, amount) in payments.iter().enumerate() {
+            let bidder = s.action_space().player.unwrap().0;
+            assert_eq!(bidder, [0, 1][turn % 2], "bidding alternates from the caster");
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Rat Token").len()
+                    + s.battlefield_permanents_named(1, "Rat Token").len(),
+                0,
+                "no Rat before the bid ends"
+            );
+            pay_life(&mut s, *amount);
+        }
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), mine);
+        assert_eq!(s.battlefield_permanents_named(1, "Rat Token").len(), theirs);
+        let paid = |seat: usize| payments.iter().skip(seat).step_by(2).sum::<u32>() as i32;
+        assert_eq!(s.life(0), 20 - paid(0));
+        assert_eq!(s.life(1), 20 - paid(1));
+    }
+}

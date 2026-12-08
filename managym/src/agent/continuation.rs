@@ -1907,6 +1907,7 @@ mod tests {
                     end: 5,
                     artifact_only: false,
                 },
+                bid: None,
             },
             Decision::ChooseConniver {
                 player,
