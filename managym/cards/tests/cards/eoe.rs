@@ -724,11 +724,9 @@ fn warp_colossus_returns_from_its_exact_exile_appearance_on_a_later_turn() {
             )
             .collect();
         assert_eq!(cast_offers.len(), 2);
-        assert!(
-            cast_offers
-                .iter()
-                .any(|(_, offer)| offer.label.contains("with warp for {3}"))
-        );
+        assert!(cast_offers
+            .iter()
+            .any(|(_, offer)| offer.label.contains("with warp for {3}")));
         s.game_mut().skip_trivial = false;
         if warp {
             s.assert_exact_restore(|s| cast_printed_warp(s, card));
@@ -1246,11 +1244,9 @@ fn warp_knight_and_wurm_repeat_their_entry_effects_on_normal_recast() {
             if name == "Knight Luminary" {
                 let soldiers = s.battlefield_permanents_named(0, "Human Soldier Token");
                 assert_eq!(soldiers.len(), entries);
-                assert!(
-                    soldiers
-                        .iter()
-                        .all(|id| s.game().characteristics(*id).pt() == (1, 1))
-                );
+                assert!(soldiers
+                    .iter()
+                    .all(|id| s.game().characteristics(*id).pt() == (1, 1)));
             } else {
                 s.assert_life(0, 20 + entries as i32 * 2);
             }
@@ -1775,13 +1771,12 @@ fn station_spacecraft_is_only_a_subtype() {
     s.force_permanent_on_battlefield(0, "Hill Giant");
     until_end_of_turn(&mut s, ship, Modification::LoseAllAbilities);
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(
-        s.game()
-            .characteristics(ship)
-            .subtypes
-            .iter()
-            .any(|ty| ty == "Spacecraft")
-    );
+    assert!(s
+        .game()
+        .characteristics(ship)
+        .subtypes
+        .iter()
+        .any(|ty| ty == "Spacecraft"));
     assert!(!has_action(
         &s,
         |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == ship)
@@ -3162,13 +3157,11 @@ fn composition_reroute_systems_modes_keep_their_targets() {
     assert!(protect.choose_target(Target::Permanent(giant)));
     pay_rest(&mut protect);
     settle(&mut protect);
-    assert!(
-        protect
-            .game()
-            .characteristics(giant)
-            .keywords
-            .has(Keyword::Indestructible)
-    );
+    assert!(protect
+        .game()
+        .characteristics(giant)
+        .keywords
+        .has(Keyword::Indestructible));
 
     choose_mode(&mut s, 1);
     assert_eq!(offered_targets(&s), [Target::Permanent(ogre)]);
@@ -3403,9 +3396,11 @@ fn composition_monoist_sentry_blocks_but_cannot_attack() {
     s.advance_to_active_step(1, StepKind::DeclareAttackers);
     attack_with(&mut s, enemy);
     pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
-    if has_action(&s, |a| matches!(a,
-        Action::DeclareBlocker { blocker, attacker: None, .. } if *blocker == friendly_ogre
-    )) {
+    if has_action(&s, |a| {
+        matches!(a,
+            Action::DeclareBlocker { blocker, attacker: None, .. } if *blocker == friendly_ogre
+        )
+    }) {
         s.decline_block();
     }
     crate::support::play::choose(&mut s, |a| {
@@ -3447,13 +3442,11 @@ fn composition_drill_too_deep_can_charge_or_destroy_the_same_spacecraft() {
     pay_rest(&mut charge);
     settle(&mut charge);
     assert_eq!(counters_of(&charge, greenhouse, CounterKind::Charge), 8);
-    assert!(
-        charge
-            .game()
-            .characteristics(greenhouse)
-            .types
-            .is_creature()
-    );
+    assert!(charge
+        .game()
+        .characteristics(greenhouse)
+        .types
+        .is_creature());
 
     choose_mode(&mut s, 1);
     let offers = offered_targets(&s);

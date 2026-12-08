@@ -206,18 +206,15 @@ fn virus_beetle_gives_the_opponent_a_private_mandatory_discard() {
     let choices = offered_cards(&s);
     assert_eq!(choices.len(), 2);
     assert!(choices.contains(&ogre) && choices.contains(&ring));
-    assert!(
-        !s.action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::Decline { .. }))
-    );
-    assert!(
-        Observation::for_player(s.game(), PlayerId(0))
-            .action_space
-            .actions
-            .is_empty()
-    );
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. })));
+    assert!(Observation::for_player(s.game(), PlayerId(0))
+        .action_space
+        .actions
+        .is_empty());
     assert_eq!(
         Observation::for_player(s.game(), PlayerId(1))
             .action_space

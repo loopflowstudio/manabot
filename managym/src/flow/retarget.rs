@@ -462,7 +462,9 @@ impl Game {
                 // it was never cast (CR 707.10) and does not inherit flashback's
                 // exit replacement (CR 702.34a) or spell-bound entry counters.
                 spell.spent = spell.spent.without_mana();
-                spell.spent.clear_cast_keyword(crate::state::permission::PlayKeyword::Warp);
+                spell
+                    .spent
+                    .clear_cast_keyword(crate::state::permission::PlayKeyword::Warp);
                 spell.extra_entry_counters = None;
                 spell.leave_stack = crate::state::permission::LeaveStack::Normal;
                 spell.controller = controller;

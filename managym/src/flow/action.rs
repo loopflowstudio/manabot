@@ -124,7 +124,9 @@ impl Game {
                         };
                         let route = if grant.is_keyword(PlayKeyword::Foretold) {
                             "using foretell".to_string()
-                        } else if grant.until == crate::state::permission::PlayDuration::WhileInExileAfterThisTurn {
+                        } else if grant.until
+                            == crate::state::permission::PlayDuration::WhileInExileAfterThisTurn
+                        {
                             "from exile after warp".to_string()
                         } else if grant.is_keyword(PlayKeyword::Adventure) {
                             "from exile on an adventure".to_string()
@@ -154,11 +156,13 @@ impl Game {
                                     return None;
                                 };
                                 let price = std::iter::once(cost_description(cost))
-                                    .chain(play.terms.additional_costs.iter().map(payment_description))
+                                    .chain(
+                                        play.terms.additional_costs.iter().map(payment_description),
+                                    )
                                     .collect::<Vec<_>>()
                                     .join(", ");
                                 format!("with warp for {price}")
-                            },
+                            }
                             (_, _, Some(PlayKeyword::Escape)) => "with escape".into(),
                             (_, _, Some(PlayKeyword::Mayhem)) => match &play.terms.cost {
                                 PlayCost::Mana(cost) => {
