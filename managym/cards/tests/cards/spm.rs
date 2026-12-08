@@ -7151,3 +7151,35 @@ fn kraven_proud_predator_power_is_greatest_mana_value() {
     s.force_permanent_on_battlefield(0, "Doctor Octopus, Master Planner");
     assert_eq!(s.game().characteristics(kraven).power, 9, "MV 7 plus Doctor Octopus on a Villain");
 }
+
+/// Ultimate Spider-Man: whenever you attack, each Spider and legendary
+/// creature you control doubles every kind of counter; others are untouched.
+#[test]
+fn ultimate_spider_man_doubles_counters_of_spiders_and_legendary_creatures() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        play::{attack_with_group, settle},
+    };
+    use managym::{flow::turn::StepKind, flow::zones::TransformCause, state::permanent::CounterKind};
+    let mut s = five_color_unfunded_setup(&["Miles Morales", "Gray Ogre", "Peter Parker"]);
+    let miles = s.force_permanent_on_battlefield(0, "Miles Morales");
+    let peter = s.force_permanent_on_battlefield(0, "Peter Parker");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for id in [miles, peter, ogre] {
+        s.game_mut().state.permanents[id]
+            .as_mut()
+            .unwrap()
+            .change_counters(CounterKind::PlusOnePlusOne, 2);
+    }
+    s.game_mut().transform_permanent(miles, TransformCause::Instruction);
+    clear_summoning_sickness(&mut s, miles);
+    let count = |s: &crate::support::game::Scenario, id: managym::state::game_object::PermanentId| {
+        s.game().state.permanents[id].as_ref().unwrap().counter_count(CounterKind::PlusOnePlusOne)
+    };
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[miles]);
+    settle(&mut s);
+    assert_eq!(count(&s, miles), 4, "legendary Spider doubles");
+    assert_eq!(count(&s, peter), 4, "legendary creature doubles");
+    assert_eq!(count(&s, ogre), 2, "nonlegendary non-Spider is untouched");
+}

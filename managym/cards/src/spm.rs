@@ -159,6 +159,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         kravens_last_hunt(),
         doctor_octopus_master_planner(),
         kraven_proud_predator(),
+        miles_morales(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -4257,6 +4258,86 @@ fn kraven_proud_predator() -> CardDefinition {
     );
     card.printed.power = None;
     card
+}
+
+fn miles_morales() -> CardDefinition {
+    let two = TargetSpec::creature();
+    let ultimate = ObjectSelector::This;
+    let spider_or_legendary = CardPredicate {
+        any_of: vec![
+            CardPredicate::subtype("Spider"),
+            CardPredicate {
+                supertype: Some("Legendary".into()),
+                ..CardPredicate::creature()
+            },
+        ],
+        ..CardPredicate::creature()
+    };
+    CardDefinition {
+        key: "spm.miles_morales",
+        scryfall_id: "9f8b4d9b-208a-4673-a617-5e3edd069c33",
+        printed: PrintedCharacteristics {
+            name: "Miles Morales".into(),
+            modal_back: true,
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Citizen".into(), "Hero".into()],
+            power: Some(1),
+            toughness: Some(2),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(2, two.clone()),
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::Targets(two),
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+            }])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                restrictions: ActivationRestrictions::sorcery(),
+                mana_cost: ManaCost::parse("{3}{R}{G}{W}"),
+                effects: vec![Effect::transform_this()],
+                ..Default::default()
+            }],
+            text_box: "When Miles Morales enters, put a +1/+1 counter on each of up to two target creatures.\n{3}{R}{G}{W}: Transform Miles Morales. Activate only as a sorcery.".into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Ultimate Spider-Man".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}{G}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Spider".into(), "Human".into(), "Hero".into()],
+            power: Some(4),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::FirstStrike, Keyword::Haste]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}"),
+                effects: vec![
+                    Effect::put_counters(ultimate.clone(), CounterKind::PlusOnePlusOne, 1),
+                    Effect::until_end_of_turn(
+                        ultimate.clone(),
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+                    ),
+                    Effect::until_end_of_turn(ultimate, Modification::SetColors(Colors::new())),
+                ],
+                ..Default::default()
+            }],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(
+                    TriggerSubject::you_control(CardPredicate::creature()),
+                    Per::Batch,
+                ),
+                intervening_if: None,
+                program: vec![Effect::double_counters(ObjectSelector::each_you_control(
+                    spider_or_legendary,
+                ))]
+                .into(),
+            }],
+            text_box: "First strike, haste\nCamouflage \u{2014} {2}: Put a +1/+1 counter on Ultimate Spider-Man. He gains hexproof and becomes colorless until end of turn.\nWhenever you attack, double the number of each kind of counter on each Spider and legendary creature you control.".into(),
+            ..Default::default()
+        })),
+    }
 }
 
 fn kravens_last_hunt() -> CardDefinition {
