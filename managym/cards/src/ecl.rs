@@ -271,11 +271,10 @@ fn sting_slinger() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}{R}"),
                 costs: vec![PaymentCost::source(How::Tapped), PaymentCost::Blight(1)],
-                effects: vec![Effect::DealDamageToPlayer {
-                    by: Some(ObjectSelector::This),
-                    player: PlayerSelector::EachOpponent,
-                    amount: EffectValue::Fixed(2),
-                }],
+                effects: vec![Effect::deal_damage(
+                    2,
+                    ObjectSelector::Players(PlayerSelector::EachOpponent),
+                )],
                 ..Default::default()
             }],
             text_box: text_box.into(),
