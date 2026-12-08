@@ -2795,3 +2795,41 @@ fn doc_ock_thresholds_are_independent() {
     plant_in_graveyard(&mut s, 0, "Craw Wurm");
     assert_eq!(s.game().characteristics(ock).pt(), (8, 8));
 }
+
+/// Flying Octobot grows once per turn however many Villains enter.
+#[test]
+fn flying_octobot_triggers_once_each_turn() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Flying Octobot", "Beetle, Legacy Criminal", "Doc Ock, Sinister Scientist"]);
+    let bot = s.force_permanent_on_battlefield(0, "Flying Octobot");
+    for (villain, mana) in [("Beetle, Legacy Criminal", "3U"), ("Doc Ock, Sinister Scientist", "4U")] {
+        s.set_player_mana_pool(0, mana);
+        cast(&mut s, villain);
+        resolve_top(&mut s);
+        settle(&mut s);
+    }
+    assert_eq!(counters_of(&s, bot, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// School Daze's Do Homework mode draws three cards.
+#[test]
+fn school_daze_homework_draws_three() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_mode, resolve_top, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["School Daze"]);
+    s.set_player_mana_pool(0, "3UU");
+    cast(&mut s, "School Daze");
+    let before = s.zone_size(0, ZoneType::Hand);
+    choose_mode(&mut s, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 3);
+}
