@@ -4,7 +4,7 @@ use std::sync::Arc;
 use managym_cards_shared::{food_ability, gain_land};
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, CompareOp, Condition, DamageKind, Effect, EffectValue,
+        Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind, Effect, EffectValue,
         LibraryEnd, LinkedExile, Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost,
         Per, PlayerQuantity, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
         TriggerSubject, TurnStep, Whose,
@@ -30,6 +30,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         michelangelo_game_master(),
         cool_but_rude(),
+        leaders_talent(),
+        party_dude(),
+        does_machines(),
+        ninja_teen(),
         leonardo_big_brother(),
         leonardo_cutting_edge(),
         splinter_hamato_yoshi(),
@@ -3878,6 +3882,264 @@ fn cool_but_rude() -> CardDefinition {
                 },
             ],
             activated_abilities: vec![class_level_up("{1}{R}", 2), class_level_up("{1}{R}", 3)],
+            ..Default::default()
+        },
+    )
+}
+
+const CLASS_REMINDER: &str = "(Gain the next level as a sorcery to add its ability.)";
+
+fn leaders_talent() -> CardDefinition {
+    let attacker = TargetSpec::permanent(CardPredicate {
+        attacking: true,
+        ..CardPredicate::creature()
+    });
+    let with_counter = CardPredicate::creature().and_not(CardPredicate {
+        no_counters: true,
+        ..Default::default()
+    });
+    noncreature_card(
+        "tmt.leaders_talent",
+        "4cbcb622-1aff-460f-b8fa-4502d991e0ad",
+        "Leader's Talent",
+        "{1}{W}",
+        &[CardType::Enchantment],
+        &["Class"],
+        &format!("{CLASS_REMINDER}\nWhenever you attack, put a +1/+1 counter on target attacking creature.\n{{2}}{{W}}: Level 2\nWhenever a creature you control leaves the battlefield, if it had a counter on it, you gain 2 life.\n{{3}}{{W}}: Level 3\nWhenever you cast a spell, put a +1/+1 counter on each creature you control."),
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(
+                        TriggerSubject::you_control(CardPredicate::creature()),
+                        Per::Batch,
+                    ),
+                    intervening_if: None,
+                    program: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(attacker.clone()),
+                        effects: vec![Effect::put_counters(
+                            ObjectSelector::Target(attacker),
+                            CounterKind::PlusOnePlusOne,
+                            1,
+                        )],
+                    }]
+                    .into(),
+                },
+                Ability::Triggered {
+                    condition: at_class_level(
+                        2,
+                        TriggerCondition::LeavesTheBattlefield {
+                            subject: TriggerSubject::you_control(with_counter),
+                            to: None,
+                        },
+                    ),
+                    intervening_if: None,
+                    program: vec![Effect::gain_life(2)].into(),
+                },
+                Ability::Triggered {
+                    condition: at_class_level(
+                        3,
+                        TriggerCondition::casts(Actor::You, CardPredicate::default()),
+                    ),
+                    intervening_if: None,
+                    program: vec![Effect::put_counters(
+                        ObjectSelector::each_you_control(CardPredicate::creature()),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )]
+                    .into(),
+                },
+            ],
+            activated_abilities: vec![
+                class_level_up("{2}{W}", 2),
+                class_level_up("{3}{W}", 3),
+            ],
+            ..Default::default()
+        },
+    )
+}
+
+fn party_dude() -> CardDefinition {
+    let attacker = TargetSpec::permanent(CardPredicate {
+        attacking: true,
+        ..CardPredicate::creature()
+    });
+    let hand = EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand);
+    noncreature_card(
+        "tmt.party_dude",
+        "d27b6f2a-84df-4097-a66a-8e463db47f58",
+        "Party Dude",
+        "{G}",
+        &[CardType::Enchantment],
+        &["Class"],
+        &format!("{CLASS_REMINDER}\nWhen this Class enters, each player creates a Food token.\n{{1}}{{G}}: Level 2\nWhenever an artifact an opponent controls is put into a graveyard from the battlefield, draw a card.\n{{4}}{{G}}: Level 3\nWhenever one or more of your opponents are attacked, up to one target attacking creature gets +X/+X until end of turn, where X is the number of cards in your hand."),
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::enters(vec![Effect::ForPlayer {
+                    player: PlayerSelector::EachPlayer,
+                    effects: vec![Effect::create_tokens("token.food", 1)],
+                }]),
+                Ability::Triggered {
+                    condition: at_class_level(
+                        2,
+                        TriggerCondition::Dies {
+                            subject: TriggerSubject::matching(
+                                Actor::Opponent,
+                                CardPredicate::card_type(CardType::Artifact),
+                                false,
+                            ),
+                            per: Per::Object,
+                        },
+                    ),
+                    intervening_if: None,
+                    program: vec![Effect::draw_cards(1.into())].into(),
+                },
+                Ability::Triggered {
+                    condition: at_class_level(
+                        3,
+                        TriggerCondition::Attacks {
+                            subject: TriggerSubject::any(CardPredicate::creature()),
+                            per: Per::Batch,
+                            attackers: AttackSize::Any,
+                            attacked: Actor::Opponent,
+                            attacked_kind: AttackedKind::Player,
+                            nth: None,
+                        },
+                    ),
+                    intervening_if: None,
+                    program: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::up_to(1, attacker.clone()),
+                        effects: vec![Effect::until_end_of_turn(
+                            ObjectSelector::Target(attacker),
+                            Modification::ModifyPt {
+                                power: hand.clone(),
+                                toughness: hand,
+                            },
+                        )],
+                    }]
+                    .into(),
+                },
+            ],
+            activated_abilities: vec![
+                class_level_up("{1}{G}", 2),
+                class_level_up("{4}{G}", 3),
+            ],
+            ..Default::default()
+        },
+    )
+}
+
+fn does_machines() -> CardDefinition {
+    let artifacts = TargetSpec::graveyard_card_you_own(CardPredicate::card_type(CardType::Artifact));
+    let artifact = TargetSpec::permanent_you_control(CardPredicate::card_type(CardType::Artifact));
+    noncreature_card(
+        "tmt.does_machines",
+        "989da63a-2cbd-41a9-9bbb-99f4ad1c6a25",
+        "Does Machines",
+        "{1}{U}",
+        &[CardType::Enchantment],
+        &["Class"],
+        &format!("{CLASS_REMINDER}\nWhen this Class enters, mill two cards, draw two cards, then discard two cards.\n{{1}}{{U}}: Level 2\nWhen this Class becomes level 2, return up to two target artifact cards from your graveyard to your hand.\n{{4}}{{U}}: Level 3\nAt the beginning of combat on your turn, put three +1/+1 counters on target artifact you control. If it isn't a creature, it becomes a 0/0 Robot creature in addition to its other types."),
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::enters(vec![
+                    Effect::MillCards {
+                        count: 2.into(),
+                        target: None,
+                        player: Some(PlayerSelector::You),
+                    },
+                    Effect::draw_cards(2.into()),
+                    Effect::Discard {
+                        what: ObjectSelector::You,
+                        count: 2.into(),
+                    },
+                ]),
+                Ability::Triggered {
+                    condition: TriggerCondition::BecomesClassLevel(2),
+                    intervening_if: None,
+                    program: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::up_to(2, artifacts.clone()),
+                        effects: vec![Effect::return_to_hand(ObjectSelector::Target(artifacts))],
+                    }]
+                    .into(),
+                },
+                Ability::Triggered {
+                    condition: at_class_level(
+                        3,
+                        TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                    ),
+                    intervening_if: None,
+                    program: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(artifact.clone()),
+                        effects: vec![
+                            Effect::If {
+                                condition: Condition::not(Condition::TargetMatches {
+                                    whose: Whose::ANY,
+                                    another: false,
+                                    predicate: CardPredicate::creature(),
+                                }),
+                                then: [
+                                    Modification::BecomeCreature,
+                                    Modification::AddSubtypes(vec!["Robot".into()]),
+                                    Modification::base_pt(Some(0), Some(0)),
+                                ]
+                                .into_iter()
+                                .map(|m| Effect::indefinitely(ObjectSelector::Target(artifact.clone()), m))
+                                .collect(),
+                                otherwise: Vec::new(),
+                            },
+                            Effect::put_counters(
+                                ObjectSelector::Target(artifact),
+                                CounterKind::PlusOnePlusOne,
+                                3,
+                            ),
+                        ],
+                    }]
+                    .into(),
+                },
+            ],
+            activated_abilities: vec![
+                class_level_up("{1}{U}", 2),
+                class_level_up("{4}{U}", 3),
+            ],
+            ..Default::default()
+        },
+    )
+}
+
+fn ninja_teen() -> CardDefinition {
+    noncreature_card(
+        "tmt.ninja_teen",
+        "0825a28f-f60b-4f80-83e3-cad6f9b266ce",
+        "Ninja Teen",
+        "{2}{B}",
+        &[CardType::Enchantment],
+        &["Class"],
+        &format!("{CLASS_REMINDER}\nWhenever a creature you control leaves the battlefield, each opponent loses 1 life.\n{{1}}{{B}}: Level 2\nCreatures you control get +1/+0 and have menace.\n{{B}}: Level 3\nCreature cards in your graveyard have sneak {{3}}{{B}}.\nYou may cast creature spells from your graveyard using their sneak abilities."),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::LeavesTheBattlefield {
+                    subject: TriggerSubject::you_control(CardPredicate::creature()),
+                    to: None,
+                },
+                intervening_if: None,
+                program: vec![Effect::LoseLife {
+                    player: PlayerSelector::EachOpponent,
+                    amount: 1.into(),
+                }]
+                .into(),
+            }],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::you_control(CardPredicate::creature()),
+                Some(Condition::SourceClassLevelAtLeast(2)),
+                vec![
+                    Modification::pump(1, 0),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Menace])),
+                ],
+            )],
+            activated_abilities: vec![
+                class_level_up("{1}{B}", 2),
+                class_level_up("{B}", 3),
+            ],
             ..Default::default()
         },
     )

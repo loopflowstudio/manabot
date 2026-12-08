@@ -4477,3 +4477,44 @@ fn cool_but_rude_levels_up_and_tutors_at_level_three() {
     settle(&mut s);
     assert_eq!(level(&s), 3);
 }
+
+/// Leader's Talent level 1: attacking puts a +1/+1 counter on the attacker.
+#[test]
+fn leaders_talent_counters_the_attacker() {
+    let mut s = combat_priority_setup(&["Leader's Talent", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Leader's Talent");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 1);
+}
+
+/// Party Dude: each player creates a Food when it enters.
+#[test]
+fn party_dude_gives_each_player_a_food() {
+    let mut s = five_color_setup(&["Party Dude"]);
+    enter_and_settle(&mut s, "Party Dude");
+    for player in [0, 1] {
+        assert_eq!(
+            s.battlefield_permanents_named(player, "Food Token").len(),
+            1
+        );
+    }
+}
+
+/// Ninja Teen level 2: creatures you control get +1/+0 and menace.
+#[test]
+fn ninja_teen_level_two_pumps_and_grants_menace() {
+    let mut s = five_color_setup(&["Ninja Teen", "Gray Ogre"]);
+    let class = s.force_permanent_on_battlefield(0, "Ninja Teen");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let power = |s: &crate::support::game::Scenario| s.game().characteristics(ogre).power;
+    let before = power(&s);
+    s.set_player_mana_pool(0, "BB");
+    activate(&mut s, class, 0);
+    settle(&mut s);
+    assert_eq!(power(&s), before + 1);
+    assert!(s.game().characteristics(ogre).keywords.has(Keyword::Menace));
+}
