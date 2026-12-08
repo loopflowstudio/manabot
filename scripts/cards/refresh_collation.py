@@ -44,6 +44,7 @@ BOOSTERS = {
     "fra": ("play", "play-arena"),
     "hob": ("play", "play-arena"),
     "tla": ("play", "play-arena"),
+    "tmt": ("play", "play-arena"),
     "vow": ("draft", "arena"),
 }
 
