@@ -245,9 +245,9 @@ card leaves the graveyard and returns as a new object (CR 400.7), and stays
 Spider-Islanders and `; put into the graveyard this turn` alone on the resolved
 Thrill of Possibility. Scene carries the same fact as `DiscardedThisTurn` when a
 roster card reads it
-([Runtime facts, history gating and coverage](#runtime-facts-history-gating-and-coverage));
-frozen v11 policy inputs and Academy's `LegacyCardView` omit the graveyard
-arrival flags.
+([Runtime facts, history gating and coverage](#runtime-facts-history-gating-and-coverage)).
+Frozen v11 policy inputs omit the discard flag. Academy's `LegacyCardView`
+omits all three graveyard arrival flags.
 
 #### Empty combat steps
 
