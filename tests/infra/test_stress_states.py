@@ -17,7 +17,9 @@ from scripts import stress_states
 @pytest.fixture
 def config(tmp_path, monkeypatch):
     config = json.loads(stress_states.CONFIG.read_text())
-    path = tmp_path / "limits.json"
+    config["known_heavy"] = {}
+    path = tmp_path / "managym/perf/stress_states.json"
+    path.parent.mkdir(parents=True)
     monkeypatch.setattr(stress_states, "CONFIG", path)
 
     def write(**overrides):
@@ -25,13 +27,13 @@ def config(tmp_path, monkeypatch):
         path.write_text(json.dumps(settings))
         return settings["ceilings"]
 
-    write(known_heavy={})
+    write()
     return write
 
 
 @pytest.fixture
 def benchmark(tmp_path):
-    def fake(catalog, cases):
+    def fake(cases):
         source = tmp_path / "bench.py"
         source.write_text(
             f"""
@@ -39,11 +41,10 @@ import json
 import sys
 import time
 
-catalog = {catalog!r}
 cases = {cases!r}
 if sys.argv[1:] == ["--list-json"]:
-    for name, suite in catalog:
-        print(json.dumps({{"state": name, "suite": suite}}))
+    for name, case in cases.items():
+        print(json.dumps({{"state": name, "suite": case.get("suite", "core")}}))
 else:
     name, *options = sys.argv[1:]
     case = cases[name]
@@ -59,7 +60,8 @@ else:
         print(json.dumps({{"digest": "digest-for-" + name}}))
 """
         )
-        binary = tmp_path / "bench_states"
+        binary = tmp_path / "managym/target/release/examples/bench_states"
+        binary.parent.mkdir(parents=True)
         binary.write_text(
             f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(source))} "$@"\n'
         )
@@ -93,7 +95,7 @@ def summary(artifact):
 def test_report_preserves_rows_and_aggregates_peaks(
     benchmark, config, tmp_path, capsys
 ):
-    ceilings = config(known_heavy={})
+    ceilings = config()
     first = row(
         "alpha",
         ceilings,
@@ -104,11 +106,10 @@ def test_report_preserves_rows_and_aggregates_peaks(
     slowest = row("alpha", ceilings, size=8, ms=7.5, counts={"calls": 10})
     other = row("bravo", ceilings, ms=1, counts={"boards": 12})
     binary = benchmark(
-        [("alpha", "core"), ("bravo", "core"), ("charlie", "vow")],
         {
             "alpha": {"rows": [first, slowest]},
             "bravo": {"rows": [other]},
-            "charlie": {"rows": [row("charlie", ceilings)]},
+            "charlie": {"suite": "vow", "rows": [row("charlie", ceilings)]},
         },
     )
     artifact = tmp_path / "artifact"
@@ -141,10 +142,9 @@ def test_report_preserves_rows_and_aggregates_peaks(
 
 
 def test_ceiling_breaches_report_measurement_and_cell(benchmark, config, tmp_path):
-    ceilings = config(known_heavy={})
+    ceilings = config()
     over = {metric: value + 1 for metric, value in ceilings.items()}
     binary = benchmark(
-        [("alpha", "core")],
         {
             "alpha": {
                 "rows": [
@@ -172,12 +172,13 @@ def test_overrides_and_filtered_selection(benchmark, config, tmp_path):
     )
     options = ["--sizes", "8", "--layers", "search"]
     binary = benchmark(
-        [("alpha", "core"), ("bravo", "vow"), ("charlie", "core")],
         {
             "alpha": {
                 "options": options,
                 "rows": [row("alpha", ceilings, size=8, counts={"calls": 20})],
-            }
+            },
+            "bravo": {"suite": "vow"},
+            "charlie": {},
         },
     )
     artifact = tmp_path / "artifact"
@@ -208,7 +209,7 @@ def test_overrides_and_filtered_selection(benchmark, config, tmp_path):
 def test_bad_filters_produce_failure_artifacts(
     benchmark, config, tmp_path, args, message
 ):
-    binary = benchmark([("alpha", "core"), ("bravo", "vow")], {})
+    binary = benchmark({"alpha": {}, "bravo": {"suite": "vow"}})
     artifact = tmp_path / "artifact"
 
     assert run(binary, artifact, *args) == 1
@@ -217,13 +218,12 @@ def test_bad_filters_produce_failure_artifacts(
 
 
 def test_timeout_and_panic_keep_partial_rows_and_continue(benchmark, config, tmp_path):
-    ceilings = config(timeout_s=1, known_heavy={})
+    ceilings = config(timeout_s=1)
     binary = benchmark(
-        [("slow", "core"), ("broken", "core"), ("next", "vow")],
         {
             "slow": {"sleep": True, "rows": [row("slow", ceilings)]},
             "broken": {"panic": True, "rows": [row("broken", ceilings)]},
-            "next": {"rows": [row("next", ceilings)]},
+            "next": {"suite": "vow", "rows": [row("next", ceilings)]},
         },
     )
     artifact = tmp_path / "artifact"
@@ -243,9 +243,8 @@ def test_timeout_and_panic_keep_partial_rows_and_continue(benchmark, config, tmp
 
 
 def test_missing_digest_is_a_failure_even_after_valid_rows(benchmark, config, tmp_path):
-    ceilings = config(known_heavy={})
+    ceilings = config()
     binary = benchmark(
-        [("alpha", "core")],
         {"alpha": {"rows": [row("alpha", ceilings)], "no_digest": True}},
     )
     artifact = tmp_path / "artifact"
@@ -305,23 +304,17 @@ def test_nightly_workflow_keeps_reports_on_failure(benchmark, config, tmp_path):
         f"STRESS_{name.upper()}": "${{ inputs." + name + " || '' }}" for name in inputs
     }
 
-    ceilings = config(known_heavy={})
-    binary = benchmark(
-        [("skip", "core"), ("crowded board", "vow")],
+    ceilings = config()
+    benchmark(
         {
+            "skip": {},
             "crowded board": {
+                "suite": "vow",
                 "options": ["--sizes", "4", "--layers", "search"],
                 "rows": [row("crowded board", ceilings)],
                 "panic": True,
             },
         },
-    )
-    examples = tmp_path / "managym/target/release/examples"
-    examples.mkdir(parents=True)
-    (examples / "bench_states").symlink_to(binary)
-    (tmp_path / "managym/perf").mkdir()
-    (tmp_path / "managym/perf/stress_states.json").write_bytes(
-        stress_states.CONFIG.read_bytes()
     )
     (tmp_path / "scripts").mkdir()
     (tmp_path / "scripts/stress_states.py").write_bytes(

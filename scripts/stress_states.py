@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import nullcontext, suppress
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 import json
 import math
 from operator import itemgetter
@@ -20,12 +20,6 @@ from typing import Any, NoReturn, TextIO, TypedDict
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "managym/perf/stress_states.json"
-
-
-@dataclass(frozen=True)
-class State:
-    state: str
-    suite: str
 
 
 @dataclass(frozen=True)
@@ -108,7 +102,7 @@ def run_bounded(
     )
 
 
-def read_catalog(binary: str, timeout_s: float) -> list[State]:
+def read_catalog(binary: str, timeout_s: float) -> dict[str, str]:
     run = run_bounded([binary, "--list-json"], timeout_s, measure=False)
     if run.timed_out:
         raise ValueError(f"bench_states --list-json timed out after {timeout_s:g} s")
@@ -116,45 +110,50 @@ def read_catalog(binary: str, timeout_s: float) -> list[State]:
         raise ValueError(
             f"bench_states --list-json exited {run.returncode}: {run.stderr.strip()}"
         )
-    catalog = [State(**json.loads(line)) for line in run.stdout.splitlines()]
-    names = {entry.state for entry in catalog}
-    if not catalog or len(names) != len(catalog):
-        raise ValueError("bench_states --list-json must list unique states")
+    catalog = {}
+    for line in run.stdout.splitlines():
+        entry = json.loads(line)
+        name = entry["state"]
+        if name in catalog:
+            raise ValueError(f"duplicate benchmark state: {name}")
+        catalog[name] = entry["suite"]
+    if not catalog:
+        raise ValueError("bench_states --list-json returned no states")
     return catalog
 
 
-def select_states(catalog: list[State], states: str, suites: str) -> list[State]:
-    requested = {name.strip() for name in states.split(",") if name.strip()}
-    requested_suites = {name.strip() for name in suites.split(",") if name.strip()}
-    for label, unknown in (
-        ("states", requested - {entry.state for entry in catalog}),
-        ("suites", requested_suites - {entry.suite for entry in catalog}),
-    ):
-        if unknown:
+def select_states(catalog: dict[str, str], states: str, suites: str) -> list[str]:
+    def requested(value: str, choices: set[str], label: str) -> set[str]:
+        names = {name.strip() for name in value.split(",") if name.strip()}
+        if unknown := names - choices:
             raise ValueError(f"unknown {label}: {', '.join(sorted(unknown))}")
+        return names or choices
+
+    names = requested(states, set(catalog), "states")
+    groups = requested(suites, set(catalog.values()), "suites")
     selected = [
-        entry
-        for entry in catalog
-        if (not requested or entry.state in requested)
-        and (not requested_suites or entry.suite in requested_suites)
+        name for name, suite in catalog.items() if name in names and suite in groups
     ]
     if not selected:
         raise ValueError("no states match the requested filters")
     return selected
 
 
-def run_state(
-    command: list[str],
-    state: State,
+def higher_peak(previous: Peak | None, value: int | float, cell: str) -> Peak:
+    if previous is None or value > previous["value"]:
+        return Peak(value=value, cell=cell)
+    return previous
+
+
+def state_report(
+    state: str,
+    result: ProcessResult,
     timeout_s: float,
     ceilings: dict[str, int],
     rows: TextIO | None,
     *,
     filtered_layers: bool,
 ) -> dict[str, Any]:
-    result = run_bounded(
-        [command[0], state.state, *command[1:]], timeout_s, measure=True
-    )
     failures = []
     if result.timed_out:
         failures.append({"kind": "timeout", "message": f"exceeded {timeout_s:g} s"})
@@ -177,9 +176,9 @@ def run_state(
                     raise ValueError("expected a digest string")
                 digest = row["digest"]
                 continue
-            if row["state"] != state.state:
+            if row["state"] != state:
                 raise ValueError(f"row belongs to {row['state']}")
-            cell = f"{state.state}[{row['size']}]/{row['checkpoint']}/{row['layer']}"
+            cell = f"{state}[{row['size']}]/{row['checkpoint']}/{row['layer']}"
             counts = {metric: row["work"][metric] for metric in ceilings}
             output = row["work"]["output"]
             counts.update(
@@ -191,11 +190,9 @@ def run_state(
             ms = row["ms"]
             if not math.isfinite(ms) or ms < 0:
                 raise ValueError("expected finite nonnegative ms")
-            if peak_ms is None or ms > peak_ms["value"]:
-                peak_ms = Peak(value=ms, cell=cell)
+            peak_ms = higher_peak(peak_ms, ms, cell)
             for metric, count in counts.items():
-                if metric not in work or count > work[metric]["value"]:
-                    work[metric] = Peak(value=count, cell=cell)
+                work[metric] = higher_peak(work.get(metric), count, cell)
             if rows is not None:
                 rows.write(line + "\n")
             row_count += 1
@@ -220,7 +217,6 @@ def run_state(
                 }
             )
     return {
-        **asdict(state),
         "rows": row_count,
         "digest": digest,
         "wall_s": result.wall_s,
@@ -245,8 +241,9 @@ def roll_up_suites(states: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         work = {}
         for state in members:
             for metric, peak in state["work"].items():
-                if metric not in work or peak["value"] > work[metric]["value"]:
-                    work[metric] = peak
+                work[metric] = higher_peak(
+                    work.get(metric), peak["value"], peak["cell"]
+                )
         suites[name] = {
             "states": len(members),
             "failed": sum(bool(state["failures"]) for state in members),
@@ -389,34 +386,29 @@ def main(argv: list[str] | None = None) -> int:
             binary = str(args.binary.resolve())
             catalog = read_catalog(binary, timeout_s)
             if not any((args.states, args.suites, args.sizes, args.layers)):
-                unknown = set(config["known_heavy"]) - {
-                    entry.state for entry in catalog
-                }
+                unknown = set(config["known_heavy"]) - catalog.keys()
                 if unknown:
                     raise ValueError(
                         f"unknown known_heavy states: {', '.join(sorted(unknown))}"
                     )
-            command = [binary]
+            options = []
             if args.sizes:
-                command.extend(("--sizes", args.sizes))
+                options.extend(("--sizes", args.sizes))
             if args.layers:
-                command.extend(("--layers", args.layers))
+                options.extend(("--layers", args.layers))
             for state in select_states(catalog, args.states, args.suites):
-                ceilings = config["ceilings"] | config["known_heavy"].get(
-                    state.state, {}
-                )
-                report = run_state(
-                    command,
+                identity = {"state": state, "suite": catalog[state]}
+                result = run_bounded([binary, state, *options], timeout_s, measure=True)
+                report = state_report(
                     state,
+                    result,
                     timeout_s,
-                    ceilings,
+                    config["ceilings"] | config["known_heavy"].get(state, {}),
                     rows,
                     filtered_layers=bool(args.layers),
                 )
-                states.append(report)
-                failures.extend(
-                    {**asdict(state), **failure} for failure in report["failures"]
-                )
+                states.append(identity | report)
+                failures.extend(identity | failure for failure in report["failures"])
     except (KeyError, OSError, TypeError, ValueError) as exc:
         failures.append({"kind": "runner", "message": str(exc)})
 

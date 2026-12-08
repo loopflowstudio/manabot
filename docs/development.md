@@ -698,15 +698,11 @@ when adding a package or consumer.
 `macos-latest` nightly. `ability-coverage-nightly.yml` runs the full-catalog
 debug `semantic_conformance coverage --sets all` sweep nightly (and on manual
 dispatch) on `ubuntu-latest`, uploading its JSON report and any failure
-receipts as `ability-coverage-nightly`. `stress-states-nightly.yml` builds
-release `bench_states` with `--features benchmark` and runs every registered
-stress state nightly (and on manual dispatch, optionally filtered by `states`,
-`suites`, `sizes` or `layers`) on `ubuntu-24.04` through
-`scripts/stress_states.py`, writing a job summary and uploading its
-`stress-states` artifact (see [Stress states](#stress-states)). `baseline.yml`
-trains the CPU test variant nightly on seeds 197, 281 and 419 and combines them
-with `manabot.verify.learning_regression`. `card-evaluation.yml` (manual)
-verifies 1024 native games with `manabot.eval.cards verify` (see
+receipts as `ability-coverage-nightly`. `stress-states-nightly.yml` runs the
+registered [stress states](#stress-states) nightly and on manual dispatch.
+`baseline.yml` trains the CPU test variant nightly on seeds 197, 281 and 419
+and combines them with `manabot.verify.learning_regression`.
+`card-evaluation.yml` (manual) verifies 1024 native games with `manabot.eval.cards verify` (see
 [evaluation](evaluation.md)). `release.yml` is described next.
 
 ## Pinned pilots
@@ -1096,26 +1092,15 @@ makes it expensive. Keep the descriptions, default sizes, setup, checkpoints,
 and directed tests in the cohort file. Append one entry to `cohorts!` in
 `managym/examples/bench_states/cohorts.rs` for a new cohort. Local Git merges
 keep independent additions through `merge=union`. Keep existing entries in
-order so combined workload digests stay comparable. Every registered state is
-automatically discovered by the nightly runner via `bench_states --list-json`
-and checked under the default ceilings without editing the workflow. Before
-merging a new state, check it against the ceilings on a release build with
-`uv run --no-project --python 3.13 python scripts/stress_states.py --states <name>`, or
-dispatch `stress-states-nightly.yml` on the branch
-(`gh workflow run stress-states-nightly.yml --ref <branch> -f states=<name>`).
-If a measured work count exceeds half its default ceiling, add a `known_heavy`
-override in `managym/perf/stress_states.json` using the smallest
-`1`, `2` or `5 × 10^k` value that is at least 2× the measured count.
+order so combined workload digests stay comparable. The nightly discovers new
+states through `bench_states --list-json`.
 
 A large constructed board is a workload. Follow [TESTING.md](../TESTING.md)
 and keep sizes small enough that the whole harness finishes in about a
 minute. Stop a state at the size where its cost is already clear.
 
-**Nightly CI.** `stress-states-nightly.yml` runs every registered stress state
-nightly on `ubuntu-24.04` (and on manual `workflow_dispatch` with optional
-`states`, `suites`, `sizes` and `layers` filters) without adding work to PR
-CI. The same stdlib-only runner works locally against a built release binary
-(defaulting `--binary` to `managym/target/release/examples/bench_states`):
+**Nightly CI.** Before merging a new state, check it with the release runner.
+This example selects two states.
 
 ```bash
 CARGO_BUILD_JOBS=2 cargo build --release --locked --features benchmark \
@@ -1124,26 +1109,24 @@ uv run --no-project --python 3.13 python scripts/stress_states.py \
   --states teamwork-elves,diverse-mana
 ```
 
-The runner prints the pass count, slowest cell and peak work counts for each
-suite.
+Omit `--states` to run the whole catalog. Manual dispatch accepts the same
+`states`, `suites`, `sizes` and `layers` filters, for example
+`gh workflow run stress-states-nightly.yml --ref <branch> -f states=<name>`.
 
-Pass `--artifact <dir>` to write `summary.md`, `summary.json`, `rows.jsonl`
-and, on failure, `failures.json`. In CI the workflow appends `summary.md` to
-the job summary and retains the `stress-states` artifact for 30 days, including
-when the sweep fails.
-Each state runs in its own bounded subprocess so one panic or timeout cannot
-hide the remaining states.
+The runner finishes the remaining states after a benchmark error, a per-state
+timeout (30 s), or a work count above its ceiling, then exits with a failure.
+Ceilings live in `managym/perf/stress_states.json`. When a state exceeds
+half a default, set its `known_heavy` override to the smallest value of the
+form 1, 2 or 5 times a power of ten that is at least twice the measured peak.
+An unfiltered run also checks that every override names a registered state.
 
-The sweep fails on benchmark errors, per-state timeouts (`timeout_s: 30.0`),
-and deterministic work counts above the ceilings in
-`managym/perf/stress_states.json`. The default ceilings and `known_heavy`
-overrides allow routine variation and flag large increases. Unfiltered runs
-also reject `known_heavy` entries for states that no longer exist.
-Hosted CPU speed varies, so the runner reports wall time for triage and uses
-work counts for cross-machine comparisons. On macOS it also records hardware
-retired instructions via `/usr/bin/time -l`. On hosted Linux,
-`instructions_retired` is `null`. For PR attribution, run the affected states
-before and after on one machine and put both tables in the PR.
+The job summary shows slowest cells and work peaks by suite and state. The
+`stress-states` artifact retains `summary.md`, `summary.json`, `rows.jsonl`
+and any `failures.json` for 30 days. Locally, pass `--artifact <dir>` to
+write the same files. Compare work counts across machines. For PR timing
+comparisons, run the affected states before and after on the same machine
+and put both tables in the PR. macOS also records retired instructions via
+`/usr/bin/time -l`. On hosted Linux, `instructions_retired` is `null`.
 `bench_payment boards` (its source mixes) and `bench_layers` remain for
 attributing one layer in detail once a state has pointed at it.
 
