@@ -7,7 +7,6 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel
 import pytest
 
-from managym._managym import _decision_digest
 from managym.academy import server, trace as trace_store
 from managym.academy.server import GameSession
 from managym.experience import ExperienceFrame
@@ -105,7 +104,7 @@ def test_retained_choice_position(tmp_path: Path, family: str) -> None:
         assert result["status"] == "accepted"
         frame = result["update"]["frame"]
     assert session.env is not None
-    assert _decision_digest(session.env) == position.digest
+    assert session.env.state_digest() == position.digest
     expected = position.frame.model_dump(mode="json", exclude_unset=True)
     localized = frame_local_ids(frame)
     for field in (
@@ -130,7 +129,7 @@ def test_retained_choice_position(tmp_path: Path, family: str) -> None:
         }
     )
     assert result["status"] == "rejected"
-    assert _decision_digest(session.env) == position.digest
+    assert session.env.state_digest() == position.digest
 
 
 @pytest.mark.parametrize("family", ["CHOOSE_TARGET", "DISCARD"])

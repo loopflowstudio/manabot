@@ -35,6 +35,7 @@ use crate::{
     state::{
         deck::Deck,
         game_object::PlayerId,
+        hash::state_digest,
         player::{DecklistDisclosure, GameSetup, PlayerConfig},
         zone::ZoneType,
     },
@@ -767,7 +768,8 @@ impl Env {
     pub(crate) fn vector_failure_context(&self, action: i64) -> String {
         serde_json::json!({
             "schema": "managym-native-failure-v1",
-            "match_state_hash_version": crate::state::hash::NUMERIC_STATE_HASH_VERSION,
+            "match_state_hash_version": crate::MATCH_STATE_HASH_VERSION,
+            "content_digest": default_content_pack().content_digest(),
             "seed": self.reset_seed,
             "skip_trivial": self.skip_trivial,
             "trace": self.provenance,
@@ -1611,7 +1613,7 @@ impl Env {
             .ok_or_else(|| AgentError("env.semantic_event_cursor called before reset".to_string()))
     }
 
-    /// Canonical semantic digest used by differential ABI assertions.
+    /// Stable-key digest of the match state, referenced definitions, and legal choices.
     ///
     /// The structured ABI can commit one logical choice where the legacy ABI
     /// publishes several intermediate prompts. Those paths intentionally have
@@ -1623,10 +1625,10 @@ impl Env {
             .game
             .as_ref()
             .ok_or_else(|| AgentError("env.state_digest called before reset".to_string()))?;
-        Ok(snapshot::state_digest(
+        Ok(state_digest(
             &game.state,
             game.action_space(),
-            &game.pending_choice,
+            game.pending_choice.as_ref(),
             game.skip_trivial,
             game.skip_trivial_count,
         ))
@@ -2371,16 +2373,6 @@ impl Env {
         }
         insert_info(info, "profiler", InfoValue::Map(out));
     }
-}
-
-#[cfg(feature = "python")]
-#[doc(hidden)]
-pub fn decision_digest(env: &Env) -> Result<String, AgentError> {
-    env.game
-        .as_ref()
-        .ok_or_else(|| AgentError("decision digest requires a reset environment".into()))?
-        .decision_digest()
-        .map_err(|error| AgentError(error.to_string()))
 }
 
 #[cfg(test)]

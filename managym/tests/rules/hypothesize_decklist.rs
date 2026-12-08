@@ -8,7 +8,7 @@ use crate::{
     cards::setups::authored_setup,
     decision::{Command, SemanticError},
     known_decklist::HypothesisError,
-    state::player::DecklistDisclosure,
+    state::{hash, player::DecklistDisclosure},
 };
 use rand::RngCore;
 
@@ -87,10 +87,10 @@ fn alternate_truth(env: &Env, known: &KnownDecklist) -> Env {
 }
 
 fn state_digest(game: &Game) -> String {
-    snapshot::state_digest(
+    hash::state_digest(
         &game.state,
         game.action_space(),
-        &game.pending_choice,
+        game.pending_choice.as_ref(),
         game.skip_trivial,
         game.skip_trivial_count,
     )
