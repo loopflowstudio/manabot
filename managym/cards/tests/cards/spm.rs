@@ -5254,7 +5254,10 @@ fn heroes_hangout_patrol_night_is_not_offered_without_creatures() {
 }
 
 /// Cast `name` and pass until its riot question (CR 702.136a) is asked.
-fn cast_to_riot(s: &mut crate::support::game::Scenario, name: &str) -> managym::state::game_object::ObjectId {
+fn cast_to_riot(
+    s: &mut crate::support::game::Scenario,
+    name: &str,
+) -> managym::state::game_object::ObjectId {
     use crate::support::play::{cast, pass_until, pay_rest};
     let spell = cast(s, name);
     pay_rest(s);
@@ -5419,7 +5422,10 @@ fn arachne_taxes_spells_of_the_chosen_noncreature_type() {
         .collect();
     assert_eq!(labels.len(), 8, "{labels:?}");
     assert!(labels.contains(&"Choose Land".to_string()), "{labels:?}");
-    assert!(!labels.contains(&"Choose Creature".to_string()), "{labels:?}");
+    assert!(
+        !labels.contains(&"Choose Creature".to_string()),
+        "{labels:?}"
+    );
     choose_entry_value(&mut s, "Instant");
     let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
@@ -5465,4 +5471,64 @@ fn multiversal_passage_is_the_chosen_type_and_asks_before_the_life_payment() {
         assert!(s.game().characteristics(land).has_subtype("Island"));
         assert!(!s.game().characteristics(land).has_subtype("Forest"));
     }
+}
+
+/// Mind Swap: Superior Spider-Man copies a creature card in either graveyard,
+/// keeps its own name and a 4/4 body with Spider Human Hero added, and exiles
+/// the card it chose when the reflexive trigger resolves (CR 707.9b, 603.12).
+#[test]
+fn superior_spider_man_copies_an_opponents_graveyard_creature_and_exiles_it() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Superior Spider-Man", "Craw Wurm"]);
+    let wurm = plant_in_graveyard(&mut s, 1, "Craw Wurm");
+    s.set_player_mana_pool(0, "4UB");
+    cast(&mut s, "Superior Spider-Man");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::GraveyardCard(wurm)));
+    assert_eq!(
+        zone_of(&s, wurm),
+        Some(ZoneType::Graveyard),
+        "the card is exiled by the trigger, not the entry"
+    );
+    settle(&mut s);
+    let spider = s.battlefield_permanents_named(0, "Superior Spider-Man");
+    assert_eq!(spider.len(), 1);
+    let c = s.game().characteristics(spider[0]);
+    assert_eq!((c.power, c.toughness), (4, 4));
+    for subtype in ["Spider", "Human", "Hero"] {
+        assert!(c.subtypes.iter().any(|t| t == subtype), "{subtype}");
+    }
+    assert_eq!(zone_of(&s, wurm), Some(ZoneType::Exile));
+}
+
+/// Declining the copy leaves the printed 4/4 and every graveyard untouched.
+#[test]
+fn superior_spider_man_declines_the_copy() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast, resolve_top, settle},
+    };
+    let mut s = five_color_setup(&["Superior Spider-Man", "Craw Wurm"]);
+    let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+    s.set_player_mana_pool(0, "4UB");
+    cast(&mut s, "Superior Spider-Man");
+    resolve_top(&mut s);
+    let decline = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::Decline { .. }))
+        .expect("decline the copy");
+    s.step_action(decline);
+    settle(&mut s);
+    let spider = s.battlefield_permanents_named(0, "Superior Spider-Man");
+    let c = s.game().characteristics(spider[0]);
+    assert_eq!((c.power, c.toughness), (4, 4));
+    assert_eq!(zone_of(&s, wurm), Some(ZoneType::Graveyard));
 }

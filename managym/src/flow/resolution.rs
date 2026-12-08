@@ -5901,7 +5901,6 @@ impl Game {
         controller: PlayerId,
         asker: Asker<'_>,
     ) -> Vec<PermanentId> {
-        debug_assert!(clause.only_battlefield());
         self.with_layer_board(|board| {
             clause
                 .battlefield_seats(controller)

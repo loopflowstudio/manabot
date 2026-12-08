@@ -1735,8 +1735,8 @@ impl<'a> ReferenceCensus<'a> {
             } => {
                 self.mark_object(*object_id);
                 if !is_current {
-                    for &id in candidates {
-                        self.mark_permanent(id);
+                    for &target in candidates {
+                        self.mark_target(target);
                     }
                 }
             }

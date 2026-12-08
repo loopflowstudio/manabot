@@ -43,6 +43,7 @@ fn sakashima_of_a_thousand_faces() -> CardDefinition {
                 )),
                 exceptions: vec![CopyException::GrantStatic(Box::new(no_legend_rule))],
                 additional_counters: None,
+                then: Vec::new(),
             }],
             text_box: text_box.into(),
             ..Default::default()

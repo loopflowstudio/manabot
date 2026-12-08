@@ -95,6 +95,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         mister_negative(),
         arachne_psionic_weaver(),
         multiversal_passage(),
+        superior_spider_man(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -2781,6 +2782,7 @@ fn chameleon_master_of_disguise() -> CardDefinition {
                     "Chameleon, Master of Disguise".into(),
                 )],
                 additional_counters: None,
+                then: Vec::new(),
             }],
             statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{2}{U}")))],
             text_box: "You may have Chameleon enter as a copy of a creature you control, except his name is Chameleon, Master of Disguise.\nMayhem {2}{U} (You may cast this card from your graveyard for {2}{U} if you discarded it this turn. Timing rules still apply.)".into(),
@@ -4156,6 +4158,45 @@ fn multiversal_passage() -> CardDefinition {
             ],
             statics: vec![StaticAbility::HasChosenBasicLandType],
             text_box: "As this land enters, choose a basic land type. Then you may pay 2 life. If you don't, it enters tapped.\nThis land is the chosen type.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn superior_spider_man() -> CardDefinition {
+    CardDefinition {
+        key: "spm.superior_spider_man",
+        scryfall_id: "ad4adc3e-ec41-4406-8ff2-59ba8067cf4e",
+        printed: PrintedCharacteristics {
+            name: "Superior Spider-Man".into(),
+            mana_cost: Some(ManaCost::parse("{4}{U}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Spider".into(), "Human".into(), "Hero".into()],
+            power: Some(4),
+            toughness: Some(4),
+            replacement_effects: vec![ReplacementEffect::EntersAsCopy {
+                on: EntryCopyScope::This(ObjectClause::new(
+                    managym_state::zone::ZoneSet::single(ZoneType::Graveyard),
+                    CardPredicate::creature(),
+                )),
+                exceptions: vec![
+                    CopyException::SetName("Superior Spider-Man".into()),
+                    CopyException::SetBasePt {
+                        power: Some(4),
+                        toughness: Some(4),
+                    },
+                    CopyException::AddSubtypes(vec![
+                        "Spider".into(),
+                        "Human".into(),
+                        "Hero".into(),
+                    ]),
+                ],
+                additional_counters: None,
+                then: vec![Effect::exile(ObjectSelector::Triggering)],
+            }],
+            text_box: "Mind Swap — You may have Superior Spider-Man enter as a copy of any creature card in a graveyard, except his name is Superior Spider-Man and he's a 4/4 Spider Human Hero in addition to his other types. When you do, exile the card you chose.".into(),
             ..Default::default()
         },
         ..Default::default()

@@ -1233,6 +1233,10 @@ pub enum ReplacementEffect {
         /// CR 707.9e: these counters belong to this entry instruction.
         #[serde(skip_serializing_if = "Option::is_none")]
         additional_counters: Option<(CounterKind, EffectValue)>,
+        /// "When you do": a reflexive trigger of the entering permanent
+        /// (CR 603.12) whose context is the chosen graveyard card.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        then: Vec<Effect>,
     },
 }
 

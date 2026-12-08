@@ -1094,7 +1094,7 @@ pub enum Decision {
         player: PlayerId,
         #[serde(rename = "card")]
         object_id: ObjectId,
-        candidates: Vec<PermanentId>,
+        candidates: Vec<Target>,
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         replacement_index: usize,
     },
@@ -2822,9 +2822,9 @@ impl Game {
                 kind: ActionSpaceKind::ChooseTarget,
                 actions: candidates
                     .iter()
-                    .map(|id| Action::ChooseTarget {
+                    .map(|target| Action::ChooseTarget {
                         player: *player,
-                        target: Target::Permanent(*id),
+                        target: *target,
                     })
                     .chain([Action::Decline { player: *player }])
                     .collect(),
@@ -3619,14 +3619,13 @@ impl Game {
                 choice,
             ) => {
                 let of = match choice {
-                    Action::ChooseTarget {
-                        target: Target::Permanent(id),
-                        ..
-                    } if candidates.contains(id) => Some(*id),
+                    Action::ChooseTarget { target, .. } if candidates.contains(target) => {
+                        Some(*target)
+                    }
                     Action::Decline { .. } => None,
                     _ => {
                         *self.state.suspended_decision_mut() = Some(suspended);
-                        return Err(AgentError("illegal creature to copy".into()));
+                        return Err(AgentError("illegal object to copy".into()));
                     }
                 };
                 let mut batch = suspended.frame.batch.take().expect("retained event batch");

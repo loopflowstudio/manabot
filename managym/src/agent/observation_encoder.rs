@@ -2090,6 +2090,7 @@ mod tests {
                 on: EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: Vec::new(),
                 additional_counters: None,
+                then: Vec::new(),
             }];
         let entry = game.zone_move_proposal(token, ZoneType::Battlefield, ZoneEntry::default());
         let mut frame = EffectFrame::new(player, Vec::new());

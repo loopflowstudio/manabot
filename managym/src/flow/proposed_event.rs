@@ -918,6 +918,8 @@ pub(crate) struct ReflexiveTrigger {
     pub source: ObjectId,
     pub controller: PlayerId,
     pub effects: Vec<crate::state::ability::Effect>,
+    /// The trigger's context, such as the graveyard card a copy chose.
+    pub context: Option<Target>,
 }
 
 /// What a damage prevention removes instead (CR 615.1a). `source` owns the
@@ -1035,18 +1037,19 @@ impl EventBatch {
             entry.counters.change(CounterKind::PlusOnePlusOne, 1);
             return;
         }
-        let mut modifications = entry
-            .entry_modifications
-            .as_deref()
-            .cloned()
-            .unwrap_or(EntryModifications {
-                modifications: Vec::new(),
-                source: None,
-                controller,
-            });
-        modifications
-            .modifications
-            .push(Modification::AddKeywords(crate::state::card::Keywords::of(&[Keyword::Haste])));
+        let mut modifications =
+            entry
+                .entry_modifications
+                .as_deref()
+                .cloned()
+                .unwrap_or(EntryModifications {
+                    modifications: Vec::new(),
+                    source: None,
+                    controller,
+                });
+        modifications.modifications.push(Modification::AddKeywords(
+            crate::state::card::Keywords::of(&[Keyword::Haste]),
+        ));
         entry.entry_modifications = Some(Arc::new(modifications));
     }
 
@@ -2102,11 +2105,13 @@ impl Game {
                 {
                     entering_blocks.extend(entry.blocked_attacker.zip(result.arrivals().next()));
                 }
-                // "When you do" fires only if the replaced move happened.
-                if let Some(trigger) = pending.reflexive.as_deref().filter(|_| {
-                    result
-                        .arrivals()
-                        .any(|object| self.state.zones.zone_of(object) == Some(ZoneType::Exile))
+                // "When you do" fires only if the replaced move happened; an
+                // entry copy's trigger fires once the entry commits.
+                if let Some(trigger) = pending.reflexive.as_deref().filter(|trigger| {
+                    trigger.context.is_some()
+                        || result
+                            .arrivals()
+                            .any(|object| self.state.zones.zone_of(object) == Some(ZoneType::Exile))
                 }) {
                     reflexive.push(trigger);
                 }
@@ -2294,7 +2299,7 @@ impl Game {
                 AbilitySource::exact(trigger.source),
                 trigger.controller,
                 InlineTrigger::new(TriggerEvent::Reflexive, trigger.effects.clone()),
-                None,
+                trigger.context,
             );
         }
         if !died.is_empty() {
@@ -2559,7 +2564,7 @@ impl Game {
         &self,
         pending: &PendingEvent,
         candidates: &'a [ReplacementCandidate],
-    ) -> Vec<(&'a ReplacementCandidate, Option<Vec<PermanentId>>)> {
+    ) -> Vec<(&'a ReplacementCandidate, Option<Vec<Target>>)> {
         let ProposedEvent::ZoneMove {
             object_id,
             to: ZoneType::Battlefield,
@@ -2582,7 +2587,7 @@ impl Game {
                     ..
                 } => {
                     let player = self.entry_controller(*object_id, entry);
-                    let models = self.clause_permanents(clause, player, Asker::Source(*object_id));
+                    let models = self.entry_copy_models(clause, player, *object_id);
                     (!models.is_empty()).then_some((candidate, Some(models)))
                 }
                 ReplacementEffect::EntersAsCopy {
@@ -2599,7 +2604,7 @@ impl Game {
         &mut self,
         batch: &mut EventBatch,
         replacement_index: usize,
-        of: Option<PermanentId>,
+        of: Option<Target>,
     ) {
         let pending = &mut batch.events[batch.cursor];
         pending.selected_copy = None;
@@ -2613,13 +2618,12 @@ impl Game {
             .applied
             .push(self.own_entry_copy_id(*object_id, replacement_index));
         let Some(of) = of else { return };
-        let source = self.state.permanents[of]
-            .as_ref()
-            .expect("offered model")
-            .object;
+        let pending_object = *object_id;
+        let source = self.target_object(of).expect("offered model");
         let ReplacementEffect::EntersAsCopy {
             exceptions,
             additional_counters,
+            then,
             ..
         } = self
             .battlefield_entry_face(*object_id, entry)
@@ -2630,6 +2634,65 @@ impl Game {
             unreachable!("entry copy decision binds its replacement");
         };
         self.apply_entry_copy(pending, source, &exceptions, additional_counters.as_ref());
+        if let (false, Target::GraveyardCard(_), Some(controller)) =
+            (then.is_empty(), of, self.entry_copy_controller(pending))
+        {
+            pending.reflexive = Some(Box::new(ReflexiveTrigger {
+                source: pending_object,
+                controller,
+                effects: then,
+                context: Some(of),
+            }));
+        }
+    }
+
+    fn entry_copy_controller(&self, pending: &PendingEvent) -> Option<PlayerId> {
+        let ProposedEvent::ZoneMove {
+            object_id, entry, ..
+        } = &pending.event
+        else {
+            return None;
+        };
+        Some(self.entry_controller(*object_id, entry))
+    }
+
+    /// Objects an entering card may copy: battlefield permanents, and cards in
+    /// the graveyards the clause names (CR 707.5), never the card itself.
+    fn entry_copy_models(
+        &self,
+        clause: &crate::state::ability::ObjectClause,
+        player: PlayerId,
+        entering: ObjectId,
+    ) -> Vec<Target> {
+        let mut models: Vec<Target> = self
+            .clause_permanents(clause, player, Asker::Source(entering))
+            .into_iter()
+            .map(Target::Permanent)
+            .collect();
+        if clause.accepts_zone(ZoneType::Graveyard) {
+            for seat in [PlayerId(0), PlayerId(1)] {
+                for card in self
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Graveyard, seat)
+                    .to_vec()
+                {
+                    if card != entering
+                        && clause.branches_in(ZoneType::Graveyard).any(|branch| {
+                            branch.whose.matches(player, seat, || Some(seat))
+                                && self.object_matches_predicate(
+                                    card,
+                                    &branch.predicate,
+                                    Asker::Source(entering),
+                                )
+                        })
+                    {
+                        models.push(Target::GraveyardCard(card));
+                    }
+                }
+            }
+        }
+        models
     }
 
     fn own_entry_copy_id(&self, object: ObjectId, index: usize) -> ReplacementId {
@@ -3811,6 +3874,7 @@ impl Game {
             on: EntryCopyScope::Matching { .. },
             exceptions,
             additional_counters,
+            ..
         } = &candidate.effect
         {
             self.apply_entry_copy(
@@ -3866,6 +3930,7 @@ impl Game {
                         source,
                         controller,
                         effects: then.clone(),
+                        context: None,
                     }));
                 }
             }
@@ -4974,6 +5039,7 @@ mod tests {
                 on: EntryCopyScope::matching(whose, CardPredicate::default()),
                 exceptions: vec![],
                 additional_counters: None,
+                then: Vec::new(),
             },
         ] {
             let copies = matches!(replacement, ReplacementEffect::EntersAsCopy { .. });

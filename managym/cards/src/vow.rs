@@ -5487,6 +5487,7 @@ fn mirrorhall_mimic() -> CardDefinition {
                     on: EntryCopyScope::This(ObjectClause::creature()),
                     exceptions: vec![CopyException::AddSubtypes(vec!["Spirit".into()])],
                     additional_counters: None,
+                    then: Vec::new(),
                 }],
                 ..creature("Mirrorhall Mimic", "{3}{U}", &["Spirit"], 0, 0, text_box)
             }),

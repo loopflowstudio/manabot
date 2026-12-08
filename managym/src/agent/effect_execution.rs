@@ -2445,8 +2445,8 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             ..
         } => {
             out.object_id("entering card", *object_id);
-            for id in candidates {
-                out.target("may copy", Target::Permanent(*id));
+            for target in candidates {
+                out.target("may copy", *target);
             }
         }
         Decision::Retarget {

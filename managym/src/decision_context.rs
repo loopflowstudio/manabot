@@ -930,7 +930,7 @@ impl Game {
                 ),
                 Decision::EnterAsCopy { .. } => (
                     "resolution_choice",
-                    "Choose a permanent to copy, or decline this copy replacement.",
+                    "Choose a permanent or graveyard card to copy, or decline this copy replacement.",
                 ),
                 Decision::ManaUpfront {
                     sacrifice_remaining,

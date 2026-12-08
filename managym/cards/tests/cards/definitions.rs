@@ -499,6 +499,7 @@ fn object_clause_zone_audit_checks_alternatives_and_entry_copies() {
                 on: EntryCopyScope::This(clause(zone)),
                 exceptions: vec![],
                 additional_counters: None,
+                then: Vec::new(),
             }],
             ..Default::default()
         };

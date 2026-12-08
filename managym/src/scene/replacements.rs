@@ -426,7 +426,7 @@ impl Projection<'_> {
         }
         self.offers(actions, |view, action| match action {
             Action::ChooseTarget {
-                target: target @ Target::Permanent(_),
+                target: target @ (Target::Permanent(_) | Target::GraveyardCard(_)),
                 ..
             } => Ok((copy.clone(), Some(view.target(*target)))),
             Action::Decline { .. } => Ok((vec![TextTerm::Decline.word()], None)),
