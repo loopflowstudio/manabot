@@ -4,24 +4,25 @@ use std::sync::Arc;
 use managym_cards_shared::{food_ability, gain_land};
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, CastFrom, CastWindow, AttackSize, AttackedKind, CompareOp, Condition, DamageKind, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
-        LibraryEnd, LinkedExile, Modes, ObjectClause, TargetRelation, TriggerProgram, ObjectProperty, ObjectSelector, PaymentCost,
-        Per, PlayerQuantity, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerSubject, TurnStep, Whose,
+        Ability, Actor, Aggregate, AttackSize, AttackedKind, CastFrom, CastWindow, CompareOp,
+        Condition, DamageKind, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
+        LibraryEnd, LinkedExile, Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost,
+        Per, PlayerQuantity, PlayerSelector, TargetRelation, TargetRequirement, TargetSpec,
+        TriggerCondition, TriggerProgram, TriggerSubject, TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         BlockRestriction, CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords,
-        ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, SourceQuality,
-        StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope, TriggeredManaAbility,
-        TriggeredManaOutput,
+        ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost,
+        SourceQuality, StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope,
+        TriggeredManaAbility, TriggeredManaOutput,
     },
     cost_modification::{CostModification, CostSubject, CostTarget},
     effect::{CopyException, Modification},
     mana::{Color, Mana, ManaCost, ManaExpiry, ManaRestriction, SpendPredicate},
     payment::How,
     permanent::CounterKind,
-    permission::{PlayCost, PlayKeyword, PlayScope, PlayTerms, StaticPlay},
+    permission::{PlayCost, PlayDuration, PlayKeyword, PlayScope, PlayTerms, StaticPlay},
     predicate::{CardPredicate, SourceRelation},
     zone::ZoneType,
 };
@@ -63,6 +64,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         oroku_saki_shredder_rising(),
         shredder_unrelenting(),
         raphael_the_nightwatcher(),
+        raphael_most_attitude(),
         foot_ninjas(),
         donatellos_technique(),
         jennikas_technique(),
@@ -541,6 +543,45 @@ fn shredder_unrelenting() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn raphael_most_attitude() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.raphael_most_attitude",
+        "88385a87-f931-409f-8a21-250f0866d63d",
+        "Raphael, Most Attitude",
+        "{3}{R}",
+        &["Mutant", "Ninja", "Turtle"],
+        (4, 3),
+        "Menace (This creature can't be blocked except by two or more creatures.)\nAlliance — Whenever another creature you control enters, you may exile the top card of your library.\nWhenever Raphael attacks, until end of turn, you may play a card exiled with Raphael.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Menace]),
+            abilities: vec![
+                alliance(vec![Effect::choose_one(vec![
+                    vec![Effect::exile_linked(
+                        ObjectSelector::LibraryTop(Box::new(1.into())),
+                        LinkedExile::WithSource,
+                    )],
+                    vec![],
+                ])]),
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    program: vec![Effect::GrantPlay {
+                        what: ObjectSelector::ExiledWithSource,
+                        until: PlayDuration::ThisTurn,
+                        terms: Box::new(PlayTerms {
+                            play_lands: true,
+                            one_of: true,
+                            ..PlayTerms::default()
+                        }),
+                    }]
+                    .into(),
+                },
+            ],
+            ..Default::default()
+        },
+    ))
 }
 
 fn raphael_the_nightwatcher() -> CardDefinition {
@@ -4127,7 +4168,8 @@ fn party_dude() -> CardDefinition {
 }
 
 fn does_machines() -> CardDefinition {
-    let artifacts = TargetSpec::graveyard_card_you_own(CardPredicate::card_type(CardType::Artifact));
+    let artifacts =
+        TargetSpec::graveyard_card_you_own(CardPredicate::card_type(CardType::Artifact));
     let artifact = TargetSpec::permanent_you_control(CardPredicate::card_type(CardType::Artifact));
     noncreature_card(
         "tmt.does_machines",
@@ -4445,10 +4487,7 @@ fn nobody() -> CardDefinition {
 
 fn ragamuffin_raptor() -> CardDefinition {
     let spec = TargetSpec::graveyard_card_you_own(CardPredicate {
-        any_of: vec![
-            CardPredicate::creature(),
-            CardPredicate::subtype("Food"),
-        ],
+        any_of: vec![CardPredicate::creature(), CardPredicate::subtype("Food")],
         ..Default::default()
     });
     creature_card(
@@ -4740,15 +4779,13 @@ fn turtles_forever() -> CardDefinition {
 }
 
 fn mouser_foundry() -> CardDefinition {
-    let robot = || {
-        Ability::Triggered {
-            condition: TriggerCondition::LeavesTheBattlefield {
-                subject: TriggerSubject::This,
-                to: None,
-            },
-            intervening_if: None,
-            program: vec![Effect::create_tokens("token.robot_1_1", 1)].into(),
-        }
+    let robot = || Ability::Triggered {
+        condition: TriggerCondition::LeavesTheBattlefield {
+            subject: TriggerSubject::This,
+            to: None,
+        },
+        intervening_if: None,
+        program: vec![Effect::create_tokens("token.robot_1_1", 1)].into(),
     };
     let mut card = spell_card(
         "tmt.mouser_foundry",
@@ -4849,7 +4886,10 @@ fn manhole_missile() -> CardDefinition {
 
 fn tainted_treats() -> CardDefinition {
     let spec = TargetSpec::permanent(CardPredicate {
-        any_of: vec![CardPredicate::creature(), CardPredicate::card_type(CardType::Artifact)],
+        any_of: vec![
+            CardPredicate::creature(),
+            CardPredicate::card_type(CardType::Artifact),
+        ],
         ..Default::default()
     });
     spell_card(
@@ -5271,7 +5311,10 @@ fn northampton_farm() -> CardDefinition {
                     CardPredicate::creature(),
                     1,
                     1.into(),
-                    vec![Effect::put_onto_battlefield(ObjectSelector::Selected, false)],
+                    vec![Effect::put_onto_battlefield(
+                        ObjectSelector::Selected,
+                        false,
+                    )],
                     Vec::new(),
                 ),
                 Effect::return_to_hand(ObjectSelector::ExiledWithSource),
@@ -5750,9 +5793,7 @@ fn super_shredder() -> CardDefinition {
 }
 
 fn savanti_romero_times_exile() -> CardDefinition {
-    let counters = || {
-        ObjectSelector::This.property(ObjectProperty::TotalCounters, Aggregate::Sum)
-    };
+    let counters = || ObjectSelector::This.property(ObjectProperty::TotalCounters, Aggregate::Sum);
     legendary(creature_card(
         "tmt.savanti_romero_times_exile",
         "01cb8ded-7f77-4b75-b799-23e9f5efb513",
@@ -6005,8 +6046,14 @@ fn splinter_radical_rat() -> CardDefinition {
 }
 
 fn brilliance_unleashed() -> CardDefinition {
-    let artifact_card = TargetSpec::graveyard_card_you_own(CardPredicate::card_type(CardType::Artifact));
-    let to_battlefield = || Effect::move_to(ObjectSelector::Target(artifact_card.clone()), ZoneType::Battlefield);
+    let artifact_card =
+        TargetSpec::graveyard_card_you_own(CardPredicate::card_type(CardType::Artifact));
+    let to_battlefield = || {
+        Effect::move_to(
+            ObjectSelector::Target(artifact_card.clone()),
+            ZoneType::Battlefield,
+        )
+    };
     let robot = ObjectSelector::Moved;
     spell_card(
         "tmt.brilliance_unleashed",

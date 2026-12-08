@@ -808,7 +808,15 @@ impl Game {
 
     /// Record a once-each-turn permission's use; a permission is counted
     /// per exact source permanent, so a new appearance has a fresh one.
-    pub(super) fn spend_play_route(&mut self, player: PlayerId, cast: CastChoices) {
+    pub(super) fn spend_play_route(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) {
+        if let Some(PlayRoute::Grant(key)) = cast.route {
+            self.state.cast_permissions.end_group_of(object, key);
+        }
         if cast.limited_route {
             if let Some(route) = cast.route {
                 self.state
@@ -1024,7 +1032,7 @@ impl Game {
         }
 
         self.announce(Announcement::Land, |game| {
-            game.spend_play_route(player, cast);
+            game.spend_play_route(player, object, cast);
             if let Some(sink) = game.presentation.as_deref_mut() {
                 sink.land_play = Some(object);
             }

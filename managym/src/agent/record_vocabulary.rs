@@ -621,6 +621,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 spending: Some(ManaSpending::AnyType),
                 leave_stack: LeaveStack::Exile,
                 enters_with: Some(CounterKind::Finality),
+                one_of: true,
             }),
         },
         Milled,

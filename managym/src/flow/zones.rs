@@ -1076,7 +1076,7 @@ impl Game {
         if self.state.zones.zone_of(object) != Some(ZoneType::Stack) {
             return None;
         }
-        self.spend_play_route(controller, cast);
+        self.spend_play_route(controller, prior, cast);
         let id = self.state.id_gen_mut().next_id();
         let source_definition_id = self.state[object].definition_id;
         self.push_to_stack(StackObject::Spell(SpellOnStack {

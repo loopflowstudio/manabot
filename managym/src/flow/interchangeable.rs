@@ -620,6 +620,7 @@ impl<'a> ReferenceCensus<'a> {
                 granted_turn: _,
                 fixed_cost: _,
                 keyword: _,
+                group: _,
             } = grant;
             self.mark_object(*object);
             self.mark_opt_object(*source);

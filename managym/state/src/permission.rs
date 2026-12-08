@@ -37,6 +37,10 @@ pub struct PlayTerms {
     /// this kind (CR 614.1c).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enters_with: Option<CounterKind>,
+    /// The cards one instruction grants form a group of which a player may
+    /// play only one: "you may play a card exiled with this" (CR 607.2a).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub one_of: bool,
 }
 
 impl PlayTerms {

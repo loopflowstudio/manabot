@@ -20,7 +20,7 @@ use managym::{
     flow::turn::StepKind,
     state::{
         card::Keyword,
-        game_object::{ObjectId, PlayerId},
+        game_object::{ObjectId, PermanentId, PlayerId},
         permanent::CounterKind,
         target::Target,
         zone::ZoneType,
@@ -6380,7 +6380,7 @@ fn turtles_forever_pools_library_and_outside_game_legends() {
     use crate::support::{
         game::{deck, Scenario},
         inspect::hand,
-        play::{select_card, resolve_top},
+        play::{resolve_top, select_card},
     };
     use managym::state::player::{DecklistDisclosure, ManaPayment};
 
@@ -6418,10 +6418,16 @@ fn turtles_forever_pools_library_and_outside_game_legends() {
         })
         .collect();
     for object in drawn {
-        s.game_mut().state.place_object(object, PlayerId(0), ZoneType::Library);
+        s.game_mut()
+            .state
+            .place_object(object, PlayerId(0), ZoneType::Library);
     }
     let spell = force_new_card_in_hand(&mut s, 0, "Turtles Forever");
-    let library_before = s.game().state.zone_cards(ZoneType::Library, PlayerId(0)).count();
+    let library_before = s
+        .game()
+        .state
+        .zone_cards(ZoneType::Library, PlayerId(0))
+        .count();
     cast_card(&mut s, spell);
     resolve_top(&mut s);
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
@@ -6431,7 +6437,9 @@ fn turtles_forever_pools_library_and_outside_game_legends() {
             .actions
             .iter()
             .find_map(|action| match action {
-                Action::SelectCard { object, .. } if s.game().state.objects[object.slot()].name == name => {
+                Action::SelectCard { object, .. }
+                    if s.game().state.objects[object.slot()].name == name =>
+                {
                     Some(*object)
                 }
                 _ => None,
@@ -6444,7 +6452,9 @@ fn turtles_forever_pools_library_and_outside_game_legends() {
         .actions
         .iter()
         .filter_map(|action| match action {
-            Action::SelectCard { object, .. } => Some(s.game().state.objects[object.slot()].name.to_string()),
+            Action::SelectCard { object, .. } => {
+                Some(s.game().state.objects[object.slot()].name.to_string())
+            }
             _ => None,
         })
         .collect();
@@ -6474,7 +6484,11 @@ fn turtles_forever_pools_library_and_outside_game_legends() {
         .game()
         .state
         .zone_cards(ZoneType::Library, PlayerId(0))
-        .map(|card| s.game().state[s.game().state.object_of(card)].name.to_string())
+        .map(|card| {
+            s.game().state[s.game().state.object_of(card)]
+                .name
+                .to_string()
+        })
         .collect();
     assert!(library_names.contains(&"Armaggon, Future Shark".to_string()));
     assert!(library_names.contains(&"Michelangelo, Game Master".to_string()));
@@ -6492,7 +6506,11 @@ fn turtles_forever_may_fail_to_find() {
     use managym::state::player::{DecklistDisclosure, ManaPayment};
 
     let mut s = Scenario::with_sideboards(
-        deck(&[("Swamp", 20), ("Turtles Forever", 4), ("Michelangelo, Game Master", 4)]),
+        deck(&[
+            ("Swamp", 20),
+            ("Turtles Forever", 4),
+            ("Michelangelo, Game Master", 4),
+        ]),
         deck(&[("Island", 40)]),
         deck(&[
             ("Donatello, Turtle Techie", 1),
@@ -6579,4 +6597,84 @@ fn north_wind_avatar_fetches_only_when_cast() {
             .len(),
         2
     );
+}
+
+/// Raphael, Most Attitude: an Alliance exile links a card to him; each
+/// attack trigger grants one play from the linked cards (CR 607.2a), so
+/// casting one ends the others' permission from that trigger, the permission
+/// outlives Raphael, and a second trigger grants another play.
+mod raphael_most_attitude {
+    use super::*;
+    use crate::support::game::Scenario;
+    use managym::state::player::ManaPayment;
+
+    /// Raphael attacks with two Gray Ogres exiled by two Alliance triggers.
+    fn attacking(funds: &str, replaced: bool) -> (Scenario, PermanentId, [ObjectId; 2]) {
+        let mut s = five_color_setup(&["Raphael, Most Attitude", "Gray Ogre", "Lightning Bolt"]);
+        let raphael = s.force_permanent_on_battlefield(0, "Raphael, Most Attitude");
+        clear_summoning_sickness(&mut s, raphael);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        pin_top(&mut s, &["Lightning Bolt", "Lightning Bolt"]);
+        let mut exiled = Vec::new();
+        for _ in 0..2 {
+            let _entrant = enter_and_settle(&mut s, "Gray Ogre");
+            // Accept the optional exile.
+            choose_mode_if_asked(&mut s, 0);
+            settle(&mut s);
+        }
+        exiled.extend(s.game().state.latest_objects().filter_map(|(id, object)| {
+            (object.name == "Lightning Bolt"
+                && s.game().state.zones.zone_of(id) == Some(ZoneType::Exile))
+            .then_some(id)
+        }));
+        assert_eq!(exiled.len(), 2);
+        let raphael = if replaced {
+            let object = s.game().state.permanents[raphael].as_ref().unwrap().object;
+            move_and_settle(&mut s, object, ZoneType::Graveyard);
+            let new = s.force_permanent_on_battlefield(0, "Raphael, Most Attitude");
+            clear_summoning_sickness(&mut s, new);
+            new
+        } else {
+            raphael
+        };
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, raphael);
+        settle(&mut s);
+        s.set_player_mana_pool(0, funds);
+        (s, raphael, [exiled[0], exiled[1]])
+    }
+
+    fn choose_mode_if_asked(s: &mut Scenario, mode: usize) {
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            crate::support::play::choose_mode(s, mode);
+        }
+    }
+
+    #[test]
+    fn plays_one_exiled_card_per_attack_trigger() {
+        let (mut s, _raphael, [first, second]) = attacking("RR", false);
+        assert_eq!(zone_of(&s, first), Some(ZoneType::Exile));
+        assert!(castable(&mut s, first) && castable(&mut s, second));
+        cast_card(&mut s, first);
+        target_opponent(&mut s);
+        assert!(!castable(&mut s, second), "the trigger's other grant ends");
+    }
+
+    /// The permission outlives Raphael (CR 611.2a): it is the resolved
+    /// trigger's effect, not a static ability of the source.
+    #[test]
+    fn permission_outlives_raphael() {
+        let (mut s, raphael, [first, _]) = attacking("R", false);
+        let object = s.game().state.permanents[raphael].as_ref().unwrap().object;
+        move_and_settle(&mut s, object, ZoneType::Graveyard);
+        assert!(castable(&mut s, first));
+    }
+
+    /// A new Raphael is a new object; it cannot play cards the old one
+    /// exiled.
+    #[test]
+    fn new_raphael_does_not_reuse_old_exile() {
+        let (mut s, _raphael, [first, second]) = attacking("RR", true);
+        assert!(!castable(&mut s, first) && !castable(&mut s, second));
+    }
 }
