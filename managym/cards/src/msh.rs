@@ -3305,7 +3305,7 @@ fn madame_hydra() -> CardDefinition {
                     who: Actor::You,
                     predicate: CardPredicate::subtype("Villain"),
                     nth: None,
-                    targets: managym_state::ability::SpellTargetFilter::Any, cast_from: None, },
+                    targets: managym_state::ability::SpellTargetFilter::Any, cast_from: None, cast_outside_hand: false, },
                 intervening_if: None,
                 program: vec![Effect::create_tokens("token.villain", 1)].into(),
             }],
@@ -3495,7 +3495,7 @@ fn quake_agent_of_shield() -> CardDefinition {
                     who: Actor::You,
                     predicate: CardPredicate::noncreature(),
                     nth: None,
-                    targets: managym_state::ability::SpellTargetFilter::Any, cast_from: None, },
+                    targets: managym_state::ability::SpellTargetFilter::Any, cast_from: None, cast_outside_hand: false, },
                 intervening_if: None,
                 program: vec![on_target(
                     target.clone(),
@@ -5271,7 +5271,7 @@ fn casts_spell_targeting_your_creature() -> TriggerCondition {
             player: None,
             permanent: Some(TriggerSubject::you_control(CardPredicate::creature())),
         },
-        cast_from: None,
+        cast_from: None, cast_outside_hand: false,
     }
 }
 
@@ -7429,7 +7429,7 @@ fn fin_fang_foom() -> CardDefinition {
                             false,
                         )),
                     },
-                    owner: Actor::AnyPlayer, cast_from: None, },
+                    owner: Actor::AnyPlayer, cast_from: None, cast_outside_hand: false, },
                 program: vec![
                     Effect::CopyTriggeringObject,
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 2),
@@ -8251,7 +8251,7 @@ fn spell_targets_your_creature() -> TriggerCondition {
                 false,
             )),
         },
-        cast_from: None,
+        cast_from: None, cast_outside_hand: false,
     }
 }
 
@@ -9099,7 +9099,7 @@ fn storm_windrider() -> CardDefinition {
                             false,
                         )),
                     },
-                    owner: Actor::AnyPlayer, cast_from: None, },
+                    owner: Actor::AnyPlayer, cast_from: None, cast_outside_hand: false, },
                 vec![Effect::until_end_of_turn(
                     ObjectSelector::TriggeringSpellTargets.matching(CardPredicate::creature()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
@@ -9130,7 +9130,7 @@ fn speedball_new_warrior() -> CardDefinition {
                         player: None,
                         permanent: Some(TriggerSubject::This),
                     },
-                    owner: Actor::AnyPlayer, cast_from: None, },
+                    owner: Actor::AnyPlayer, cast_from: None, cast_outside_hand: false, },
                 vec![
                     Effect::until_end_of_turn(
                         ObjectSelector::This,

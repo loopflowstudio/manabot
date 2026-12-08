@@ -9172,7 +9172,7 @@ fn the_legend_of_yangchen() -> CardDefinition {
                     predicate: CardPredicate::default(),
                     nth: Some(2),
                     targets: SpellTargetFilter::Any,
-                    cast_from: None,
+                    cast_from: None, cast_outside_hand: false,
                 },
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement {

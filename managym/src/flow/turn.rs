@@ -385,13 +385,18 @@ pub struct CombatHitSource {
 pub struct RecordedCast {
     pub object: ObjectId,
     pub profile: crate::state::card::SpellProfile,
+    /// Cast from anywhere other than a hand ("from anywhere other than your
+    /// hand"), read as the spell was cast.
+    pub outside_hand: bool,
 }
 
 /// A front-face cast keeps the bare slot recorded before profiles existed;
 /// any other profile records `(slot, profile)`.
 impl serde::Serialize for RecordedCast {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        if self.profile.is_front() {
+        if self.outside_hand {
+            serde::Serialize::serialize(&(self.object, self.profile, true), serializer)
+        } else if self.profile.is_front() {
             serde::Serialize::serialize(&self.object, serializer)
         } else {
             serde::Serialize::serialize(&(self.object, self.profile), serializer)

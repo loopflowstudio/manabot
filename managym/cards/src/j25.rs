@@ -34,7 +34,7 @@ fn frontline_heroism() -> CardDefinition {
                             quantifier: SpellTargetQuantifier::Only,
                             player: None,
                             permanent: Some(TriggerSubject::you_control(CardPredicate::creature())),
-                        }, cast_from: None, },
+                        }, cast_from: None, cast_outside_hand: false, },
                     intervening_if: None,
                     program: vec![
                         soldier,

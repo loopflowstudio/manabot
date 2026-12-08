@@ -5909,3 +5909,60 @@ fn kraven_the_hunter_judges_simultaneous_deaths_before_departure() {
         );
     }
 }
+
+/// Spider-Verse copies only the first spell each turn cast from outside the
+/// hand; the copy of a permanent spell has haste, and Spiders ignore the
+/// legend rule, so the original and both Kaines stay.
+#[test]
+fn spider_verse_copies_only_the_first_spell_cast_outside_the_hand() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{cast_card, resolve_top, settle},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&[
+        "Spider-Verse",
+        "Thrill of Possibility",
+        "Scarlet Spider, Kaine",
+        "Mountain",
+    ]);
+    s.force_permanent_on_battlefield(0, "Spider-Verse");
+    for expected in [2, 3] {
+        let kaine = discard_for_mayhem(&mut s, "Scarlet Spider, Kaine");
+        cast_card(&mut s, kaine);
+        settle(&mut s);
+        while s.battlefield_permanents_named(0, "Scarlet Spider, Kaine").len() < expected
+            && s.game().state.stack_objects.len() > 0
+        {
+            resolve_top(&mut s);
+            settle(&mut s);
+        }
+        // Kaine's enter trigger may offer a discard; decline by settling.
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Scarlet Spider, Kaine").len(),
+            expected,
+            "the first mayhem cast copies, the second does not"
+        );
+    }
+    let hasty = s
+        .battlefield_permanents_named(0, "Scarlet Spider, Kaine")
+        .into_iter()
+        .filter(|&k| keywords(&s, k).has(Keyword::Haste))
+        .count();
+    assert_eq!(hasty, 1, "only the copy gains haste");
+}
+
+/// Spider-Verse exempts Spiders only: two non-Spider legends still face the
+/// legend rule.
+#[test]
+fn spider_verse_does_not_exempt_non_spiders_from_the_legend_rule() {
+    use crate::support::game::five_color_setup;
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Spider-Verse", "Jackal, Genius Geneticist"]);
+    s.force_permanent_on_battlefield(0, "Spider-Verse");
+    s.force_permanent_on_battlefield(0, "Jackal, Genius Geneticist");
+    crate::support::play::cast(&mut s, "Jackal, Genius Geneticist");
+    crate::support::play::resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
+}

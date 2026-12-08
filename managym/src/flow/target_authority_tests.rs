@@ -3507,6 +3507,7 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
         .map(|object| RecordedCast {
             object,
             profile: SpellProfile::Front,
+            outside_hand: false,
         })
         .into();
     let condition = TriggerCondition::Casts {
@@ -3516,6 +3517,7 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
         nth: Some(2),
         targets: SpellTargetFilter::Any,
         cast_from: None,
+        cast_outside_hand: false,
     };
     let event = GameEvent::SpellCast {
         object_id: second,

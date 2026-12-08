@@ -252,6 +252,7 @@ fn meaningful_mutable_facts_change_the_hash() {
     previous.casts[0].push(RecordedCast {
         object,
         profile: SpellProfile::Front,
+        outside_hand: false,
     });
     assert_ne!(
         without_previous_cast,

@@ -169,14 +169,20 @@ impl HistoryFold {
                 spend_after,
                 ..
             } => {
-                let (profile, spent) = game
+                let (profile, spent, outside_hand) = game
                     .spell_on_stack(object_id)
-                    .map(|spell| (spell.profile, spell.spent.total()))
+                    .map(|spell| {
+                        (
+                            spell.profile,
+                            spell.spent.total(),
+                            spell.cast_from != ZoneType::Hand,
+                        )
+                    })
                     .or_else(|| {
                         game.state
                             .spell_lki
                             .get(&object_id)
-                            .map(|spell| (spell.profile, spell.spent.total()))
+                            .map(|spell| (spell.profile, spell.spent.total(), false))
                     })
                     .ok_or_else(|| format!("missing cast spell {object_id:?}"))?;
                 let running = &mut history[caster.0].mana_spent_casting;
@@ -186,6 +192,7 @@ impl HistoryFold {
                 self.turn.casts[caster.0].push(RecordedCast {
                     object: object_id,
                     profile,
+                    outside_hand,
                 });
             }
             GameEvent::CardMoved {
@@ -632,6 +639,7 @@ mod tests {
                 std::sync::Arc::make_mut(&mut g.state.turn.casts).this_turn[0].push(RecordedCast {
                     object,
                     profile: SpellProfile::Front,
+                    outside_hand: false,
                 });
             }),
             ("turn.damage_pairs", |g| {

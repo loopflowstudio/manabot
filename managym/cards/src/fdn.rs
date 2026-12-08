@@ -4074,7 +4074,7 @@ fn kykar_zephyr_awakener() -> CardDefinition {
                     predicate: CardPredicate::noncreature(),
                     nth: None,
                     targets: managym_state::ability::SpellTargetFilter::Any,
-                    cast_from: None,
+                    cast_from: None, cast_outside_hand: false,
                 },
                 intervening_if: None,
                 program: TriggerProgram::Modes(Modes {

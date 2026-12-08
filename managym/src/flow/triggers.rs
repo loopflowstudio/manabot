@@ -3692,6 +3692,7 @@ impl Game {
                     targets: filter,
                     owner,
                     cast_from,
+                    cast_outside_hand,
                 },
                 GameEvent::SpellCast {
                     object_id: object,
@@ -3711,6 +3712,10 @@ impl Game {
                         self.spell_on_stack(*object)
                             .is_some_and(|spell| spell.cast_from == zone)
                     })
+                    && (!cast_outside_hand
+                        || self
+                            .spell_on_stack(*object)
+                            .is_some_and(|spell| spell.cast_from != ZoneType::Hand))
                     && self.object_matches_predicate(
                         *object,
                         predicate,
@@ -3754,7 +3759,8 @@ impl Game {
                             before
                                 .iter()
                                 .filter(|&&cast| {
-                                    self.recorded_cast_matches_predicate(
+                                    (!cast_outside_hand || cast.outside_hand)
+                                        && self.recorded_cast_matches_predicate(
                                         cast,
                                         predicate,
                                         Asker::Source(source_object),

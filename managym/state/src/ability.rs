@@ -663,6 +663,12 @@ pub enum TriggerCondition {
         /// is cast so a later counter or exile can't change the answer.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cast_from: Option<ZoneType>,
+        /// "from anywhere other than [your] hand": the spell was not cast
+        /// from a hand. With `nth`, only earlier casts from outside a hand
+        /// count toward the Nth ("the first time each turn you've cast a
+        /// spell from anywhere other than your hand").
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        cast_outside_hand: bool,
     },
     /// "Whenever [who] draws a card"; with `nth`, only that player's Nth
     /// draw this turn (see `PlayerTurnHistory::cards_drawn`). The drawer is
@@ -1028,7 +1034,19 @@ impl TriggerCondition {
             targets: SpellTargetFilter::Any,
             owner: Actor::AnyPlayer,
             cast_from: None,
+            cast_outside_hand: false,
         }
+    }
+
+    /// Restrict a cast trigger to spells cast from anywhere other than a hand.
+    pub fn from_outside_hand(mut self) -> Self {
+        if let Self::Casts {
+            cast_outside_hand, ..
+        } = &mut self
+        {
+            *cast_outside_hand = true;
+        }
+        self
     }
 
     /// Restrict a cast trigger to spells cast from `zone`.

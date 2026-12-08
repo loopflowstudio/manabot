@@ -102,6 +102,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         jackal_genius_geneticist(),
         spinneret_and_spiderling(),
         kraven_the_hunter(),
+        spider_verse(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -3774,7 +3775,7 @@ fn lurking_lizards() -> CardDefinition {
                     predicate: CardPredicate { min_mana_value: Some(4), ..Default::default() },
                     nth: None,
                     targets: managym_state::ability::SpellTargetFilter::Any,
-                    cast_from: None,
+                    cast_from: None, cast_outside_hand: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::put_counters(
@@ -4453,6 +4454,53 @@ fn kraven_the_hunter() -> CardDefinition {
                 .into(),
             }],
             text_box: "Trample\nWhenever a creature an opponent controls with the greatest power among creatures that player controls dies, draw a card and put a +1/+1 counter on Kraven the Hunter.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn spider_verse() -> CardDefinition {
+    let copy = |exceptions| Effect::CopySpell {
+        what: ObjectSelector::Triggering,
+        exceptions,
+        targets: CopyTargets::MayChooseNew,
+    };
+    CardDefinition {
+        key: "spm.spider_verse",
+        scryfall_id: "f8779eb2-1210-430d-8d42-3077053441ee",
+        printed: PrintedCharacteristics {
+            name: "Spider-Verse".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}{R}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::you_control(CardPredicate::subtype("Spider")),
+                None,
+                vec![Modification::StateBasedActionDoesntApply(
+                    managym_state::card::StateBasedAction::LegendRule,
+                )],
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Casts {
+                    who: Actor::You,
+                    predicate: CardPredicate::default(),
+                    nth: Some(1),
+                    targets: managym_state::ability::SpellTargetFilter::Any,
+                    owner: Default::default(),
+                    cast_from: None,
+                    cast_outside_hand: true,
+                },
+                intervening_if: None,
+                program: vec![Effect::If {
+                    condition: Condition::TriggeringSpellMatches(CardPredicate::permanent()),
+                    then: vec![copy(vec![CopyException::AddKeywords(Keywords::of(&[
+                        Keyword::Haste,
+                    ]))])],
+                    otherwise: vec![copy(Vec::new())],
+                }]
+                .into(),
+            }],
+            text_box: "The \"legend rule\" doesn't apply to Spiders you control.\nWhenever you cast a spell from anywhere other than your hand, if it's the first time this turn you've cast a spell from anywhere other than your hand, copy that spell. If the copy is a permanent spell, it gains haste. (A copy of a permanent spell becomes a token.)".into(),
             ..Default::default()
         },
         ..Default::default()

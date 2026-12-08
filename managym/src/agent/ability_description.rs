@@ -503,8 +503,14 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             nth,
             targets,
             cast_from,
+            cast_outside_hand,
         } => {
             let spell = predicate_description(predicate, "spell");
+            let spell = if *cast_outside_hand {
+                format!("{spell} from anywhere other than {} hand", actor_possessive(*who))
+            } else {
+                spell
+            };
             let spell = match cast_from {
                 Some(zone) => format!("{spell} from {}", zone_phrase(*zone)),
                 None => spell,
@@ -4162,6 +4168,7 @@ mod tests {
                     predicate: CardPredicate::creature(),
                     nth: Some(2),
                     cast_from: None,
+                    cast_outside_hand: false,
                 },
                 "Whenever an opponent casts their second creature spell each turn",
             ),
@@ -4450,6 +4457,7 @@ mod tests {
                     nth: None,
                     targets: SpellTargetFilter::Any,
                     cast_from: None,
+                    cast_outside_hand: false,
                 },
                 intervening_if: None,
                 program: vec![

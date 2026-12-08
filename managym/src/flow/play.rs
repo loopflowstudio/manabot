@@ -2539,9 +2539,11 @@ impl Game {
         let Operation::Spell { object, cast } = payment.operation else {
             unreachable!("activation prepared before costs")
         };
+        let outside_hand = self.announced_spell(object)?.cast_from != ZoneType::Hand;
         self.state.turn.casts_mut().this_turn[player.0].push(crate::flow::turn::RecordedCast {
             object,
             profile: cast.profile,
+            outside_hand,
         });
         if cast.spell(&self.state[object]).types.is_creature() {
             self.end_next_creature_cast_flash(player);

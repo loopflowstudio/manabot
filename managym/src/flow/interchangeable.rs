@@ -512,7 +512,11 @@ impl<'a> ReferenceCensus<'a> {
 
         // Last turn's rules read counts only, so its casts don't pin objects.
         for seat_casts in &casts.this_turn {
-            for RecordedCast { object, profile: _ } in seat_casts {
+            for RecordedCast {
+                object,
+                profile: _,
+                outside_hand: _,
+            } in seat_casts {
                 self.mark_object(*object);
             }
         }
