@@ -398,6 +398,43 @@ impl SupplyIndex {
         )
     }
 
+    /// `payable` for a demand with no mana and no life: only the counted
+    /// taps matter. Walks `candidates` lazily and stops once enough are
+    /// eligible and any selected tap has been seen.
+    pub(super) fn counted_taps_suffice(
+        &self,
+        candidates: impl Iterator<Item = PermanentId>,
+        count: usize,
+        selected: Option<PermanentId>,
+        excluded: [Option<PermanentId>; 3],
+    ) -> bool {
+        if selected.is_some_and(|id| count == 0 || excluded.contains(&Some(id))) {
+            return false;
+        }
+        // A lone selected tap is checked without counting the others.
+        let needed = if selected.is_some() && count == 1 {
+            0
+        } else {
+            count
+        };
+        let mut eligible = 0;
+        let mut found = selected.is_none();
+        for id in candidates {
+            let usable = !excluded.contains(&Some(id)) && self.untapped.contains_key(&id);
+            if Some(id) == selected {
+                if !usable {
+                    return false;
+                }
+                found = true;
+            }
+            eligible += usize::from(usable);
+            if found && eligible >= needed {
+                return true;
+            }
+        }
+        found && eligible >= needed
+    }
+
     /// Realize a single mana-only cost. No spending choices are needed in
     /// the witness: once the pool covers the cost, the engine chooses units.
     /// An uncovered cost is definitive only when no supply was omitted.

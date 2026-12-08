@@ -5897,6 +5897,40 @@ impl Game {
             CostComponent::Tap(cost, toward) => Some((cost, *toward)),
             _ => None,
         });
+        if let Some((cost, toward)) =
+            tap.filter(|_| obligations.is_empty() && model.coupled.is_none())
+        {
+            // With no mana or life owed, the matcher's answer is whether
+            // enough unreserved candidates remain untapped.
+            let [first, second] =
+                reservations.map(|r| r.filter(|r| r.taps()).map(SourceReservation::permanent));
+            let answer = model.with_supply(SourcePolicy::All, |index| {
+                index.counted_taps_suffice(
+                    self.tap_component_candidate_iter(player, &payment.operation, cost, toward),
+                    cost.count,
+                    selected_tap,
+                    [first, second, None],
+                )
+            });
+            debug_assert_eq!(
+                answer,
+                {
+                    let candidates =
+                        self.tap_component_candidates(player, &payment.operation, cost, toward);
+                    model.payable(PaymentQuery {
+                        reservations,
+                        counted: Some(CountedTaps {
+                            candidates: &candidates,
+                            count: cost.count,
+                            selected: selected_tap,
+                        }),
+                        ..PaymentQuery::new(&pool, &obligations)
+                    })
+                },
+                "counted taps without obligations differ from the matcher"
+            );
+            return answer;
+        }
         let candidates = tap.map(|(cost, toward)| {
             self.tap_component_candidates(player, &payment.operation, cost, toward)
         });

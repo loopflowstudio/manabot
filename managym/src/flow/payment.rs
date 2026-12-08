@@ -2370,7 +2370,7 @@ impl Game {
             .collect()
     }
 
-    fn tap_component_candidate_iter<'a, A>(
+    pub(crate) fn tap_component_candidate_iter<'a, A>(
         &'a self,
         player: PlayerId,
         operation: &Operation<A>,
