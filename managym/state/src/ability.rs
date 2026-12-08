@@ -2286,7 +2286,7 @@ pub enum PaymentCost {
     },
     /// "Pay life equal to [value]", read when the ability resolves (ward's
     /// "Pay life equal to this creature's power"); a negative value owes
-    /// nothing (CR 107.1b). Resolving costs only: fixed prices use `Life`.
+    /// nothing (CR 107.1b). Spell additional costs may read the announced X.
     LifeValue(Box<EffectValue>),
     Discard,
     /// Discard a card from hand matching the predicate.

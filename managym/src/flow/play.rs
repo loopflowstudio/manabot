@@ -37,7 +37,7 @@ use crate::{
         turn::{PhaseKind, StepKind},
     },
     state::{
-        ability::{Effect, Modes, TargetRequirement, TurnOccurrence},
+        ability::{Effect, EffectValue, Modes, PaymentCost, TargetRequirement, TurnOccurrence},
         card::{
             ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardType, CastOption,
             Keyword, PrintedCharacteristics, SpellProfile, StaticAbility,
@@ -338,6 +338,16 @@ impl CastOffer {
             },
             ..cast
         })
+    }
+}
+
+fn life_cost_announces_x(cost: &PaymentCost) -> bool {
+    match cost {
+        PaymentCost::LifeValue(value) => matches!(**value, EffectValue::X),
+        PaymentCost::AnyOf(parts) | PaymentCost::All(parts) => {
+            parts.iter().any(life_cost_announces_x)
+        }
+        _ => false,
     }
 }
 
@@ -1005,7 +1015,7 @@ impl Game {
         let mut components = matches!(cast.alternative, Some(AlternativeCost::WebSlinging(_)))
             .then(web_slinging_return)
             .into_iter()
-            .chain(costs.flat_map(CostComponent::resolving))
+            .chain(costs.flat_map(|cost| CostComponent::for_cast(cost, cast.x)))
             .peekable();
         if components.peek().is_none() {
             return Vec::new();
@@ -1317,7 +1327,17 @@ impl Game {
         // CR 107.3a/b: additional X applies to a free cast when the printed
         // cost has no X; a replaced printed X is zero. Replicate announces
         // its count at the same boundary (CR 702.56a).
-        let additional_x = card.required_waterbend().is_some_and(|cost| cost.x > 0);
+        let additional_x = card.required_waterbend().is_some_and(|cost| cost.x > 0)
+            || card.payment_costs().any(life_cost_announces_x)
+            || self
+                .cast_play_permission(object, cast)
+                .is_some_and(|permission| {
+                    permission
+                        .terms()
+                        .additional_costs
+                        .iter()
+                        .any(life_cost_announces_x)
+                });
         selected_x || (!printed_x && additional_x) || card.replicate().is_some()
     }
 

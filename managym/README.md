@@ -1279,9 +1279,12 @@ component toward `Bargain` and marks the spell kicked.
 A mandatory additional cost is `AdditionalCost::Pay` with the `PaymentCost`
 an activation uses: "sacrifice a creature" is `Sacrifice`, "discard a card"
 is `Discard` (every card in hand but the spell being cast), "waterbend {X}"
-is `Waterbend { x: 1, .. }` with its {X} announced with the spell's, and an
-"or" ("sacrifice a creature or pay {3}", "pay 5 life or pay {2}", "forage or
-pay {B}") is an `AnyOf` whose way of paying is announced before targets
+is `Waterbend { x: 1, .. }` with its {X} announced with the spell's, and
+"pay X life" is `LifeValue(Box::new(EffectValue::X))`. A mana waiver still
+requires announcing and paying that life cost when the printed mana cost
+has no {X}. Life owed and life spent on mana share the same budget. An "or"
+("sacrifice a creature or pay {3}", "pay 5 life or pay {2}", "forage or pay
+{B}") is an `AnyOf` whose way of paying is announced before targets
 (CR 601.2b). The forage branch is one `Forage` component whose step offers
 a Food to sacrifice or the graveyard cards to exile (the first commits to
 three). An activated ability lists its costs in `costs` as `PaymentCost`

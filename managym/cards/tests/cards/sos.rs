@@ -5436,3 +5436,177 @@ fn ajanis_response_reduces_for_tapped_target_and_keeps_mv_five() {
     assert_eq!(zone_of(&s, threatened_card), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, untouched_card), Some(ZoneType::Battlefield));
 }
+
+#[test]
+fn fix_whats_broken_pays_x_life_and_treats_graveyard_x_as_zero() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{library_card, top_spell},
+        play::resolve_top,
+    };
+
+    let mut s = response_priority_setup(&[
+        "Fix What's Broken",
+        "Fblthp, Knows the Way",
+        "Scarecrow Guide",
+        "Gray Ogre",
+        "Wishclaw Talisman",
+    ]);
+    s.game_mut().skip_trivial = false;
+    let mut bury = |player, name| {
+        let card = library_card(&s, player, name);
+        s.game_mut().move_object(card, ZoneType::Graveyard)
+    };
+    let matching = [
+        bury(0, "Fblthp, Knows the Way"),
+        bury(0, "Scarecrow Guide"),
+        bury(0, "Wishclaw Talisman"),
+    ];
+    let excluded = [bury(0, "Gray Ogre"), bury(1, "Scarecrow Guide")];
+    only_pool(&mut s, "CCWB");
+    let fix = move_to_hand(&mut s, "Fix What's Broken");
+    cast_card(&mut s, fix);
+    let frame = s.game().semantic_decision_frame().unwrap();
+    let index = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|action| matches!(action, Action::ChooseMode { mode: 2, .. }))
+        .unwrap();
+    let command = managym::decision::Command {
+        command_id: "fix-whats-broken-x-two".into(),
+        expected_revision: frame.revision,
+        offer_id: frame.offers[index].id.0,
+        object_preconditions: vec![],
+    };
+    // Restore the announced spell before choosing X, then replay the same offer.
+    s.assert_exact_restore(|s| {
+        s.game_mut().execute_semantic_command(&command).unwrap();
+    });
+    let spell = top_spell(&s);
+    assert_eq!(
+        (spell.x, spell.spent.life(), spell.spent.total()),
+        (2, 2, 4)
+    );
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 4);
+    s.assert_life(0, 18);
+    resolve_top(&mut s);
+    for card in matching {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    }
+    for card in excluded {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Scarecrow Guide").len(),
+        1
+    );
+}
+
+#[test]
+fn vicious_rivalry_pays_x_life_and_treats_battlefield_x_as_zero() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::top_spell,
+        play::{choose_mode, resolve_top},
+    };
+    let mut s = response_priority_setup(&[
+        "Vicious Rivalry",
+        "Wildwood Scourge",
+        "Gray Ogre",
+        "Hill Giant",
+        "Wishclaw Talisman",
+    ]);
+    s.game_mut().skip_trivial = false;
+    only_pool(&mut s, "CCCCG");
+    let hydra = move_to_hand(&mut s, "Wildwood Scourge");
+    cast_card(&mut s, hydra);
+    choose_mode(&mut s, 4);
+    let spell = top_spell(&s);
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 5);
+    resolve_top(&mut s);
+
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let artifact = s.force_permanent_on_battlefield(1, "Wishclaw Talisman");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let destroyed = [hydra, card_of(&s, ogre), card_of(&s, artifact)];
+    let survives = card_of(&s, giant);
+    only_pool(&mut s, "CCBG");
+    let rivalry = move_to_hand(&mut s, "Vicious Rivalry");
+    cast_card(&mut s, rivalry);
+    choose_mode(&mut s, 3);
+    let spell = top_spell(&s);
+    assert_eq!((spell.x, spell.spent.life()), (3, 3));
+    s.assert_life(0, 17);
+    resolve_top(&mut s);
+    for card in destroyed {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+    assert_eq!(zone_of(&s, survives), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn additional_life_x_respects_free_casts_life_locks_and_mana_source_costs() {
+    use crate::support::{
+        game::{move_to_hand, player_effect},
+        inspect::top_spell,
+        play::choose_mode,
+    };
+    use managym::state::effect::{EffectDuration, Modification};
+
+    fn offered_x(s: &Scenario) -> Vec<usize> {
+        s.action_space()
+            .actions
+            .iter()
+            .map(|action| match action {
+                Action::ChooseMode { mode, .. } => *mode,
+                other => panic!("expected an X offer, got {other:?}"),
+            })
+            .collect()
+    }
+
+    let mut s = response_priority_setup(&["Fix What's Broken", "Starting Town", "Omniscience"]);
+    s.game_mut().skip_trivial = false;
+    s.game_mut().scenario_set_life(PlayerId(0), 5);
+    only_pool(&mut s, "CCWB");
+    let fix = move_to_hand(&mut s, "Fix What's Broken");
+    let mut exact = s.clone();
+    cast_card(&mut exact, fix);
+    assert_eq!(offered_x(&exact), (0..=5).collect::<Vec<_>>());
+    choose_mode(&mut exact, 5);
+    exact.assert_life(0, 0);
+    assert!(exact.game().is_game_over());
+
+    let mut locked = s.clone();
+    player_effect(
+        &mut locked,
+        0,
+        Modification::LifeTotalCantChange,
+        EffectDuration::Indefinite,
+    );
+    cast_card(&mut locked, fix);
+    assert_eq!(offered_x(&locked), [0]);
+    choose_mode(&mut locked, 0);
+    locked.assert_life(0, 5);
+    assert_eq!(top_spell(&locked).spent.life(), 0);
+
+    let mut town = s.clone();
+    only_pool(&mut town, "CCW");
+    town.force_permanent_on_battlefield(0, "Starting Town");
+    cast_card(&mut town, fix);
+    assert_eq!(offered_x(&town), (0..=4).collect::<Vec<_>>());
+    choose_mode(&mut town, 3);
+    town.assert_life(0, 1);
+
+    only_pool(&mut s, "");
+    s.force_permanent_on_battlefield(0, "Omniscience");
+    cast_card(&mut s, fix);
+    assert_eq!(offered_x(&s), (0..=5).collect::<Vec<_>>());
+    choose_mode(&mut s, 2);
+    let spell = top_spell(&s);
+    assert_eq!(
+        (spell.x, spell.spent.life(), spell.spent.total()),
+        (2, 2, 0)
+    );
+    s.assert_life(0, 3);
+}

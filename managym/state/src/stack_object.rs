@@ -34,7 +34,7 @@ pub struct SpellOnStack {
     /// Whether the kicker cost was paid while casting (CR 702.33).
     pub kicked: bool,
     /// The value of X announced while casting (CR 107.3); its mana value
-    /// on the stack includes it (CR 202.3e).
+    /// on the stack includes it only for printed {X} symbols (CR 202.3e).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x: u8,
     #[serde(flatten, serialize_with = "serialize_spell_modes")]

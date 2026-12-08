@@ -11,9 +11,10 @@ use managym_state::{
         TriggerCondition, TriggerProgram, TriggerSubject, TurnCount, TurnStep, Whose,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
-        EntryScope, InsetSpell, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
-        ReplacementEffect, Restriction, StaticAbility, StaticContinuous, StaticScope,
+        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
+        CardType, CardTypes, EntryScope, InsetSpell, Keyword, Keywords, ManaAbility,
+        PrintedCharacteristics, ReplacementEffect, Restriction, StaticAbility, StaticContinuous,
+        StaticScope,
     },
     cost_modification::{CostModification, CostSubject, CostTarget},
     effect::Modification,
@@ -33,6 +34,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         mathemagics(),
         brush_off(),
         ajanis_response(),
+        fix_whats_broken(),
+        vicious_rivalry(),
         biblioplex_tomekeeper(),
         harmonized_trio(),
         joined_researchers(),
@@ -3599,6 +3602,62 @@ fn ajanis_response() -> CardDefinition {
                 })
                 .into()],
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(TargetSpec::creature()))],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn artifact_or_creature() -> CardPredicate {
+    CardPredicate {
+        card_types_any: vec![CardType::Artifact, CardType::Creature],
+        ..Default::default()
+    }
+}
+
+fn fix_whats_broken() -> CardDefinition {
+    CardDefinition {
+        key: "sos.fix_whats_broken",
+        scryfall_id: "c0cd1d71-8e4a-4e00-80cd-83aec231fa57",
+        printed: PrintedCharacteristics {
+            name: "Fix What's Broken".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: "As an additional cost to cast this spell, pay X life.\nReturn each artifact and creature card with mana value X from your graveyard to the battlefield.".into(),
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::LifeValue(Box::new(EffectValue::X)))],
+            spell_effects: vec![Effect::move_to(
+                ObjectSelector::Each {
+                    clause: ObjectClause::graveyard_card_you_own(artifact_or_creature()),
+                    exact_mana_value: Some(Box::new(EffectValue::X)),
+                    controller: None,
+                    except: None,
+                    max_mana_value: None,
+                },
+                ZoneType::Battlefield,
+            )],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn vicious_rivalry() -> CardDefinition {
+    CardDefinition {
+        key: "sos.vicious_rivalry",
+        scryfall_id: "6fa9cd18-3181-4373-ab65-49bf9de9487f",
+        printed: PrintedCharacteristics {
+            name: "Vicious Rivalry".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{G}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: "As an additional cost to cast this spell, pay X life.\nDestroy all artifacts and creatures with mana value X or less.".into(),
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::LifeValue(Box::new(EffectValue::X)))],
+            spell_effects: vec![Effect::destroy(ObjectSelector::Each {
+                clause: ObjectClause::permanent(artifact_or_creature()),
+                controller: None,
+                except: None,
+                max_mana_value: Some(Box::new(EffectValue::X)),
+                exact_mana_value: None,
+            })],
             ..Default::default()
         },
         ..Default::default()
