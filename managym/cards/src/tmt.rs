@@ -38,6 +38,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         raph_and_leo_sibling_rivals(),
         venus_torn_between_worlds(),
         splinter_radical_rat(),
+        donatello_mutant_mechanic(),
+        pizza_face_gastromancer(),
         the_neutrinos(),
         wingnut_bat_on_the_belfry(),
         renet_temporal_apprentice(),
@@ -4112,29 +4114,7 @@ fn does_machines() -> CardDefinition {
                     intervening_if: None,
                     program: vec![Effect::TargetClause {
                         requirement: TargetRequirement::one(artifact.clone()),
-                        effects: vec![
-                            Effect::If {
-                                condition: Condition::not(Condition::TargetMatches {
-                                    whose: Whose::ANY,
-                                    another: false,
-                                    predicate: CardPredicate::creature(),
-                                }),
-                                then: [
-                                    Modification::BecomeCreature,
-                                    Modification::AddSubtypes(vec!["Robot".into()]),
-                                    Modification::base_pt(Some(0), Some(0)),
-                                ]
-                                .into_iter()
-                                .map(|m| Effect::indefinitely(ObjectSelector::Target(artifact.clone()), m))
-                                .collect(),
-                                otherwise: Vec::new(),
-                            },
-                            Effect::put_counters(
-                                ObjectSelector::Target(artifact),
-                                CounterKind::PlusOnePlusOne,
-                                3,
-                            ),
-                        ],
+                        effects: counters_and_animate(&artifact, "Robot"),
                     }]
                     .into(),
                 },
@@ -4146,6 +4126,116 @@ fn does_machines() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+/// "Put three +1/+1 counters on [target]. If it isn't a creature, it becomes
+/// a 0/0 [subtype] creature in addition to its other types."
+fn counters_and_animate(spec: &TargetSpec, subtype: &str) -> Vec<Effect> {
+    let target = ObjectSelector::Target(spec.clone());
+    vec![
+        Effect::If {
+            condition: Condition::not(Condition::TargetMatches {
+                whose: Whose::ANY,
+                another: false,
+                predicate: CardPredicate::creature(),
+            }),
+            then: [
+                Modification::BecomeCreature,
+                Modification::AddSubtypes(vec![subtype.into()]),
+                Modification::base_pt(Some(0), Some(0)),
+            ]
+            .into_iter()
+            .map(|m| Effect::indefinitely(target.clone(), m))
+            .collect(),
+            otherwise: Vec::new(),
+        },
+        Effect::put_counters(target, CounterKind::PlusOnePlusOne, 3),
+    ]
+}
+
+fn artifact_or_creature() -> CardPredicate {
+    CardPredicate {
+        any_of: vec![
+            CardPredicate::card_type(CardType::Artifact),
+            CardPredicate::creature(),
+        ],
+        ..Default::default()
+    }
+}
+
+fn donatello_mutant_mechanic() -> CardDefinition {
+    let artifact = TargetSpec::permanent_you_control(CardPredicate::card_type(CardType::Artifact));
+    let receiver = TargetSpec::permanent_you_control(artifact_or_creature());
+    legendary(creature_card(
+        "tmt.donatello_mutant_mechanic",
+        "3271b821-8efc-49e2-96fd-c48e2b2585c6",
+        "Donatello, Mutant Mechanic",
+        "{3}{U}",
+        &["Mutant", "Ninja", "Turtle"],
+        (3, 5),
+        "{T}: Put three +1/+1 counters on target artifact you control. If it isn't a creature, it becomes a 0/0 Robot creature in addition to its other types. Activate only as a sorcery.\nWhenever an artifact you control is put into a graveyard from the battlefield, if it had counters on it, put those counters on up to one target artifact or creature you control.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::you_control(
+                    CardPredicate::card_type(CardType::Artifact),
+                )),
+                intervening_if: Some(Condition::TriggeringHadCounters),
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(1, receiver.clone()),
+                    effects: vec![Effect::PutCountersFrom {
+                        from: ObjectSelector::Triggering,
+                        on: ObjectSelector::Target(receiver),
+                    }],
+                }]
+                .into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: tap_cost(),
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(artifact.clone()),
+                    effects: counters_and_animate(&artifact, "Robot"),
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn pizza_face_gastromancer() -> CardDefinition {
+    let receiver = TargetSpec::permanent(artifact_or_creature());
+    artifact_creature(legendary(creature_card(
+        "tmt.pizza_face_gastromancer",
+        "b03cf0bb-3207-4e8e-bb3f-e3e4367aa86e",
+        "Pizza Face, Gastromancer",
+        "{3}{B}{G}",
+        &["Food", "Mutant"],
+        (2, 4),
+        "When Pizza Face enters, create a Food token.\nDisappear — At the beginning of your end step, if a permanent left the battlefield under your control this turn, put three +1/+1 counters on up to one other target artifact or creature. If it isn't a creature, it becomes a 0/0 Mutant creature in addition to its other types.\n{10}, {T}, Sacrifice Pizza Face: You gain 15 life.",
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::enters(vec![Effect::create_tokens("token.food", 1)]),
+                disappear_end_step(vec![Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        another: true,
+                        ..TargetRequirement::up_to(1, receiver.clone())
+                    },
+                    effects: counters_and_animate(&receiver, "Mutant"),
+                }]),
+            ],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{10}"),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
+                effects: vec![Effect::gain_life(15)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    )))
 }
 
 fn ninja_teen() -> CardDefinition {
