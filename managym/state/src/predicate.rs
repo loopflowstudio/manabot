@@ -72,7 +72,7 @@ pub struct PredicateSource<'a> {
 impl SourceRelation {
     fn matches(
         self,
-        source: PredicateSource<'_>,
+        source: &PredicateSource<'_>,
         name: &str,
         has_color: impl FnOnce(Color) -> bool,
         has_subtype: impl FnOnce(&str) -> bool,
@@ -613,7 +613,7 @@ impl CardPredicate {
 
     pub fn matches_source_relation(
         &self,
-        source: Option<PredicateSource<'_>>,
+        source: Option<&PredicateSource<'_>>,
         name: &str,
         has_color: impl FnOnce(Color) -> bool,
         has_subtype: impl FnOnce(&str) -> bool,
@@ -728,7 +728,7 @@ impl CardPredicate {
                 && p.min_mana_value.is_none_or(|min| mana_value >= min)
                 && p.max_mana_value.is_none_or(|max| mana_value <= max)
                 && p.matches_source_relation(
-                    source,
+                    source.as_ref(),
                     &object.name,
                     has_color,
                     |s| object.has_subtype(s),

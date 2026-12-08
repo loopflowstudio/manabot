@@ -4953,7 +4953,7 @@ impl CharacteristicView<'_> {
                             && (!p.even_mana_value || mana_value.is_multiple_of(2))
                     })
                 && p.matches_source_relation(
-                    source,
+                    source.as_ref(),
                     self.name,
                     |c| self.colors.contains(&c),
                     |s| self.has_subtype(s),
