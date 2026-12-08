@@ -644,6 +644,7 @@ fn warren_torchmaster_blights_then_grants_haste() {
     }
     resolve_everything(&mut s);
     assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 1);
+    assert!(crate::support::inspect::keywords(&s, giant).has(managym::state::card::Keyword::Haste));
 }
 
 /// Burning Curiosity exiles two cards, or three when its blight is paid.
