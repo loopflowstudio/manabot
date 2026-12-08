@@ -363,3 +363,55 @@ fn biogenic_upgrade_doubles_by_placing_another_batch_of_counters() {
     // The first placement adds six to one. The second adds fourteen to seven.
     assert_eq!(counters(&s, ogre), 21);
 }
+
+/// CR 702.136a: a nontoken creature entering under Rhythm of the Wild chooses
+/// a +1/+1 counter or haste; the choice is asked as it enters, and the
+/// creature spell cannot be countered.
+#[test]
+fn rhythm_of_the_wild_gives_nontoken_creatures_riot() {
+    use crate::support::{
+        inspect::{counters, keywords, permanent_named},
+        play::{cast, choose_entry_value, settle},
+    };
+    use managym::state::{card::Keyword, player::ManaPayment};
+
+    for (choice, expect_counter) in [("1", true), ("0", false)] {
+        let mut s = five_color_setup(&["Rhythm of the Wild", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
+        cast(&mut s, "Gray Ogre");
+        s.pass_priority();
+        s.pass_priority();
+        choose_entry_value(&mut s, choice);
+        settle(&mut s);
+        let ogre = permanent_named(&s, "Gray Ogre");
+        assert_eq!(counters(&s, ogre), i32::from(expect_counter));
+        assert_eq!(keywords(&s, ogre).has(Keyword::Haste), !expect_counter);
+    }
+}
+
+/// Each Riot instance is its own choice (XMage RiotRhythmOfTheWildDoubleBoost):
+/// two Rhythms allow two counters, one counter and haste, or double haste.
+#[test]
+fn two_rhythms_of_the_wild_offer_two_riot_choices() {
+    use crate::support::{
+        inspect::{counters, keywords, permanent_named},
+        play::{cast, choose_entry_value, settle},
+    };
+    use managym::state::{card::Keyword, player::ManaPayment};
+
+    for (choice, expected) in [("2", 2), ("1", 1), ("0", 0)] {
+        let mut s = five_color_setup(&["Rhythm of the Wild", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
+        s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
+        cast(&mut s, "Gray Ogre");
+        s.pass_priority();
+        s.pass_priority();
+        choose_entry_value(&mut s, choice);
+        settle(&mut s);
+        let ogre = permanent_named(&s, "Gray Ogre");
+        assert_eq!(counters(&s, ogre), expected);
+        assert_eq!(keywords(&s, ogre).has(Keyword::Haste), expected < 2);
+    }
+}

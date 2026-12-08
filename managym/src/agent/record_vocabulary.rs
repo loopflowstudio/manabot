@@ -768,6 +768,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         EntersTapped { on: EntryScope::This },
         EntersUntapped { on: EntryScope::This },
+        Riot { on: EntryScope::This },
         EntersTappedUnless(EntryUnless::Condition(Condition::YourTurn)),
         EntersWithCounters {
             on: EntryScope::This, kind: counter, count: EffectValue::Fixed(1), condition: Some(Condition::YourTurn),

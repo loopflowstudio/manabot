@@ -3819,6 +3819,9 @@ fn continuous_replacement_description(
             kind.name(),
             value_description(triggering, count)
         ),
+        ReplacementEffect::Riot { .. } => format!(
+            "{subject} enters with your choice of a +1/+1 counter or haste"
+        ),
         ReplacementEffect::GraveyardInstead { to: Redirect::Exile, .. } => format!(
             "If {} would die{until}, exile it instead",
             subject.to_lowercase()

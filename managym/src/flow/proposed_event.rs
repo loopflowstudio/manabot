@@ -817,6 +817,7 @@ impl ReplacementCandidate {
                 let count = describe_value(count);
                 format!("Enter with {count} {} counters", kind.name())
             }
+            ReplacementEffect::Riot { .. } => "Riot".into(),
             ReplacementEffect::UnspentManaBecomesRed => "Unspent mana becomes red".into(),
             ReplacementEffect::MultiplyTappedMana { multiplier, .. } => {
                 format!("Mana from tapped permanents is multiplied by {multiplier}")
@@ -1599,7 +1600,13 @@ impl Game {
                 }
                 if let Some(question) = entering
                     .as_ref()
-                    .and_then(|entering| self.entry_question(member, entering, pending))
+                    .and_then(|entering| {
+                        let riots = candidates
+                            .iter()
+                            .filter(|c| matches!(c.effect, ReplacementEffect::Riot { .. }))
+                            .count();
+                        self.entry_question(member, entering, pending, riots)
+                    })
                 {
                     return Some(question);
                 }
@@ -2317,6 +2324,7 @@ impl Game {
         member: usize,
         entering: &ProspectiveEntry<'_>,
         pending: &PendingEvent,
+        riots: usize,
     ) -> Option<MemberQuestion> {
         let (object, entry) = (entering.object, entering.entry);
         let player = self.entry_controller(object, entry);
@@ -2347,6 +2355,12 @@ impl Game {
                         look_at_opponent_hand,
                     } => Some((*kind, *look_at_opponent_hand)),
                     _ => None,
+                })
+                .or_else(|| {
+                    // CR 702.136a: each Riot instance picks a counter or haste;
+                    // one number states how many pick the counter.
+                    let max = u8::try_from(riots).ok().filter(|&max| max > 0)?;
+                    Some((crate::state::card::EntryChoiceKind::Number { min: 0, max }, false))
                 })?;
         Some(MemberQuestion {
             member,
@@ -3586,6 +3600,7 @@ impl Game {
                             && self.entry_condition(None, object, entry, controller, source);
                     }
                     ReplacementEffect::EntersTapped { on }
+                    | ReplacementEffect::Riot { on }
                     | ReplacementEffect::EntersUntapped { on } => {
                         return self.entry_scope_matches(
                             on,
@@ -3628,6 +3643,9 @@ impl Game {
     ) -> bool {
         match effect {
             ReplacementEffect::EntersPrepared
+            | ReplacementEffect::Riot {
+                on: EntryScope::This,
+            }
             | ReplacementEffect::EntersTapped {
                 on: EntryScope::This,
             }
@@ -4021,6 +4039,34 @@ impl Game {
             }
             (ProposedEvent::ZoneMove { entry, .. }, ReplacementEffect::EntersTapped { .. }) => {
                 entry.tapped = true;
+            }
+            (
+                ProposedEvent::ZoneMove {
+                    object_id, entry, ..
+                },
+                ReplacementEffect::Riot { .. },
+            ) => {
+                use crate::state::permanent::EntryChoice;
+                match entry.chosen {
+                    Some(EntryChoice::Number(remaining)) if remaining > 0 => {
+                        entry.counters.change(CounterKind::PlusOnePlusOne, 1);
+                        entry.chosen = Some(EntryChoice::Number(remaining - 1));
+                    }
+                    _ => {
+                        let controller = self.entry_controller(*object_id, entry);
+                        let haste = Modification::AddKeywords(crate::state::card::Keywords::of(&[Keyword::Haste]));
+                        match entry.entry_modifications.as_mut() {
+                            Some(existing) => Arc::make_mut(existing).modifications.push(haste),
+                            None => {
+                                entry.entry_modifications = Some(Arc::new(EntryModifications {
+                                    modifications: vec![haste],
+                                    source: None,
+                                    controller,
+                                }));
+                            }
+                        }
+                    }
+                }
             }
             (ProposedEvent::ZoneMove { entry, .. }, ReplacementEffect::EntersUntapped { .. }) => {
                 entry.tapped = false;

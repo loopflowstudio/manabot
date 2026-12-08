@@ -1153,6 +1153,12 @@ pub enum ReplacementEffect {
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
     },
+    /// Riot (CR 702.136): each instance lets the entering creature choose a
+    /// +1/+1 counter or haste. All instances on one entrant are answered by
+    /// one number, how many take the counter; the rest give haste.
+    Riot {
+        on: EntryScope,
+    },
     /// While this permanent is on the battlefield, unspent mana its
     /// controller would lose as a step or phase ends becomes red instead
     /// (CR 106.4, 614.1a). Read by `Game::clear_mana_pools`.
