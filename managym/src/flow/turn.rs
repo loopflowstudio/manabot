@@ -964,7 +964,12 @@ impl TurnState {
                 return (phase as usize, step as usize);
             }
         }
-        if kind == StepKind::EndOfCombat && self.combat_followed_by_main {
+        // Combats added during a combat follow it directly (CR 500.8), so
+        // they run before the main phase the current combat is anchored to.
+        if kind == StepKind::EndOfCombat
+            && self.combat_followed_by_main
+            && self.additional_combats.is_empty()
+        {
             return (PhaseKind::PostcombatMain as usize, 0);
         }
         let repeats = match kind {
@@ -1003,7 +1008,10 @@ impl TurnState {
             } else {
                 self.extra_main_resume = None;
             }
-        } else if ended == StepKind::EndOfCombat && self.combat_followed_by_main {
+        } else if ended == StepKind::EndOfCombat
+            && self.combat_followed_by_main
+            && self.additional_combats.is_empty()
+        {
             self.combat_followed_by_main = false;
             self.combat_attackers = None;
         } else if ended == StepKind::EndOfCombat {
@@ -1305,6 +1313,36 @@ mod schedule_tests {
             ]
         );
         assert!(turn.extra_main_resume.is_none() && !turn.combat_followed_by_main);
+    }
+
+    #[test]
+    fn combat_added_during_a_followed_by_main_combat_runs_before_that_main() {
+        use StepKind::*;
+        let mut turn = TurnState::new(PlayerId(0));
+        while turn.current_step_kind() != Main {
+            turn.advance_step();
+        }
+        turn.additional_combats.push(AdditionalCombat { attackers: None, followed_by_main: true });
+        let mut seen = vec![turn.current_step_kind()];
+        for _ in 0..4 {
+            turn.advance_step();
+            seen.push(turn.current_step_kind());
+        }
+        // Added while the anchored combat is under way.
+        turn.additional_combats.push(AdditionalCombat { attackers: None, followed_by_main: false });
+        while turn.current_step_kind() != End {
+            turn.advance_step();
+            seen.push(turn.current_step_kind());
+        }
+        assert_eq!(
+            seen,
+            vec![
+                Main, BeginningOfCombat, DeclareAttackers, DeclareBlockers, CombatDamage,
+                EndOfCombat, BeginningOfCombat, DeclareAttackers, DeclareBlockers, CombatDamage,
+                EndOfCombat, PostcombatMain, BeginningOfCombat, DeclareAttackers,
+                DeclareBlockers, CombatDamage, EndOfCombat, PostcombatMain, End
+            ]
+        );
     }
 
     #[test]
