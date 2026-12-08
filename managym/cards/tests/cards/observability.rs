@@ -922,7 +922,6 @@ effect_variants! {
     ApplyContinuous,
     OptionalPayment,
     Sacrifice,
-    DealDamageToPlayer,
     DrainLife,
     ExchangeLifeTotals,
     RevealTopCrossLoseLife,
@@ -1117,11 +1116,6 @@ fn effect_witnesses() -> Vec<Effect> {
             cost: PaymentCost::waterbend(2),
             if_paid: draw(),
             if_declined: vec![Effect::discard()],
-        },
-        Effect::DealDamageToPlayer {
-            player: PlayerSelector::You,
-            amount: EffectValue::Fixed(1),
-            by: Some(ObjectSelector::Triggering),
         },
         Effect::MillCards {
             count: EffectValue::Fixed(2),

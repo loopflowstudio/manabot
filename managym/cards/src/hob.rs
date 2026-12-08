@@ -1588,11 +1588,7 @@ fn gandalf_goblins_bane() -> CardDefinition {
                 intervening_if: None,
                 program: vec![
                     Effect::until_end_of_turn(ObjectSelector::This, Modification::pump(1, 1)),
-                    Effect::DealDamageToPlayer {
-                        by: None,
-                        player: PlayerSelector::EachOpponent,
-                        amount: EffectValue::Fixed(1),
-                    },
+                    Effect::deal_damage(1, ObjectSelector::Players(PlayerSelector::EachOpponent)),
                 ]
                 .into(),
             }],
@@ -4941,11 +4937,10 @@ fn balin_loremaster() -> CardDefinition {
                         Effect::draw_cards(discarded()),
                         Effect::If {
                             condition: Condition::HasEnduringStory,
-                            then: vec![Effect::DealDamageToPlayer {
-                                by: None,
-                                player: PlayerSelector::EachOpponent,
-                                amount: discarded(),
-                            }],
+                            then: vec![Effect::deal_damage(
+                                discarded(),
+                                ObjectSelector::Players(PlayerSelector::EachOpponent),
+                            )],
                             otherwise: Vec::new(),
                         },
                     ],

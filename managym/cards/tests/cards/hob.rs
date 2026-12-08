@@ -11336,11 +11336,10 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
         .push(Ability::Triggered {
             condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
-            program: vec![Effect::DealDamageToPlayer {
-                by: None,
-                player: PlayerSelector::EachOpponent,
-                amount: ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
-            }]
+            program: vec![Effect::deal_damage(
+                ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                ObjectSelector::Players(PlayerSelector::EachOpponent),
+            )]
             .into(),
         });
     s.game_mut().state[host_object]

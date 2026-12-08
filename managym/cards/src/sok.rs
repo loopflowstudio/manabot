@@ -1,7 +1,7 @@
 //! Saviors of Kamigawa.
 use managym_state::{
     ability::{
-        CompareOp, Condition, Effect, EffectValue, PlayerQuantity, PlayerSelector,
+        CompareOp, Condition, Effect, EffectValue, ObjectSelector, PlayerQuantity, PlayerSelector,
         TargetRequirement, TargetSpec,
     },
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
@@ -30,11 +30,10 @@ fn hidetsugus_second_rite() -> CardDefinition {
                     CompareOp::Eq,
                     10,
                 ),
-                then: vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: player(),
-                    amount: EffectValue::Fixed(10),
-                }],
+                then: vec![Effect::deal_damage(
+                    10,
+                    ObjectSelector::Target(TargetSpec::player()),
+                )],
                 otherwise: Vec::new(),
             }],
             targeting: vec![TargetRequirement::one(TargetSpec::player())],

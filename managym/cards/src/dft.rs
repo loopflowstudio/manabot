@@ -1022,16 +1022,14 @@ fn magmakin_artillerist() -> CardDefinition {
             power: Some(1),
             toughness: Some(4),
             abilities: vec![
-                when_you_discard_cards(vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::EachOpponent,
-                    amount: EffectValue::TriggeringAmount,
-                }]),
-                when_you_cycle_this(vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::EachOpponent,
-                    amount: 1.into(),
-                }]),
+                when_you_discard_cards(vec![Effect::deal_damage(
+                    EffectValue::TriggeringAmount,
+                    ObjectSelector::Players(PlayerSelector::EachOpponent),
+                )]),
+                when_you_cycle_this(vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::Players(PlayerSelector::EachOpponent),
+                )]),
             ],
             activated_abilities: vec![ActivatedAbilityDefinition::cycling(ManaCost::parse(
                 "{1}{R}",

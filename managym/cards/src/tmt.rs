@@ -1721,11 +1721,7 @@ fn spicy_oatmeal_pizza() -> CardDefinition {
             requirement: TargetRequirement::one(spec.clone()),
             effects: vec![
                 Effect::deal_damage(4, ObjectSelector::Target(spec)),
-                Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::You,
-                    amount: 3.into(),
-                },
+                Effect::deal_damage(3, ObjectSelector::you()),
             ],
         }],
     )
@@ -3431,11 +3427,7 @@ fn raphael_tough_turtle() -> CardDefinition {
         PrintedCharacteristics {
             abilities: vec![alliance(vec![Effect::TargetClause {
                 requirement: TargetRequirement::one(opponent.clone()),
-                effects: vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::Target(Box::new(opponent)),
-                    amount: 1.into(),
-                }],
+                effects: vec![Effect::deal_damage(1, ObjectSelector::Target(opponent))],
             }])],
             ..Default::default()
         },
@@ -3510,11 +3502,7 @@ fn slash_reptile_rampager() -> CardDefinition {
         "Alliance — Whenever another creature you control enters, Slash deals 2 damage to each opponent.\nWhenever Slash attacks, create a 2/2 red Mutant creature token.",
         PrintedCharacteristics {
             abilities: vec![
-                alliance(vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::EachOpponent,
-                    amount: 2.into(),
-                }]),
+                alliance(vec![Effect::deal_damage(2, ObjectSelector::Players(PlayerSelector::EachOpponent))]),
                 Ability::Triggered {
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                     intervening_if: None,
@@ -3999,11 +3987,7 @@ fn cool_but_rude() -> CardDefinition {
                         },
                     ),
                     intervening_if: None,
-                    program: vec![Effect::DealDamageToPlayer {
-                        by: None,
-                        player: PlayerSelector::EachOpponent,
-                        amount: 2.into(),
-                    }]
+                    program: vec![Effect::deal_damage(2, ObjectSelector::Players(PlayerSelector::EachOpponent))]
                     .into(),
                 },
                 Ability::Triggered {
@@ -6337,11 +6321,7 @@ fn tokka_and_rahzar_terrible_twos() -> CardDefinition {
                     CompareOp::Lt,
                     spell.property(ObjectProperty::ManaValue, Aggregate::Sum),
                 )),
-                program: vec![Effect::DealDamageToPlayer {
-                    player: PlayerSelector::TriggeringPlayer,
-                    amount: 3.into(),
-                    by: None,
-                }]
+                program: vec![Effect::deal_damage(3, ObjectSelector::Players(PlayerSelector::TriggeringPlayer))]
                 .into(),
             }],
             ..Default::default()

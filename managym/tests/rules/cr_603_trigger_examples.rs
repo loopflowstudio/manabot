@@ -136,11 +136,10 @@ fn cr_603_2g_prevented_damage_does_not_trigger() {
         let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let card = card_of(&s, source);
         s.game_mut().state[card].activated_abilities = vec![ActivatedAbilityDefinition {
-            effects: vec![Effect::DealDamageToPlayer {
-                player: PlayerSelector::EachOpponent,
-                amount: 1.into(),
-                by: None,
-            }],
+            effects: vec![Effect::deal_damage(
+                1,
+                ObjectSelector::Players(PlayerSelector::EachOpponent),
+            )],
             ..Default::default()
         }];
         watch(&mut s, source, TriggerCondition::SourceDealsDamage);

@@ -2062,7 +2062,7 @@ fn describe_selector(
             .iter()
             .map(|member| describe_selector(triggering, member, collection))
             .collect::<Vec<_>>()
-            .join(" or "),
+            .join(if collection { " or " } else { " and " }),
         ObjectSelector::Players(who) => player_description(triggering, who),
         ObjectSelector::NextSpellYouCast => "the next spell you cast".into(),
         ObjectSelector::Chosen { clause, except } => {
@@ -3092,13 +3092,6 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             format!("You may pay {cost}. If paid: {}. Otherwise: {}", effects_description_in(triggering, if_paid), effects_description_in(triggering, if_declined))
         },
         GivePlayerCounters {player, kind, count} => format!("Give {} {count} {} counters", player_description(triggering, player), kind.name()),
-        DealDamageToPlayer { player, amount, by } => {
-            let subject = by.as_ref().map_or_else(
-                || "Deal".into(),
-                |by| format!("{} deals", selector_subject(triggering, by)),
-            );
-            format!("{subject} {} damage to {}", value_description(triggering, amount), player_description(triggering, player))
-        }
         ExchangeLifeTotals { with } => format!("Exchange life totals with {}",player_description(triggering, with)),
         RevealTopCrossLoseLife { players } => format!("{} each reveal the top card of their library, then each loses life equal to the mana value of the card the other revealed", player_description(triggering, players)),
         DrainLife { amount } => format!("Each opponent loses {0} life and you gain {0} life",value_description(triggering, amount)),
@@ -3384,11 +3377,19 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         If { condition, then, otherwise } if otherwise.is_empty() => format!("If {}: {}",condition_text_in(triggering, condition),effects_description_in(triggering, then)),
         If { condition, then, otherwise } => format!("If {}: {}. Otherwise: {}",condition_text_in(triggering, condition),effects_description_in(triggering, then),effects_description_in(triggering, otherwise)),
         RepeatWhile { effects, condition } => format!("{}. If {}, repeat this process", effects_description_in(triggering, effects), condition_text_in(triggering, condition)),
-        DealDamage { amount: EffectValue::TargetDivision, what, by: Some(by) } => format!("{} deals divided damage to {}",selector_description(triggering, by),selector_description(triggering, what)),
-        DealDamage { amount, what, by: Some(by) } => format!("{} deals X damage to {}, where X is {}",selector_description(triggering, by),selector_description(triggering, what),value_description(triggering, amount)),
-        DealDamage { amount: EffectValue::TargetDivision, what, by: None } => format!("Deal divided damage to {}",selector_description(triggering, what)),
-        DealDamage { amount: EffectValue::Fixed(amount), what, by: None } => format!("Deal {amount} damage to {}",selector_description(triggering, what)),
-        DealDamage { amount, what, by: None } => format!("Deal X damage to {}, where X is {}",selector_description(triggering, what),value_description(triggering, amount)),
+        DealDamage { amount, what, by } => {
+            let verb = by.as_ref().map_or_else(
+                || "Deal".into(),
+                |by| format!("{} deals", selector_subject(triggering, by)),
+            );
+            let recipient = selector_description(triggering, what);
+            match amount {
+                EffectValue::TargetDivision => format!("{verb} divided damage to {recipient}"),
+                EffectValue::Fixed(amount) => format!("{verb} {amount} damage to {recipient}"),
+                EffectValue::X => format!("{verb} X damage to {recipient}"),
+                amount => format!("{verb} X damage to {recipient}, where X is {}", value_description(triggering, amount)),
+            }
+        }
         Counter { what, exile_if } => format!("Counter {}{}", selector_description(triggering, what), countered_exile_description(exile_if.as_ref())),
         DrawCards { who: PlayerSelector::You, count } => format!("Draw {} cards", describe_value(count)),
         DrawCards { who, count } => format!("{} draws {} cards", player_description(triggering, who), describe_value(count)),
@@ -4533,6 +4534,22 @@ mod tests {
     }
 
     #[test]
+    fn damage_description_joins_mixed_recipients_and_names_an_alternate_source() {
+        let what = ObjectSelector::Union(vec![
+            ObjectSelector::Players(PlayerSelector::EachOpponent),
+            ObjectSelector::each(ObjectClause::creature()),
+        ]);
+        assert_eq!(
+            effects_description(&[Effect::DealDamage {
+                amount: 2.into(),
+                what,
+                by: Some(ObjectSelector::Triggering),
+            }]),
+            "It deals 2 damage to each opponent and each creature"
+        );
+    }
+
+    #[test]
     fn descriptions_keep_target_clauses_and_conditional_branches() {
         let description = effects_description(&[
             Effect::TargetClause {
@@ -4546,11 +4563,7 @@ mod tests {
             Effect::OptionalPayment {
                 cost: PaymentCost::Mana(ManaCost::parse("1W")),
                 if_paid: vec![Effect::draw_cards(EffectValue::Fixed(2))],
-                if_declined: vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::You,
-                    amount: EffectValue::Fixed(1),
-                }],
+                if_declined: vec![Effect::deal_damage(1, ObjectSelector::you())],
             },
         ]);
         assert_eq!(description, "Choose 0–2 target creature you control for this clause: For each chosen target: Untap target creature you control. You may pay {1}{W}. If paid: Draw 2 cards. Otherwise: Deal 1 damage to you");

@@ -1,7 +1,7 @@
 //! Magic 2014.
 use managym_state::ability::{
-    Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec,
-    TriggerCondition, TriggerSubject,
+    Ability, Actor, Effect, ObjectSelector, PlayerSelector, TargetSpec, TriggerCondition,
+    TriggerSubject,
 };
 use managym_state::card::{
     CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
@@ -42,11 +42,10 @@ fn mindsparker() -> CardDefinition {
                     },
                 ),
                 intervening_if: None,
-                program: vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::TriggeringPlayer,
-                    amount: EffectValue::Fixed(2),
-                }]
+                program: vec![Effect::deal_damage(
+                    2,
+                    ObjectSelector::Players(PlayerSelector::TriggeringPlayer),
+                )]
                 .into(),
             }],
             text_box: text_box.into(),

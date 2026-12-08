@@ -151,11 +151,10 @@ fn guttersnipe() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::instant_or_sorcery()),
                 intervening_if: None,
-                program: vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::EachOpponent,
-                    amount: 2.into(),
-                }]
+                program: vec![Effect::deal_damage(
+                    2,
+                    ObjectSelector::Players(PlayerSelector::EachOpponent),
+                )]
                 .into(),
             }],
             text_box: text_box.into(),

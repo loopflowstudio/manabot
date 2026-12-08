@@ -586,9 +586,7 @@ fn cr_509_effect_block_trigger_resolves_on_counterpart_and_chosen_target() {
         inspect::card_of,
         play::{pass_until, resolve_top},
     };
-    use managym::state::ability::{
-        EffectValue, ObjectSelector, PlayerSelector, TargetRequirement, TargetSpec,
-    };
+    use managym::state::ability::{ObjectSelector, PlayerSelector, TargetRequirement, TargetSpec};
 
     let (mut s, [attacker, source], blocker) = effect_block_fixture();
     let source_card = card_of(&s, source);
@@ -603,11 +601,7 @@ fn cr_509_effect_block_trigger_resolves_on_counterpart_and_chosen_target() {
             requirement: TargetRequirement::one(spec.clone()),
             effects: vec![
                 Effect::exile(ObjectSelector::Triggering),
-                Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::TriggeringPlayer,
-                    amount: EffectValue::Fixed(3),
-                },
+                Effect::deal_damage(3, ObjectSelector::Players(PlayerSelector::TriggeringPlayer)),
                 Effect::put_counters(ObjectSelector::Target(spec), CounterKind::PlusOnePlusOne, 1),
             ],
         }]

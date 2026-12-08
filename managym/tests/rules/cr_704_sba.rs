@@ -117,11 +117,7 @@ fn cr_704_3_life_below_zero_mid_resolution_is_not_checked() {
     let mut s = response_priority_setup(&["Divination"]);
     let spell = move_to_hand(&mut s, "Divination");
     s.game_mut().state[spell].spell_effects = vec![
-        Effect::DealDamageToPlayer {
-            player: PlayerSelector::You,
-            amount: EffectValue::Fixed(3),
-            by: None,
-        },
+        Effect::deal_damage(3, ObjectSelector::you()),
         Effect::gain_life(3),
     ];
     s.game_mut().state.players[0].life = 2;
