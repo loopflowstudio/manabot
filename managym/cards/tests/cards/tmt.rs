@@ -4492,6 +4492,44 @@ fn class_level_up_is_sorcery_speed() {
     assert!(!crate::support::inspect::can_activate(&s, class));
 }
 
+/// CR 716.2: the level-up ability uses the stack, each Class permanent tracks
+/// its own level, and no level ability is offered once the Class is at level 3.
+#[test]
+fn class_levels_use_the_stack_and_track_each_permanent() {
+    let mut s = five_color_setup(&["Cool but Rude"]);
+    let first = s.force_permanent_on_battlefield(0, "Cool but Rude");
+    let second = s.force_permanent_on_battlefield(0, "Cool but Rude");
+    let level = |s: &crate::support::game::Scenario, id: managym::state::game_object::PermanentId| {
+        let object = s.game().state.permanents[id].as_ref().unwrap().object;
+        s.game()
+            .state
+            .effects
+            .on(object)
+            .filter_map(|effect| match effect.modification {
+                managym::state::effect::Modification::ClassLevel(level) => Some(level),
+                _ => None,
+            })
+            .max()
+            .unwrap_or(1)
+    };
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "RRRRRRRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, first, 0);
+    assert_eq!(level(&s, first), 1, "the level-up ability is on the stack");
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    assert_eq!((level(&s, first), level(&s, second)), (2, 1));
+    activate(&mut s, first, 1);
+    settle(&mut s);
+    assert_eq!(level(&s, first), 3);
+    assert!(
+        !crate::support::inspect::can_activate(&s, first),
+        "a level-3 Class offers no further level ability"
+    );
+    assert!(crate::support::inspect::can_activate(&s, second));
+}
+
 /// Leader's Talent level 1: attacking puts a +1/+1 counter on the attacker.
 #[test]
 fn leaders_talent_counters_the_attacker() {
