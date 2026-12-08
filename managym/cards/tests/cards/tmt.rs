@@ -5315,6 +5315,149 @@ fn donatello_animates_an_artifact_and_moves_its_counters_when_it_dies() {
     assert_eq!(counters(&s, ogre), 3);
 }
 
+/// A creature that becomes an illegal target before resolution stops each
+/// spell or ability from doing anything: Manhole Missile neither loots nor
+/// damages, Nobody does not return the artifact, Henchbots exiles nothing when
+/// it left first, and Kitsune's exchange does not happen.
+#[test]
+fn illegal_targets_stop_manhole_nobody_henchbots_and_kitsune() {
+    // Manhole Missile: no damage, no loot.
+    let mut s = five_color_setup(&["Manhole Missile", "Gray Ogre", "Mountain"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "1R");
+    let hand_before = crate::support::inspect::hand(&s, 0).len();
+    let spell = force_new_card_in_hand(&mut s, 0, "Manhole Missile");
+    cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let object = card_of(&s, ogre);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::hand(&s, 0).len(),
+        hand_before,
+        "no card put back and none drawn"
+    );
+
+    // Nobody: its artifact target left, so nothing is returned.
+    let mut s = five_color_setup(&["Nobody", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let ring_card = card_of(&s, ring);
+    enter_until_target(&mut s, "Nobody");
+    assert!(s.choose_target(Target::Permanent(ring)));
+    move_card(&mut s, ring_card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ring_card)), Some(ZoneType::Graveyard));
+
+    // Henchbots leaves before its trigger resolves: the creature is not exiled.
+    let mut s = five_color_setup(&["Henchbots", "Gray Ogre"]);
+    let tapped_ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[tapped_ogre]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    let ogre_card = card_of(&s, tapped_ogre);
+    let henchbots = enter_until_target(&mut s, "Henchbots");
+    assert!(s.choose_target(Target::Permanent(tapped_ogre)));
+    move_card(&mut s, henchbots, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+
+    // Kitsune: one illegal target means no exchange.
+    let mut s = five_color_setup(&["Kitsune, Dragon's Daughter", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let kitsune = library_card(&s, 0, "Kitsune, Dragon's Daughter");
+    crate::support::game::move_card(&mut s, kitsune, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    let giant_card = card_of(&s, giant);
+    move_card(&mut s, giant_card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Gray Ogre"),
+        [ogre],
+        "the other creature stays with its controller"
+    );
+}
+
+/// Animating an artifact sets its base power and toughness to 0/0 (so a
+/// crewed Vehicle keeps the 0/0 base plus counters), unattaches an attached
+/// Equipment, and removes neither its types nor its abilities.
+#[test]
+fn donatello_animation_sets_base_zero_zero_unattaches_equipment_and_keeps_abilities() {
+    use managym::state::game_object::AttachmentTarget;
+    let mut s = five_color_setup(&[
+        "Donatello, Mutant Mechanic",
+        "Turtle Van",
+        "Hard-Won Jitte",
+        "Hill Giant",
+        "Gray Ogre",
+    ]);
+    let donatello = s.force_permanent_on_battlefield(0, "Donatello, Mutant Mechanic");
+    let van = s.force_permanent_on_battlefield(0, "Turtle Van");
+    let jitte = s.force_permanent_on_battlefield(0, "Hard-Won Jitte");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for id in [donatello, ogre, van] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    let giant_card = card_of(&s, giant);
+    s.game_mut().state.permanents[jitte]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(giant_card));
+    let abilities_before = s.game().characteristics(van).activated_abilities.len();
+    s.advance_to_active_step(0, StepKind::Main);
+
+    activate(&mut s, donatello, 0);
+    assert!(s.choose_target(Target::Permanent(van)));
+    settle(&mut s);
+    let robot = s.game().characteristics(van);
+    assert!(robot.types.is_creature() && robot.types.is_artifact());
+    assert_eq!(
+        (robot.power, robot.toughness),
+        (3, 3),
+        "base 0/0 plus three counters, not the printed 4/4"
+    );
+    assert_eq!(robot.activated_abilities.len(), abilities_before, "keeps crew");
+
+    crew_and_attack_with_van(&mut s, van, ogre);
+    let crewed = s.game().characteristics(van);
+    assert_eq!(
+        (crewed.power, crewed.toughness),
+        (3, 3),
+        "crewing does not restore the printed power and toughness"
+    );
+
+    let mut s = five_color_setup(&["Donatello, Mutant Mechanic", "Hard-Won Jitte", "Hill Giant"]);
+    let donatello = s.force_permanent_on_battlefield(0, "Donatello, Mutant Mechanic");
+    let jitte = s.force_permanent_on_battlefield(0, "Hard-Won Jitte");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, donatello);
+    let giant_card = card_of(&s, giant);
+    s.game_mut().state.permanents[jitte]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(giant_card));
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, donatello, 0);
+    assert!(s.choose_target(Target::Permanent(jitte)));
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[jitte]
+            .as_ref()
+            .unwrap()
+            .attached_to
+            .is_none(),
+        "an animated Equipment becomes unattached"
+    );
+    assert!(s.game().characteristics(jitte).types.is_creature());
+}
+
 /// Pizza Face makes a Food on entering; its Disappear trigger animates a
 /// noncreature artifact (the Food) into a 3/3 Mutant, and the {10} ability
 /// gains 15 life.
