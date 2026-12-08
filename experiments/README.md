@@ -79,6 +79,7 @@ has not been run, so typing the command again launches what is new.
 | [deck_belief](deck_belief.py) | closed-decklist deck-completion arms on TLA trophy pools | `uniform`, `trajectory`, `mix` (scratch encoder) and `uniform-frozen` (frozen w64 encoder), three seeds each on local CPU | [report](reports/deck_belief.md) | — |
 | [cross_set_deck_belief](cross_set_deck_belief.py) | zero-shot cross-set format × archetype deck belief across FDN, VOW, FRA, and TLA | `e0-tla-s0`–`s3` (primary fold) and `e0-{fdn,vow,fra}-s0`–`s1` (rotation), one target and optimizer seed per job | [report](reports/cross_set_deck_belief.md) | held-out IWAE, paired score tables, and archetype readout diagnostics |
 | [search_ladder](search_ladder.py) | matched-wall-time search evaluation and compute-scaling curves ([guide](../docs/evaluation.md#search-evaluation)) | — | calibrated open-deck TLA trophy deals against raw and native-v4 across pinned deployments | [leaderboard](reports/search_program.md) |
+| [search_u1868_meta](search_u1868_meta.py) | strong-policy (`u1868`) search meta-parameter sweep and per-bucket attribution across TLA and FDN ([guide](../docs/evaluation.md#decision-bucket-attribution-and-selective-search)) | — | open-deck TLA (`380..435`) and FDN (`200..255`) screen, confirm, and selective-gate ablation deals | [report](reports/search_u1868_meta.md) |
 | [search_exit](search_exit.py) | Search Expert Iteration (ExIt) vs continued pure RL at equal compute ([loop guide](../docs/training-loop.md#search-expert-iteration-exit)) | `pure-rl`, `exit-pure`, and `exit-hybrid` from warm `champion-u4000` u1600, two seeds each | 64-deal closed-deck TLA H2H, vs warm start and `native-v4`, Value Lens, and `search_benchmark` `SCREEN` | equal-compute learning curves, paired H2H and behavioral breakdown |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
@@ -269,6 +270,62 @@ uv run python -m experiments.search_ladder summarize \
   that completed against both. It also renders the paired whole-deal
   bootstrap leaderboard tables (95% CIs, target compliance, and in-duel latency
   ratios) tracked in [`reports/search_program.md`](reports/search_program.md).
+
+### Strong-policy search meta-sweep and attribution
+
+`experiments/search_u1868_meta.py` re-sweeps `flat_mirror` meta-parameters
+(`beta`, per-offer `worlds` vs total-rollout `budget`, fixed-depth and
+turn-boundary rollouts, and
+matched-time `mirror_tree`) on the `u1868` checkpoint across held-out TLA
+(`380..403` screen, `404..435` confirm) and FDN (`200..223` screen, `224..255`
+confirm) open-deck deals, then attributes search lift by `turn_phase ×
+decision_kind` and tests causal selective-search gates:
+
+The CPU smoke uses the held-out pools. Fetch the two corpora once with the
+[experiment data workflow](#data).
+
+```sh
+uv run --extra evaluation python -m experiments.search_u1868_meta smoke --population tla --deals 1
+uv run --extra evaluation python -m experiments.search_u1868_meta smoke --population fdn --deals 1
+uv run --extra artifacts --extra evaluation python -m experiments.search_u1868_meta summarize \
+  --input r2://manabot/jobs/search_u1868_meta --run <held-run>
+uv run --extra artifacts --extra evaluation python -m experiments.search_u1868_meta attribute \
+  --input r2://manabot/jobs/search_u1868_meta --run <held-run>
+```
+
+- `smoke --population {tla,fdn} --deals 1` runs a local `workers=1` CPU fixture
+  check (four replay-verified legs) and prints per-bucket attribution metrics
+  (`q_lift`, cross-world agreement, effective leaf-turn horizon, skip/override
+  rates) with zero cloud spend. Use `--horizon end-of-turn` or
+  `--horizon full-turn-cycle` to exercise the turn-boundary arms at two worlds
+  per offer.
+- `summarize` aggregates paired TLA, FDN, and pooled 64-deal confirmation
+  scores with whole-deal bootstrap 95% intervals beside the `raw greedy`
+  sharpening control (marking 16-deal screens and single-set 32-deal slices
+  preliminary). The allocation summary shows mean and p95 decision latency
+  and ratios against the matched depth-12 reference. The turn-boundary arms
+  also show matched-deal lift against depth 24. Selective gate rows report
+  paired lift and latency ratios against the all-search arm on common deals
+  in the same evaluation environment.
+- `attribute` slices stored `search_decisions` rows across
+  `turn_phase × decision_kind`, computes held-out split-half Q-lift (even worlds
+  select, odd worlds score), replays `beta ∈ {0.02, 0.05, 0.1, 0.25, 0.5}`
+  offline from stored `RootEvidence`, and pairs first-divergence win flips on
+  matched `native-v4` legs. See
+  [`docs/evaluation.md`](../docs/evaluation.md#decision-bucket-attribution-and-selective-search)
+  for bucket definitions, named gates, and `RootEvidence` semantics.
+
+Etude declares the beta screen by default. `MANABOT_SEARCH_WAVE=allocation`
+reads the selected `MANABOT_SEARCH_BETA`. `MANABOT_SEARCH_WAVE=horizons` uses
+the same beta and screen deals to play each turn-boundary arm directly against
+fixed depths 12 and 24. `MANABOT_SEARCH_WAVE=confirm` and `gates` read
+`END_OF_TURN_SEARCH` from `manabot.eval.search_benchmark` as the u1868
+reference. Set `MANABOT_SEARCH_WINNER` to a JSON `SearchArm` for a different
+reference. Pass each held launch to the reader with a separate `--run` to pool
+TLA and FDN and pair matched controls from earlier launches. When a retry
+filled missing deals, pass both held run IDs to recover the complete panel.
+The tree starts at 1,536 Commands. Set `MANABOT_SEARCH_TREE_COMMANDS` from
+screen latency measurements and report the observed latency ratio.
 
 ### Search Expert Iteration (ExIt) experiment
 
