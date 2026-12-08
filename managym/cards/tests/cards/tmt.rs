@@ -1922,3 +1922,20 @@ fn shark_shredder_reanimates_attacking_that_player_not_their_planeswalker() {
         Some(managym::flow::combat::AttackTarget::Player(PlayerId(1)))
     );
 }
+
+/// Leonardo, Sewer Samurai lets you cast creature spells with power or
+/// toughness 1 or less from your graveyard on your turn; the creature enters
+/// with a finality counter. A 2/2 stays in the graveyard.
+#[test]
+fn leonardo_sewer_samurai_casts_small_creatures_from_graveyard_with_finality() {
+    let mut s = five_color_setup(&["Leonardo, Sewer Samurai", "Llanowar Elves", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Leonardo, Sewer Samurai");
+    let elves = crate::support::game::plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    let ogre = crate::support::game::plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    assert!(castable(&mut s, elves), "power and toughness 1 is castable");
+    assert!(!castable(&mut s, ogre), "a 2/2 is not castable");
+    cast_card(&mut s, elves);
+    settle(&mut s);
+    let entered = crate::support::inspect::permanent_of(&s, elves).expect("Elves entered");
+    assert_eq!(counters_of(&s, entered, CounterKind::Finality), 1);
+}

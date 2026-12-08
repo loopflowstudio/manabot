@@ -1,4 +1,6 @@
 //! Teenage Mutant Ninja Turtles.
+use std::sync::Arc;
+
 use managym_cards_shared::{food_ability, gain_land};
 use managym_state::{
     ability::{
@@ -17,6 +19,7 @@ use managym_state::{
     mana::ManaCost,
     payment::How,
     permanent::CounterKind,
+    permission::{PlayScope, PlayTerms, StaticPlay},
     predicate::CardPredicate,
     zone::ZoneType,
 };
@@ -48,6 +51,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         donatello_gadget_master(),
         michelangelo_improviser(),
         shark_shredder_killer_clone(),
+        leonardo_sewer_samurai(),
         dark_leo_and_shredder(),
         foot_mystic(),
         insectoid_exterminator(),
@@ -821,6 +825,49 @@ fn shark_shredder_killer_clone() -> CardDefinition {
                     enter
                 }],
             }])],
+            ..Default::default()
+        },
+    )
+}
+
+fn leonardo_sewer_samurai() -> CardDefinition {
+    let small = CardPredicate {
+        any_of: vec![
+            CardPredicate {
+                max_power: Some(1),
+                ..CardPredicate::default()
+            },
+            CardPredicate {
+                max_toughness: Some(1),
+                ..CardPredicate::default()
+            },
+        ],
+        ..CardPredicate::creature()
+    };
+    sneak_creature(
+        "tmt.leonardo_sewer_samurai",
+        "0e3a0a26-c163-4f31-bed8-1be52a35feea",
+        "Leonardo, Sewer Samurai",
+        "{3}{W}",
+        "{2}{W}{W}",
+        "He",
+        &["Mutant", "Ninja", "Turtle", "Samurai"],
+        (3, 3),
+        "Double strike\nDuring your turn, you may cast creature spells with power or toughness 1 or less from your graveyard. If you cast a spell this way, that creature enters with a finality counter on it. (If a creature with a finality counter on it would die, exile it instead.)",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::DoubleStrike]),
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                PlayScope::Zone {
+                    zone: ZoneType::Graveyard,
+                    owner: Actor::You,
+                },
+                PlayTerms {
+                    predicate: small,
+                    own_turn_only: true,
+                    enters_with: Some(CounterKind::Finality),
+                    ..PlayTerms::default()
+                },
+            )))],
             ..Default::default()
         },
     )
