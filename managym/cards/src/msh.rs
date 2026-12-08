@@ -3912,11 +3912,11 @@ fn armor_wars() -> CardDefinition {
                     3,
                     vec![on_target(
                         opponent.clone(),
-                        vec![Effect::deal_damage(EffectValue::Property {
-                                of: Box::new(ObjectSelector::each_you_control(artifacts())),
-                                property: ObjectProperty::ManaValue,
-                                aggregate: Aggregate::Max,
-                            }, ObjectSelector::Target(opponent))],
+                        vec![Effect::deal_damage(
+                            ObjectSelector::each_you_control(artifacts())
+                                .property(ObjectProperty::ManaValue, Aggregate::Max),
+                            ObjectSelector::Target(opponent),
+                        )],
                     )],
                 ),
             ],

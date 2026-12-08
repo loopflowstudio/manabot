@@ -257,12 +257,12 @@ impl Effects {
     }
 
     fn mark(&mut self, target: &'static ObjectSelector, polarity: Polarity) {
-        if let ObjectSelector::Union(members) = target {
-            for member in members {
-                self.mark(member, polarity);
-            }
-            return;
-        }
+        visit_recipients(target, &mut |recipient| {
+            self.mark_recipient(recipient, polarity)
+        });
+    }
+
+    fn mark_recipient(&mut self, target: &'static ObjectSelector, polarity: Polarity) {
         if target.target_spec().is_some() || matches!(target, ObjectSelector::ClauseTarget(_)) {
             self.polarity.include(polarity);
         }
@@ -376,14 +376,23 @@ impl Effects {
                     self.visit(if_declined, kicked, 0.25 * weight, repeat);
                 }
                 Effect::DealDamage { amount, what, by } => {
-                    let (burn, damage) = damage_recipients(what);
-                    if burn {
+                    let mut hits_each_opponent = false;
+                    let mut hits_objects_or_targets = false;
+                    visit_recipients(what, &mut |recipient| match recipient {
+                        ObjectSelector::Players(who) => {
+                            hits_each_opponent |= *who == PlayerSelector::EachOpponent;
+                        }
+                        _ => {
+                            hits_objects_or_targets = true;
+                            self.mark_recipient(recipient, Polarity::Harmful);
+                        }
+                    });
+                    if hits_each_opponent {
                         self.burn.add(amount, repeat);
                     }
-                    if !damage {
+                    if !hits_objects_or_targets {
                         continue;
                     }
-                    self.mark(what, Polarity::Harmful);
                     let power_bite = by.is_some() && matches!(amount, EffectValue::Property { .. });
                     if power_bite
                         && matches!(by, Some(ObjectSelector::ClauseTarget(0)))
@@ -881,18 +890,14 @@ pub(super) fn profile(key: i32, spell_profile: u8) -> Option<&'static Profile> {
     }
 }
 
-/// Whether one instruction deals damage to each opponent and whether it
-/// also has object recipients or target slots.
-fn damage_recipients(what: &ObjectSelector) -> (bool, bool) {
-    match what {
-        ObjectSelector::Players(who) => (*who == PlayerSelector::EachOpponent, false),
-        ObjectSelector::Union(members) => members.iter().map(damage_recipients).fold(
-            (false, false),
-            |(burn, damage), (member_burn, member_damage)| {
-                (burn || member_burn, damage || member_damage)
-            },
-        ),
-        _ => (false, true),
+fn visit_recipients<'a>(selector: &'a ObjectSelector, visit: &mut impl FnMut(&'a ObjectSelector)) {
+    match selector {
+        ObjectSelector::Union(members) => {
+            for member in members {
+                visit_recipients(member, visit);
+            }
+        }
+        recipient => visit(recipient),
     }
 }
 

@@ -1787,15 +1787,11 @@ uses `Players(TriggeringPlayer)` to apply its damage replacement to the
 player it hit. An empty player selection affects nobody. Object-only verbs
 ignore player recipients. [Lightning definition](../managym/cards/src/fin.rs)
 
-Every damage instruction uses `Effect::DealDamage`. For targeted players, use
-`ObjectSelector::Target(spec)` or `ObjectSelector::ClauseTarget(i)` rather
-than `Players(PlayerSelector::Target(..))`, so targeting checks and divided
-damage read each target slot. A union can mix objects and players in one
-simultaneous damage event and affects each recipient once:
+Use `ObjectSelector::Target(spec)` or `ObjectSelector::ClauseTarget(i)` for
+targeted players so targeting checks and divided damage read the chosen slots.
+For simultaneous damage, a union includes each recipient once.
 
 ```rust
-// One simultaneous damage event hitting every creature and every player once,
-// sourced from the resolving spell or ability (`by: None`).
 Effect::deal_damage(
     2,
     ObjectSelector::Union(vec![
@@ -1805,19 +1801,16 @@ Effect::deal_damage(
 )
 ```
 
-Leave `by: None` (via `Effect::deal_damage`) when the resolving spell or
-ability's own source deals the damage, so last known information still applies
-if the source leaves the battlefield before resolution (CR 608.2h, 113.7a).
-Pass `by: Some(...)` only when another object deals the damage, such as
-`ObjectSelector::Triggering` when an Equipment's trigger has the equipped
-creature deal damage; catalog checks reject `by: Some(ObjectSelector::This)`.
-[Catalog checks](../managym/cards/tests/cards/definitions.rs)
+`Effect::deal_damage` leaves `by` unset. The resolving source deals the
+damage even if it has left the battlefield (CR 608.2h, 113.7a). Set `by` when
+another object deals the damage, such as the creature that triggered an
+Equipment's ability. [Catalog checks](../managym/cards/tests/cards/definitions.rs)
 
 Historical checkpoints map `ObjectSelector::You` and
-`ObjectSelector::TriggeringPlayer` to `ObjectSelector::Players`, and map
-`Effect::DealDamageToPlayer` (and `/Effect::DealDamageToPlayer`) to
-`Effect::DealDamage`, keeping an existing learned `Effect::DealDamage` row
-when present. [Token renames](../managym/src/cards/token_renames.rs)
+`ObjectSelector::TriggeringPlayer` to `ObjectSelector::Players`.
+The variant and structure tokens for `Effect::DealDamageToPlayer` map to
+their `Effect::DealDamage` counterparts and preserve a previously learned
+successor row. [Token renames](../managym/src/cards/token_renames.rs)
 
 ### Conditions
 
