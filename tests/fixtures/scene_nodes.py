@@ -264,9 +264,11 @@ def enable_messages(policy: ScenePolicy) -> None:
 def read_priority(
     policy: ScenePolicy, position: SceneInput[Tensor], pending: int
 ) -> tuple[Tensor, Tensor, Tensor]:
-    """Check both heads' gradients through this occurrence before attention."""
+    """Return turn, actor-diff, and critic features; verify head gradients at pending."""
     inputs: list[Tensor] = []
     prompts: list[Tensor] = []
+    actor_inputs: list[Tensor] = []
+    critic_inputs: list[Tensor] = []
 
     def capture_input(module: nn.Module, args: tuple[Tensor, ...]) -> None:
         inputs.append(args[0])
@@ -276,9 +278,17 @@ def read_priority(
     ) -> None:
         prompts.append(output[position.turn].detach())
 
+    def capture_actor(module: nn.Module, args: tuple[Tensor, ...]) -> None:
+        actor_inputs.append(args[0].detach())
+
+    def capture_critic(module: nn.Module, args: tuple[Tensor, ...]) -> None:
+        critic_inputs.append(args[0].detach())
+
     with (
         policy.blocks[0].register_forward_pre_hook(capture_input),
         policy.norm.register_forward_hook(capture_prompt),
+        policy.score.register_forward_pre_hook(capture_actor),
+        policy.value.register_forward_pre_hook(capture_critic),
     ):
         logits, value = policy(position)
     counter_minus_pass = logits[0] - logits[1]
@@ -287,4 +297,5 @@ def read_priority(
             head, inputs[0], retain_graph=head is counter_minus_pass
         )
         assert gradient[pending].norm() > 0
-    return prompts[0], counter_minus_pass.detach(), value.detach()
+    counter, pass_priority = actor_inputs[0]
+    return prompts[0], counter - pass_priority, critic_inputs[0]
