@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from enum import IntEnum
 import os
 from typing import (
@@ -243,6 +243,8 @@ def decision_memory_names() -> list[tuple[str, int]]:
 
 def card_definitions_json() -> str:
     """Every catalog definition as the JSON its catalog tokens serialize."""
+
+def definitions_digest(names: Iterable[str]) -> str: ...
 
 def catalog_token_value(name: str) -> int:
     """The catalog's stable token value for a Rust or printed name."""
@@ -1387,6 +1389,7 @@ class Permanent:
     used_abilities: list[int]
     entered_this_turn: bool
     attacked_this_turn: bool
+    kicked: bool
     dealt_damage_this_turn: bool
     # Continuous effects on this permanent, in timestamp order.
     effects: list[ContinuousEffect]
@@ -1478,6 +1481,9 @@ class StackObject:
     def cast_from_graveyard(self) -> bool: ...
     # Whether a spell's kicker cost was paid.
     kicked: bool
+    # The player or permanent id a Sneak spell enters attacking.
+    @property
+    def sneak_defender(self) -> int | None: ...
     # A prepare spell, including copies of a prepare spell.
     @property
     def from_prepared(self) -> bool: ...

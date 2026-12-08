@@ -187,6 +187,8 @@ export interface PermanentState {
   first_strike_participant?: boolean;
   dealt_combat_damage?: boolean;
   attacked_this_turn?: boolean;
+  /** Cast with its additional cost paid (kicker, Sneak). */
+  kicked?: boolean;
   /** The attacking permanent this one blocks. */
   blocking?: number;
   /** It has lost all abilities. */
@@ -407,6 +409,8 @@ export interface StackEntryView {
   targets?: SubjectRef[];
   /** The announced value of X, when above zero. */
   x?: number;
+  /** The player or permanent a Sneak spell enters attacking. */
+  sneak_defender?: SubjectRef;
   /** A prepare spell, including copies of a prepare spell. */
   from_prepared?: boolean;
   /** A spell cast with flashback, exiled as it leaves the stack. */

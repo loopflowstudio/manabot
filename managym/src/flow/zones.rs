@@ -169,6 +169,17 @@ impl Game {
         }
     }
 
+    /// Whether `player` controls a creature that is tapped, or can be tapped
+    /// for mana, by the time web-slinging returns it (CR 702.188a, 601.2h).
+    pub(crate) fn has_tapped_creature(&self, player: PlayerId) -> bool {
+        let creatures = || {
+            self.iter_battlefield_permanents(player)
+                .filter(|id| self.permanent_is_battlefield_creature(*id))
+        };
+        creatures().any(|id| self.state.permanents[id].as_ref().is_some_and(|p| p.tapped))
+            || self.has_creature_tap_action(player)
+    }
+
     /// Tapped creatures the opponent of `player` controls.
     pub(crate) fn tapped_opponent_creatures(&self, player: PlayerId) -> Vec<PermanentId> {
         self.iter_battlefield_permanents(PlayerId(1 - player.0))
@@ -760,6 +771,16 @@ impl Game {
     /// Allocate a newly created token or spell copy outside every zone.
     /// All companion stores grow here, in the same creation order.
     pub(super) fn add_object(&mut self, object: Object) -> ObjectId {
+        if self.state.disclosure.is_open() {
+            let (definition, printed) = object.retained_definition();
+            use super::history_reads::HistoryReads;
+            let reads = if definition == CardDefId::ANONYMOUS {
+                HistoryReads::program(printed)
+            } else {
+                HistoryReads::definition(definition)
+            };
+            self.pool_history_reads.include(reads);
+        }
         self.state.objects.push(object);
         self.state.object_to_permanent.push(None);
         self.state.zones.allocate()
@@ -1439,6 +1460,9 @@ impl Game {
                     payment: self.state[spell.object]
                         .is_card()
                         .then(|| lki.spent.clone()),
+                    cast_from: self.state[spell.object]
+                        .is_card()
+                        .then_some(spell.cast_from),
                 });
                 let object = spell.object;
                 self.retain_departed_spell(spell);
@@ -1514,6 +1538,9 @@ impl Game {
             self.state
                 .turn
                 .record_graveyard_arrival(object_id, old_zone == Some(ZoneType::Battlefield));
+            if entry.discard.is_some() {
+                self.state.turn.discarded_this_turn.push(object_id);
+            }
         }
         if to_zone == ZoneType::Exile && entry_face_down {
             self.state

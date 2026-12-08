@@ -645,7 +645,7 @@ fn bilbo_luckwearer() -> CardDefinition {
         (1, 1),
         PrintedCharacteristics {
             supertypes: vec!["Legendary".into()],
-            statics: vec![StaticAbility::CantBeBlockedIf(Condition::Always)],
+            statics: vec![StaticAbility::restriction(StaticScope::This, Restriction::CantBeBlocked)],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::DealsCombatDamage {
                     subject: TriggerSubject::This,
@@ -792,7 +792,7 @@ fn vow_to_erebor() -> CardDefinition {
                 Modification::pump(2, 2),
             ),
             Effect::If {
-                condition: Condition::TargetMatches(CardPredicate::subtype("Dwarf")),
+                condition: Condition::target_matches(CardPredicate::subtype("Dwarf")),
                 then: vec![Effect::Attach {
                     attachment: ObjectSelector::chosen(equipment()),
                     what: ObjectSelector::Target(yours),
@@ -2828,7 +2828,7 @@ fn little_bear() -> CardDefinition {
                 effects: vec![
                     Effect::untap(target()),
                     Effect::If {
-                        condition: Condition::TargetMatches(CardPredicate::subtype("Bear")),
+                        condition: Condition::target_matches(CardPredicate::subtype("Bear")),
                         then: vec![plus_one_counter(target())],
                         otherwise: vec![],
                     },
@@ -3278,7 +3278,7 @@ fn azog_morias_ruin() -> CardDefinition {
                         )],
                     },
                     Effect::If {
-                        condition: Condition::TargetControlledByYou,
+                        condition: Condition::target_controlled_by(Actor::You),
                         then: vec![Effect::draw_cards(1.into())],
                         otherwise: Vec::new(),
                     },

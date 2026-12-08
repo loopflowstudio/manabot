@@ -2382,6 +2382,7 @@ impl Game {
                                     payment: self.state[object]
                                         .is_card()
                                         .then(|| frame.spent.clone()),
+                                    cast_from,
                                 };
                                 (
                                     ZoneType::Battlefield,
@@ -2391,7 +2392,12 @@ impl Game {
                                         // CR 702.190b, 508.4a: tapped and attacking
                                         // the returned creature's defender if it is
                                         // still there to be attacked.
-                                        tapped: sneak_defender.is_some(),
+                                        tapped: frame.kicked
+                                            && crate::cards::content_pack::spell_face(
+                                                &self.state[object],
+                                                profile,
+                                            )
+                                            .is_some_and(|face| face.sneak_cost().is_some()),
                                         attack_target: sneak_defender.filter(|&defender| {
                                             self.state.combat.is_some()
                                                 && self.is_active_player(frame.controller)
@@ -2879,7 +2885,7 @@ impl Game {
                     }
                     Some(
                         CostComponent::Sacrifice(..)
-                        | CostComponent::ReturnToHand(_)
+                        | CostComponent::ReturnToHand(..)
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }
@@ -3833,7 +3839,7 @@ impl Game {
                 payment.current(),
                 Some(
                     CostComponent::Sacrifice(..)
-                        | CostComponent::ReturnToHand(_)
+                        | CostComponent::ReturnToHand(..)
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }

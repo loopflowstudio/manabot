@@ -627,6 +627,17 @@ def test_checkpoint_report_shows_behaviour_next_to_strength(
     }
 
 
+def test_four_set_report_explores_the_native_v4_curves() -> None:
+    report = four_set_curriculum.report()
+
+    assert isinstance(report.lead, Curve)
+    assert report.lead.matches == Matches(tag="tla-native-v4")
+    curves = tuple(panel for panel in report.body if isinstance(panel, Curve))
+    assert tuple(curve.matches for curve in curves) == tuple(
+        Matches(tag=f"{population}-native-v4") for population in ("fdn", "vow", "fra")
+    )
+
+
 def test_self_play_experiments_and_recipes_report_the_combat_probe() -> None:
     non_self_play = {
         "cross_set_deck_belief",

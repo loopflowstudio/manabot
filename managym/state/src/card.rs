@@ -2247,22 +2247,10 @@ pub enum StaticAbility {
         source: InheritedAbilitySource,
         predicate: CardPredicate,
     },
-    /// "This creature can't be blocked as long as [condition]."
-    CantBeBlockedIf(Condition),
-    /// "Players can't gain life."
-    PlayersCantGainLife,
-    /// "This creature can't attack or block unless you control another
-    /// [predicate]."
-    CantAttackOrBlockUnlessYouControlAnother(CardPredicate),
     /// A blocking restriction on this creature (CR 509.1b).
     BlockRestriction(BlockRestriction),
     /// An increase, reduction or alternative applied during announcement.
     CostModification(Arc<CostModification>),
-    Prohibit {
-        who: crate::ability::Actor,
-        what: ProhibitedAction,
-        condition: Condition,
-    },
     /// "This spell can't be countered" (CR 101.2): an effect that would
     /// counter it does nothing to it; it may still be targeted, and still
     /// leaves the stack when all its targets are illegal (CR 608.2b).
@@ -2270,6 +2258,8 @@ pub enum StaticAbility {
     /// "If [condition], you may cast this spell as though it had flash";
     /// functions from hand (see `Game::has_instant_timing`).
     FlashIf(Condition),
+    /// "You can't cast this spell unless [condition]" (CR 601.3).
+    CastOnlyIf(Condition),
     /// Printed flashback (CR 702.34): castable from its owner's graveyard for
     /// this cost, then exiled instead of going anywhere else.
     Flashback {
@@ -2284,9 +2274,6 @@ pub enum StaticAbility {
     /// over that step entirely, with no turn-based actions, triggers or
     /// priority in it.
     SkipStep(crate::ability::TurnStep),
-    /// "Your opponents can't cast spells from anywhere other than their
-    /// hands" while this is on the battlefield (Drannith Magistrate).
-    OpponentsCastOnlyFromHand,
     CantLoseAndOpponentsCantWin,
     /// Ward (CR 702.21): registration expands it into its "becomes the
     /// target" trigger, "counter it unless that player pays [cost]".
@@ -2367,13 +2354,9 @@ pub enum StaticAbility {
     PayLifeForMana {
         color: crate::mana::Color,
     },
-}
-
-/// Casting and activation restrictions, distinct from timing permissions.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
-pub enum ProhibitedAction {
-    CastSource,
-    CastOrActivateNonmana,
+    /// Mayhem (CR 702.187a): a card its owner discarded this turn may be cast
+    /// from the graveyard for this cost, or (`None`, on a land) played from it.
+    Mayhem(Option<ManaCost>),
 }
 
 /// A state-based action a static ability can exempt permanents from.
@@ -2474,7 +2457,7 @@ impl StaticAbility {
     pub fn play_scope(&self) -> Option<PlayScope> {
         match self {
             Self::PlayPermission(play) => Some(play.from),
-            Self::Flashback { .. } | Self::Disturb(_) => {
+            Self::Flashback { .. } | Self::Disturb(_) | Self::Mayhem(_) => {
                 Some(PlayScope::ThisCard(ZoneType::Graveyard))
             }
             _ => None,
@@ -2486,7 +2469,7 @@ impl StaticAbility {
     ) -> Option<(std::borrow::Cow<'_, StaticPlay>, Option<PlayKeyword>)> {
         use std::borrow::Cow;
         let (terms, keyword) = match self {
-            Self::PlayPermission(play) => return Some((Cow::Borrowed(play), None)),
+            Self::PlayPermission(play) => return Some((Cow::Borrowed(play), play.keyword)),
             Self::Flashback { mana, extra } => (
                 PlayTerms {
                     additional_costs: extra.clone(),
@@ -2501,6 +2484,15 @@ impl StaticAbility {
                     ..PlayTerms::default()
                 },
                 PlayKeyword::Disturb,
+            ),
+            Self::Mayhem(mana) => (
+                PlayTerms {
+                    predicate: CardPredicate::default().discarded_this_turn(),
+                    play_lands: mana.is_none(),
+                    cost: mana.clone().map_or(PlayCost::Normal, PlayCost::Mana),
+                    ..PlayTerms::default()
+                },
+                PlayKeyword::Mayhem,
             ),
             _ => return None,
         };
@@ -2652,6 +2644,11 @@ pub enum AdditionalCost {
         cost: ManaCost,
         condition: Condition,
     },
+    /// Web-slinging (CR 702.188a): "You may cast this spell by paying
+    /// [cost] and returning a tapped creature you control to its owner's
+    /// hand rather than paying its mana cost." Chosen like kicker; the spell
+    /// is not marked kicked.
+    WebSlinging(ManaCost),
     /// Gift (CR 702.174): the caster may promise an opponent a gift as the
     /// spell is cast. Chosen like kicker, which marks the spell kicked ("if
     /// the gift was promised"); the opponent gets it before the spell's other
@@ -3118,6 +3115,9 @@ pub enum CastOption<'a> {
     AlternativeMana(&'a ManaCost),
     /// Exile a card from hand rather than pay the mana cost.
     ExileFromHand,
+    /// This mana and a returned tapped creature rather than the mana cost
+    /// (CR 702.188a).
+    WebSlinging(&'a ManaCost),
     /// Promise an opponent a gift (CR 702.174a).
     Gift(GiftKind),
     /// Tap creatures with total power N or more (CR 702.194a).
@@ -3137,7 +3137,7 @@ impl CastOption<'_> {
             Self::Teamwork(_) => ("cast using teamwork", "teamwork"),
             Self::Sneak(_) => ("cast using sneak", "sneak"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),
-            Self::AlternativeMana(_) | Self::ExileFromHand => {
+            Self::AlternativeMana(_) | Self::ExileFromHand | Self::WebSlinging(_) => {
                 ("cast for its alternative cost", "alternative cost")
             }
         }
@@ -3220,6 +3220,7 @@ impl PrintedCharacteristics {
             | AdditionalCost::Bargain
             | AdditionalCost::Gift(_)
             | AdditionalCost::AlternativeMana { .. }
+            | AdditionalCost::WebSlinging(_)
             | AdditionalCost::Cleave(_)
             | AdditionalCost::ExileFromHandAlternative { .. }
             | AdditionalCost::Pay(_) => None,
@@ -3246,6 +3247,8 @@ impl PrintedCharacteristics {
     pub fn cast_option(&self) -> Option<CastOption<'_>> {
         if self.exile_alternative().is_some() {
             Some(CastOption::ExileFromHand)
+        } else if let Some(cost) = self.web_slinging() {
+            Some(CastOption::WebSlinging(cost))
         } else if let Some((cost, _)) = self.alternative_mana() {
             Some(CastOption::AlternativeMana(cost))
         } else if let Some(cost) = self.flash_surcharge() {
@@ -3303,6 +3306,15 @@ impl PrintedCharacteristics {
     pub fn alternative_mana(&self) -> Option<(&ManaCost, &Condition)> {
         self.additional_costs.iter().find_map(|cost| match cost {
             AdditionalCost::AlternativeMana { cost, condition } => Some((cost, condition)),
+            _ => None,
+        })
+    }
+
+    /// The web-slinging cost (CR 702.188a), paid with a returned tapped
+    /// creature rather than the mana cost.
+    pub fn web_slinging(&self) -> Option<&ManaCost> {
+        self.additional_costs.iter().find_map(|cost| match cost {
+            AdditionalCost::WebSlinging(cost) => Some(cost),
             _ => None,
         })
     }

@@ -1,6 +1,7 @@
 //! Marvel Super Heroes.
 use std::sync::Arc;
 
+use managym_cards_shared::gain_land;
 use managym_state::{
     ability::{
         Ability, AbilityTarget, Actor, Aggregate, ArithmeticOp, AttackSize, AttackedKind, CastFrom,
@@ -154,38 +155,6 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     .chain(events_cards())
     .chain(composing_cards())
     .collect()
-}
-
-/// A land of the MSH-01 cycle: enters tapped, gains 1 life on entering and
-/// taps for either of two colors.
-fn gain_land(
-    key: &'static str,
-    scryfall_id: &'static str,
-    name: &str,
-    colors: [&str; 2],
-) -> CardDefinition {
-    let text_box = format!(
-        "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{{T}}: Add {{{}}} or {{{}}}.",
-        colors[0], colors[1]
-    );
-    CardDefinition {
-        key,
-        scryfall_id,
-        printed: PrintedCharacteristics {
-            name: name.into(),
-            types: CardTypes::new([CardType::Land]),
-            abilities: vec![Ability::enters(vec![Effect::gain_life(1)])],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::source(How::Tapped)],
-                effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
-                ..Default::default()
-            }],
-            replacement_effects: vec![ReplacementEffect::enters_tapped()],
-            text_box: text_box.into(),
-            ..Default::default()
-        },
-        ..Default::default()
-    }
 }
 
 fn gain_lands() -> Vec<CardDefinition> {
@@ -1059,11 +1028,11 @@ fn power_ups_with_other_abilities() -> Vec<CardDefinition> {
                 text: "Stature can't be blocked if her power is 1 or less.\nPower-up — {X}{U}{U}: Put X +1/+1 counters on Stature. (Activate each power-up ability only once. Reduce the cost by her mana cost if she entered this turn.)",
             },
             vec![],
-            vec![StaticAbility::CantBeBlockedIf(Condition::compare(
-                power(),
-                CompareOp::Le,
-                1,
-            ))],
+            vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::CantBeBlocked,
+                unless: Some(Condition::not(Condition::compare(power(), CompareOp::Le, 1))),
+            })],
         ),
     ]
 }
@@ -2271,7 +2240,7 @@ fn super_adaptoid() -> CardDefinition {
     };
     let copy = |keyword: Keyword| Effect::If {
         condition: Condition::AllOf(vec![
-            Condition::TargetMatches(CardPredicate::keyword(keyword)),
+            Condition::target_matches(CardPredicate::keyword(keyword)),
             Condition::Not(Box::new(Condition::SourceMatches(CardPredicate::keyword(
                 keyword,
             )))),
@@ -3001,7 +2970,10 @@ fn ghost_spectral_saboteur() -> CardDefinition {
         (2, 2),
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Flash]),
-            statics: vec![StaticAbility::CantBeBlockedIf(Condition::Always)],
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBeBlocked,
+            )],
             text_box: "Flash\nIntangibility — Ghost can't be blocked.".into(),
             ..Default::default()
         },
@@ -3181,10 +3153,11 @@ fn wakandan_royal_guard() -> CardDefinition {
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(target.clone()),
                     effects: vec![Effect::If {
-                        condition: Condition::AllOf(vec![
-                            Condition::TargetMatches(hero()),
-                            Condition::not(Condition::TargetIsSource),
-                        ]),
+                        condition: Condition::TargetMatches {
+                            whose: Whose::ANY,
+                            another: true,
+                            predicate: hero(),
+                        },
                         then: vec![Effect::put_counters(
                             ObjectSelector::Target(target.clone()),
                             CounterKind::PlusOnePlusOne,
@@ -6221,7 +6194,7 @@ fn avengers_assemble() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
                 intervening_if: Some(Condition::AnyOf(vec![
-                    Condition::AttackedWithThisTurn(hero()),
+                    Condition::AttackedThisTurn(hero()),
                     Condition::PermanentEnteredThisTurn(hero()),
                 ])),
                 program: vec![Effect::draw_cards(1.into())].into(),

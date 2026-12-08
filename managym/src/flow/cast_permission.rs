@@ -6,9 +6,6 @@
 // object (CR 400.7): once that card changes zones it is a new object and the
 // grant is stale, so lookups compare the current incarnation instead of
 // pruning on every zone move. Airbend (CR 701.65) is the first producer.
-// A `HandOnly` restriction ("can't cast spells from anywhere other than
-// their hands") overrides every non-hand casting permission, including
-// graveyard flashback, until the start of its controller's next turn.
 // A card exiled face down (CR 406.3) has a `FaceDownExile` record for that
 // exact appearance, independent of any permission to play it. Its `viewer`
 // may look at it ("you may look at that card for as long as it remains
@@ -243,13 +240,6 @@ impl PlayPermission<'_> {
     }
 }
 
-/// `player` casts spells only from hand until `until_turn_of` begins a turn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct HandOnly {
-    pub player: PlayerId,
-    pub until_turn_of: PlayerId,
-}
-
 /// An exact appearance exiled face down (CR 406.3) and its look-at permission.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct FaceDownExile {
@@ -289,8 +279,6 @@ pub struct CastPermissions {
     #[serde(rename = "exile_grants")] // Retained state digest field.
     pub grants: Vec<PlayGrant>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub hand_only: Vec<HandOnly>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub spent_types: Vec<(PlayerId, PlayRoute)>,
     /// Face-down exiled appearances; an entry for a card that has left
     /// exile is stale and pruned at cleanup.
@@ -319,10 +307,7 @@ impl CastPermissions {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.grants.is_empty()
-            && self.hand_only.is_empty()
-            && self.spent_types.is_empty()
-            && self.face_down.is_empty()
+        self.grants.is_empty() && self.spent_types.is_empty() && self.face_down.is_empty()
     }
 }
 
@@ -610,23 +595,6 @@ impl Game {
         }
     }
 
-    /// "Until your next turn, your opponents can't cast spells from anywhere
-    /// other than their hands."
-    pub(crate) fn restrict_opponent_to_hand(&mut self, controller: PlayerId) {
-        self.state.cast_permissions.hand_only.push(HandOnly {
-            player: PlayerId(1 - controller.0),
-            until_turn_of: controller,
-        });
-    }
-
-    /// Restrictions lasting "until your next turn" end as that turn begins.
-    pub(crate) fn expire_cast_restrictions(&mut self, active: PlayerId) {
-        self.state
-            .cast_permissions
-            .hand_only
-            .retain(|restriction| restriction.until_turn_of != active);
-    }
-
     /// Grants issued to an exact appearance, including the one a spell left
     /// when it moved to the stack during announcement (CR 601.2a).
     pub(super) fn issued_grants(&self, object: ObjectId) -> impl Iterator<Item = &PlayGrant> {
@@ -767,7 +735,7 @@ impl Game {
                 (
                     PermissionTerms::Static(Arc::clone(&play.ability)),
                     play.ability.from,
-                    None,
+                    play.ability.keyword,
                     play.ability.limit,
                 )
             }
@@ -800,17 +768,6 @@ impl Game {
     ) -> impl Iterator<Item = (&PlayGrant, PlayerId)> {
         self.grants_naming(object)
             .filter_map(|grant| Some((grant, self.grant_player(grant)?)))
-    }
-
-    /// The player whose next turn ends `player`'s hand-only casting
-    /// restriction, while one applies.
-    pub(crate) fn hand_only_until(&self, player: PlayerId) -> Option<PlayerId> {
-        self.state
-            .cast_permissions
-            .hand_only
-            .iter()
-            .find(|restriction| restriction.player == player)
-            .map(|restriction| restriction.until_turn_of)
     }
 
     /// Exiled objects `player` may have a play for, each once: those they
@@ -929,11 +886,15 @@ mod tests {
                                 zone: ZoneType::Graveyard,
                                 ..
                             },
-                            None,
+                            None | Some(PlayKeyword::Mayhem),
                             PlayLimit::OncePerPermanentTypeEachTurn | PlayLimit::Unlimited,
                         ) => 7,
                         (PlayScope::ExiledWithCounter { .. }, None, PlayLimit::Unlimited) => 8,
-                        (PlayScope::ThisCard(ZoneType::Graveyard), None, PlayLimit::Unlimited) => 9,
+                        (
+                            PlayScope::ThisCard(ZoneType::Graveyard),
+                            None | Some(PlayKeyword::Mayhem),
+                            PlayLimit::Unlimited,
+                        ) => 9,
                         (
                             PlayScope::ThisCard(ZoneType::Graveyard),
                             Some(PlayKeyword::Disturb),

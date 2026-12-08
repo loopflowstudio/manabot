@@ -1271,7 +1271,11 @@ fn avatar_s_wrath() -> CardDefinition {
                         },
                     }],
                 },
-                Effect::OpponentsCastOnlyFromHand,
+                Effect::ApplyContinuous {
+                    affected: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                    modification: Modification::CastOnlyFromHand,
+                    duration: EffectDuration::UntilYourNextTurn,
+                },
                 Effect::exile(ObjectSelector::This),
             ],
             targeting: vec![TargetRequirement {
@@ -1870,7 +1874,7 @@ fn boomerang_basics() -> CardDefinition {
                     CardPredicate::nonland(),
                 ))),
                 Effect::if_you_do(vec![Effect::If {
-                    condition: Condition::TargetControlledByYou,
+                    condition: Condition::target_controlled_by(Actor::You),
                     then: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     otherwise: vec![],
                 }]),
@@ -2368,7 +2372,7 @@ fn cruel_administrator() -> CardDefinition {
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
                 on: EntryScope::This,
                 count: 1.into(),
-                condition: Some(Condition::AttackedThisTurn),
+                condition: Some(Condition::attacked_this_turn()),
                 kind: CounterKind::PlusOnePlusOne,
             }],
             abilities: vec![Ability::Triggered {
@@ -3021,7 +3025,7 @@ fn earth_rumble_wrestlers() -> CardDefinition {
                 .count(),
                 1,
             ),
-            Condition::LandEnteredThisTurn,
+            Condition::PermanentEnteredThisTurn(CardPredicate::land()),
         ]))
     };
 
@@ -3647,7 +3651,7 @@ fn fire_nation_engineer() -> CardDefinition {
             // condition still holds as the ability resolves (CR 603.4).
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::another(TargetSpec::permanent_you_control(
                         creature_or_vehicle.clone(),
@@ -3689,7 +3693,7 @@ fn fire_nation_raider() -> CardDefinition {
                     subject: TriggerSubject::This,
                     per: managym_state::ability::Per::Object,
                 },
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![Effect::create_tokens("token.clue", 1)].into(),
             }],
             text_box: text_box.into(),
@@ -5467,9 +5471,15 @@ fn june_bounty_hunter() -> CardDefinition {
             subtypes: vec!["Human".into(), "Mercenary".into()],
             power: Some(2),
             toughness: Some(2),
-            statics: vec![StaticAbility::CantBeBlockedIf(
-                Condition::this_turn_at_least(PlayerSelector::You, TurnCount::CardsDrawn, 2),
-            )],
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::CantBeBlocked,
+                unless: Some(Condition::not(Condition::this_turn_at_least(
+                    PlayerSelector::You,
+                    TurnCount::CardsDrawn,
+                    2,
+                ))),
+            })],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::Sacrifice(SacrificeCost {
                     count: 1,
@@ -7861,7 +7871,10 @@ fn secret_tunnel() -> CardDefinition {
             name: "Secret Tunnel".into(),
             types: CardTypes::new([CardType::Land]),
             subtypes: vec!["Cave".into()],
-            statics: vec![StaticAbility::CantBeBlockedIf(Condition::Always)],
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBeBlocked,
+            )],
             mana_abilities: vec![ManaAbility {
                 mana: Mana::parse("1"),
             }],
@@ -8069,7 +8082,7 @@ fn sold_out() -> CardDefinition {
             spell_effects: vec![
                 Effect::exile(ObjectSelector::Target(TargetSpec::creature())),
                 Effect::If {
-                    condition: Condition::TargetMatches(CardPredicate {
+                    condition: Condition::target_matches(CardPredicate {
                         dealt_damage_this_turn: true,
                         ..Default::default()
                     }),
@@ -9460,13 +9473,19 @@ fn tiger_dillo() -> CardDefinition {
             subtypes: vec!["Cat".into(), "Armadillo".into()],
             power: Some(4),
             toughness: Some(3),
-            statics: vec![StaticAbility::CantAttackOrBlockUnlessYouControlAnother(
-                CardPredicate {
-                    min_power: Some(4),
-                    card_type: Some(CardType::Creature),
-                    ..Default::default()
-                },
-            )],
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::CantAttackOrBlock,
+                unless: Some(Condition::at_least(
+                    ObjectSelector::each_other_you_control(CardPredicate {
+                        min_power: Some(4),
+                        card_type: Some(CardType::Creature),
+                        ..Default::default()
+                    })
+                    .count(),
+                    1,
+                )),
+            })],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -10732,7 +10751,7 @@ fn yip_yip() -> CardDefinition {
                     Modification::pump(2, 2),
                 ),
                 Effect::If {
-                    condition: Condition::TargetMatches(CardPredicate {
+                    condition: Condition::target_matches(CardPredicate {
                         subtype: Some("Ally".into()),
                         ..Default::default()
                     }),

@@ -1176,7 +1176,7 @@ fn chart_a_course() -> CardDefinition {
             spell_effects: vec![
                 Effect::draw_cards(EffectValue::Fixed(2)),
                 Effect::If {
-                    condition: Condition::AttackedThisTurn,
+                    condition: Condition::attacked_this_turn(),
                     then: vec![],
                     otherwise: vec![Effect::discard()],
                 },
@@ -1296,7 +1296,7 @@ fn skyship_buccaneer() -> CardDefinition {
                     subject: TriggerSubject::This,
                     per: managym_state::ability::Per::Object,
                 },
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![Effect::draw_cards(1.into())].into(),
             }],
             text_box: text_box.into(),
@@ -1317,7 +1317,7 @@ fn midnight_snack() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![Effect::create_tokens("token.food", 1)].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -1395,7 +1395,7 @@ fn goblin_boarders() -> CardDefinition {
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
                 on: EntryScope::This,
                 count: 1.into(),
-                condition: Some(Condition::AttackedThisTurn),
+                condition: Some(Condition::attacked_this_turn()),
                 kind: CounterKind::PlusOnePlusOne,
             }],
             text_box: text_box.into(),
@@ -1422,7 +1422,7 @@ fn gorehorn_raider() -> CardDefinition {
                     subject: TriggerSubject::This,
                     per: managym_state::ability::Per::Object,
                 },
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![Effect::deal_damage(
                     2,
                     ObjectSelector::Target(TargetSpec::any_target()),
@@ -1450,7 +1450,7 @@ fn searslicer_goblin() -> CardDefinition {
             toughness: Some(1),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![Effect::create_tokens("token.goblin_1_1_r", 1)].into(),
             }],
             text_box: text_box.into(),
@@ -1488,7 +1488,7 @@ fn alesha_who_laughs_at_fate() -> CardDefinition {
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                    intervening_if: Some(Condition::AttackedThisTurn),
+                    intervening_if: Some(Condition::attacked_this_turn()),
                     program: vec![Effect::TargetClause {
                         requirement: TargetRequirement {
                             max_mana_value: Some(Box::new(
@@ -2054,7 +2054,7 @@ fn ingenious_leonin() -> CardDefinition {
                     effects: vec![
                         Effect::put_counters(target(), CounterKind::PlusOnePlusOne, 1),
                         Effect::If {
-                            condition: Condition::TargetMatches(CardPredicate::subtype("Cat")),
+                            condition: Condition::target_matches(CardPredicate::subtype("Cat")),
                             then: vec![Effect::until_end_of_turn(
                                 target(),
                                 Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike])),
@@ -4421,7 +4421,7 @@ fn gutless_plunderer() -> CardDefinition {
                     subject: TriggerSubject::This,
                     per: managym_state::ability::Per::Object,
                 },
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![Effect::select_cards(
                     ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(3))),
                     CardPredicate::default(),
@@ -4462,7 +4462,7 @@ fn strongbox_raider() -> CardDefinition {
                     subject: TriggerSubject::This,
                     per: managym_state::ability::Per::Object,
                 },
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![
                     Effect::exile(ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(2)))),
                     Effect::select_cards(
@@ -4636,7 +4636,11 @@ fn cephalid_inkmage() -> CardDefinition {
                 TriggerSubject::This,
                 vec![Effect::Surveil { count: 3 }],
             )],
-            statics: vec![StaticAbility::CantBeBlockedIf(threshold())],
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::CantBeBlocked,
+                unless: Some(Condition::not(threshold())),
+            })],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -4888,7 +4892,7 @@ fn perforating_artist() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Deathtouch]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![Effect::ForPlayer {
                     player: PlayerSelector::EachOpponent,
                     effects: vec![Effect::OptionalPayment {

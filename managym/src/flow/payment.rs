@@ -131,7 +131,7 @@ pub enum CostComponent {
     /// cost the sacrifice pays.
     Sacrifice(SacrificeCost, Toward),
     /// "Return a [predicate] you control to its owner's hand" (CR 118.3).
-    ReturnToHand(SacrificeCost),
+    ReturnToHand(SacrificeCost, Toward),
     /// Forage (CR 701.61a): sacrifice a Food, or exile
     /// three cards from the payer's graveyard, `exiled` of them chosen so
     /// far. The first card chosen commits to that branch; the chosen cards
@@ -229,11 +229,11 @@ impl CostComponent {
                 predicate_description(&cost.predicate, "a permanent")
             ),
             Self::Sacrifice(cost, _) => format!("Sacrifice {} permanents", cost.count),
-            Self::ReturnToHand(cost) if cost.count == 1 => format!(
+            Self::ReturnToHand(cost, _) if cost.count == 1 => format!(
                 "Return {} to its owner's hand",
                 predicate_description(&cost.predicate, "a permanent")
             ),
-            Self::ReturnToHand(cost) => {
+            Self::ReturnToHand(cost, _) => {
                 format!("Return {} permanents to their owner's hand", cost.count)
             }
             Self::Forage { .. } => "Forage".into(),
@@ -335,7 +335,7 @@ impl CostComponent {
             }
             PaymentCost::Sacrifice(cost) => vec![Self::Sacrifice(cost.clone(), Toward::Printed)],
             PaymentCost::ReturnToHand(cost) => {
-                vec![Self::ReturnToHand(cost.clone())]
+                vec![Self::ReturnToHand(cost.clone(), Toward::Printed)]
             }
             PaymentCost::Exile { what } => vec![Self::Exile { what: what.clone() }],
             PaymentCost::RemoveCounters { from, kind, count } if *count > 0 => {
@@ -892,7 +892,7 @@ impl<A> Payment<A> {
     pub(crate) fn reserved_remaining(&self) -> Option<(How, usize)> {
         let (how, toward, count) = match self.owed.first()? {
             CostComponent::Sacrifice(cost, toward) => (How::Sacrificed, *toward, cost.count),
-            CostComponent::ReturnToHand(cost) => (How::Returned, Toward::Printed, cost.count),
+            CostComponent::ReturnToHand(cost, toward) => (How::Returned, *toward, cost.count),
             _ => return None,
         };
         (count + self.receipt.contributed(how, toward).count() > 1).then_some((how, count))
@@ -1089,7 +1089,7 @@ impl Game {
         receipt: &PaymentReceipt,
     ) -> Vec<ObjectId> {
         match component {
-            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => {
+            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
                 let sneak = self.is_sneak_return(Some(component), source);
                 self.sacrifice_candidates(player, &cost.predicate, Asker::Frame(frame))
                     .filter(|&id| !sneak || self.is_unblocked_attacker(id))
@@ -1218,8 +1218,8 @@ impl Game {
                 cost.count -= 1;
                 cost.count == 0
             }
-            CostComponent::ReturnToHand(cost) => {
-                receipt.contribute(object, How::Returned, Toward::Printed);
+            CostComponent::ReturnToHand(cost, toward) => {
+                receipt.contribute(object, How::Returned, *toward);
                 cost.count -= 1;
                 cost.count == 0
             }
@@ -1315,7 +1315,7 @@ impl Game {
             CostComponent::Behold(predicate) => {
                 !self.behold_candidates(player, source, predicate).is_empty()
             }
-            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => {
+            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
                 self.cost_objects(player, source, frame, component, receipt)
                     .len()
                     >= cost.count
@@ -1536,6 +1536,7 @@ impl Game {
         player: PlayerId,
         payment: &'a Payment<A>,
         cost: &'a SacrificeCost,
+        selected: Option<PermanentId>,
     ) -> impl Iterator<Item = PermanentId> + 'a {
         let chosen: Vec<PermanentId> = payment
             .receipt
@@ -1553,13 +1554,16 @@ impl Game {
             _ => None,
         };
         self.sacrifice_candidates(player, &cost.predicate, Asker::if_present(source))
+            .filter(move |&id| selected.is_none_or(|selected| id == selected))
             .filter(move |id| Some(*id) != excluded && !chosen.contains(id))
             .filter(move |&id| !sneak || self.is_unblocked_attacker(id))
     }
 
     fn is_sneak_return(&self, component: Option<&CostComponent>, source: Option<ObjectId>) -> bool {
-        matches!(component, Some(CostComponent::ReturnToHand(_)))
-            && source.is_some_and(|spell| self.is_sneak_cast(spell))
+        matches!(
+            component,
+            Some(CostComponent::ReturnToHand(_, Toward::Printed))
+        ) && source.is_some_and(|spell| self.is_sneak_cast(spell))
     }
 
     /// Whether the spell on the stack was cast with its sneak cost, not
@@ -1902,12 +1906,15 @@ impl Game {
             owed.push(CostComponent::Sacrifice(bargain_cost(), Toward::Bargain));
         }
         if cast.kicked && card.sneak_cost().is_some() {
-            owed.push(CostComponent::ReturnToHand(SacrificeCost {
-                count: 1,
-                predicate: CardPredicate::creature(),
-                another: false,
-                attached_to_source: false,
-            }));
+            owed.push(CostComponent::ReturnToHand(
+                SacrificeCost {
+                    count: 1,
+                    predicate: CardPredicate::creature(),
+                    another: false,
+                    attached_to_source: false,
+                },
+                Toward::Printed,
+            ));
         }
         if let Some(power) = card.teamwork().filter(|_| cast.kicked) {
             owed.push(CostComponent::TapPower {
@@ -1925,15 +1932,26 @@ impl Game {
             .partition(|component| {
                 matches!(
                     component,
-                    CostComponent::Life(_) | CostComponent::ExileFromGraveyard { .. }
+                    CostComponent::Life(_)
+                        | CostComponent::ExileFromGraveyard { .. }
+                        | CostComponent::ExileFromGraveyardSymbols { .. }
                 )
             });
         owed.extend(chosen);
+        // Web-slinging returns a creature tapped by now, possibly for this
+        // spell's own mana (CR 702.188a, 601.2h).
+        let web_slung = cast.web_slinging == Some(true);
         let cost = self
             .effective_spell_cost(player, object, cast, Some(targets))
             .unwrap_or_default();
         let help = self.spell_help(player, object, cast, &cost);
         owed.push(CostComponent::Mana { cost, help });
+        if web_slung {
+            owed.push(CostComponent::ReturnToHand(
+                web_slinging_return(),
+                Toward::WebSlinging,
+            ));
+        }
         owed.extend(after_mana);
         owed
     }
@@ -2111,7 +2129,8 @@ impl Game {
         self.clear_staged_announced_actions();
         // The one router after the mana: with it spent, graveyard exiles are
         // chosen next, now that mana abilities are done (CR 601.2g), so they
-        // can take cards a mana ability put there (CR 601.2h); with nothing
+        // can take cards a mana ability put there (CR 601.2h), and web-slinging
+        // returns a creature the mana tapped; with nothing
         // left to choose, the payment completes.
         if !payment.owes_mana()
             && !matches!(
@@ -2119,6 +2138,7 @@ impl Game {
                 Some(
                     CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::ExileFromGraveyardSymbols { .. }
+                        | CostComponent::ReturnToHand(_, Toward::WebSlinging)
                 )
             )
         {
@@ -2140,9 +2160,11 @@ impl Game {
             }
         }
         let paying = payment.paying_mana();
-        let paid = paying && payment.mana().0.mana_value == 0;
+        let awaiting = paying && self.awaiting_tapped_return(player, &payment);
+        let paid = paying && payment.mana().0.mana_value == 0 && !awaiting;
         let chooses = !paying || payment.waterbends();
         let waterbent = paying
+            && !awaiting
             && payment.waterbends()
             && !self.offers_life_for_mana(player, payment.mana().0)
             && !payment.help().keyworded()
@@ -2369,7 +2391,7 @@ impl Game {
                 payment.owed.remove(0);
             }
             component @ (CostComponent::Sacrifice(..)
-            | CostComponent::ReturnToHand(_)
+            | CostComponent::ReturnToHand(..)
             | CostComponent::RemoveCounters {
                 choosing_from: None,
                 ..
@@ -2377,25 +2399,33 @@ impl Game {
             | CostComponent::Exile { .. }
             | CostComponent::Behold(_)
             | CostComponent::Reveal(_)) => {
-                if !self
-                    .announced_cost_objects(player, &payment, &component)
-                    .contains(&object)
-                {
+                let payable = match &component {
+                    CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
+                        permanent.is_some_and(|id| {
+                            self.sacrifice_payment_choices(player, &payment, cost, Some(id))
+                                .next()
+                                .is_some()
+                        })
+                    }
+                    _ => self
+                        .announced_cost_objects(player, &payment, &component)
+                        .contains(&object),
+                };
+                if !payable {
                     return Err(AgentError("object cannot pay this cost".into()));
                 }
                 self.pending_choice = None;
                 // CR 702.190b: the returned attacker's defender is the one
                 // the sneak spell enters attacking; it leaves combat on return.
-                if let (CostComponent::ReturnToHand(_), Operation::Spell { object: spell, .. }) =
-                    (&component, &payment.operation)
+                let source = self.payment_source_object(&payment.operation);
+                if let Some(spell) =
+                    source.filter(|_| self.is_sneak_return(Some(&component), source))
                 {
-                    if self.is_sneak_cast(*spell) {
-                        let defender = self
-                            .state
-                            .permanent_of(object)
-                            .and_then(|id| self.state.combat.as_ref()?.defender(id));
-                        self.announced_spell_mut(*spell)?.sneak_defender = defender;
-                    }
+                    let defender = self
+                        .state
+                        .permanent_of(object)
+                        .and_then(|id| self.state.combat.as_ref()?.defender(id));
+                    self.announced_spell_mut(spell)?.sneak_defender = defender;
                 }
                 if self.pay_cost_object(player, &mut payment.owed[0], &mut payment.receipt, object)
                 {
@@ -3084,7 +3114,8 @@ impl Game {
         payment: &Payment,
         component: &CostComponent,
     ) -> Vec<ObjectId> {
-        if let CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) = component {
+        if let CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) = component
+        {
             return self
                 .sacrifice_payment_choices(player, payment, cost, None)
                 .filter_map(|permanent| self.permanent_object(permanent))
@@ -3343,6 +3374,20 @@ pub(super) fn forage_food_cost() -> SacrificeCost {
         count: 1,
         predicate: CardPredicate {
             subtype: Some("Food".into()),
+            ..Default::default()
+        },
+        another: false,
+        attached_to_source: false,
+    }
+}
+
+/// What web-slinging returns: a tapped creature (CR 702.188a).
+pub(super) fn web_slinging_return() -> SacrificeCost {
+    SacrificeCost {
+        count: 1,
+        predicate: CardPredicate {
+            card_types_any: vec![CardType::Creature],
+            tapped: true,
             ..Default::default()
         },
         another: false,

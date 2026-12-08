@@ -4,6 +4,7 @@ from contextlib import closing
 from dataclasses import replace
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 import torch
 
@@ -14,6 +15,7 @@ from manabot.scene.input import (
     JaggedPrograms,
     RecurrentPrograms,
     SceneInput,
+    prepare,
 )
 from manabot.scene.rows import PackedScenes, SceneRows
 from manabot.semantic.learning import TOKEN_KINDS
@@ -389,11 +391,21 @@ def test_card_rules_handle_empty_and_repeated_definitions() -> None:
 def test_batch_shares_card_rules_and_preserves_logits_and_gradients(
     encoder: Encoder,
 ) -> None:
-    model = ScenePolicy(32, 4, depth=3, encoder=encoder).eval()
-    for block in model.blocks:
-        assert not block.forward_message.weight.count_nonzero()
-        assert not block.reverse_message.weight.count_nonzero()
-    enable_messages(model)
+    # Scalar and batched kernels accumulate in different orders. Use float64
+    # to keep float32 roundoff from overwhelming the gradient comparison.
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(609)
+        model = ScenePolicy(32, 4, depth=3, encoder=encoder).eval()
+        for block in model.blocks:
+            assert not block.forward_message.weight.count_nonzero()
+            assert not block.reverse_message.weight.count_nonzero()
+        enable_messages(model)
+    model.double()
+
+    def tensor(array: np.ndarray) -> torch.Tensor:
+        value = torch.from_numpy(array)
+        return value.double() if value.is_floating_point() else value
+
     env = priority_root(("Unsummon", "Unsummon"), ("Island", "Island", "Hill Giant"))
     before = observe(env)
     choose(env, "(Unsummon)")
@@ -407,8 +419,11 @@ def test_batch_shares_card_rules_and_preserves_logits_and_gradients(
     smaller = observe(priority_root(("Forest",), ()))
     assert len(smaller.nodes) != len(after.nodes)
     native = [before, after, targeting, smaller]
-    scalar = [model.prepare(scene) for scene in native]
-    together = model.prepare_many(native)
+    scalar = [
+        prepare([scene], model.vocabulary, tensor, encoder=encoder)[0]
+        for scene in native
+    ]
+    together = prepare(native, model.vocabulary, tensor, encoder=encoder)
     assert together[0].programs is together[1].programs
     assert len(together[0].programs.words) < sum(
         len(scene.programs.words) for scene in scalar

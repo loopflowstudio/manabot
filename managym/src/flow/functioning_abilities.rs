@@ -104,7 +104,8 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         }
         StaticAbility::PlayPermission(_)
         | StaticAbility::Flashback { .. }
-        | StaticAbility::Disturb(_) => match ability.play_scope() {
+        | StaticAbility::Disturb(_)
+        | StaticAbility::Mayhem(_) => match ability.play_scope() {
             Some(PlayScope::ThisCard(zone)) => FunctionZones::InZone(zone),
             _ => FunctionZones::Default,
         },
@@ -121,11 +122,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         {
             FunctionZones::Casting
         }
-        StaticAbility::FlashIf(_)
-        | StaticAbility::Prohibit {
-            what: crate::state::card::ProhibitedAction::CastSource,
-            ..
-        } => FunctionZones::Casting,
+        StaticAbility::FlashIf(_) | StaticAbility::CastOnlyIf(_) => FunctionZones::Casting,
         StaticAbility::Continuous(_)
         | StaticAbility::HexproofFrom(_)
         | StaticAbility::Protection(_)
@@ -134,14 +131,9 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CastSpellsAsThoughFlash { .. }
         | StaticAbility::GrantsAnyColorManaAbility(_)
         | StaticAbility::HasActivatedAbilitiesOf { .. }
-        | StaticAbility::CantBeBlockedIf(_)
-        | StaticAbility::PlayersCantGainLife
-        | StaticAbility::CantAttackOrBlockUnlessYouControlAnother(_)
         | StaticAbility::BlockRestriction(_)
         | StaticAbility::CostModification(_)
-        | StaticAbility::Prohibit { .. }
         | StaticAbility::SkipStep(_)
-        | StaticAbility::OpponentsCastOnlyFromHand
         | StaticAbility::CantLoseAndOpponentsCantWin
         | StaticAbility::Ward(_)
         | StaticAbility::Vanishing(_)
@@ -604,7 +596,11 @@ mod tests {
             }],
         )];
         if block_life_gain {
-            statics.push(StaticAbility::PlayersCantGainLife);
+            statics.push(StaticAbility::PlayerHas {
+                who: Actor::AnyPlayer,
+                modification: Box::new(Modification::CantGainLife),
+                condition: None,
+            });
         }
         game.state[object].statics = statics;
         game.state[object].abilities = vec![Ability::Triggered {
@@ -639,7 +635,8 @@ mod tests {
         // Baseline: while phased in, every ability functions.
         assert_eq!(game.characteristics(peer).pt(), (3, 3));
         assert!(game.has_functioning_static(None, |_, a| {
-            matches!(a, StaticAbility::PlayersCantGainLife)
+            matches!(a, StaticAbility::PlayerHas { modification, .. }
+                if **modification == Modification::CantGainLife)
         }));
         assert!(!game.change_life(PlayerId(0), 2));
         assert_eq!(game.state.players[0].life, 20);
@@ -662,7 +659,8 @@ mod tests {
         assert!(!game.permanent_abilities_function(source));
         assert_eq!(game.characteristics(peer).pt(), (2, 2));
         assert!(!game.has_functioning_static(None, |_, a| {
-            matches!(a, StaticAbility::PlayersCantGainLife)
+            matches!(a, StaticAbility::PlayerHas { modification, .. }
+                if **modification == Modification::CantGainLife)
         }));
         assert!(game.change_life(PlayerId(0), 2));
         assert_eq!(game.state.players[0].life, 22);

@@ -328,9 +328,15 @@ Replay pins the deal seed, both players' setups and every chosen action, and
 every recorded state digest and the game's ending must match. RNG streams derive from recorded seeds, so thread scheduling can't
 select an outcome.
 
-The digest is `GameState::deterministic_hash()`, a versioned BLAKE3 digest of
-canonical JSON over every `GameState` field plus the content pack's schema and
-digest. Version 26 records each life gain's ordinal when it happens.
+`GameState::deterministic_hash()` hashes the mutable match state as canonical
+JSON with BLAKE3. `Env.state_digest()` also includes legal actions, the pending
+choice and trivial-skipping settings. `GameSnapshot.state_digest` and
+`VectorEnv.state_digests()` return that same digest for each position. Both
+hashes use `MATCH_STATE_HASH_VERSION`, stable card keys and the definitions
+referenced by the state, including runtime tokens.
+
+Version 26
+records each life gain's ordinal when it happens.
 Printed ability counts serialize in
 `ability_triggers_this_turn` and `ability_resolutions_this_turn`. Acquired
 abilities use the optional `acquired_ability_triggers` and
@@ -366,9 +372,12 @@ Destructuring the state without `..` makes every new field an explicit decision
 in the hash contract. The digest excludes pointers, capacities, timings and
 observation projections. It reads eight draws from a clone of the RNG.
 `cargo test --test match_state_hash_tests` in `managym/` proves clone and
-allocation independence, mutation sensitivity and RNG non-mutation. Consumers
-compare version and digest together; a content change changes the hash on
-purpose.
+allocation independence, mutation sensitivity, catalog-shift invariance and RNG
+non-mutation. Consumers compare version and digest together; adding unrelated
+cards leaves unaffected digests unchanged, while editing a referenced card or
+token, rules behavior, or the hash format moves the digest. In-process search
+witnesses and `GameState::loop_fingerprint` keep numeric definition IDs so hot
+loops never re-key definitions.
 
 **Determinize.** A search over hidden information redraws what the acting seat
 cannot see and keeps everything it can. `Game::determinize` in
@@ -436,12 +445,12 @@ memory capture, then optionally commit a first action. Restore checks that
 the action still identifies the same choice after sampling.
 
 The private snapshot replay reproduces the original setup, external actions and
-ordered interventions and verifies the resulting digest. Pending mana payments
-store the announced mana activation (v35), and pending non-mana activations
-retain their finalized ability definition across X selection, targeting and
-payment (v36). The v37 match-state digest includes the entry turn in last
-known battlefield characteristics. Restore earlier snapshot replays with the
-engine revision that wrote them.
+ordered interventions. It accepts a replay from another catalog when the restored
+`state_digest` matches. Pending mana payments store the announced mana activation
+(v35), and pending non-mana activations retain their finalized ability definition
+across X selection, targeting and payment (v36). The v37 match-state digest
+includes the entry turn in last known battlefield characteristics. Restore earlier
+snapshot replays with the engine revision that wrote them.
 The [Python snapshot guide](engine-python.md#save-and-restore-game-positions)
 covers the mode contracts, replay limits and Academy Watch import.
 
@@ -1280,6 +1289,20 @@ with each other or with a card. For model inputs, `managym.catalog_tokens()`
 returns tokenized rules text in `CardDefId` order alongside `keys` and
 `registry_names`.
 
+Use `managym.definitions_digest(names)` to bind a position to the definitions
+it references. Pass any iterable of card names (either face or a meld result),
+stable keys, or token and emblem display names.
+
+```python
+digest = managym.definitions_digest(["Mountain", "Gray Ogre", "token.treasure"])
+```
+
+The result is a 64-character lowercase BLAKE3 hex digest. Order, duplicates
+and unrelated catalog additions leave it unchanged. Either face binds both
+faces of a double-faced card. A shared token display name binds every matching
+token. Empty input hashes empty bytes, and an unknown reference raises
+`ValueError` naming the reference.
+
 ### Program-token vocabulary
 
 A catalog policy reads printed rules from `managym.catalog_tokens()`, indexed
@@ -1539,8 +1562,9 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     (`EffectValue::Player`) sums a `PlayerQuantity` (`LifeTotal`,
     `StartingLife`, `CardsInHand` or `CreaturesAttackedThisTurn`) over the
     selected players. `EffectValue::TurnHistory` aggregates a `TurnCount`
-    (such as cards drawn, life gained, or creatures that died) over the
-    selected players in the current or preceding turn. Resolution-frame reads
+    (such as cards drawn, life gained, noncombat damage taken, or creatures
+    that died) over the selected players in the current or preceding turn.
+    Resolution-frame reads
     (`X`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
     `LifeLostThisWay`, `CardsDrawnThisWay`, `StationAmount`, `ManaSpentToCast`,
     `ColorsSpentToCast`, `SpellsCastBeforeTriggering(predicate)`) remain flat
@@ -1721,6 +1745,18 @@ permanents controlled by the target player, the chosen player, or a player
 dealt combat damage by the source this turn. Cards in graveyards and exile
 have no controller and cannot match that restriction.
 [Catalog zone checks](../managym/cards/tests/cards/definitions.rs)
+
+### Conditions
+
+| Condition | Rules meaning |
+| --- | --- |
+| `AttachedTo { attachment, host, predicate }` | At least one selected attachment is attached to a permanent matching both `host` and `predicate`. Use `attached_matches(predicate)` when the source itself is the attachment. |
+| `Compare` over `EffectValue::TurnHistory` | Use `this_turn_at_least` or `turn_history_at_least` for player totals such as `NoncombatDamageTaken`. `SourceDealtCombatDamage` tracks the source's battlefield incarnation. `DealtCombatDamageBy` filters this turn's combat hits by their source at the time of damage. |
+| `PermanentEnteredThisTurn(predicate)` | The land-only predicate checks whether a permanent entered as a land. Other predicates use its current characteristics or its last known information after departure. |
+| `AttackedThisTurn(predicate)` | Checks whether you declared a matching attacker this turn. Use `attacked_this_turn()` for unrestricted raid. |
+| `TargetMatches { whose, another, predicate }` | Checks the primary permanent target using its last known information after departure. `another` excludes the exact source object (CR 400.7). Use `target_matches(predicate)` or `target_controlled_by(who)` for a single restriction. |
+
+[Condition definitions](../managym/state/src/ability.rs) · [Checkpoint token mappings](../managym/src/cards/token_renames.rs)
 
 ### Source identity
 
@@ -2028,28 +2064,36 @@ they control. [Crystal Barricade and Twinflame Tyrant](../managym/cards/src/fdn.
 A temporary restriction or replacement applies from its holder. For Fleeting
 Flight, `DamageRecipient::This` is the protected creature, even if it loses
 all abilities. For Lightning, Army of One, `Actor::You` is the player affected
-by its damage-doubling record.
+by its damage-doubling record. [Fleeting Flight](../managym/cards/src/fdn.rs) · [Lightning, Army of One](../managym/cards/src/fin.rs)
 
 | Rule kind | Printed / static form | Duration-limited continuous form |
 | --- | --- | --- |
-| Permanent restriction (all 16 `Restriction` kinds, including `MustBeBlockedByAllAble`) | `StaticAbility::restriction(scope, Restriction::*)` | `Modification::Restriction(Restriction::*)` |
+| Permanent restriction | `StaticAbility::restriction(scope, kind)` or `StaticRestriction { scope, kind, unless }` inside `StaticAbility::Restriction` | `Modification::Restriction(kind)` |
 | Replacement or prevention | Damage, graveyard, tokens, and battlefield entry through `PrintedCharacteristics.replacement_effects` | Damage, graveyard, tokens, and own-entry counters through `Modification::Replacement(Box<ReplacementEffect>)` |
-| Player-affecting static rule (`CantCast`, `AdditionalLandPlay`, `MaxHandSize`, etc.) | `StaticAbility::PlayerHas { who, modification, condition }` (`StaticAbility::controller_has` for `Actor::You`) | `Effect::ApplyContinuous` on a player selector |
+| Player rule | `StaticAbility::PlayerHas { who, modification, condition }` (`StaticAbility::controller_has` for `Actor::You`) | `Effect::ApplyContinuous` on a player selector |
 | State-based action exemption (`LegendRule`, `ZeroLoyalty`) | `StaticAbility::continuous(scope, condition, vec![Modification::StateBasedActionDoesntApply(action)])` (Layer 6) | `Modification::StateBasedActionDoesntApply(action)` on a player or permanent |
 | Stack-only "can't be countered" (CR 113.6b) | `StaticAbility::CantBeCountered` | `Modification::GrantStatic(Box::new(StaticAbility::CantBeCountered))` |
+| Condition required to cast this spell | `StaticAbility::CastOnlyIf(condition)` | — |
 
-`PlayerHas.condition` reads the source's controller. For “during your turn,
-your opponents can't cast spells,” the prohibition applies on that controller's
-turn, and `who: Actor::Opponent` selects the affected seat. Use
-`StaticAbility::Continuous` for modifications applied in a layer.
+Put an “unless” clause directly in `StaticRestriction.unless`, as on Tiger-Dillo.
+For “as long as,” negate the condition. Gutter Skulker's exception is
+`Condition::not(Condition::SourceAttackingAlone)`. A spell's own `CastOnlyIf`
+takes a positive condition. Proft counts seven graveyard cards, excluding
+itself with `Except::This` when cast from the graveyard. [Gutter Skulker](../managym/cards/src/vow.rs) · [Tiger-Dillo](../managym/cards/src/tla.rs) · [Proft](../managym/cards/src/fra.rs)
+
+Evaluate `PlayerHas.condition` from the source controller's perspective.
+The `who` field selects the affected players. Yuriko uses `DuringCombat` with `AnyPlayer`.
+Drannith Magistrate and Avatar's Wrath both use `Modification::CastOnlyFromHand`.
+The Wrath applies it to `Players(PlayerSelector::EachOpponent)` for
+`UntilYourNextTurn`. The player observation's `hand_only_until` names the
+controller whose next turn ends that effect. Use `StaticAbility::Continuous`
+for modifications applied in a layer. [Drannith Magistrate](../managym/cards/src/iko.rs) · [Yuriko](../managym/cards/src/fra.rs) · [Avatar's Wrath](../managym/cards/src/tla.rs)
 
 Observations and Experience v1 use the inner rule's name as the record's
 `modification` key (for example, `CantBeBlocked` or `ModifyDamage`). Academy
 uses the optional `description` for display. The enum contract guards name
 collisions, and the checkpoint vocabulary records historical names.
 [Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs)
-
-[Fleeting Flight](../managym/cards/src/fdn.rs) · [Lightning, Army of One](../managym/cards/src/fin.rs) · [Void Winnower](../managym/cards/src/bfz.rs) · [Rites of Flourishing](../managym/cards/src/fut.rs) · [Theorist's Proxy](../managym/cards/src/fra.rs)
 
 ### Play permissions
 
@@ -2551,12 +2595,11 @@ X-ATM092 requires at least three blockers. Academy shows its threshold as
 | Minimum blocker count ("can't be blocked except by N or more creatures") | `StaticAbility::restriction(scope, Restriction::MinBlockers(n))` or `Modification::Restriction(Restriction::MinBlockers(n))` | `min_blockers_on` enforces the threshold in combat. `permanent_details` reports `PermanentRestriction::MinBlockers` with `amount: Some(n)` and names external static sources. Own statics and continuous restrictions have `source: None`. The continuous effect record carries its source and duration. Observation, `text_observation`, and Scene expose the printed definition and the active effect record. |
 | Attacker-specific "can't block [predicate]" | `StaticAbility::BlockRestriction(BlockRestriction::CantBlock(predicate))` with a nonempty `CardPredicate` | Checked per attacker–blocker pair only; leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
 
-The catalog test rejects empty `CardPredicate::default()` in both
-`BlockRestriction::CantBlock` and `BlockRestriction::CantBeBlockedBy`. Use
-`StaticAbility::restriction(scope, Restriction::CantBlock)` for unconditional
-"can't block" and `StaticAbility::restriction(scope, Restriction::CantBeBlocked)`
-for unconditional "can't be blocked" (or wrap either `Restriction` in
-`Modification::Restriction` for a duration-limited effect).
+The catalog test rejects an empty `CardPredicate` in both
+`BlockRestriction::CantBlock` and `BlockRestriction::CantBeBlockedBy`.
+Use `Restriction::CantBlock` or `Restriction::CantBeBlocked` when the rule
+applies regardless of the other creature.
+[Continuous restrictions](#continuous-restrictions-replacements-and-player-statics)
 
 ### Block triggers and effect-added blockers
 

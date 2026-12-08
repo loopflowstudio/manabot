@@ -587,6 +587,9 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "SpellCost": "spells it casts cost a different amount",
         "SkipsCombatPhasesNextTurn": "skips all combat phases of their next turn",
         "LifeTotalCantChange": "life total can't change",
+        "CantGainLife": "can't gain life",
+        "CastOnlyFromHand": "can cast spells only from their hand",
+        "CantCastOrActivateNonmana": "can't cast spells or activate nonmana abilities",
         "CantActivatePowerUp": "can't activate power-up abilities",
         "Hexproof": "has hexproof",
         "ProtectionFromEverything": "protection from everything",
@@ -1385,6 +1388,8 @@ class _Renderer:
             parts.append(f"used-up abilities {used}")
         if permanent.attacked_this_turn:
             parts.append("attacked this turn")
+        if permanent.kicked:
+            parts.append(self.taken_cost(permanent.registry_key).taken)
         if permanent.entered_this_turn:
             parts.append("entered this turn")
         for seat in permanent.combat_damage_to_players:
@@ -1643,6 +1648,10 @@ class _Renderer:
                 details.append(f"spent {item.mana_spent} mana to cast")
             if item.kicked:
                 details.append(self.taken_cost(item.source_card_registry_key).taken)
+            if item.sneak_defender is not None:
+                details.append(
+                    f"enters attacking {self.name(item.sneak_defender)} if still legal"
+                )
             if item.from_prepared:
                 details.append("prepare spell")
             if item.flashback:

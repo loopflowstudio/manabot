@@ -3327,6 +3327,9 @@
           "keyword_counter_timestamps": {
             "kind": "attribute"
           },
+          "kicked": {
+            "kind": "attribute"
+          },
           "loyalty_activated_this_turn": {
             "kind": "attribute"
           },
@@ -4024,6 +4027,9 @@
           "paid_amount": {
             "kind": "attribute"
           },
+          "sneak_defender": {
+            "kind": "property"
+          },
           "source_card_registry_key": {
             "kind": "attribute"
           },
@@ -4543,6 +4549,10 @@
       "decision_memory_names": {
         "kind": "function",
         "signature": "()"
+      },
+      "definitions_digest": {
+        "kind": "function",
+        "signature": "(names)"
       },
       "encode_observation_batch": {
         "kind": "function",

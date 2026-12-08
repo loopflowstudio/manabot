@@ -3,16 +3,16 @@
 //! the same type a card prints, so copy effects treat tokens and cards alike. Effects
 //! create a token by its key, and each carries the Scryfall id of its first
 //! token printing, or `None` when it has none.
-use managym_cards_shared::tarmogoyf_printed;
+use managym_cards_shared::{food_ability, tarmogoyf_printed};
 use managym_state::{
     ability::{
         Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, Per, PlayerSelector,
-        TargetSpec, TriggerCondition, TriggerSubject,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
-        default_token_name, ActivatedAbilityDefinition, BlockRestriction, CardType, CardTypes,
-        Keyword, Keywords, ManaAbility, PrintedCharacteristics, Restriction, StaticAbility,
-        StaticRestriction, StaticScope, TokenDefinition,
+        default_token_name, ActivatedAbilityDefinition, ActivationRestrictions, BlockRestriction,
+        CardType, CardTypes, Keyword, Keywords, ManaAbility, PrintedCharacteristics, Restriction,
+        StaticAbility, StaticRestriction, StaticScope, TokenDefinition,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
@@ -48,6 +48,11 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         human_soldier(),
         human_soldier_training(),
         boar_3_1_g(),
+        mutagen(),
+        mutant_2_2_r(),
+        ninja_turtle_spirit_1_1_w(),
+        ninja_1_1_b(),
+        insect_warrior_1_1_b_flying(),
         komas_coil(),
         marit_lage(),
         monk(),
@@ -92,6 +97,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         vampire_2_3_b_flying_lifelink(),
         dragon_illusion_x_r_flying_haste(),
         human_1_1_r(),
+        human_citizen_1_1_gw(),
         dog_1_1_w(),
         beast_3_3_g(),
         beast_4_4_g(),
@@ -190,6 +196,19 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
                 1,
                 [Color::Green],
             ),
+        ),
+        token(
+            "token.spider_2_1_g_reach",
+            "4a40f6e1-3545-4503-af3e-f0acfb735e3a",
+            PrintedCharacteristics {
+                keywords: Keywords::of(&[Keyword::Reach]),
+                ..creature(
+                    face([CardType::Creature], &["Spider"], "Reach"),
+                    2,
+                    1,
+                    [Color::Green],
+                )
+            },
         ),
         token(
             "token.merfolk_1_1_u",
@@ -599,15 +618,7 @@ fn food() -> TokenDefinition {
         "token.food",
         "bf36408d-ed85-497f-8e68-d3a922c388a0",
         PrintedCharacteristics {
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                mana_cost: ManaCost::parse("{2}"),
-                costs: vec![
-                    PaymentCost::source(How::Tapped),
-                    PaymentCost::source(How::Sacrificed),
-                ],
-                effects: vec![Effect::gain_life(3)],
-                ..Default::default()
-            }],
+            activated_abilities: vec![food_ability()],
             ..face(
                 [CardType::Artifact],
                 &["Food"],
@@ -1179,6 +1190,19 @@ fn human_1_1_r() -> TokenDefinition {
             1,
             1,
             [Color::Red],
+        ),
+    )
+}
+
+fn human_citizen_1_1_gw() -> TokenDefinition {
+    token(
+        "token.human_citizen_1_1_gw",
+        "398fbcd8-fac7-4396-9c69-5c72695121a9",
+        creature(
+            face([CardType::Creature], &["Human", "Citizen"], ""),
+            1,
+            1,
+            [Color::Green, Color::White],
         ),
     )
 }
@@ -2040,5 +2064,91 @@ fn doombot() -> TokenDefinition {
             3,
             [],
         ),
+    )
+}
+
+fn mutagen() -> TokenDefinition {
+    token(
+        "token.mutagen",
+        "6559c423-449c-4e8e-8384-3ce78183e317",
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}"),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::creature()),
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::Target(TargetSpec::creature()),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
+                }],
+                ..Default::default()
+            }],
+            ..face(
+                [CardType::Artifact],
+                &["Mutagen"],
+                "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.",
+            )
+        },
+    )
+}
+
+fn mutant_2_2_r() -> TokenDefinition {
+    token(
+        "token.mutant_2_2_r",
+        "51e33613-7a24-461c-8d9f-12680af4b92a",
+        creature(
+            face([CardType::Creature], &["Mutant"], ""),
+            2,
+            2,
+            [Color::Red],
+        ),
+    )
+}
+
+fn ninja_turtle_spirit_1_1_w() -> TokenDefinition {
+    token(
+        "token.ninja_turtle_spirit_1_1_w",
+        "98c32288-8676-44d0-b480-7eddcac1a0e4",
+        creature(
+            face([CardType::Creature], &["Ninja", "Turtle", "Spirit"], ""),
+            1,
+            1,
+            [Color::White],
+        ),
+    )
+}
+
+fn ninja_1_1_b() -> TokenDefinition {
+    token(
+        "token.ninja_1_1_b",
+        "a7b76498-d696-40d1-b7c7-91657525b44f",
+        creature(
+            face([CardType::Creature], &["Ninja"], ""),
+            1,
+            1,
+            [Color::Black],
+        ),
+    )
+}
+
+fn insect_warrior_1_1_b_flying() -> TokenDefinition {
+    token(
+        "token.insect_warrior_1_1_b_flying",
+        "86e41be4-d555-4e35-b9b0-1e937ac5edce",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            ..creature(
+                face([CardType::Creature], &["Insect", "Warrior"], "Flying"),
+                1,
+                1,
+                [Color::Black],
+            )
+        },
     )
 }

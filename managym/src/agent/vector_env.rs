@@ -3265,6 +3265,14 @@ mod tests {
             serde_json::to_value(&configs).unwrap()
         );
         assert_eq!(context["failed_action_index"], 999_999);
+        assert_eq!(
+            context["match_state_hash_version"],
+            crate::MATCH_STATE_HASH_VERSION
+        );
+        assert_eq!(
+            context["content_digest"],
+            crate::world::world_identity().card_digest
+        );
         let mut scalar = Env::new(context["seed"].as_u64().unwrap(), true, false);
         scalar.reset(configs).unwrap();
         for action in context["trace"]["actions"].as_array().unwrap() {

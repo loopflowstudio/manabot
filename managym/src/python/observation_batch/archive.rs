@@ -9,8 +9,8 @@ use crate::agent::{
     observation_extents::{joins, Join},
     observation_layout::{
         action, decision_member, decision_record, decision_reference, decision_reference_detail,
-        detail, effect, fact, history, member, name, permanent, player, relation, turn_state,
-        ArrayLayout, ObservationLayoutConfig, Storage, ValueKind,
+        detail, effect, fact, history, member, name, permanent, player, relation, stack,
+        turn_state, ArrayLayout, ObservationLayoutConfig, Storage, ValueKind,
     },
     observation_limits::ObservationLimits,
 };
@@ -123,8 +123,16 @@ fn earlier_archive_layout(
     layout: &ObservationLayout,
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
-    // Counter-put facts were appended after every earlier writer's schema.
+    // TMT 1 appended the stack sneak defender and permanent kicked columns.
     let mut layout = layout.clone();
+    truncate_columns(&mut layout, "stack", stack::SNEAK_DEFENDER)?;
+    for key in ["agent_permanents", "opponent_permanents"] {
+        truncate_columns(&mut layout, key, permanent::KICKED)?;
+    }
+    if writer_schema == schema(&layout) {
+        return Ok(layout);
+    }
+    // Counter-put facts were appended after every earlier writer's schema.
     let facts = layout.arrays.get_mut("facts").unwrap();
     facts
         .row_kinds
@@ -566,6 +574,9 @@ fn validate_game(tables: &Tables, game: usize, saved: &ObservationLayout) -> PyR
                     }
                 }
                 Join::Object(col, base) => {
+                    if col >= table.columns.len() {
+                        continue;
+                    }
                     for row in table.rows(game) {
                         object(table.integer(row, col), base)?;
                     }

@@ -22,9 +22,9 @@ use managym_state::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         CardDefinition, CardType, CardTypes, CombatRule, DamageRecipient, DamageSource,
         DamageTransform, EntryChoiceKind, EntryScope, EntryUnless, InsetSpell, Keyword, Keywords,
-        LoyaltyCost, ManaAbility, PrintedCharacteristics, ProhibitedAction, ReplacementEffect,
-        Restriction, SacrificeCost, StateBasedAction, StaticAbility, StaticContinuous,
-        StaticKeywordGrant, StaticRestriction, StaticScope,
+        LoyaltyCost, ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction,
+        SacrificeCost, StateBasedAction, StaticAbility, StaticContinuous, StaticKeywordGrant,
+        StaticRestriction, StaticScope,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
@@ -2479,7 +2479,7 @@ fn teyo_enters(keyword: Keyword) -> Ability {
                 Modification::AddKeywords(Keywords::of(&[keyword])),
             ),
             Effect::If {
-                condition: Condition::TargetMatches(CardPredicate::creature()),
+                condition: Condition::target_matches(CardPredicate::creature()),
                 then: vec![Effect::put_counters(
                     ObjectSelector::Target(spec.clone()),
                     CounterKind::PlusOnePlusOne,
@@ -2488,7 +2488,7 @@ fn teyo_enters(keyword: Keyword) -> Ability {
                 otherwise: Vec::new(),
             },
             Effect::If {
-                condition: Condition::TargetMatches(CardPredicate::card_type(
+                condition: Condition::target_matches(CardPredicate::card_type(
                     CardType::Planeswalker,
                 )),
                 then: vec![Effect::put_counters(
@@ -3852,6 +3852,13 @@ fn geist_of_saint_thalia() -> CardDefinition {
 }
 
 fn proft_sinister_mastermind() -> CardDefinition {
+    let other_graveyard_cards = ObjectSelector::Each {
+        clause: ObjectClause::graveyard_card_by(Actor::You, CardPredicate::default()),
+        controller: None,
+        except: Some(Except::This),
+        max_mana_value: None,
+        exact_mana_value: None,
+    };
     CardDefinition {
         key: "fra.proft_sinister_mastermind",
         scryfall_id: "d36b0e06-cb82-4c48-bf35-e76f109116f6",
@@ -3864,24 +3871,10 @@ fn proft_sinister_mastermind() -> CardDefinition {
             power: Some(5),
             toughness: Some(5),
             keywords: Keywords::of(&[Keyword::Menace]),
-            statics: vec![StaticAbility::Prohibit {
-                who: Actor::You,
-                what: ProhibitedAction::CastSource,
-                condition: Condition::not(Condition::at_least(
-                    ObjectSelector::Each {
-                        clause: ObjectClause::graveyard_card_by(
-                            Actor::You,
-                            CardPredicate::default(),
-                        ),
-                        controller: None,
-                        except: Some(Except::This),
-                        max_mana_value: None,
-                        exact_mana_value: None,
-                    }
-                    .count(),
-                    7,
-                )),
-            }],
+            statics: vec![StaticAbility::CastOnlyIf(Condition::at_least(
+                other_graveyard_cards.count(),
+                7,
+            ))],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
                 costs: vec![PaymentCost::source(How::Discarded)],
@@ -3938,10 +3931,10 @@ fn yuriko_blade_of_the_mighty() -> CardDefinition {
             subtypes: vec!["Human".into(), "Samurai".into()],
             power: Some(2),
             toughness: Some(3),
-            statics: vec![StaticAbility::Prohibit {
+            statics: vec![StaticAbility::PlayerHas {
                 who: Actor::AnyPlayer,
-                what: ProhibitedAction::CastOrActivateNonmana,
-                condition: Condition::DuringCombat,
+                modification: Box::new(Modification::CantCastOrActivateNonmana),
+                condition: Some(Condition::DuringCombat),
             }],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Attacks {
@@ -4359,7 +4352,7 @@ fn prophesied_end() -> CardDefinition {
                     what: ObjectSelector::Target(TargetSpec::creature()),
                 },
                 Effect::If {
-                    condition: Condition::not(Condition::TargetMatches(CardPredicate {
+                    condition: Condition::not(Condition::target_matches(CardPredicate {
                         attacking: true,
                         ..Default::default()
                     })),
@@ -4398,7 +4391,7 @@ fn budding_insurgent() -> CardDefinition {
                             ..Default::default()
                         })) },
                     Effect::If {
-                        condition: Condition::TargetMatches(CardPredicate {
+                        condition: Condition::target_matches(CardPredicate {
                             supertype: Some("legendary".into()),
                             ..CardPredicate::card_type(CardType::Enchantment)
                         }),
@@ -4921,7 +4914,11 @@ fn whiplash_wordsmith() -> CardDefinition {
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
                 scope: StaticScope::This,
                 keywords: Keywords::of(&[Keyword::Flying, Keyword::Haste]),
-                condition: Some(Condition::DealtNoncombatDamage { who: Actor::Opponent, turn: HistoryTurn::ThisTurn }),
+                condition: Some(Condition::this_turn_at_least(
+                    PlayerSelector::EachOpponent,
+                    TurnCount::NoncombatDamageTaken,
+                    1,
+                )),
             })],
             text_box: "This creature enters prepared.\nAs long as an opponent was dealt noncombat damage this turn, this creature has flying and haste.".into(),
             ..enters_prepared(vicious_verse())
@@ -6202,10 +6199,12 @@ fn command_the_stage() -> CardDefinition {
                 condition: TriggerCondition::InGraveyard {
                     condition: Box::new(TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::AnyPlayer)),
                 },
-                intervening_if: Some(Condition::DealtNoncombatDamage {
-                    who: Actor::Opponent,
-                    turn: HistoryTurn::LastTurn,
-                }),
+                intervening_if: Some(Condition::turn_history_at_least(
+                    PlayerSelector::EachOpponent,
+                    TurnCount::NoncombatDamageTaken,
+                    HistoryTurn::LastTurn,
+                    1,
+                )),
                 program: vec![Effect::return_to_hand(ObjectSelector::This)].into(),
             }],
             text_box: "Create a 2/2 colorless Wizard Soldier creature token named Cadet, then put a +1/+1 counter on each other Wizard token you control.\nAt the beginning of each upkeep, if an opponent was dealt noncombat damage last turn, return this card from your graveyard to your hand.".into(),
@@ -6227,10 +6226,14 @@ fn grim_repriser() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             abilities: vec![Ability::prowess()],
-            activated_abilities: vec![return_with_finality("{B}{R}", Condition::DealtNoncombatDamage {
-                who: Actor::Opponent,
-                turn: HistoryTurn::ThisTurn,
-            })],
+            activated_abilities: vec![return_with_finality(
+                "{B}{R}",
+                Condition::this_turn_at_least(
+                    PlayerSelector::EachOpponent,
+                    TurnCount::NoncombatDamageTaken,
+                    1,
+                ),
+            )],
             text_box: "Prowess\n{B}{R}: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only if an opponent has been dealt noncombat damage this turn.".into(),
             ..Default::default()
         },
