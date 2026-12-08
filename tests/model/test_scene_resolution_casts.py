@@ -6,7 +6,11 @@ import torch
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose
-from manabot.verify.text_observation import priority_root, reset_to_first_main
+from manabot.verify.text_observation import (
+    capture_text_decision,
+    priority_root,
+    reset_to_first_main,
+)
 import managym
 from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
@@ -287,3 +291,33 @@ def test_rioter_scores_only_the_ally_linked_to_the_attacker(
         for c in after.agent_cards
         if c.zone == managym.ZoneEnum.EXILE
     } == {suki}
+
+
+def test_turtles_forever_candidates_keep_their_library_zone_and_stay_private() -> None:
+    legends = (
+        "Leonardo, Leader in Blue",
+        "Dark Leo & Shredder",
+        "Kenrith, the Returned King",
+        "Bilbo, Thief in the Night",
+    )
+    env = managym.Env(seed=23, skip_trivial=False)
+    deck = {name: 5 for name in legends} | {"Plains": 30, "Turtles Forever": 1}
+    actor = reset_to_first_main(
+        env, managym.GameSetup([managym.PlayerConfig(n, deck) for n in "ab"])
+    )
+    env.scenario_clear_hand(actor)
+    env.scenario_force_card_in_hand(actor, "Turtles Forever")
+    for _ in range(4):
+        env.scenario_force_battlefield(actor, "Plains", ready=True)
+    env.scenario_refresh()
+    choose(env, "Cast")
+    while capture_text_decision(env).actions[0].description == "Pass priority":
+        choose(env, "Pass priority")
+
+    scene = observe(env)
+    *candidates, _decline = offer_edges(scene)
+    assert len(candidates) == 20
+    library = int(managym.ZoneEnum.LIBRARY) + 1
+    assert {columns(scene, focused_target(o))["zone"] for o in candidates} == {library}
+    seen = env.observation_for_player(1 - actor)
+    assert not [c for c in seen.opponent_cards if c.zone == managym.ZoneEnum.LIBRARY]
