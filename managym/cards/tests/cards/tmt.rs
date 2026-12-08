@@ -2475,6 +2475,57 @@ fn don_and_raph_grants_stack_on_the_next_noncreature_spell() {
     );
 }
 
+#[test]
+fn don_and_raph_spends_redundant_affinity_and_a_later_colored_reduction() {
+    use managym::state::{
+        cost_modification::{CostModification, CostSubject},
+        effect::{Affected, EffectDuration, Modification},
+        mana::ManaCost,
+        predicate::CardPredicate,
+    };
+
+    let (mut s, first) = don_and_raph_grants_resolved(1, 1, false);
+    let player = PlayerId(0);
+    assert_eq!(don_and_raph_grant_descriptions(&s).len(), 2);
+    s.set_player_mana_pool(0, "");
+    assert!(
+        !castable(&mut s, first),
+        "affinity still leaves the blue pip"
+    );
+    s.game_mut().apply_continuous(
+        None,
+        player,
+        [Affected::Player(player)],
+        Modification::NextSpellCost(
+            CostModification::reduce(
+                CostSubject::spells(CardPredicate::noncreature()),
+                ManaCost::parse("{U}"),
+            )
+            .into(),
+        ),
+        EffectDuration::EndOfTurn,
+    );
+    assert!(
+        castable(&mut s, first),
+        "the later reduction removes the blue pip"
+    );
+
+    // Leave an Island available to keep priority after the free cast.
+    s.force_permanent_on_battlefield(0, "Island");
+    let turn = s.game().state.turn.turn_number;
+    cast_card(&mut s, first);
+    assert_eq!(top_spell(&s).spent.total(), 0);
+    assert_eq!(s.game().state.turn.turn_number, turn);
+    assert!(don_and_raph_grant_descriptions(&s).is_empty());
+    let second = force_new_card_in_hand(&mut s, 0, "Think Twice");
+    assert!(
+        !castable(&mut s, second),
+        "the Island alone cannot pay for the second spell"
+    );
+    s.set_player_mana_pool(0, "1");
+    assert!(castable(&mut s, second));
+}
+
 /// The live NextSpellCost grant, as the viewer sees it on the player.
 fn don_and_raph_grant_descriptions(s: &crate::support::game::Scenario) -> Vec<String> {
     managym::agent::observation::Observation::for_player(s.game(), PlayerId(0))
