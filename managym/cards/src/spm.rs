@@ -97,6 +97,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         multiversal_passage(),
         superior_spider_man(),
         superior_foes_of_spider_man(),
+        gwenom_remorseless(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -4198,6 +4199,50 @@ fn superior_spider_man() -> CardDefinition {
                 then: vec![Effect::exile(ObjectSelector::Triggering)],
             }],
             text_box: "Mind Swap — You may have Superior Spider-Man enter as a copy of any creature card in a graveyard, except his name is Superior Spider-Man and he's a 4/4 Spider Human Hero in addition to his other types. When you do, exile the card you chose.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn gwenom_remorseless() -> CardDefinition {
+    CardDefinition {
+        key: "spm.gwenom_remorseless",
+        scryfall_id: "46b6cc5d-7a37-4e8b-a1a5-9a573056610c",
+        printed: PrintedCharacteristics {
+            name: "Gwenom, Remorseless".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}{B}")),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Symbiote".into(), "Spider".into(), "Hero".into()],
+            power: Some(4),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Deathtouch, Keyword::Lifelink]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![
+                    Effect::until_end_of_turn(
+                        ObjectSelector::You,
+                        Modification::GrantStatic(Box::new(StaticAbility::LookAtLibraryTop)),
+                    ),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::You,
+                        Modification::GrantStatic(Box::new(StaticAbility::PlayPermission(Arc::new(
+                            StaticPlay::new(
+                                PlayScope::LibraryTop { owner: Actor::You },
+                                PlayTerms {
+                                    play_lands: true,
+                                    cost: PlayCost::PayLifeManaValue,
+                                    ..PlayTerms::default()
+                                },
+                            ),
+                        )))),
+                    ),
+                ]
+                .into(),
+            }],
+            text_box: "Deathtouch, lifelink\nWhenever Gwenom attacks, until end of turn, you may look at the top card of your library any time and you may play cards from the top of your library. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost.".into(),
             ..Default::default()
         },
         ..Default::default()

@@ -131,7 +131,10 @@ impl Game {
                 modification: modification.clone(),
                 duration,
                 source_object: if matches!(affected, Affected::Player(_))
-                    && matches!(modification, Modification::Replacement(_))
+                    && matches!(
+                        modification,
+                        Modification::Replacement(_) | Modification::GrantStatic(_)
+                    )
                 {
                     source_object.or(replacement_source)
                 } else {

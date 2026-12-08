@@ -1245,6 +1245,37 @@ fn carnage_crimson_chaos_sacrifices_the_creature_when_it_connects() {
     assert!(permanent_of(&s, now(&s, ogre)).is_none());
 }
 
+/// Gwenom's attack trigger lets its controller play the top card of their
+/// library this turn, paying life equal to a spell's mana value (CR 118.9).
+#[test]
+fn gwenom_remorseless_plays_the_top_card_paying_life_until_end_of_turn() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_library_top},
+        inspect::now,
+        play::{attack_with_group, settle},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind};
+    // An instant is castable during combat; normal timing still applies (CR 601.3).
+    let mut s = five_color_setup(&["Gwenom, Remorseless", "Shock", "Forest"]);
+    let gwenom = s.force_permanent_on_battlefield(0, "Gwenom, Remorseless");
+    let cards = pin_library_top(&mut s, 0, &["Shock", "Forest"]);
+    clear_summoning_sickness(&mut s, gwenom);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let can_cast = |s: &mut crate::support::game::Scenario, card| {
+        let object = now(s, card);
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::CastSpell { object: o, .. } if *o == object))
+    };
+    attack_with_group(&mut s, &[gwenom]);
+    settle(&mut s);
+    assert!(can_cast(&mut s, cards[0]), "top card castable after the trigger");
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(!can_cast(&mut s, cards[0]), "permission ends at cleanup");
+}
+
 /// Oscorp Industries is playable from the graveyard only the turn it was
 /// discarded, uses the land play, enters tapped and costs 2 life from there.
 #[test]

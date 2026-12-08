@@ -815,8 +815,20 @@ impl Game {
             let mut dynamic_activations = false;
             let mut static_kinds = StaticKinds::default();
             let mut arithmetic = BoardArithmeticProfile::default();
+            // Player-scoped granted play statics ("until end of turn, you may
+            // play cards from the top of your library") fold into the same
+            // rules a permanent's static would, keyed to the granting source.
+            let mut granted_play_statics = Vec::new();
             for effect in self.state.effects.as_slice() {
                 arithmetic.add_effect(&effect.modification);
+                if let (
+                    crate::state::effect::Affected::Player(player),
+                    Modification::GrantStatic(ability),
+                    Some(source),
+                ) = (&effect.affected, &effect.modification, effect.source_object)
+                {
+                    granted_play_statics.push(((**ability).clone(), *player, source));
+                }
                 if let (
                     crate::state::effect::Affected::Player(player),
                     Modification::CantCast(spells),
@@ -940,6 +952,10 @@ impl Game {
                     _ => {}
                 }
             };
+            for (ability, player, source) in &granted_play_statics {
+                // Slot 255 never names a printed static, so the route resolves to this grant.
+                apply_play_static(ability, *player, *source, self.state[*source].id, 255);
+            }
             let mut battlefield: [Vec<PermanentId>; 2] = Default::default();
             let mut mana_trigger_sources: [Vec<PermanentId>; 2] = Default::default();
             let mut day_night_bound = Vec::new();
