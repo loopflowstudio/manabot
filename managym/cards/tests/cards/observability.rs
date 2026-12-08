@@ -1690,6 +1690,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::ActivatesAbility {
             who: Actor::You,
             source: CardPredicate::creature(),
+            exhaust_only: true,
         },
         TriggerCondition::Dies {
             subject: TriggerSubject::another(CardPredicate::creature()),

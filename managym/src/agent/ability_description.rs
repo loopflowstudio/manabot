@@ -501,9 +501,18 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             kind.map_or_else(String::new, |kind| format!("{} ", counter_description(kind))),
             subject_description(subject, attached)
         ),
-        TriggerCondition::ActivatesAbility { who, source } => format!(
-            "Whenever {} an ability of {}",
+        TriggerCondition::ActivatesAbility {
+            who,
+            source,
+            exhaust_only,
+        } => format!(
+            "Whenever {} {} of {}",
             actor_does(*who, "activate", "activates"),
+            if *exhaust_only {
+                "an exhaust ability"
+            } else {
+                "an ability"
+            },
             with_indefinite_article(&predicate_description(source, "permanent"))
         ),
         TriggerCondition::Casts {
@@ -4494,6 +4503,7 @@ mod tests {
                 TriggerCondition::ActivatesAbility {
                     who: Actor::You,
                     source: CardPredicate::creature(),
+                    exhaust_only: false,
                 },
                 "Whenever you activate an ability of a creature",
             ),

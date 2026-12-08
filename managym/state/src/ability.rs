@@ -704,6 +704,9 @@ pub enum TriggerCondition {
     ActivatesAbility {
         who: Actor,
         source: CardPredicate,
+        /// "an exhaust ability" (CR 702.177a): only exhaust activations.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        exhaust_only: bool,
     },
     /// "Whenever [who] loses life" (CR 119.3): once per committed decrease
     /// of a life total, damage included; prevented or replaced loss that

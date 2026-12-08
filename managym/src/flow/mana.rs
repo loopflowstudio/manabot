@@ -6789,6 +6789,16 @@ impl Game {
         )
     }
 
+    /// Whether the activated mana ability is an exhaust ability (CR 702.177a).
+    fn mana_ability_is_exhaust(&self, permanent: PermanentId, ability_index: Option<usize>) -> bool {
+        ability_index.is_some_and(|index| {
+            self.layer_view(permanent)
+                .activated_abilities
+                .get(index)
+                .is_some_and(|ability| ability.restrictions.exhaust)
+        })
+    }
+
     /// Commit the remaining activation costs before evaluating its mana output.
     fn complete_mana_upfront(&mut self, caller: SuspendedResolution) {
         let Decision::ManaUpfront {
@@ -6825,7 +6835,8 @@ impl Game {
             .collect();
         // CR 605.3b: the mana ability is activated once its costs are paid.
         if let Some(object) = self.permanent_object(permanent) {
-            self.emit_ability_activated(player, object);
+            let exhaust = self.mana_ability_is_exhaust(permanent, Some(ability_index));
+            self.emit_ability_activated(player, object, exhaust);
         }
         let source = self.state.permanents[permanent].as_ref();
         if let Some(sink) = &mut self.ability_coverage {
@@ -6969,7 +6980,8 @@ impl Game {
             }
         }
         self.tap_permanent(permanent, true);
-        self.emit_ability_activated(player, source);
+        let exhaust = self.mana_ability_is_exhaust(permanent, ability_index);
+        self.emit_ability_activated(player, source, exhaust);
         let origin = self.mana_origin(source);
         let tapped = self.tapped_for_mana(player, permanent);
         if ability_index.is_none() {

@@ -1016,11 +1016,17 @@ impl Game {
     /// Offer an activation (CR 602.2i, 605.3b) to the abilities watching
     /// for one. Mana abilities activate inside payments, so nothing is
     /// recorded while no ability could trigger.
-    pub(crate) fn emit_ability_activated(&mut self, player: PlayerId, source_object: ObjectId) {
+    pub(crate) fn emit_ability_activated(
+        &mut self,
+        player: PlayerId,
+        source_object: ObjectId,
+        exhaust: bool,
+    ) {
         if self.trigger_index().watches(EventKind::AbilityActivated) {
             self.emit_trigger_event(GameEvent::AbilityActivated {
                 player,
                 source_object,
+                exhaust,
             });
         }
     }
@@ -3965,14 +3971,20 @@ impl Game {
                 who.includes(source_controller, *player) && counters_removed >= min_counters_removed
             }
             (
-                TriggerCondition::ActivatesAbility { who, source },
+                TriggerCondition::ActivatesAbility {
+                    who,
+                    source,
+                    exhaust_only,
+                },
                 GameEvent::AbilityActivated {
                     player,
                     source_object: activated,
+                    exhaust,
                 },
             ) => {
                 let asker = Asker::Source(source_object);
                 who.includes(source_controller, *player)
+                    && (*exhaust || !exhaust_only)
                     && match self.object_lki(*activated) {
                         Some(lki) => self.lki_matches_predicate(lki, source, asker),
                         None => {

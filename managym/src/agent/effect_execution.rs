@@ -865,11 +865,15 @@ impl<'a> Projection<'a> {
                 ability,
                 source_after_cost,
                 cycling,
+                exhaust,
             } => {
                 self.paid_summary();
                 self.field("return", &"paid activation");
                 if *cycling {
                     self.field("cycling", cycling);
+                }
+                if *exhaust {
+                    self.field("exhaust", exhaust);
                 }
                 self.object("activation source", ability.source_object());
                 self.field("controller", &ability.controller);
@@ -2766,6 +2770,7 @@ mod tests {
                 },
                 source_after_cost: None,
                 cycling: true,
+                exhaust: false,
             })
             .unwrap();
         });

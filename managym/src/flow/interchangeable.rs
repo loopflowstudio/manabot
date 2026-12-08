@@ -1062,6 +1062,7 @@ impl<'a> ReferenceCensus<'a> {
             GameEvent::AbilityActivated {
                 player: _,
                 source_object,
+                exhaust: _,
             } => self.mark_object(*source_object),
             GameEvent::DeathBatch { deaths } => {
                 for death in deaths {

@@ -1447,6 +1447,7 @@ impl ActivatedAbilityDefinition {
         match kind {
             ActivatedKind::Equip => self.equip,
             ActivatedKind::PowerUp => self.restrictions.power_up,
+            ActivatedKind::Exhaust => self.restrictions.exhaust,
         }
     }
 

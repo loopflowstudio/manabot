@@ -2950,6 +2950,7 @@ impl Game {
                 x,
             } => {
                 let cycling = ability.cycling;
+                let exhaust = ability.restrictions.exhaust;
                 if ability.equip {
                     self.state
                         .turn_history_mut(player)
@@ -3049,6 +3050,7 @@ impl Game {
                 FrameCompletion::Activated {
                     ability,
                     cycling,
+                    exhaust,
                     source_after_cost: match source {
                         ActivationSource::Card(card) => Some(self.state.object_of(card)),
                         ActivationSource::Permanent(_) => None,

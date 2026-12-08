@@ -3649,6 +3649,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
                 ability: activated,
                 source_after_cost: Some(spell),
                 cycling: false,
+                exhaust: false,
             },
             None,
             casting_or_activating,

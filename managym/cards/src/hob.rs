@@ -4631,6 +4631,7 @@ fn elrond_moon_reader() -> CardDefinition {
                     condition: Box::new(TriggerCondition::ActivatesAbility {
                         who: Actor::You,
                         source: CardPredicate::creature(),
+                        exhaust_only: false,
                     }),
                 },
                 intervening_if: None,

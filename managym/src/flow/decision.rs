@@ -168,6 +168,9 @@ pub enum FrameCompletion {
         source_after_cost: Option<ObjectId>,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         cycling: bool,
+        /// An exhaust ability (CR 702.177a), for "activate an exhaust ability" triggers.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        exhaust: bool,
     },
     /// Read the mana output after all counter and sacrifice costs commit.
     ManaOutput(Box<PendingManaOutput>),
@@ -2312,6 +2315,7 @@ impl Game {
                         mut ability,
                         source_after_cost,
                         cycling,
+                        exhaust,
                     } => {
                         let activated_from = ability.source_object;
                         // CR 400.7j: a cost that discarded the source finds
@@ -2353,7 +2357,7 @@ impl Game {
                         if let Some(event) = loyalty {
                             self.emit(event);
                         }
-                        self.emit_ability_activated(controller, activated_from);
+                        self.emit_ability_activated(controller, activated_from, exhaust);
                         if let Some(event) = cycled {
                             self.emit_trigger_event(event);
                         }

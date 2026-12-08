@@ -199,6 +199,9 @@ pub enum GameEvent {
     AbilityActivated {
         player: PlayerId,
         source_object: ObjectId,
+        /// An exhaust ability (CR 702.177a).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        exhaust: bool,
     },
     /// A player drew a card; `nth_this_turn` counts that player's draws
     /// this turn (resets each turn).
