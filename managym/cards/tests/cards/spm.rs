@@ -3482,3 +3482,24 @@ fn alien_symbiosis_casts_from_graveyard_by_discarding() {
     assert!(crate::support::inspect::keywords(&s, ogre).has(managym::state::card::Keyword::Menace));
     assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
 }
+
+/// Masked Meower's discard-and-sacrifice cost draws a card on resolution.
+#[test]
+fn masked_meower_discards_and_sacrifices_to_draw() {
+    use crate::support::{
+        game::{clear_hand, force_new_card_in_hand},
+        play::{activate, resolve_top, select_card, settle},
+    };
+    let mut s = five_color_unfunded_setup(&["Masked Meower", "Gray Ogre"]);
+    let meower = s.force_permanent_on_battlefield(0, "Masked Meower");
+    clear_hand(&mut s, 0);
+    let fodder = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, meower, 0);
+    select_card(&mut s, fodder);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Masked Meower").is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+}
