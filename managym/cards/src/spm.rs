@@ -5,7 +5,7 @@ use managym_state::{
     ability::{
         Ability, AbilityTarget, AttackSize, Modes, TriggerProgram, Actor, Aggregate, CompareOp, CopyTargets, Condition, DamageKind,
         DamageRecipientFilter, TargetsTogether, Effect, EffectValue, EntryCounters,
-        LibraryEnd, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerSelector,
+        LibraryEnd, BoundController, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerSelector,
         StackAbilityKind, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
         TurnStep,
     },
@@ -29,6 +29,16 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         supportive_parents(),
+        villainous_wrath(),
+        venoms_hunger(),
+        romantic_rendezvous(),
+        masked_meower(),
+        whoosh(),
+        inner_demons_gangsters(),
+        venom_evil_unleashed(),
+        risky_research(),
+        angry_rabble(),
+        tombstone_career_criminal(),
         thwip(),
         spectacular_tactics(),
         flash_thompson_spider_fan(),
@@ -2892,4 +2902,308 @@ fn hide_on_the_ceiling() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+fn named_creature(
+    key: &'static str,
+    id: &'static str,
+    name: &str,
+    cost: &str,
+    legendary: bool,
+    subtypes: &[&str],
+    pt: (i32, i32),
+    printed: PrintedCharacteristics,
+) -> CardDefinition {
+    CardDefinition {
+        key,
+        scryfall_id: id,
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            mana_cost: Some(ManaCost::parse(cost)),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: if legendary { vec!["Legendary".into()] } else { vec![] },
+            subtypes: subtypes.iter().map(|s| s.to_string()).collect(),
+            power: Some(pt.0),
+            toughness: Some(pt.1),
+            ..printed
+        },
+        ..Default::default()
+    }
+}
+
+fn villainous_wrath() -> CardDefinition {
+    let opponent = || TargetSpec::opponent();
+    CardDefinition {
+        key: "spm.villainous_wrath",
+        scryfall_id: "1c7c1867-20cb-4035-bb2a-42760edf0a55",
+        printed: PrintedCharacteristics {
+            name: "Villainous Wrath".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            targeting: vec![TargetRequirement::one(opponent())],
+            spell_effects: vec![
+                Effect::LoseLife {
+                    player: PlayerSelector::Target(Box::new(opponent())),
+                    amount: ObjectSelector::each_controlled_by(
+                        BoundController::TargetPlayer,
+                        CardPredicate::creature(),
+                    )
+                    .count(),
+                },
+                Effect::destroy(ObjectSelector::each(ObjectClause::creature())),
+            ],
+            text_box: "Target opponent loses life equal to the number of creatures they control. Then destroy all creatures.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn venoms_hunger() -> CardDefinition {
+    let target = || TargetSpec::creature();
+    CardDefinition {
+        key: "spm.venoms_hunger",
+        scryfall_id: "8388faa0-f64e-4b01-836e-617f99b808a4",
+        printed: PrintedCharacteristics {
+            name: "Venom's Hunger".into(),
+            mana_cost: Some(ManaCost::parse("{4}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            statics: vec![CostModification::reduce(CostSubject::This, 2)
+                .when(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Villain")).count(),
+                    1,
+                ))
+                .into()],
+            targeting: vec![TargetRequirement::one(target())],
+            spell_effects: vec![
+                Effect::destroy(ObjectSelector::Target(target())),
+                Effect::gain_life(2),
+            ],
+            text_box: "This spell costs {2} less to cast if you control a Villain.\nDestroy target creature. You gain 2 life.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn romantic_rendezvous() -> CardDefinition {
+    CardDefinition {
+        key: "spm.romantic_rendezvous",
+        scryfall_id: "8ca585b5-25c4-41cc-a0b9-dc66ae803d04",
+        printed: PrintedCharacteristics {
+            name: "Romantic Rendezvous".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::discard(), Effect::draw_cards(2.into())],
+            text_box: "Discard a card, then draw two cards.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn masked_meower() -> CardDefinition {
+    named_creature(
+        "spm.masked_meower",
+        "a0037ff8-64db-45dd-bba1-db5c49095083",
+        "Masked Meower",
+        "{R}",
+        false,
+        &["Spider", "Cat", "Hero"],
+        (1, 1),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Haste]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::Discard, PaymentCost::source(How::Sacrificed)],
+                effects: vec![Effect::draw_cards(1.into())],
+                ..Default::default()
+            }],
+            text_box: "Haste\nDiscard a card, Sacrifice this creature: Draw a card.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn whoosh() -> CardDefinition {
+    let target = || TargetSpec::permanent(CardPredicate::nonland());
+    CardDefinition {
+        key: "spm.whoosh",
+        scryfall_id: "855353e2-b686-482a-b987-c6ae456f088c",
+        printed: PrintedCharacteristics {
+            name: "Whoosh!".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{1}{U}"))],
+            targeting: vec![TargetRequirement::one(target())],
+            spell_effects: vec![
+                Effect::return_to_hand(ObjectSelector::Target(target())),
+                Effect::If {
+                    condition: Condition::Kicked,
+                    then: vec![Effect::draw_cards(1.into())],
+                    otherwise: vec![],
+                },
+            ],
+            text_box: "Kicker {1}{U} (You may pay an additional {1}{U} as you cast this spell.)\nReturn target nonland permanent to its owner's hand. If this spell was kicked, draw a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn inner_demons_gangsters() -> CardDefinition {
+    named_creature(
+        "spm.inner_demons_gangsters",
+        "40b43763-3fbf-4ecd-8187-5d2c2c9cda82",
+        "Inner Demons Gangsters",
+        "{3}{B}",
+        false,
+        &["Human", "Rogue", "Villain"],
+        (3, 4),
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::Discard],
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![
+                    Effect::until_end_of_turn(ObjectSelector::This, Modification::pump(1, 0)),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Menace])),
+                    ),
+                ],
+                ..Default::default()
+            }],
+            text_box: "Discard a card: This creature gets +1/+0 and gains menace until end of turn. Activate only as a sorcery. (It can't be blocked except by two or more creatures.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn venom_evil_unleashed() -> CardDefinition {
+    let creature = || TargetSpec::creature();
+    named_creature(
+        "spm.venom_evil_unleashed",
+        "6731d861-cc52-4a2e-8c33-154681fd50e4",
+        "Venom, Evil Unleashed",
+        "{4}{B}",
+        true,
+        &["Symbiote", "Villain"],
+        (4, 5),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                mana_cost: ManaCost::parse("{2}{B}"),
+                restrictions: ActivationRestrictions::sorcery(),
+                costs: vec![PaymentCost::source(How::Exiled)],
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(creature()),
+                    effects: vec![
+                        Effect::put_counters(
+                            ObjectSelector::Target(creature()),
+                            CounterKind::PlusOnePlusOne,
+                            2,
+                        ),
+                        Effect::until_end_of_turn(
+                            ObjectSelector::Target(creature()),
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Deathtouch])),
+                        ),
+                    ],
+                }],
+                ..Default::default()
+            }],
+            text_box: "Deathtouch\n{2}{B}, Exile this card from your graveyard: Put two +1/+1 counters on target creature. It gains deathtouch until end of turn. Activate only as a sorcery.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn risky_research() -> CardDefinition {
+    CardDefinition {
+        key: "spm.risky_research",
+        scryfall_id: "47d52cd7-d72f-455f-aad3-70f08d54691f",
+        printed: PrintedCharacteristics {
+            name: "Risky Research".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![
+                Effect::surveil(2),
+                Effect::draw_cards(2.into()),
+                Effect::LoseLife {
+                    player: PlayerSelector::You,
+                    amount: EffectValue::Fixed(2),
+                },
+            ],
+            text_box: "Surveil 2, then draw two cards. You lose 2 life.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn angry_rabble() -> CardDefinition {
+    named_creature(
+        "spm.angry_rabble",
+        "cf6dc79e-840c-4d47-8f94-c8623528acd2",
+        "Angry Rabble",
+        "{1}{R}",
+        false,
+        &["Human", "Citizen"],
+        (2, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(
+                    Actor::You,
+                    CardPredicate { min_mana_value: Some(4), ..Default::default() },
+                ),
+                intervening_if: None,
+                program: vec![Effect::DealDamageToPlayer {
+                    player: PlayerSelector::EachOpponent,
+                    amount: 1.into(),
+                    by: None,
+                }]
+                .into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{5}{R}"),
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    2,
+                )],
+                ..Default::default()
+            }],
+            text_box: "Trample\nWhenever you cast a spell with mana value 4 or greater, this creature deals 1 damage to each opponent.\n{5}{R}: Put two +1/+1 counters on this creature. Activate only as a sorcery.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn tombstone_career_criminal() -> CardDefinition {
+    let villain = || TargetSpec::graveyard_card_you_own(CardPredicate::subtype("Villain"));
+    named_creature(
+        "spm.tombstone_career_criminal",
+        "6ad2cbb6-2291-420c-bfc8-ed3f079b59bf",
+        "Tombstone, Career Criminal",
+        "{2}{B}",
+        true,
+        &["Human", "Villain"],
+        (2, 2),
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(TriggerProgram::from(vec![
+                Effect::TargetClause {
+                    requirement: TargetRequirement::one(villain()),
+                    effects: vec![Effect::return_to_hand(ObjectSelector::Target(villain()))],
+                },
+            ]))],
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate::subtype("Villain")),
+                1,
+            )
+            .into()],
+            text_box: "When Tombstone enters, return target Villain card from your graveyard to your hand.\nVillain spells you cast cost {1} less to cast.".into(),
+            ..Default::default()
+        },
+    )
 }

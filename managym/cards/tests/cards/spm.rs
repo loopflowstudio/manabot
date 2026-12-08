@@ -3246,3 +3246,63 @@ fn origin_of_spider_man_chapter_two_makes_a_legendary_spider_hero() {
     assert!(c.creature_types.contains("Spider"));
     assert!(c.creature_types.contains("Hero"));
 }
+
+/// Villainous Wrath reads the opponent's creature count before the wipe.
+#[test]
+fn villainous_wrath_drains_for_their_creatures_then_destroys_all() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Villainous Wrath", "Gray Ogre", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    s.set_player_mana_pool(0, "3BB");
+    cast(&mut s, "Villainous Wrath");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 18);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Craw Wurm").is_empty());
+}
+
+/// Venom's Hunger costs {2} less only while you control a Villain.
+#[test]
+fn venoms_hunger_is_cheaper_with_a_villain() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Venom's Hunger", "Inner Demons Gangsters", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Inner Demons Gangsters");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "2B");
+    cast(&mut s, "Venom's Hunger");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    s.assert_life(0, 22);
+}
+
+/// Tombstone returns a Villain card from the graveyard when it enters.
+#[test]
+fn tombstone_returns_a_villain_card_from_the_graveyard() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        play::{cast, resolve_top, settle},
+    };
+    let mut s = five_color_setup(&["Tombstone, Career Criminal", "Inner Demons Gangsters"]);
+    let villain = plant_in_graveyard(&mut s, 0, "Inner Demons Gangsters");
+    s.set_player_mana_pool(0, "2B");
+    cast(&mut s, "Tombstone, Career Criminal");
+    resolve_top(&mut s);
+    assert!(s.choose_target(managym::state::game_object::Target::GraveyardCard(villain)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, villain), Some(ZoneType::Hand));
+}
