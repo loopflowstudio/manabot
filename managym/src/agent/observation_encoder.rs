@@ -1347,7 +1347,13 @@ fn facts<'a>(
                     FactKind::ChosenColor,
                     name_value_fmt(format_args!("Color::{c:?}")),
                 )),
-                EntryChoice::CreatureType(s) => Some((FactKind::ChosenSubtype, name_value(s))),
+                EntryChoice::CreatureType(s) | EntryChoice::BasicLandType(s) => {
+                    Some((FactKind::ChosenSubtype, name_value(s)))
+                }
+                EntryChoice::CardType(t) => Some((
+                    FactKind::ChosenSubtype,
+                    name_value_fmt(format_args!("CardType::{t:?}")),
+                )),
                 EntryChoice::Opponent(player) => Some((
                     FactKind::ChosenOpponent,
                     name_value(if player.0 as i32 == obs.agent.player_index {

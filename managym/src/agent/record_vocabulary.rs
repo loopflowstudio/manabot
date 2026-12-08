@@ -187,6 +187,9 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
     out.variant("StaticAbility::Protection");
     out.variant("ChosenOpponent::Viewer");
     out.variant("ChosenOpponent::OtherPlayer");
+    for card_type in crate::state::card::CardType::NONCREATURE {
+        out.variant(&format!("CardType::{card_type:?}"));
+    }
     for parity in crate::state::permanent::Parity::ALL {
         out.variant(&format!("Parity::{parity:?}"));
     }
@@ -365,7 +368,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CardName("Mountain".into()),
         Opponent(player),
         Number(1),
-        Parity(Parity::Odd);
+        Parity(Parity::Odd),
+        CardType(CardType::Artifact),
+        BasicLandType("Island".into());
         // Chosen objects are permanent relations, never an answer value.
         omit Objects
     );
@@ -377,6 +382,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Color,
         CreatureType,
         CardName,
+        NoncreatureCardType,
+        BasicLandType,
         Opponent,
         Number { min: 0, max: 13 },
         LifeToPay,

@@ -15,6 +15,8 @@ pub enum SourceRelation {
     Namesake,
     ChosenColor,
     ChosenSubtype,
+    /// A spell of the card type this source chose (CR 205.2a).
+    ChosenCardType,
     ChosenName,
     /// Same name as a card the asking ability's set exiled (CR 607.2a).
     ExiledWithSourceName,
@@ -74,6 +76,9 @@ impl SourceRelation {
             }
             Self::ChosenSubtype => {
                 matches!(source.chosen, Some(EntryChoice::CreatureType(s)) if has_subtype(s))
+            }
+            Self::ChosenCardType => {
+                matches!(source.chosen, Some(EntryChoice::CardType(t)) if has_type(*t))
             }
             Self::ExiledWithSourceName => {
                 !name.is_empty() && source.exiled_name.is_some_and(|exiled| exiled(name))

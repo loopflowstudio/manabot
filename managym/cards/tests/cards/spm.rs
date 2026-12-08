@@ -5396,3 +5396,73 @@ fn mister_negative_exchanges_life_and_draws_for_the_life_lost() {
         assert_eq!(s.zone_size(0, ZoneType::Hand), drawn as usize);
     }
 }
+
+/// Arachne offers every card type but creature (lands included), and its tax
+/// reaches the chosen type for both players and nothing else.
+#[test]
+fn arachne_taxes_spells_of_the_chosen_noncreature_type() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast, castable, choose_entry_value, resolve_top, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Arachne, Psionic Weaver", "Lightning Bolt", "Gray Ogre"]);
+    cast(&mut s, "Arachne, Psionic Weaver");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let labels: Vec<_> = s
+        .game()
+        .semantic_decision_frame()
+        .unwrap()
+        .offers
+        .iter()
+        .map(|offer| offer.label.to_string())
+        .collect();
+    assert_eq!(labels.len(), 8, "{labels:?}");
+    assert!(labels.contains(&"Choose Land".to_string()), "{labels:?}");
+    assert!(!labels.contains(&"Choose Creature".to_string()), "{labels:?}");
+    choose_entry_value(&mut s, "Instant");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "R");
+    assert!(!castable(&mut s, bolt), "{{R}} plus Arachne's {{1}}");
+    s.set_player_mana_pool(0, "1R");
+    assert!(castable(&mut s, bolt));
+    s.set_player_mana_pool(0, "2R");
+    assert!(castable(&mut s, ogre), "creature spells are untaxed");
+}
+
+/// Multiversal Passage asks for its basic land type before the life
+/// payment, and is that land type whether or not the life was paid.
+#[test]
+fn multiversal_passage_is_the_chosen_type_and_asks_before_the_life_payment() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::tapped,
+        play::{choose, choose_entry_value},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    for paid in [true, false] {
+        let mut s = five_color_setup(&["Multiversal Passage"]);
+        let id = crate::support::game::move_to_hand(&mut s, "Multiversal Passage");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == id),
+        );
+        assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        choose_entry_value(&mut s, "Island");
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        choose(&mut s, |a| {
+            if paid {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        let land = crate::support::inspect::permanent_named(&s, "Multiversal Passage");
+        assert_eq!(s.life(0), if paid { 18 } else { 20 });
+        assert_eq!(tapped(&s, land), !paid);
+        assert!(s.game().characteristics(land).has_subtype("Island"));
+        assert!(!s.game().characteristics(land).has_subtype("Forest"));
+    }
+}

@@ -58,6 +58,19 @@ impl CardType {
         CardType::Land,
         CardType::Planeswalker,
     ];
+
+    /// The card types a player can choose when told to choose a card type
+    /// other than creature (CR 205.2a).
+    pub const NONCREATURE: [CardType; 8] = [
+        CardType::Artifact,
+        CardType::Battle,
+        CardType::Enchantment,
+        CardType::Instant,
+        CardType::Kindred,
+        CardType::Land,
+        CardType::Planeswalker,
+        CardType::Sorcery,
+    ];
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
@@ -1004,6 +1017,10 @@ pub enum EntryChoiceKind {
     Color,
     CreatureType,
     CardName,
+    /// "Choose a card type other than creature" (CR 205.2a).
+    NoncreatureCardType,
+    /// "Choose a basic land type" (CR 305.6).
+    BasicLandType,
     Opponent,
     /// "Choose a number between `min` and `max`" (CR 608.2d), inclusive.
     Number {
@@ -2236,6 +2253,8 @@ pub enum StaticAbility {
     /// no haste keyword.
     ActivateAbilitiesAsThoughHaste(CardPredicate),
     HasChosenCreatureType,
+    /// "This land is the chosen type" (CR 305.7): the entry-chosen basic land type.
+    HasChosenBasicLandType,
     BeginOnBattlefield,
     /// "A deck can have any number of cards named [this card]." Functions
     /// only during deck construction and does not affect format legality (CR 113.6n).

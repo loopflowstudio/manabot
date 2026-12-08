@@ -357,6 +357,10 @@ pub enum EntryChoice {
     Color(crate::mana::Color),
     CreatureType(String),
     CardName(String),
+    /// "Choose a noncreature card type" (CR 205.2a).
+    CardType(crate::card::CardType),
+    /// "Choose a basic land type" (CR 305.6): the subtype name.
+    BasicLandType(String),
     Opponent(PlayerId),
     Number(u32),
     /// "Choose odd or even" (CR 107.1b: zero is even).

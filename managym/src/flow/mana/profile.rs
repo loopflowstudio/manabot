@@ -119,6 +119,7 @@ impl BoardArithmeticProfile {
             | ActivateAbilitiesAsThoughHaste(_)
             | FirstCoinFlipWins
             | HasChosenCreatureType
+            | HasChosenBasicLandType
             | PayLifeForMana { .. }
             | AttachedSetsCharacteristics(_) => {
                 profile.writes_non_pt = true;

@@ -3748,6 +3748,12 @@ impl Game {
                                 }
                                 EntryChoice::Number(life)
                             }
+                            EntryChoiceKind::NoncreatureCardType => EntryChoice::CardType(
+                                crate::state::card::CardType::NONCREATURE[row],
+                            ),
+                            EntryChoiceKind::BasicLandType => EntryChoice::BasicLandType(
+                                crate::state::subtype::BASIC_LAND_TYPES[row].into(),
+                            ),
                             EntryChoiceKind::Parity => {
                                 EntryChoice::Parity(crate::state::permanent::Parity::ALL[row])
                             }

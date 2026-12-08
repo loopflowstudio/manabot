@@ -2177,6 +2177,8 @@ fn every_permanent_entry_choice_changes_scene() {
         EntryChoice::CardName("Gray Ogre".into()),
         EntryChoice::Opponent(PlayerId(1)),
         EntryChoice::Parity(Parity::Odd),
+        EntryChoice::CardType(crate::state::card::CardType::Artifact),
+        EntryChoice::BasicLandType("Island".into()),
         EntryChoice::Objects(vec![ogre_obj]),
         EntryChoice::Number(2),
     ];
@@ -2188,6 +2190,8 @@ fn every_permanent_entry_choice_changes_scene() {
             | EntryChoice::CardName(_)
             | EntryChoice::Opponent(_)
             | EntryChoice::Parity(_)
+            | EntryChoice::CardType(_)
+            | EntryChoice::BasicLandType(_)
             | EntryChoice::Objects(_) => true,
             // Resolution-only answer; never stored on Permanent.chosen.
             EntryChoice::Number(_) => false,

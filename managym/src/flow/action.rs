@@ -789,6 +789,12 @@ impl Game {
                     (EntryChoiceKind::Riot, NameOption::Name(row)) => {
                         if row == 0 { "Riot: +1/+1 counter" } else { "Riot: haste" }.into()
                     }
+                    (EntryChoiceKind::NoncreatureCardType, NameOption::Name(row)) => {
+                        format!("Choose {:?}", crate::state::card::CardType::NONCREATURE[row])
+                    }
+                    (EntryChoiceKind::BasicLandType, NameOption::Name(row)) => {
+                        format!("Choose {}", crate::state::subtype::BASIC_LAND_TYPES[row])
+                    }
                     (EntryChoiceKind::Parity, NameOption::Name(row)) => {
                         match crate::state::permanent::Parity::ALL[row] {
                             crate::state::permanent::Parity::Odd => "Choose odd".into(),

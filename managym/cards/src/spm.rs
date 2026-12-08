@@ -12,7 +12,7 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
-        EntryCopyScope, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
+        EntryChoiceKind, EntryCopyScope, EntryScope, EntryUnless, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
         ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction,
         StaticScope,
     },
@@ -22,7 +22,7 @@ use managym_state::{
     payment::{How, Toward},
     permanent::CounterKind,
     permission::{PlayCost, PlayDuration, PlayKeyword, PlayScope, PlayTerms, StaticPlay},
-    predicate::CardPredicate,
+    predicate::{CardPredicate, SourceRelation},
     zone::ZoneType,
 };
 
@@ -93,6 +93,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         spider_punk(),
         j_jonah_jameson(),
         mister_negative(),
+        arachne_psionic_weaver(),
+        multiversal_passage(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -4104,6 +4106,56 @@ fn mister_negative() -> CardDefinition {
                 }],
             )],
             text_box: "Vigilance, lifelink\nDarkforce Inversion — When Mister Negative enters, you may exchange life totals with target opponent. If you lost life this way, draw that many cards.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn arachne_psionic_weaver() -> CardDefinition {
+    web_slinging_creature(
+        "spm.arachne_psionic_weaver",
+        "7c1f871a-bd85-402e-b474-1deb64c18a52",
+        "Arachne, Psionic Weaver",
+        "{2}{W}",
+        "{W}",
+        &["Spider", "Human", "Hero"],
+        (3, 3),
+        PrintedCharacteristics {
+            replacement_effects: vec![ReplacementEffect::AsEntersChoose {
+                kind: EntryChoiceKind::NoncreatureCardType,
+                look_at_opponent_hand: true,
+            }],
+            statics: vec![CostModification::increase(
+                CostSubject::spells(
+                    CardPredicate::default().with_source(SourceRelation::ChosenCardType),
+                ),
+                ManaCost::parse("{1}"),
+            )
+            .who(Actor::AnyPlayer)
+            .into()],
+            text_box: "As Arachne enters, look at an opponent's hand, then choose a card type other than creature.\nSpells of the chosen type cost {1} more to cast.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn multiversal_passage() -> CardDefinition {
+    CardDefinition {
+        key: "spm.multiversal_passage",
+        scryfall_id: "f5fb426a-5618-4dd4-9c51-0cc847be8c1d",
+        printed: PrintedCharacteristics {
+            name: "Multiversal Passage".into(),
+            types: CardTypes::new([CardType::Land]),
+            replacement_effects: vec![
+                ReplacementEffect::AsEntersChoose {
+                    kind: EntryChoiceKind::BasicLandType,
+                    look_at_opponent_hand: false,
+                },
+                ReplacementEffect::EntersTappedUnless(EntryUnless::Pay(PaymentCost::Life(2))),
+            ],
+            statics: vec![StaticAbility::HasChosenBasicLandType],
+            text_box: "As this land enters, choose a basic land type. Then you may pay 2 life. If you don't, it enters tapped.\nThis land is the chosen type.".into(),
             ..Default::default()
         },
         ..Default::default()
