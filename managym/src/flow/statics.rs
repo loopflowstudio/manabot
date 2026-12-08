@@ -347,30 +347,17 @@ impl Characteristics {
         self.is_creature() && !self.keywords.has(Keyword::Haste)
     }
 
-    /// Spent activations that are currently exhaust abilities.
-    pub(crate) fn exhausted_abilities(&self, permanent: &Permanent) -> i32 {
-        permanent
-            .spent_abilities
-            .iter()
-            .filter(|index| {
-                self.activated_abilities
-                    .get(**index)
-                    .is_some_and(|ability| ability.restrictions.exhaust)
-            })
-            .count() as i32
-    }
-
-    /// Spent activations that are currently power-up abilities, including repeats.
-    pub(crate) fn power_up_activations(&self, permanent: &Permanent) -> u32 {
-        permanent
-            .spent_abilities
-            .iter()
-            .filter(|index| {
-                self.activated_abilities
-                    .get(**index)
-                    .is_some_and(|ability| ability.restrictions.power_up)
-            })
-            .count() as u32
+    /// Count recorded activations by their current ability restrictions, including repeats.
+    pub(crate) fn spent_activation_counts(&self, permanent: &Permanent) -> (i32, u32) {
+        let mut exhaust = 0usize;
+        let mut power_up = 0usize;
+        for &index in &permanent.spent_abilities {
+            if let Some(ability) = self.activated_abilities.get(index) {
+                exhaust += usize::from(ability.restrictions.exhaust);
+                power_up += usize::from(ability.restrictions.power_up);
+            }
+        }
+        (exhaust as i32, power_up as u32)
     }
 
     /// Printed or granted land.

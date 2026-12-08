@@ -211,14 +211,10 @@ show mana value 0 with no cost clause. Drogskol Armaments shows mana value 2 on
 the stack and no mana cost on its definition. Exude Toxin shows `{X}{B}{B}` on
 the stack because the bound definition is Scavenger Regent.
 
-A permanent's `power_up_activations` counts how many power-up abilities have
-been activated on that permanent, even while a limit increase (such as Wonder
-Man, Hollywood Hero) leaves the ability unexhausted: after one activation,
-`permanent.used_abilities` is still `[]` and `permanent.exhausted_abilities` is
-`0`, while `permanent.power_up_activations` reads `1` (and `2` after a second).
-Observation JSON and Academy's `LegacyPermanentView` omit `power_up_activations`
-when zero, `text_observation` renders `power-up abilities activated N` when
-non-zero, and frozen v11 policy columns stay unchanged.
+A permanent's `power_up_activations` counts every use of a power-up ability
+on that permanent. With Wonder Man, Hollywood Hero in play, the first use
+counts even while the ability can still be activated again. Observation JSON and Academy
+omit the count at zero. Semantic text renders a positive count as `power-up abilities activated N`.
 
 #### Empty combat steps
 
@@ -2545,13 +2541,8 @@ block (CR 113.2a). Blood Hypnotist's target cannot block until cleanup and
 reports `PermanentRestriction::CantBlock` while the continuous effect lasts.
 Wanderlight Spirit remains an eligible blocker, omits the unconditional
 `CantBlock` chip, and is rejected only against nonflying attackers. Relentless
-X-ATM092 requires at least three blockers in combat and reports
-`PermanentRestriction::MinBlockers` (`"min_blockers"`, `amount: Some(3)`) in
-`permanent_details` (shown as Academy's `Can't be blocked except by 3 or more
-creatures` / `3+ blockers` chip); Observation, `text_observation`, and Scene
-carry `Restriction::MinBlockers(n)` through the card's printed definition for
-statics and through the active continuous-effect record for duration-limited
-effects, with no derived `min_blockers` field.
+X-ATM092 requires at least three blockers. Academy shows its threshold as
+`3+ blockers` when the full label would exceed the card's width.
 
 | Meaning | Authoring form | Eligibility & permanent details |
 | --- | --- | --- |

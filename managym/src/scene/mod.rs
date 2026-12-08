@@ -31,9 +31,7 @@ use nodes::{Node, NodeData};
 use self::instructions::Instructions;
 use crate::{
     agent::{
-        action::Action,
-        continuation::VisibleReference,
-        observation::{CastPermissionData, Observation, TurnData},
+        action::Action, continuation::VisibleReference, observation::CastPermissionData,
         play_grant::PlayGrantTerms,
     },
     cards::{
@@ -536,6 +534,7 @@ impl Projection<'_> {
             let perm = game.state.permanents[id].as_ref().unwrap();
             let object = &game.state[perm.object];
             let (power, toughness) = view.pt();
+            let (exhausted_abilities, power_up_activations) = view.spent_activation_counts(perm);
             let frame = self.card_frames.then(|| CardFrame {
                 plus_one_counters: perm.counter_count(CounterKind::PlusOnePlusOne),
                 ..CardFrame::new(
@@ -563,7 +562,7 @@ impl Projection<'_> {
                         && view.restricted_by_summoning_sickness())
                     .into(),
                     is_token: (object.kind() == ObjectKind::Token).into(),
-                    exhausted_abilities: view.exhausted_abilities(perm),
+                    exhausted_abilities,
                     ..ObjectNode::default()
                 }),
                 game.observed_permanent_definition(self.viewer, perm),
@@ -587,11 +586,10 @@ impl Projection<'_> {
                     .programs
                     .push(vec![TextTerm::EnteredThisTurn.word()]);
             }
-            let activations = view.power_up_activations(perm);
-            if activations > 0 {
+            if power_up_activations > 0 {
                 self.nodes[node].programs.push(vec![
                     TextTerm::PowerUpActivations.word(),
-                    (TokenKind::Integer as u16, activations as i32),
+                    (TokenKind::Integer as u16, power_up_activations as i32),
                 ]);
             }
             // The layer view starts from the showing face, including the public
@@ -1063,21 +1061,20 @@ pub(crate) fn project_with_offer_limit(
     view.board(&space.actions)?;
     view.exile_permissions()?;
     view.delayed_triggers()?;
-    let TurnData {
-        creature_died_this_turn: _, // Dies-this-turn history is a Scene gap.
-        day_night,
-        turn_number,
-        phase,
-        step,
-        active_player_id: _,    // Player.active identifies the turn owner.
-        agent_player_id: _,     // Player.is_viewer identifies the chooser.
-        last_turn_player_id: _, // Previous turn ownership is a Scene gap.
-    } = Observation::turn_data(game, viewer);
+    let clock = &game.state.turn;
     let playing = game.state.opening().is_none();
     let turn = Turn {
-        turn: turn_number as i32,
-        phase: if playing { phase as i32 + 1 } else { 0 },
-        step: if playing { step as i32 + 1 } else { 0 },
+        turn: clock.turn_number as i32,
+        phase: if playing {
+            clock.current_phase_kind() as i32 + 1
+        } else {
+            0
+        },
+        step: if playing {
+            game.visible_step() as i32 + 1
+        } else {
+            0
+        },
         step_after_passes: if space.kind == crate::agent::action::ActionSpaceKind::Priority
             && game.state.stack_objects.is_empty()
         {
@@ -1087,8 +1084,10 @@ pub(crate) fn project_with_offer_limit(
         },
         remaining: 0,
     };
-    let day_night = day_night
-        .map(|state| program(&state))
+    let day_night = clock
+        .day_night
+        .as_ref()
+        .map(program)
         .transpose()?
         .unwrap_or_default();
     view.turn = view.node(NodeData::Turn(turn), None, day_night);

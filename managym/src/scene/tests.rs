@@ -1,7 +1,7 @@
 //! Read directed engine positions through the same Scene used by Env.
 use super::*;
 use crate::{
-    agent::action::Action,
+    agent::{action::Action, observation::Observation},
     cards::{
         content_pack::default_content_pack,
         tokens::{name_value, TokenKind},
@@ -210,8 +210,8 @@ fn scene_and_text_show_reserved_returns_until_payment_completes() {
 fn cast_from_objects_projects_each_live_zone() {
     use crate::{
         agent::{
-            continuation::kind, observation::Observation,
-            observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
+            continuation::kind, observation_encoder::ObservationEncoderConfig,
+            observation_rows::InputRows,
         },
         flow::decision::EffectFrame,
         state::ability::{CastFrom, CastWindow},
@@ -493,10 +493,7 @@ fn scene_binds_each_force_of_negation_payment_and_keeps_the_hand_private() {
 #[test]
 fn scene_hideaway_shares_the_exiled_card_with_each_controller() {
     use crate::{
-        agent::{
-            observation::Observation, observation_encoder::ObservationEncoderConfig,
-            observation_rows::InputRows,
-        },
+        agent::{observation_encoder::ObservationEncoderConfig, observation_rows::InputRows},
         state::player::DecklistDisclosure,
     };
 
@@ -851,10 +848,7 @@ fn scene_shows_blockerless_attacker_and_blocker_after_its_attacker_leaves() {
 
 #[test]
 fn scene_prices_iroh_flashback_offers_in_native_order() {
-    use crate::{
-        agent::observation::Observation, decision::Command, search_state::witness,
-        state::player::PlayerConfig,
-    };
+    use crate::{decision::Command, search_state::witness, state::player::PlayerConfig};
     use std::collections::BTreeMap;
 
     let deck = BTreeMap::from([
@@ -1756,17 +1750,6 @@ pub(crate) fn check_execution_choice(
     }
 }
 
-/// Steps the first offered action matching `pick`.
-fn step_matching(game: &mut Game, pick: impl Fn(&Action) -> bool) {
-    let space = game.action_space().unwrap();
-    let index = space
-        .actions
-        .iter()
-        .position(pick)
-        .unwrap_or_else(|| panic!("no matching offer in {space:?}"));
-    game.step(index).unwrap();
-}
-
 /// A selection from cards already looked at or revealed in the same
 /// instruction shows those cards as the chooser's inspected pool, as a
 /// `LibraryTop` look does.
@@ -1821,8 +1804,8 @@ fn nested_library_selections_show_their_looked_at_pool() {
     game.resolve_top_of_stack();
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     assert_eq!(looked(&game), 5, "the caster's first pick");
-    step_matching(&mut game, |a| matches!(a, Action::SelectCard { .. }));
-    step_matching(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+    step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+    step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
     assert_eq!(game.action_space().unwrap().player, Some(PlayerId(0)));
     assert_eq!(looked(&game), 3, "the caster's second pick");
 
@@ -1858,7 +1841,7 @@ fn nested_library_selections_show_their_looked_at_pool() {
     game.resolve_top_of_stack();
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     assert_eq!(looked(&game), 3, "the hand pick");
-    step_matching(&mut game, |a| matches!(a, Action::Decline { .. }));
+    step_offer(&mut game, |a| matches!(a, Action::Decline { .. }));
     let stage = &game.state.suspended_decision.as_ref().unwrap().decision;
     assert!(matches!(
         stage,

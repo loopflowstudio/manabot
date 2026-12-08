@@ -1,7 +1,7 @@
 //! Observation coverage for Scene's direct reads from Game. These typed
 //! declarations force a decision on schema changes without building an Observation.
 use super::{EdgeKind, TextTerm};
-use crate::agent::observation::{CharacteristicsData, PermanentData, PlayerData};
+use crate::agent::observation::{CharacteristicsData, PermanentData, PlayerData, TurnData};
 
 #[derive(Clone, Copy)]
 #[cfg_attr(not(test), allow(dead_code))]
@@ -25,6 +25,17 @@ macro_rules! coverage {
         const $table: &[(&str, Coverage)] = &[$((stringify!($field), $projection)),+];
     };
 }
+
+coverage!(TURN, TurnData {
+    creature_died_this_turn => Gap("creature death history this turn"),
+    day_night => Program,
+    turn_number => Column("turn"),
+    phase => Column("phase"),
+    step => Column("step"),
+    active_player_id => Derived("Player.active"),
+    agent_player_id => Derived("Player.is_viewer"),
+    last_turn_player_id => Gap("previous turn owner"),
+});
 
 coverage!(PLAYER, PlayerData {
     player_index => Derived("seat relative to Player.is_viewer"),
@@ -142,7 +153,7 @@ coverage!(CHARACTERISTICS, CharacteristicsData {
 
 // Keep type checking the declarations in production builds.
 const _: () = {
-    let _ = (PLAYER, PERMANENT, CHARACTERISTICS);
+    let _ = (TURN, PLAYER, PERMANENT, CHARACTERISTICS);
 };
 
 #[cfg(test)]
@@ -155,6 +166,7 @@ fn scene_coverage_columns_and_gap_count() {
     let words = super::vocabulary_words();
     let mut gaps = Vec::new();
     for (record, kind, fields) in [
+        ("TurnData", NodeKind::Turn, TURN),
         ("PlayerData", NodeKind::Player, PLAYER),
         ("PermanentData", NodeKind::Object, PERMANENT),
         ("CharacteristicsData", NodeKind::Object, CHARACTERISTICS),
@@ -173,5 +185,5 @@ fn scene_coverage_columns_and_gap_count() {
             }
         }
     }
-    assert_eq!(gaps.len(), 48, "Scene gaps:\n{}", gaps.join("\n"));
+    assert_eq!(gaps.len(), 50, "Scene gaps:\n{}", gaps.join("\n"));
 }
