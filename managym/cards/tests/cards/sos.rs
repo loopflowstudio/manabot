@@ -6394,3 +6394,166 @@ fn mind_roots_uses_its_discarded_land_even_when_redirected_to_exile() {
         assert_eq!(zone_of(&s, unrelated), Some(ZoneType::Graveyard));
     }
 }
+
+#[test]
+fn planar_engineering_searches_after_sacrificing_as_many_lands_as_possible() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::{library, permanent_of},
+        play::{choose, resolve_top, select_card, spend_colorless},
+    };
+
+    for land_count in [0, 1, 3] {
+        let mut s = five_color_setup(&["Planar Engineering", "Gray Ogre"]);
+        s.game_mut().skip_trivial = false;
+        let lands: Vec<_> = ["Mountain", "Plains", "Swamp"]
+            .into_iter()
+            .take(land_count)
+            .map(|name| {
+                let id = s.force_permanent_on_battlefield(0, name);
+                card_of(&s, id)
+            })
+            .collect();
+        let creature = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spell = move_to_hand(&mut s, "Planar Engineering");
+        let basics = pin_top(&mut s, &["Forest", "Island", "Mountain", "Plains"]);
+        cast_card(&mut s, spell);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        if land_count == 3 {
+            select_card(&mut s, lands[0]);
+            assert_eq!(zone_of(&s, lands[0]), Some(ZoneType::Battlefield));
+            select_card(&mut s, lands[1]);
+            assert_eq!(zone_of(&s, lands[2]), Some(ZoneType::Battlefield));
+        }
+        for &land in lands.iter().take(2) {
+            assert_eq!(zone_of(&s, land), Some(ZoneType::Graveyard));
+        }
+        assert_eq!(
+            zone_of(&s, card_of(&s, creature)),
+            Some(ZoneType::Battlefield)
+        );
+
+        let before_shuffle = library(&s, 0);
+        let mut fail_to_find = s.clone();
+        choose(&mut fail_to_find, |a| matches!(a, Action::Decline { .. }));
+        assert_eq!(zone_of(&fail_to_find, spell), Some(ZoneType::Graveyard));
+        assert_ne!(library(&fail_to_find, 0), before_shuffle);
+        for &land in &basics {
+            assert_eq!(zone_of(&fail_to_find, land), Some(ZoneType::Library));
+            select_card(&mut s, land);
+        }
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+        for &land in &basics {
+            assert!(permanent(&s, permanent_of(&s, land).unwrap()).tapped);
+        }
+    }
+}
+
+#[test]
+fn pox_plague_rounds_per_player_and_commits_each_batch_together() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::hand,
+        play::{resolve_top, select_card},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::permanent::CounterKind};
+
+    for (opponent_count, replace) in [(3, false), (1, false), (3, true)] {
+        let mut s = five_color_setup(&["Pox Plague", "Darksteel Colossus"]);
+        s.game_mut().skip_trivial = false;
+        s.set_player_mana_pool(0, "BBBBB");
+        s.game_mut().scenario_set_life(PlayerId(0), 5);
+        s.game_mut()
+            .scenario_set_life(PlayerId(1), if opponent_count == 1 { 1 } else { 5 });
+        let spell = move_to_hand(&mut s, "Pox Plague");
+        let mut discards = Vec::new();
+        let mut boards = Vec::new();
+        for (player, land_count, hand_count) in [(0, 5, 3), (1, opponent_count, opponent_count)] {
+            boards.push(
+                (0..land_count)
+                    .map(|index| {
+                        let permanent = if replace && player == 0 && index == 0 {
+                            let colossus =
+                                s.force_permanent_on_battlefield(player, "Darksteel Colossus");
+                            s.game_mut().state.permanents[colossus]
+                                .as_mut()
+                                .unwrap()
+                                .change_counters(CounterKind::Finality, 1);
+                            colossus
+                        } else {
+                            s.force_permanent_on_battlefield(
+                                player,
+                                ["Swamp", "Plains", "Mountain", "Island", "Forest"][index],
+                            )
+                        };
+                        card_of(&s, permanent)
+                    })
+                    .collect::<Vec<_>>(),
+            );
+            let forest = move_from_library(&mut s, player, "Forest", ZoneType::Hand);
+            if hand_count == 3 {
+                move_from_library(&mut s, player, "Mountain", ZoneType::Hand);
+                move_from_library(&mut s, player, "Island", ZoneType::Hand);
+            }
+            discards.push(forest);
+        }
+        cast_card(&mut s, spell);
+        resolve_top(&mut s);
+        assert_eq!(
+            (s.life(0), s.life(1)),
+            (3, if opponent_count == 1 { 1 } else { 3 })
+        );
+        assert_eq!(
+            s.action_space().player,
+            Some(PlayerId(0)),
+            "{opponent_count} {replace}: {:?}",
+            s.action_space()
+        );
+        select_card(&mut s, discards[0]);
+        if opponent_count == 3 {
+            assert_eq!(s.action_space().player, Some(PlayerId(1)));
+            assert_eq!(zone_of(&s, discards[0]), Some(ZoneType::Hand));
+            select_card(&mut s, discards[1]);
+        }
+        assert_eq!(hand(&s, 0).len(), 2);
+        assert_eq!(hand(&s, 1).len(), if opponent_count == 1 { 1 } else { 2 });
+        assert_eq!(zone_of(&s, discards[0]), Some(ZoneType::Graveyard));
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        select_card(&mut s, boards[0][1]);
+        select_card(&mut s, boards[0][0]);
+        if opponent_count == 3 {
+            assert_eq!(s.action_space().player, Some(PlayerId(1)));
+            assert_eq!(zone_of(&s, discards[1]), Some(ZoneType::Graveyard));
+            assert_eq!(zone_of(&s, boards[0][1]), Some(ZoneType::Battlefield));
+            select_card(&mut s, boards[1][0]);
+        }
+        if replace {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+            assert_eq!(s.action_space().player, Some(PlayerId(0)));
+            for card in [boards[0][0], boards[0][1], boards[1][0]] {
+                assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+            }
+            s.assert_exact_restore(|s| s.step_action(0));
+            assert!(matches!(
+                zone_of(&s, boards[0][0]),
+                Some(ZoneType::Exile | ZoneType::Library)
+            ));
+        } else {
+            assert_eq!(zone_of(&s, boards[0][0]), Some(ZoneType::Graveyard));
+        }
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, boards[0][1]), Some(ZoneType::Graveyard));
+        for &card in &boards[0][2..] {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+        }
+        assert_eq!(
+            zone_of(&s, boards[1][0]),
+            Some(if opponent_count == 1 {
+                ZoneType::Battlefield
+            } else {
+                ZoneType::Graveyard
+            })
+        );
+    }
+}

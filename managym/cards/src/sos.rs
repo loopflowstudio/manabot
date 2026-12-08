@@ -35,6 +35,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         steal_the_show(),
         colossus_of_the_blood_age(),
         mind_roots(),
+        planar_engineering(),
+        pox_plague(),
         geometers_arthropod(),
         paradox_surveyor(),
         matterbending_mage(),
@@ -4114,6 +4116,102 @@ fn mind_roots() -> CardDefinition {
                     ),
                 ],
             }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn planar_engineering() -> CardDefinition {
+    CardDefinition {
+        key: "sos.planar_engineering",
+        scryfall_id: "c83b96a3-ddfd-4d11-8a85-5bf62087cbb9",
+        printed: PrintedCharacteristics {
+            name: "Planar Engineering".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: "Sacrifice two lands. Search your library for four basic land cards, put them onto the battlefield tapped, then shuffle.".into(),
+            spell_effects: vec![
+                Effect::EachPlayerChooses {
+                    from: ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land)),
+                    own: true,
+                    starting_with_you: false,
+                    chooser: Some(PlayerSelector::You),
+                    per_chooser: false,
+                    min: 2.into(),
+                    max: Some(2.into()),
+                    max_total_power: None,
+                    effects: vec![Effect::Sacrifice {
+                        who: PlayerSelector::You,
+                        what: ObjectSelector::Selected,
+                        optional: false,
+                        exploit: false,
+                    }],
+                },
+                Effect::search_library(
+                    CardPredicate::basic_land(),
+                    4.into(),
+                    vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                ),
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn pox_plague() -> CardDefinition {
+    let permanents = CardPredicate::default();
+    let choose_half = |from, count: EffectValue, effect| {
+        let half = count.div_down(2);
+        Effect::EachPlayerChooses {
+            from,
+            own: true,
+            starting_with_you: false,
+            chooser: None,
+            per_chooser: true,
+            min: half.clone(),
+            max: Some(half),
+            max_total_power: None,
+            effects: vec![effect],
+        }
+    };
+    CardDefinition {
+        key: "sos.pox_plague",
+        scryfall_id: "9c99c17b-ad3a-4859-97e8-469718b81cd9",
+        printed: PrintedCharacteristics {
+            name: "Pox Plague".into(),
+            mana_cost: Some(ManaCost::parse("{B}{B}{B}{B}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: "Each player loses half their life, then discards half the cards in their hand, then sacrifices half the permanents they control of their choice. Round down each time.".into(),
+            spell_effects: vec![
+                Effect::ForPlayer {
+                    player: PlayerSelector::EachPlayer,
+                    effects: vec![Effect::LoseLife {
+                        player: PlayerSelector::You,
+                        amount: EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal)
+                            .div_down(2),
+                    }],
+                },
+                choose_half(
+                    ObjectSelector::Zone(ZoneType::Hand),
+                    EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand),
+                    Effect::Discard {
+                        what: ObjectSelector::Selected,
+                        count: ObjectSelector::Selected.count(),
+                    },
+                ),
+                choose_half(
+                    ObjectSelector::each(ObjectClause::permanent(permanents.clone())),
+                    ObjectSelector::each_you_control(permanents).count(),
+                    Effect::Sacrifice {
+                        who: PlayerSelector::EachPlayer,
+                        what: ObjectSelector::Selected,
+                        optional: false,
+                        exploit: false,
+                    },
+                ),
+            ],
             ..Default::default()
         },
         ..Default::default()

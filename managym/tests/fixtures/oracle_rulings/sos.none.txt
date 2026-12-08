@@ -3,6 +3,8 @@ sos.follow_the_lumarets
 sos.mathemagics
 sos.mind_roots
 sos.paradox_surveyor
+sos.planar_engineering
+sos.pox_plague
 sos.pterafractyl
 sos.soaring_stoneglider
 sos.steal_the_show
