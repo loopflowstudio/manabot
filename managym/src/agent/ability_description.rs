@@ -3659,13 +3659,9 @@ fn continuous_description_in(
             format!("{subject} can't cast spells or activate nonmana abilities{until}")
         }
         Modification::CantLoseAndOpponentsCantWin => {
-            let possessive = if matches!(
-                affected,
-                ObjectSelector::You | ObjectSelector::Players(PlayerSelector::You)
-            ) {
-                "your"
-            } else {
-                "their"
+            let possessive = match affected {
+                ObjectSelector::You | ObjectSelector::Players(PlayerSelector::You) => "your",
+                _ => "their",
             };
             format!("{subject} can't lose the game and {possessive} opponents can't win the game{until}")
         }
@@ -3797,25 +3793,21 @@ mod tests {
 
     #[test]
     fn loss_protection_description_addresses_the_affected_player() {
-        for affected in [
-            ObjectSelector::You,
-            ObjectSelector::Players(PlayerSelector::You),
-        ] {
-            assert_eq!(
-                continuous_description(
-                    &affected,
-                    &Modification::CantLoseAndOpponentsCantWin,
-                    EffectDuration::EndOfTurn,
-                ),
-                "You can't lose the game and your opponents can't win the game until end of turn"
-            );
-        }
-        assert_eq!(
+        let describe = |affected| {
             continuous_description(
-                &ObjectSelector::Players(PlayerSelector::EachOpponent),
+                &affected,
                 &Modification::CantLoseAndOpponentsCantWin,
                 EffectDuration::EndOfTurn,
-            ),
+            )
+        };
+        let you = describe(ObjectSelector::You);
+        assert_eq!(
+            you,
+            "You can't lose the game and your opponents can't win the game until end of turn"
+        );
+        assert_eq!(describe(ObjectSelector::Players(PlayerSelector::You)), you);
+        assert_eq!(
+            describe(ObjectSelector::Players(PlayerSelector::EachOpponent)),
             "Each opponent can't lose the game and their opponents can't win the game until end of turn"
         );
     }
