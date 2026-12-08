@@ -689,7 +689,7 @@ neither skipped nor succeeded.
 | `manabot/README.md` (published API table), other `manabot/`, other training/eval/sim/belief/semantic/model/verify/config tests, `tests/academy/test_qwen_policy.py`, `tests/test_public_api_contract.py`, `tests/public_api.json`, other `scripts/`, `experiments/`, `ops/`, benchmark docs, `docs/experiment-metrics.md` | Integration |
 | `manabot/infra/`, `tests/infra/test_external_consumer.py` | Python unit, integration |
 | `scripts/verify_plan.py`, `scripts/card_tests.py`, `scripts/build_managym_extension.py` | Rust, Python unit |
-| `scripts/bench_card_rebuild.py`, `scripts/external_census.py`, `scripts/judge_qa_census.py`, `scripts/rulings_census.py`, `scripts/refresh_card_fixture.py`, `scripts/stress_states.py`, `managym/perf/stress_states.json` | Python unit |
+| `scripts/bench_card_rebuild.py`, `scripts/external_census.py`, `scripts/judge_qa_census.py`, `scripts/nightly_report.py`, `scripts/rulings_census.py`, `scripts/refresh_card_fixture.py`, `scripts/stress_states.py`, `managym/perf/stress_states.json`, `stress-states-nightly.yml`, `ability-coverage-nightly.yml` | Python unit |
 | `engine-budget.yml`, `managym/examples/curated/`, other `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `scripts/engine_budget.py` also Python unit) |
 | `AGENTS.md`, `CLAUDE.md`, `*/AGENTS.md`, `*/CLAUDE.md`, `experiments/ledger.tsv`, `manabot/RESEARCH.md` | Python unit |
 | `website/`, `tests/infra/`, rules audit | Python unit |
@@ -704,13 +704,106 @@ when adding a package or consumer.
 **Other workflows.** `macos-nightly.yml` reruns both integration suites on
 `macos-latest` nightly. `ability-coverage-nightly.yml` runs the full-catalog
 debug `semantic_conformance coverage --sets all` sweep nightly (and on manual
-dispatch) on `ubuntu-latest`, uploading its JSON report and any failure
-receipts as `ability-coverage-nightly`. `stress-states-nightly.yml` runs the
-registered [stress states](#stress-states) nightly and on manual dispatch.
+dispatch) on `ubuntu-latest`, uploading its JSON report, `summary.md`, and any
+failure receipts as `ability-coverage-nightly`. `stress-states-nightly.yml` runs
+the registered [stress states](#stress-states) nightly and on manual dispatch.
+Both publish commit-range summaries and [nightly failure alerts](#nightly-reports-and-failure-alerts).
 `baseline.yml` trains the CPU test variant nightly on seeds 197, 281 and 419
 and combines them with `manabot.verify.learning_regression`.
 `card-evaluation.yml` (manual) verifies 1024 native games with `manabot.eval.cards verify` (see
 [evaluation](evaluation.md)). `release.yml` is described next.
+
+### Nightly reports and failure alerts
+
+`scripts/nightly_report.py` runs at the end of `stress-states-nightly.yml` and
+`ability-coverage-nightly.yml` (`if: always()`). On every run it appends the
+commits landed since the last green scheduled run to the workflow's `summary.md`
+and `$GITHUB_STEP_SUMMARY`. On scheduled `main` runs it also maintains one open
+GitHub Issue per failing workflow and closes it on recovery.
+
+Preview what a failing run writes without touching GitHub using `--dry-run`
+(requires an authenticated `gh` CLI):
+
+```bash
+GITHUB_REPOSITORY=manabot-community/manabot GITHUB_SHA=$(git rev-parse origin/main) \
+GITHUB_EVENT_NAME=schedule GITHUB_RUN_ID=0 GITHUB_SERVER_URL=https://github.com \
+GITHUB_TRIGGERING_ACTOR=<github-login> NIGHTLY_JOB_STATUS=failure \
+uv run --no-project --python 3.13 python scripts/nightly_report.py \
+  --workflow ability-coverage-nightly.yml --title "Ability Coverage" \
+  --ability-coverage-json target/semantic-conformance/ability-coverage-nightly.json \
+  --summary-md /tmp/nightly-summary.md --dry-run
+```
+
+```text
+action: create
+title: Nightly failure: Ability Coverage
+owners: @alice
+body:
+<!-- nightly-alert:ability-coverage-nightly.yml -->
+Run: https://github.com/manabot-community/manabot/actions/runs/0
+Owners: @alice
+
+# Ability Coverage
+...
+## Commits since last green run
+...
+```
+
+`/tmp/nightly-summary.md` receives the producer summary followed by the
+commit-range section (pass an existing `--summary-md` for any workflow, or
+`--ability-coverage-json` from a local
+[ability coverage](../managym/README.md#ability-coverage-fuzzing) sweep to
+render its summary and `semantic_conformance replay` commands). In CI, the same
+file is uploaded with the workflow's artifact and appended to
+`$GITHUB_STEP_SUMMARY`.
+
+**Commit-range summaries (every event).** The reporter looks up the most recent
+successful `schedule` run on `main` (ignoring manual dispatches so filtered runs
+never advance the green baseline) and compares its `head_sha` to `GITHUB_SHA`.
+It writes `## Commits since last green run` inside a replaceable
+`<!-- nightly-report:start -->` … `<!-- nightly-report:end -->` block, listing
+up to 50 commits inline alongside the GitHub compare link (GitHub's Compare API
+caps returned commit lists at 250). Commit subjects are single-lined and wrapped
+so `@` and `#` inside commit messages cannot trigger mentions or cross-links.
+When a run fails before writing its producer summary (for example a build
+failure), the reporter writes a one-line pre-report failure notice and still
+appends the commit range.
+
+**Failure-owner alerts (`schedule` runs only).** Manual `workflow_dispatch` runs
+and `cancelled` runs never open, edit, or close issues. Scheduled runs follow
+one issue per workflow, labeled `nightly-failure`, titled
+`Nightly failure: <Title>`, and matched by `<!-- nightly-alert:<workflow> -->`:
+
+- **First failure (no open issue):** ensures the `nightly-failure` label exists
+  and opens the issue with the failing run link, producer failure summary (with
+  reproduction commands), commit range, and `@mention`s.
+- **Repeated failure (open issue exists):** refreshes the issue body with the
+  latest run link, failure summary, and commit range. Posts a follow-up comment
+  only when `GITHUB_SHA` differs from the previous failed scheduled run, listing
+  the commits landed since that failure and mentioning their authors.
+- **Recovery (`success` with open issue):** posts a closing comment linking the
+  green run and closes the issue as completed.
+
+**Owner resolution.** Suspects are the linked, non-bot GitHub authors of commits
+in the range since the last green scheduled run (or since the previous failed
+scheduled run for a follow-up comment). When no suspects exist—zero commits
+since green, no prior green scheduled run, or commits with unlinked git
+emails—the alert falls back to the repository variable `NIGHTLY_ALERT_OWNERS`
+(comma- or whitespace-separated GitHub logins, optional leading `@`), and to
+`GITHUB_TRIGGERING_ACTOR` when that variable is unset or yields no valid login.
+
+**Failure isolation and adopting another nightly.** Issue and comment bodies are
+capped at 60,000 characters, truncating the producer summary before the commit
+range. If any `gh api` call fails, the reporter emits a `::warning::`
+annotation, notes the sanitized error in `summary.md`, and exits `0` so
+reporting never turns a green nightly red or blocks artifact upload. Any other
+nightly workflow can adopt the reporter with a YAML step and no Python changes:
+grant `permissions: {contents: read, actions: read, issues: write}`, check out
+with `persist-credentials: false`, pass `GH_TOKEN: ${{ github.token }}` only in
+the publish step's `env:`, and call `scripts/nightly_report.py --workflow
+<file.yml> --title "<Title>" --summary-md <path>` (adding
+`--ability-coverage-json <path>` only for `semantic_conformance coverage`
+reports).
 
 ## Pinned pilots
 
@@ -1127,15 +1220,21 @@ half a default, set its `known_heavy` override to the smallest value of the
 form 1, 2 or 5 times a power of ten that is at least twice the measured peak.
 An unfiltered run also checks that every override names a registered state.
 
-The job summary shows slowest cells and work peaks by suite and state. The
-`stress-states` artifact retains `summary.md`, `summary.json`, `rows.jsonl`
-and any `failures.json` for 30 days. Locally, pass `--artifact <dir>` to
-write the same files. Compare work counts across machines. For PR timing
-comparisons, run the affected states before and after on the same machine
-and put both tables in the PR. macOS also records retired instructions via
-`/usr/bin/time -l`. On hosted Linux, `instructions_retired` is `null`.
-`bench_payment boards` (its source mixes) and `bench_layers` remain for
-attributing one layer in detail once a state has pointed at it.
+The job summary shows slowest cells, work peaks by suite and state, and per-state
+reproduction commands (`scripts/stress_states.py --states <name>`) under
+`## Failures` when a state fails. The `stress-states` artifact retains
+`summary.md`, `summary.json`, `rows.jsonl` and any `failures.json` for 30 days.
+Locally, pass `--artifact <dir>` to write the same files. In CI, the publish
+step appends `## Commits since last green run` to `summary.md` and
+`$GITHUB_STEP_SUMMARY` and manages the workflow's
+[nightly failure alert](#nightly-reports-and-failure-alerts) on scheduled runs
+(manual dispatches update only the summary and artifact). Compare work counts
+across machines. For PR timing comparisons, run the affected states before and
+after on the same machine and put both tables in the PR. macOS also records
+retired instructions via `/usr/bin/time -l`. On hosted Linux,
+`instructions_retired` is `null`. `bench_payment boards` (its source mixes) and
+`bench_layers` remain for attributing one layer in detail once a state has
+pointed at it.
 
 #### The reported game
 
