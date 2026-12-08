@@ -3731,16 +3731,13 @@ fn damage_control_crew() -> CardDefinition {
         &["Human", "Citizen"],
         (3, 3),
         PrintedCharacteristics {
-            abilities: vec![Ability::enters(TriggerProgram::from(vec![Effect::choose_one(vec![
-                vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(card()),
-                    effects: vec![Effect::return_to_hand(ObjectSelector::Target(card()))],
-                }],
-                vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(junk()),
-                    effects: vec![Effect::exile(ObjectSelector::Target(junk()))],
-                }],
-            ])]))],
+            abilities: vec![Ability::enters(TriggerProgram::Modes(Modes {
+                modes: vec![
+                    vec![Effect::return_to_hand(ObjectSelector::Target(card()))],
+                    vec![Effect::exile(ObjectSelector::Target(junk()))],
+                ],
+                ..Default::default()
+            }))],
             text_box: "When this creature enters, choose one —\n• Repair — Return target card with mana value 4 or greater from your graveyard to your hand.\n• Impound — Exile target artifact or enchantment.".into(),
             ..Default::default()
         },

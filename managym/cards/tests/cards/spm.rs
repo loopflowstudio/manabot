@@ -3793,3 +3793,176 @@ fn terrific_team_up_two_creatures_each_deal_their_power() {
         .battlefield_permanents_named(1, "Lizard, Connors's Curse")
         .is_empty());
 }
+
+/// Romantic Rendezvous discards a card, then draws two.
+#[test]
+fn romantic_rendezvous_discards_then_draws_two() {
+    use crate::support::{
+        game::{clear_hand, force_new_card_in_hand},
+        play::{cast_card, resolve_top, select_card, settle},
+    };
+    let mut s = five_color_unfunded_setup(&["Romantic Rendezvous", "Gray Ogre"]);
+    clear_hand(&mut s, 0);
+    let spell = force_new_card_in_hand(&mut s, 0, "Romantic Rendezvous");
+    let fodder = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "1R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    resolve_top(&mut s);
+    select_card(&mut s, fodder);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 2);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+}
+
+/// Venom, Evil Unleashed exiles itself from the graveyard to grow a creature.
+#[test]
+fn venom_evil_unleashed_graveyard_ability_adds_counters_and_deathtouch() {
+    use crate::support::{
+        game::{force_lands, plant_in_graveyard},
+        play::{activate_card, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+    let mut s = five_color_unfunded_setup(&["Venom, Evil Unleashed", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    force_lands(&mut s, 0, "Swamp", 3);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let venom = plant_in_graveyard(&mut s, 0, "Venom, Evil Unleashed");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, venom, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    let c = s.game().characteristics(ogre);
+    assert_eq!((c.power, c.toughness), (4, 4));
+    assert!(
+        crate::support::inspect::keywords(&s, ogre).has(managym::state::card::Keyword::Deathtouch)
+    );
+}
+
+/// Stegron's hand ability pumps a creature by +3/+1 for the turn.
+#[test]
+fn stegron_discards_from_hand_to_pump_a_creature() {
+    use crate::support::{
+        game::{force_lands, force_new_card_in_hand},
+        play::{activate_card, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+    let mut s = five_color_unfunded_setup(&["Stegron the Dinosaur Man", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    force_lands(&mut s, 0, "Mountain", 2);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let stegron = force_new_card_in_hand(&mut s, 0, "Stegron the Dinosaur Man");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, stegron, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    let c = s.game().characteristics(ogre);
+    assert_eq!((c.power, c.toughness), (5, 3));
+}
+
+/// Kraven's Cats pumps itself +2/+2 for {2}{G}.
+#[test]
+fn kravens_cats_pumps_once() {
+    use crate::support::play::{activate, resolve_top, settle};
+    let mut s = five_color_unfunded_setup(&["Kraven's Cats"]);
+    let cat = s.force_permanent_on_battlefield(0, "Kraven's Cats");
+    s.set_player_mana_pool(0, "2G");
+    activate(&mut s, cat, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let c = s.game().characteristics(cat);
+    assert_eq!((c.power, c.toughness), (4, 4));
+}
+
+/// Lurking Lizards grows when its controller casts a mana value 4+ spell.
+#[test]
+fn lurking_lizards_grows_on_a_big_cast() {
+    use crate::support::play::{cast, resolve_top, settle};
+    let mut s = five_color_unfunded_setup(&["Lurking Lizards", "Professional Wrestler"]);
+    let lizards = s.force_permanent_on_battlefield(0, "Lurking Lizards");
+    s.set_player_mana_pool(0, "3G");
+    cast(&mut s, "Professional Wrestler");
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let c = s.game().characteristics(lizards);
+    assert_eq!((c.power, c.toughness), (2, 4));
+}
+
+/// Damage Control Crew's Impound mode exiles a target artifact.
+#[test]
+fn damage_control_crew_impounds_an_artifact() {
+    use crate::support::play::{cast, choose_mode, resolve_top};
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Damage Control Crew", "Pictures of Spider-Man"]);
+    let art = s.force_permanent_on_battlefield(1, "Pictures of Spider-Man");
+    s.set_player_mana_pool(0, "3G");
+    cast(&mut s, "Damage Control Crew");
+    resolve_top(&mut s);
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(art)));
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Pictures of Spider-Man")
+        .is_empty());
+}
+
+/// Pictures of Spider-Man sacrifices for a Treasure.
+#[test]
+fn pictures_of_spider_man_sacrifices_for_a_treasure() {
+    use crate::support::play::{activate, resolve_top, settle};
+    let mut s = five_color_unfunded_setup(&["Pictures of Spider-Man"]);
+    let pic = s.force_permanent_on_battlefield(0, "Pictures of Spider-Man");
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, pic, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Pictures of Spider-Man")
+        .is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Professional Wrestler makes a Treasure when it enters.
+#[test]
+fn professional_wrestler_makes_a_treasure() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_unfunded_setup(&["Professional Wrestler"]);
+    enter_and_settle(&mut s, "Professional Wrestler");
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Scout the City's Bring Down mode destroys a flier.
+#[test]
+fn scout_the_city_bring_down_destroys_a_flier() {
+    use crate::support::play::{cast, choose_mode, resolve_top, settle};
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Scout the City", "City Pigeon"]);
+    let flier = s.force_permanent_on_battlefield(1, "City Pigeon");
+    s.set_player_mana_pool(0, "1G");
+    cast(&mut s, "Scout the City");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(flier)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "City Pigeon").is_empty());
+}
+
+/// Strength of Will grants indestructible until end of turn.
+#[test]
+fn strength_of_will_grants_indestructible() {
+    use crate::support::play::{cast, resolve_top, settle};
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Strength of Will", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "1G");
+    cast(&mut s, "Strength of Will");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(crate::support::inspect::keywords(&s, ogre)
+        .has(managym::state::card::Keyword::Indestructible));
+}
