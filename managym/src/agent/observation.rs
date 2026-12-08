@@ -20,10 +20,7 @@ use crate::{
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
     state::{
-        ability::{
-            AbilityKey, AbilitySet, ContextRead, DayNight, Effect, HistoryTurn, PaymentCost,
-            TurnCount,
-        },
+        ability::{AbilityKey, AbilitySet, DayNight, HistoryTurn, PaymentCost, TurnCount},
         card::{CardDefId, CardType, CardTypes, DamageTransform, ReplacementEffect, Restriction},
         effect::{Affected, ContinuousEffect, CopyEffect, MaxHandSize, Modification},
         game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target},
@@ -2163,18 +2160,8 @@ impl Observation {
         let shown_source = viewer.is_some()
             || Self::public_card_zone(game, source).is_some()
             || game.object_lki(source).is_some();
-        let source_power = game
-            .stack_object_reads(stack_object, ContextRead::SourcePower)
-            .then_some(source)
-            .and_then(|object| game.permanent_power_or_lki(object));
-        let paid_amount = match stack_object {
-            StackObject::ActivatedAbility(a) => a
-                .effects
-                .iter()
-                .find_map(Effect::paid_cost_amount)
-                .map(|amount| game.paid_cost_value(&amount, a.controller, &a.paid)),
-            _ => None,
-        };
+        let source_power = game.stack_source_power(stack_object);
+        let paid_amount = game.stack_paid_amount(stack_object).map(|(_, value)| value);
         StackObjectData {
             paid_amount,
             mana_spent: match stack_object {

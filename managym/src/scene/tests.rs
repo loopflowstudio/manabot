@@ -549,18 +549,27 @@ fn scene_hideaway_shares_the_exiled_card_with_each_controller() {
     let land = game.state.permanent_of(source).unwrap();
     assert_eq!(game.state.zones.zone_of(exiled), Some(ZoneType::Exile));
 
-    let assert_visible = |game: &mut Game, viewer, visible| {
+    let assert_visible = |game: &mut Game, viewer, visible: bool| {
         game.refresh_priority_actions(viewer);
-        let scene = project(game).unwrap().admit().unwrap();
-        assert_eq!(scene.viewer, viewer);
-        assert_eq!(
-            scene.nodes.iter().any(|node| {
-                node.definition == Some(definition)
-                    && matches!(&node.data, NodeData::Object(data) if data.zone == ZoneType::Exile as i32 + 1)
-            }),
-            visible,
-            "exiled identity for {viewer:?}"
-        );
+        for card_frames in [false, true] {
+            let scene = admitted_scene(game, card_frames);
+            assert_eq!(scene.viewer, viewer);
+            let [exile] = scene
+                .nodes
+                .iter()
+                .filter(|node| matches!(&node.data, NodeData::Object(data) if data.zone == ZoneType::Exile as i32 + 1))
+                .collect::<Vec<_>>()[..]
+            else {
+                panic!("expected one exiled object");
+            };
+            assert_eq!(exile.definition, visible.then_some(definition));
+            assert!(
+                matches!(&exile.data, NodeData::Object(data) if data.face_down == i32::from(visible))
+            );
+            if !visible {
+                assert!(exile.programs.is_empty());
+            }
+        }
         let observation = Observation::for_player(game, viewer);
         InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
         assert_eq!(
@@ -765,6 +774,13 @@ fn scene_keeps_the_prepared_designation_on_the_phased_out_source() {
         .scenario_force_battlefield(owner, "Gray Ogre", true)
         .unwrap();
     let unprepared = game.permanent_object(ogre).unwrap();
+    game.refresh_priority_actions(owner);
+    for card_frames in [false, true] {
+        let scene = admitted_scene(&game, card_frames);
+        assert!(scene.nodes.iter().any(|node| {
+            matches!(&node.data, NodeData::Object(data) if data.zone == ZoneType::Exile as i32 + 1 && data.is_token == 1)
+        }));
+    }
     game.phase_out(None, owner, [prepared, unprepared].map(Affected::Object));
     game.refresh_priority_actions(owner);
 
@@ -2745,6 +2761,401 @@ fn scene_folds_permanent_history_when_the_roster_cannot_read_it() {
                     usize::from(reads_history),
                     "{term:?}, reader present: {reads_history}",
                 );
+            }
+        }
+    }
+}
+
+#[test]
+fn scene_folds_graveyard_history_when_the_roster_cannot_read_it() {
+    use TextTerm::{DiscardedThisTurn, FromBattlefieldThisTurn, PutIntoGraveyardThisTurn};
+
+    let player = PlayerId(0);
+    let definition = default_content_pack().definition_id("Gray Ogre").unwrap();
+    let arrival = vec![PutIntoGraveyardThisTurn.word()];
+    let folded = [(3., vec![])];
+    let arrivals = [
+        (1., vec![]),
+        (1., vec![arrival.clone()]),
+        (1., vec![arrival, vec![FromBattlefieldThisTurn.word()]]),
+    ];
+    let discards = [(2., vec![]), (1., vec![vec![DiscardedThisTurn.word()]])];
+    for (roster_card, expected) in [
+        ("Island", folded.as_slice()),
+        ("Night Nurse, Healer of Heroes", arrivals.as_slice()),
+        ("Spider-Islanders", discards.as_slice()),
+        ("Norman Osborn", discards.as_slice()),
+    ] {
+        let names = ["Gray Ogre", "Gray Ogre", "Gray Ogre", roster_card];
+        let mut game = priority_fixture_with_decklists(&names, DecklistMode::Open);
+        let old = hand_card(&mut game, player, "Gray Ogre");
+        game.move_object(old, ZoneType::Graveyard);
+        game.state.turn.graveyard_arrivals.clear();
+        let permanent = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        game.move_object(
+            game.permanent_object(permanent).unwrap(),
+            ZoneType::Graveyard,
+        );
+        let card = hand_card(&mut game, player, "Gray Ogre");
+        let discarded = game.move_object(card, ZoneType::Graveyard);
+        game.state.turn.discarded_this_turn.push(discarded);
+        game.refresh_priority_actions(player);
+
+        for card_frames in [false, true] {
+            let scene = admitted_scene(&game, card_frames);
+            let ogres: Vec<_> = scene.nodes.iter().filter(|node| {
+                node.definition == Some(definition.0)
+                    && matches!(&node.data, NodeData::Object(object) if object.zone == ZoneType::Graveyard as i32 + 1)
+            }).collect();
+            assert_eq!(ogres.len(), expected.len(), "{roster_card}");
+            for (count, programs) in expected {
+                assert!(
+                    ogres
+                        .iter()
+                        .any(|ogre| ogre.count == *count && ogre.programs == *programs),
+                    "{roster_card}, card_frames={card_frames}: missing {count} × {programs:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn scene_binds_each_graveyard_grant_to_its_own_program() {
+    use crate::state::permission::{PlayCost, PlayDuration, PlayTerms};
+
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Gray Ogre", "Hill Giant"]);
+    let source = game
+        .scenario_force_battlefield(player, "Hill Giant", true)
+        .unwrap();
+    let source = game.permanent_object(source).unwrap();
+    let card = hand_card(&mut game, player, "Gray Ogre");
+    let card = game.move_object(card, ZoneType::Graveyard);
+    game.state
+        .object_counters
+        .entry(card)
+        .or_default()
+        .change(CounterKind::Lore, 2);
+    let mut expected = Vec::new();
+    for cost in [PlayCost::Normal, PlayCost::WithoutPayingManaCost] {
+        let terms = PlayTerms {
+            cost,
+            ..PlayTerms::default()
+        };
+        let mut grant = PlayGrant::new(card, player, PlayDuration::WhileInZone, terms);
+        grant.source = Some(source);
+        let face = game.grant_display_face(&grant).unwrap();
+        let data = CastPermissionData::from_grant(&game, &grant, player, face);
+        expected.push(
+            program(&PlayGrantTerms::of(
+                &data,
+                game.state.players[player.0].id.0 as i32,
+            ))
+            .unwrap(),
+        );
+        game.state.cast_permissions.grant(grant);
+    }
+    game.refresh_priority_actions(player);
+    for card_frames in [false, true] {
+        let scene = admitted_scene(&game, card_frames);
+        let grantees: Vec<_> = answers(&scene, "grantee").collect();
+        assert_eq!(grantees.len(), 2);
+        let node = &scene.nodes[grantees[0].source];
+        assert!(node
+            .programs
+            .contains(&vec![TextTerm::PutIntoGraveyardThisTurn.word()]));
+        assert!(node
+            .programs
+            .contains(&program(&(CounterKind::Lore, 2)).unwrap()));
+        for (edge, terms) in grantees.into_iter().zip(&expected) {
+            let span = edge.span.as_ref().unwrap();
+            assert_eq!((span.start, span.end), (0, terms.len()));
+            assert_eq!(&scene.nodes[edge.source].programs[span.text], terms);
+            assert!(scene.edges.iter().any(|link| {
+                link.source == edge.source
+                    && link.span.as_ref() == Some(span)
+                    && link.kind == EdgeKind::Source.word()
+                    && scene.nodes[link.target].definition
+                        == Some(game.state[source].definition_id.0)
+            }));
+        }
+    }
+}
+
+#[test]
+fn scene_projects_stack_spell_origin_keywords_and_mana() {
+    use crate::{
+        agent::effect_execution::ManaSpent,
+        state::{
+            mana::SpendEffect,
+            permission::{PlayDuration, PlayTerms},
+        },
+    };
+
+    let player = PlayerId(0);
+    for (decklists, has_reader, bonus, show_mana) in [
+        (DecklistMode::Open, false, false, false),
+        (DecklistMode::Open, true, false, true),
+        (DecklistMode::Closed, false, false, true),
+        (DecklistMode::Open, false, true, true),
+    ] {
+        let mut names = vec!["Gray Ogre"];
+        if has_reader {
+            names.push("Toph, Greatest Earthbender");
+        }
+        let mut game = priority_fixture_with_decklists(&names, decklists);
+        let card = hand_card(&mut game, player, "Gray Ogre");
+        let characteristics = fact(
+            TextTerm::EffectiveCharacteristics,
+            program(&(
+                &game.state[card].types.types,
+                Keywords::of(&[Keyword::SplitSecond]),
+            ))
+            .unwrap(),
+        );
+        let card = game.move_object(card, ZoneType::Graveyard);
+        game.state.cast_permissions.grant(PlayGrant::new(
+            card,
+            player,
+            PlayDuration::ThisTurn,
+            PlayTerms::default(),
+        ));
+        *game.state.mana_pool_mut(player) = Mana::parse("2R").into();
+        game.refresh_priority_actions(player);
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == card),
+        );
+        let Some(StackObject::Spell(spell)) = game.state.stack_objects_mut().last_mut() else {
+            panic!("expected a cast spell");
+        };
+        if bonus {
+            // Apply a spend rider that has no evergreen keyword column.
+            let mut units = spell.spent.mana().to_vec();
+            units[0].effect = Some(SpendEffect::SpellGainsKeyword {
+                spell: Default::default(),
+                keyword: Keyword::SplitSecond,
+            });
+            spell.spent = PaymentReceipt::NONE;
+            spell.spent.record_mana(units);
+        }
+        let mana = program(&ManaSpent::of(&spell.spent)).unwrap();
+        let target = Target::StackSpell(spell.object);
+        let cast_from = fact(TextTerm::CastFrom, program(&ZoneType::Graveyard).unwrap());
+        game.copy_stack_object(target, player).unwrap();
+        for card_frames in [false, true] {
+            let scene = admitted_scene(&game, card_frames);
+            let mut spells = 0;
+            for node in &scene.nodes {
+                let NodeData::Object(data) = &node.data else {
+                    continue;
+                };
+                if data.stack_depth > 0 {
+                    spells += 1;
+                    let cast = data.is_copy == 0;
+                    assert_eq!(node.programs.contains(&cast_from), cast);
+                    assert_eq!(node.programs.contains(&mana), cast && show_mana);
+                    assert_eq!(node.programs.contains(&characteristics), cast && bonus);
+                }
+            }
+            assert_eq!(spells, 2);
+        }
+    }
+}
+
+#[test]
+fn scene_projects_stack_ability_source_and_paid_power() {
+    let [player, opponent] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["Heartfire Immolator", "Hill Giant", "Gray Ogre"]);
+    let immolator = game
+        .scenario_force_battlefield(player, "Heartfire Immolator", true)
+        .unwrap();
+    let source = game.permanent_object(immolator).unwrap();
+    let target = game
+        .scenario_force_battlefield(opponent, "Hill Giant", true)
+        .unwrap();
+    game.scenario_force_battlefield(opponent, "Gray Ogre", true)
+        .unwrap();
+    *game.state.mana_pool_mut(player) = Mana::parse("R").into();
+    game.refresh_priority_actions(player);
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == immolator),
+    );
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(chosen), .. } if *chosen == target),
+    );
+    assert!(game.state.permanent_of(source).is_none());
+    let value = ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum);
+    let source_power = program(&(&value, 2)).unwrap();
+    for card_frames in [false, true] {
+        let scene = admitted_scene(&game, card_frames);
+        assert!(scene.nodes.iter().any(|node| {
+            matches!(&node.data, NodeData::Effect(data) if data.stack_depth == 1)
+                && node.programs.contains(&source_power)
+        }));
+    }
+
+    let mut game = priority_fixture(&["Lumen-Class Frigate", "Hill Giant", "Gray Ogre"]);
+    let frigate = game
+        .scenario_force_battlefield(player, "Lumen-Class Frigate", true)
+        .unwrap();
+    let giant = game
+        .scenario_force_battlefield(player, "Hill Giant", true)
+        .unwrap();
+    let payer = game.permanent_object(giant).unwrap();
+    game.scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    game.refresh_priority_actions(player);
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == frigate),
+    );
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == payer),
+    );
+    let Some(StackObject::ActivatedAbility(ability)) = game.state.stack_objects.last() else {
+        panic!("expected a station ability");
+    };
+    let amount = ability
+        .effects
+        .iter()
+        .find_map(Effect::paid_cost_amount)
+        .unwrap();
+    let paid_power = program(&(&amount, 3)).unwrap();
+    for card_frames in [false, true] {
+        let scene = admitted_scene(&game, card_frames);
+        assert!(scene.nodes.iter().any(|node| {
+            matches!(&node.data, NodeData::Effect(data) if data.stack_depth == 1)
+                && node.programs.contains(&paid_power)
+        }));
+    }
+}
+
+#[test]
+fn scene_projects_stack_ability_history_after_departure() {
+    use crate::flow::proposed_event::ProposedDamageTarget;
+
+    let [player, opponent] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture_with_decklists(&["Steel Hellkite"], DecklistMode::Open);
+    let hellkite = game
+        .scenario_force_battlefield(player, "Steel Hellkite", true)
+        .unwrap();
+    let source = game.permanent_object(hellkite).unwrap();
+    assert!(
+        game.commit_damage(
+            Some(source),
+            ProposedDamageTarget::Player(opponent),
+            1,
+            true
+        )
+        .committed
+    );
+    *game.state.mana_pool_mut(player) = Mana::parse("2").into();
+    game.refresh_priority_actions(player);
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ActivateAbility { permanent, ability_index: 1, .. } if *permanent == hellkite),
+    );
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 0, .. })
+    });
+    for departed in [false, true] {
+        if departed {
+            game.move_object(source, ZoneType::Graveyard);
+            game.refresh_priority_actions(player);
+        }
+        for card_frames in [false, true] {
+            let scene = admitted_scene(&game, card_frames);
+            let [edge] = answers(&scene, "dealt_combat_damage_to").collect::<Vec<_>>()[..] else {
+                panic!("expected one combat-hit edge");
+            };
+            assert_eq!(
+                matches!(&scene.nodes[edge.source].data, NodeData::Effect(data) if data.stack_depth == 1),
+                departed
+            );
+            assert!(
+                matches!(&scene.nodes[edge.target].data, NodeData::Player(data) if data.is_viewer == 0)
+            );
+        }
+    }
+
+    let mut game = priority_fixture(&["Venom Connoisseur"]);
+    let connoisseur = game
+        .scenario_force_battlefield(player, "Venom Connoisseur", true)
+        .unwrap();
+    let source = game.permanent_object(connoisseur).unwrap();
+    let trigger = |game: &mut Game| {
+        game.create_token("token.ally", player).unwrap();
+        game.process_game_events();
+        assert!(game.flush_triggers().is_none());
+    };
+    trigger(&mut game);
+    game.resolve_top_of_stack();
+    trigger(&mut game);
+    game.move_object(source, ZoneType::Graveyard);
+    game.refresh_priority_actions(player);
+    let resolved = fact(TextTerm::AbilityResolved, number(1));
+    for card_frames in [false, true] {
+        let scene = admitted_scene(&game, card_frames);
+        assert!(scene.nodes.iter().any(|node| {
+            matches!(&node.data, NodeData::Effect(data) if data.stack_depth == 1)
+                && node.programs.contains(&resolved)
+        }));
+    }
+}
+
+#[test]
+fn every_player_history_bit_emits_a_distinct_scene_fact() {
+    use crate::{
+        agent::record_vocabulary::PLAYER_HISTORY_WITNESS,
+        flow::{
+            history_reads::PlayerHistoryFact,
+            turn::{Bending, CompletedTurn, PlayerTurnHistory},
+        },
+        state::ability::HistoryTurn,
+    };
+    use std::{collections::HashSet, sync::Arc};
+
+    let mut game = priority_fixture(&[]);
+    let seat = PlayerId(1);
+    let turn = &mut game.state.turn;
+    turn.history[seat.0] = PlayerTurnHistory {
+        bent: Bending::ALL.iter().fold(0, |bits, &kind| bits | kind as u8),
+        ..PLAYER_HISTORY_WITNESS
+    };
+    let casts = Arc::make_mut(&mut turn.casts);
+    casts.unidentified[seat.0] = 1;
+    casts.previous = Some(Arc::new(CompletedTurn {
+        active_player: PlayerId(0),
+        casts: Default::default(),
+        unidentified: casts.unidentified,
+        history: turn.history,
+    }));
+
+    let mut distinct = HashSet::new();
+    for when in [HistoryTurn::ThisTurn, HistoryTurn::LastTurn] {
+        for &fact in PlayerHistoryFact::ALL {
+            let mut programs = Vec::new();
+            runtime_facts::player_programs(&game, seat, fact.reader(when), &mut programs).unwrap();
+            let expected = match fact {
+                PlayerHistoryFact::Bent => Bending::ALL.len(),
+                _ => 1,
+            };
+            assert_eq!(programs.len(), expected, "{fact:?} {when:?}");
+            for text in programs {
+                assert!(!text.is_empty(), "{fact:?} {when:?}");
+                assert_eq!(
+                    text.contains(&variant("HistoryTurn::LastTurn")),
+                    when == HistoryTurn::LastTurn
+                );
+                admit_words(text.iter().copied()).unwrap();
+                assert!(distinct.insert(text), "{fact:?} {when:?} repeats a program");
             }
         }
     }

@@ -35,6 +35,8 @@ from tests.fixtures.scene_nodes import (
 )
 from tests.model.scene_reference import reference_catalog
 
+CAST_FROM_EXILE = [word("field", "cast_from"), word("variant", "ZoneType::Exile")]
+
 
 def programs_about(scene: _Scene) -> list[list[tuple[int, int]]]:
     return scene.nodes[about(scene)].programs
@@ -164,7 +166,8 @@ def test_cascade_offers_both_faces_of_regent_and_declining(policy: ScenePolicy) 
         if face is not None:
             stacked = observe(branch)
             assert programs_about(stacked) == [
-                operand.text for operand in literal_parts(offer)
+                *(operand.text for operand in literal_parts(offer)),
+                CAST_FROM_EXILE,
             ]
             spell = branch.observation_for_player(actor).stack_objects[0]
             assert (
@@ -331,7 +334,7 @@ def test_solstice_scores_public_omen_and_return_to_hand(policy: ScenePolicy) -> 
     env.step(prepared.actions[cast.offered])
     target = observe(env)
     assert ask_text(target)
-    assert programs_about(target) == [body.text, face.text]
+    assert programs_about(target) == [body.text, face.text, CAST_FROM_EXILE]
     assert printing(names, target, focused_target(offer_edges(target)[0])) == ogre
     env.step(policy.prepare(target).actions[0])
     (spell,) = env.decision_observation().stack_objects
@@ -340,7 +343,7 @@ def test_solstice_scores_public_omen_and_return_to_hand(policy: ScenePolicy) -> 
         and spell.characteristics.name == "Charring Bite"
     )
     assert spell.mana_spent == 0
-    assert programs_about(observe(env)) == [body.text, face.text]
+    assert programs_about(observe(env)) == [body.text, face.text, CAST_FROM_EXILE]
     resolve(env)
     after = env.observation_for_player(actor)
     assert not after.opponent_permanents
@@ -416,6 +419,7 @@ def test_etali_scores_remaining_exile_casts_after_charring_bite(
     assert programs_about(target) == [
         literal_parts(bite)[0].text,
         literal_parts(bite)[1].text,
+        CAST_FROM_EXILE,
     ]
     assert printing(names, target, focused_target(offer_edges(target)[0])) == etali
     env.step(policy.prepare(target).actions[0])

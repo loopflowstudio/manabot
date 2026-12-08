@@ -174,7 +174,7 @@ impl Projection<'_> {
         }
         let record = self.game.state.entry_object(object);
         let node = self.node(
-            NodeData::Object(self.live_frame(object, record, || record.keywords)),
+            NodeData::Object(self.live_frame(object, record, record.keywords)),
             Some(record.definition_id),
             Vec::new(),
         );
