@@ -3775,6 +3775,18 @@ impl Game {
                             *self.state.suspended_decision_mut() = Some(suspended);
                         }
                     }
+                    Some(NameOption::Name(row))
+                        if matches!(question.kind, EntryChoiceKind::Riot { .. }) =>
+                    {
+                        suspended
+                            .frame
+                            .batch
+                            .as_mut()
+                            .expect("entry batch")
+                            .cursor_entry_mut()
+                            .riot = std::num::NonZeroU8::new(row as u8 + 1);
+                        self.run_frame(suspended.frame);
+                    }
                     Some(NameOption::Name(row)) => {
                         let value = match question.kind {
                             EntryChoiceKind::Color => EntryChoice::Color(Color::COLORS[row]),
@@ -3786,6 +3798,9 @@ impl Game {
                             }
                             EntryChoiceKind::Number { min, .. } => {
                                 EntryChoice::Number(u32::from(min) + row as u32)
+                            }
+                            EntryChoiceKind::Riot { .. } => {
+                                unreachable!("Riot answers bind the entry's riot count")
                             }
                             EntryChoiceKind::LifeToPay => {
                                 let life = row as u32;

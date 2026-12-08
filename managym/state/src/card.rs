@@ -1016,6 +1016,9 @@ pub enum EntryChoiceKind {
     LifeToPay,
     /// "Choose odd or even" (CR 107.1b).
     Parity,
+    /// CR 702.136a: each of `instances` Riot abilities picks a +1/+1 counter
+    /// or haste; the answer is how many pick the counter.
+    Riot { instances: u8 },
 }
 
 /// What a permanent's controller does as it transforms.

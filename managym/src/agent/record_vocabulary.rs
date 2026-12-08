@@ -415,6 +415,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Number { min: 0, max: 13 },
         LifeToPay,
         Parity,
+        Riot { instances: 2 },
     );
     witnesses!(out, CardType;
         Creature, Instant, Sorcery, Planeswalker, Land, Enchantment, Artifact, Kindred,

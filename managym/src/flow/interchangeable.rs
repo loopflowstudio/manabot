@@ -1639,6 +1639,7 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_zone_entry(&mut self, entry: &ZoneEntry) {
         let ZoneEntry {
             chosen: _,
+            riot: _,
             discard,
             cast_from: _,
             resolving_adventure: _,

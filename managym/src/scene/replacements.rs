@@ -524,7 +524,8 @@ impl Projection<'_> {
                 (EntryChoiceKind::Number { min, .. }, Some(NameOption::Name(row))) => {
                     number(i32::from(min) + row as i32)
                 }
-                (EntryChoiceKind::LifeToPay, Some(NameOption::Name(row))) => number(row as i32),
+                (EntryChoiceKind::Riot { .. }, Some(NameOption::Name(row)))
+                | (EntryChoiceKind::LifeToPay, Some(NameOption::Name(row))) => number(row as i32),
                 (EntryChoiceKind::Parity, Some(NameOption::Name(row))) => {
                     program(&crate::state::permanent::Parity::ALL[row])?
                 }

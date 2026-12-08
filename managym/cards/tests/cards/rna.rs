@@ -371,18 +371,18 @@ fn biogenic_upgrade_doubles_by_placing_another_batch_of_counters() {
 fn rhythm_of_the_wild_gives_nontoken_creatures_riot() {
     use crate::support::{
         inspect::{counters, keywords, permanent_named},
-        play::{cast, choose_entry_value, settle},
+        play::{cast, choose_mode, settle},
     };
     use managym::state::{card::Keyword, player::ManaPayment};
 
-    for (choice, expect_counter) in [("1", true), ("0", false)] {
+    for (choice, expect_counter) in [(1, true), (0, false)] {
         let mut s = five_color_setup(&["Rhythm of the Wild", "Gray Ogre"]);
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
         cast(&mut s, "Gray Ogre");
         s.pass_priority();
         s.pass_priority();
-        choose_entry_value(&mut s, choice);
+        choose_mode(&mut s, choice);
         settle(&mut s);
         let ogre = permanent_named(&s, "Gray Ogre");
         assert_eq!(counters(&s, ogre), i32::from(expect_counter));
@@ -396,11 +396,11 @@ fn rhythm_of_the_wild_gives_nontoken_creatures_riot() {
 fn two_rhythms_of_the_wild_offer_two_riot_choices() {
     use crate::support::{
         inspect::{counters, keywords, permanent_named},
-        play::{cast, choose_entry_value, settle},
+        play::{cast, choose_mode, settle},
     };
     use managym::state::{card::Keyword, player::ManaPayment};
 
-    for (choice, expected) in [("2", 2), ("1", 1), ("0", 0)] {
+    for (choice, expected) in [(2, 2), (1, 1), (0, 0)] {
         let mut s = five_color_setup(&["Rhythm of the Wild", "Gray Ogre"]);
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
@@ -408,7 +408,7 @@ fn two_rhythms_of_the_wild_offer_two_riot_choices() {
         cast(&mut s, "Gray Ogre");
         s.pass_priority();
         s.pass_priority();
-        choose_entry_value(&mut s, choice);
+        choose_mode(&mut s, choice);
         settle(&mut s);
         let ogre = permanent_named(&s, "Gray Ogre");
         assert_eq!(counters(&s, ogre), expected);
@@ -423,18 +423,18 @@ fn rhythm_of_the_wild_riot_results_persist_after_riot_is_lost() {
     use crate::support::{
         game::move_card,
         inspect::{card_of, counters, keywords, permanent_named},
-        play::{cast, choose_entry_value, settle},
+        play::{cast, choose_mode, settle},
     };
     use managym::state::{card::Keyword, player::ManaPayment, zone::ZoneType};
 
-    for (choice, expect_counter) in [("1", true), ("0", false)] {
+    for (choice, expect_counter) in [(1, true), (0, false)] {
         let mut s = five_color_setup(&["Rhythm of the Wild", "Gray Ogre"]);
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         let rhythm = s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
         cast(&mut s, "Gray Ogre");
         s.pass_priority();
         s.pass_priority();
-        choose_entry_value(&mut s, choice);
+        choose_mode(&mut s, choice);
         settle(&mut s);
         let ogre = permanent_named(&s, "Gray Ogre");
 

@@ -246,6 +246,29 @@ fn metallic_mimic_adds_a_counter_only_to_later_chosen_type_creatures_you_control
     assert_eq!(counters(&s, permanent_named(&s, "Gray Ogre")), 0);
 }
 
+/// CR 702.136a, 614.12: Riot's counter-or-haste answer is separate from the
+/// entry's own creature-type choice, so Metallic Mimic under Rhythm of the
+/// Wild makes both.
+#[test]
+fn metallic_mimic_under_rhythm_of_the_wild_makes_both_choices() {
+    use crate::support::{
+        inspect::{counters, permanent_named},
+        play::{cast, choose_entry_value, choose_mode, resolve_top, settle, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Metallic Mimic", "Rhythm of the Wild"]);
+    s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
+    cast(&mut s, "Metallic Mimic");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Elf");
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    let mimic = permanent_named(&s, "Metallic Mimic");
+    assert!(s.game().characteristics(mimic).has_subtype("Elf"));
+    assert_eq!(counters(&s, mimic), 1);
+}
+
 #[test]
 fn metallic_mimic_offers_only_creature_types() {
     let types = managym::state::subtype::creature_type_names();

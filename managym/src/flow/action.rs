@@ -792,6 +792,12 @@ impl Game {
                     (EntryChoiceKind::Number { min, .. }, NameOption::Name(row)) => {
                         format!("Choose {}", usize::from(min) + row)
                     }
+                    (EntryChoiceKind::Riot { instances }, NameOption::Name(row)) => {
+                        format!(
+                            "Riot: {row} +1/+1 counter, {} haste",
+                            usize::from(instances) - row
+                        )
+                    }
                     (EntryChoiceKind::LifeToPay, NameOption::Name(row)) => {
                         format!("Pay {row} life")
                     }

@@ -98,6 +98,11 @@ pub(crate) struct ZoneEntry {
     /// An exact library position survives a simultaneous shuffle (CR 701.24g).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub library_end: Option<LibraryEnd>,
+    /// CR 702.136a: one more than the Riot instances still to apply that
+    /// chose the +1/+1 counter; `None` until the entry's Riot question is
+    /// answered (offset so the field stays one byte).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub riot: Option<std::num::NonZeroU8>,
     /// Battlefield: enters tapped.
     pub tapped: bool,
     /// Battlefield: continuous effects already applying as it enters
@@ -928,7 +933,7 @@ impl PendingEvent {
             || self.selected_copy.is_some()
             || self.second_card_first.is_some()
             || matches!(&self.event, ProposedEvent::ZoneMove { entry, .. }
-                if entry.chosen.is_some() || entry.attack_target.is_some() || entry.blocked_attacker.is_some() || entry.attached_to.is_some())
+                if entry.chosen.is_some() || entry.riot.is_some() || entry.attack_target.is_some() || entry.blocked_attacker.is_some() || entry.attached_to.is_some())
     }
 }
 
@@ -977,6 +982,7 @@ impl EntryQuestion {
             EntryChoiceKind::Number { min, max } => usize::from(max.saturating_sub(min)) + 1,
             EntryChoiceKind::LifeToPay => game.life_budget(player).most_payable() as usize + 1,
             EntryChoiceKind::Parity => crate::state::permanent::Parity::ALL.len(),
+            EntryChoiceKind::Riot { instances } => usize::from(instances) + 1,
         };
         Decision::ChooseEntryValue {
             player,
@@ -2342,10 +2348,9 @@ impl Game {
                 look_at_opponent_hand: false,
             });
         }
-        if entry.chosen.is_some() {
-            return None;
-        }
-        let (kind, look_at_opponent_hand) =
+        let own_choice = if entry.chosen.is_some() {
+            None
+        } else {
             self.own_entry_replacements(entering)
                 .iter()
                 .find_map(|effect| match effect {
@@ -2355,12 +2360,16 @@ impl Game {
                     } => Some((*kind, *look_at_opponent_hand)),
                     _ => None,
                 })
-                .or_else(|| {
-                    // CR 702.136a: each Riot instance picks a counter or haste;
-                    // one number states how many pick the counter.
-                    let max = u8::try_from(riots).ok().filter(|&max| max > 0)?;
-                    Some((crate::state::card::EntryChoiceKind::Number { min: 0, max }, false))
-                })?;
+        };
+        // CR 702.136a: each Riot instance picks a counter or haste; one number
+        // states how many pick the counter, asked after the entry's own choice.
+        let (kind, look_at_opponent_hand) = own_choice.or_else(|| {
+            let instances = u8::try_from(riots).ok().filter(|&n| n > 0)?;
+            entry.riot.is_none().then_some((
+                crate::state::card::EntryChoiceKind::Riot { instances },
+                false,
+            ))
+        })?;
         Some(MemberQuestion {
             member,
             object: Some(object),
@@ -4063,11 +4072,10 @@ impl Game {
                 },
                 ReplacementEffect::Riot { .. },
             ) => {
-                use crate::state::permanent::EntryChoice;
-                match entry.chosen {
-                    Some(EntryChoice::Number(remaining)) if remaining > 0 => {
+                match entry.riot.map(|r| r.get() - 1) {
+                    Some(remaining) if remaining > 0 => {
                         entry.counters.change(CounterKind::PlusOnePlusOne, 1);
-                        entry.chosen = Some(EntryChoice::Number(remaining - 1));
+                        entry.riot = std::num::NonZeroU8::new(remaining);
                     }
                     _ => {
                         let controller = self.entry_controller(*object_id, entry);
