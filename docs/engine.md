@@ -2090,6 +2090,24 @@ for other creatures you control. Ancient Adamantoise uses
 `player_or_permanents` to include its controller alongside other permanents
 they control. [Crystal Barricade and Twinflame Tyrant](../managym/cards/src/fdn.rs) · [Ancient Adamantoise](../managym/cards/src/fin.rs)
 
+If you control both Absolute Virtue (`Modification::ProtectionFromOpponents`)
+and Ancient Adamantoise when an opponent's creature deals combat damage to you,
+`Decision::OrderReplacement` offers both preventing the damage via Absolute
+Virtue and redirecting it to Ancient Adamantoise: choosing Absolute Virtue
+first prevents the damage (leaving Ancient Adamantoise undamaged and granting
+no lifelink life), while choosing Ancient Adamantoise first redirects the full
+damage to it (with lifelink applying to the dealt damage). Both static and
+continuous player protection (`Modification::ProtectionFromEverything` and
+`Modification::ProtectionFromOpponents`, CR 702.16j–k) participate in damage
+replacement ordering as `DamageTransform::PreventAll` prevention candidates
+(CR 616.1, 702.16e), matching creature protection (`StaticAbility::Protection`)
+— including continuous grants such as Teferi's Protection against another
+applicable damage replacement (for example, an opponent's Twinflame Tyrant).
+Under `Modification::DamageCantBePrevented` (CR 615.12), protection prevention
+candidates are filtered out while non-prevention replacements still apply, so
+Absolute Virtue stops preventing damage and Ancient Adamantoise redirects it
+without prompting. [Absolute Virtue](../managym/cards/src/fin.rs) · [Teferi's Protection](../managym/cards/src/c17.rs)
+
 ### Continuous restrictions, replacements, and player statics
 
 A temporary restriction or replacement applies from its holder. For Fleeting
