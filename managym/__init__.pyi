@@ -1357,6 +1357,7 @@ class Permanent:
     first_strike_participant: bool
     dealt_combat_damage: bool
     exhausted_abilities: int
+    power_up_activations: int
     attacked_permanent: int | None
     loyalty_activated_this_turn: bool
     counters_put_this_turn: list[str]

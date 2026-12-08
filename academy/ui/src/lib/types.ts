@@ -125,11 +125,13 @@ export type PermanentRestriction =
   | 'must_attack'
   | 'cant_attack_alone'
   | 'cant_attack'
-  | 'cant_become_untapped';
+  | 'cant_become_untapped'
+  | 'min_blockers';
 
 export interface RestrictionView {
   kind: PermanentRestriction;
   source?: string;
+  amount?: number;
 }
 
 export interface PermanentState {
@@ -149,6 +151,8 @@ export interface PermanentState {
   /** Exhaust abilities this object has used. */
   transforms?: number;
   exhausted_abilities?: number;
+  /** Power-up activations this object has used. */
+  power_up_activations?: number;
   /** "Once each turn" abilities this object has used this turn. */
   once_each_turn_used?: number;
   /** Firebending granted until end of turn. */

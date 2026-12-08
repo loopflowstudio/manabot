@@ -140,6 +140,8 @@ pub struct PermanentData<D: Detail> {
     pub dealt_combat_damage: bool,
     /// Exhaust abilities this object has activated at least once.
     pub exhausted_abilities: i32,
+    /// Number of power-up activations on this permanent, including repeats.
+    pub power_up_activations: u32,
     /// "Once each turn" abilities this object has used this turn: activated
     /// abilities, once-each-turn triggers that fired and "do this only once
     /// each turn" options taken.
