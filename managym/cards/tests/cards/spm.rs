@@ -3306,3 +3306,43 @@ fn tombstone_returns_a_villain_card_from_the_graveyard() {
     settle(&mut s);
     assert_eq!(zone_of(&s, villain), Some(ZoneType::Hand));
 }
+
+/// Shocker's gauntlets hit the creature and that creature's controller.
+#[test]
+fn shocker_damages_the_creature_and_its_controller() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Shocker, Unshakable", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "4RR");
+    cast(&mut s, "Shocker, Unshakable");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 18);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+/// Molten Man is 0/0 until a Mountain exists (it dies to state-based actions
+/// with none), then fetches a tapped basic Mountain and counts both.
+#[test]
+fn molten_man_fetches_a_mountain_and_counts_mountains() {
+    use crate::support::play::{cast, resolve_top, settle};
+    let mut s = five_color_unfunded_setup(&["Molten Man, Inferno Incarnate", "Mountain"]);
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Molten Man, Inferno Incarnate");
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    let mountain = crate::support::inspect::offered_cards(&s)[0];
+    crate::support::play::select_card(&mut s, mountain);
+    settle(&mut s);
+    let man = s.battlefield_permanents_named(0, "Molten Man, Inferno Incarnate")[0];
+    assert_eq!(s.battlefield_permanents_named(0, "Mountain").len(), 2);
+    let c = s.game().characteristics(man);
+    assert_eq!((c.power, c.toughness), (2, 2));
+}

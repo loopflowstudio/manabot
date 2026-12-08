@@ -39,6 +39,13 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         risky_research(),
         angry_rabble(),
         tombstone_career_criminal(),
+        alien_symbiosis(),
+        morlun_devourer_of_spiders(),
+        scorpion_seething_striker(),
+        heroes_hangout(),
+        hobgoblin_mantled_marauder(),
+        molten_man_inferno_incarnate(),
+        shocker_unshakable(),
         thwip(),
         spectacular_tactics(),
         flash_thompson_spider_fan(),
@@ -3203,6 +3210,253 @@ fn tombstone_career_criminal() -> CardDefinition {
             )
             .into()],
             text_box: "When Tombstone enters, return target Villain card from your graveyard to your hand.\nVillain spells you cast cost {1} less to cast.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn alien_symbiosis() -> CardDefinition {
+    CardDefinition {
+        key: "spm.alien_symbiosis",
+        scryfall_id: "b898ccb7-758e-4f11-95e0-b412721d8bf9",
+        printed: PrintedCharacteristics {
+            name: "Alien Symbiosis".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Aura".into()],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
+            statics: vec![
+                StaticAbility::continuous(
+                    StaticScope::Attached,
+                    None,
+                    vec![
+                        Modification::pump(1, 1),
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Menace])),
+                        Modification::AddSubtypes(vec!["Symbiote".into()]),
+                    ],
+                ),
+                StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                    PlayScope::ThisCard(ZoneType::Graveyard),
+                    PlayTerms {
+                        face: managym_state::permission::PlayFace::FrontOnly,
+                        additional_costs: vec![PaymentCost::Discard],
+                        ..PlayTerms::default()
+                    },
+                ))),
+            ],
+            text_box: "Enchant creature\nEnchanted creature gets +1/+1, has menace, and is a Symbiote in addition to its other types.\nYou may cast this card from your graveyard by discarding a card in addition to paying its other costs.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn morlun_devourer_of_spiders() -> CardDefinition {
+    named_creature(
+        "spm.morlun_devourer_of_spiders",
+        "1beb2eb9-90b5-43ba-8b04-cfce7dcb744b",
+        "Morlun, Devourer of Spiders",
+        "{X}{B}{B}",
+        true,
+        &["Vampire", "Villain"],
+        (2, 1),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+            replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                kind: CounterKind::PlusOnePlusOne,
+                count: EffectValue::X,
+                condition: None,
+            }],
+            abilities: vec![Ability::enters(TriggerProgram::from(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(TargetSpec::opponent()),
+                effects: vec![Effect::DealDamageToPlayer {
+                    player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
+                    amount: EffectValue::X,
+                    by: None,
+                }],
+            }]))],
+            text_box: "Lifelink\nMorlun enters with X +1/+1 counters on him.\nWhen Morlun enters, he deals X damage to target opponent.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn scorpion_seething_striker() -> CardDefinition {
+    let mine = || TargetSpec::creature_you_control();
+    named_creature(
+        "spm.scorpion_seething_striker",
+        "cf407e08-b27f-42ba-b824-75846a80e238",
+        "Scorpion, Seething Striker",
+        "{3}{B}",
+        true,
+        &["Scorpion", "Human", "Villain"],
+        (3, 3),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: Some(Condition::this_turn_at_least(
+                    PlayerSelector::EachPlayer,
+                    managym_state::ability::TurnCount::CreaturesDied,
+                    1,
+                )),
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(mine()),
+                    effects: vec![Effect::Connive { what: ObjectSelector::Target(mine()) }],
+                }]
+                .into(),
+            }],
+            text_box: "Deathtouch\nAt the beginning of your end step, if a creature died this turn, target creature you control connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn heroes_hangout() -> CardDefinition {
+    let creatures = || TargetSpec::creature();
+    CardDefinition {
+        key: "spm.heroes_hangout",
+        scryfall_id: "4148d7e8-6371-468c-858b-35254995409a",
+        printed: PrintedCharacteristics {
+            name: "Heroes' Hangout".into(),
+            mana_cost: Some(ManaCost::parse("{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![
+                    Effect::exile(ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(2)))),
+                    Effect::select_cards(
+                        ObjectSelector::Moved,
+                        CardPredicate::default(),
+                        1,
+                        EffectValue::Fixed(1),
+                        vec![Effect::GrantPlay {
+                            what: ObjectSelector::Selected,
+                            until: PlayDuration::ThroughYourNextTurn,
+                            terms: Box::new(PlayTerms { play_lands: true, ..PlayTerms::default() }),
+                        }],
+                        Vec::new(),
+                    ),
+                ],
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(2, creatures()),
+                    effects: vec![
+                        Effect::until_end_of_turn(
+                            ObjectSelector::Targets(creatures()),
+                            Modification::pump(1, 0),
+                        ),
+                        Effect::until_end_of_turn(
+                            ObjectSelector::Targets(creatures()),
+                            Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike])),
+                        ),
+                    ],
+                }],
+            ])],
+            text_box: "Choose one —\n• Date Night — Exile the top two cards of your library. Choose one of them. Until the end of your next turn, you may play that card.\n• Patrol Night — One or two target creatures each get +1/+0 and gain first strike until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn hobgoblin_mantled_marauder() -> CardDefinition {
+    named_creature(
+        "spm.hobgoblin_mantled_marauder",
+        "50716fe3-7a19-431e-8758-984fc48d714e",
+        "Hobgoblin, Mantled Marauder",
+        "{1}{R}",
+        true,
+        &["Goblin", "Human", "Villain"],
+        (1, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Haste]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Discards {
+                    who: Actor::You,
+                    per: Per::Object,
+                    card: TriggerSubject::any(CardPredicate::default()),
+                },
+                intervening_if: None,
+                program: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::pump(2, 0),
+                )]
+                .into(),
+            }],
+            text_box: "Flying, haste\nWhenever you discard a card, Hobgoblin gets +2/+0 until end of turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn molten_man_inferno_incarnate() -> CardDefinition {
+    let mountains = || ObjectSelector::each_you_control(CardPredicate::subtype("Mountain"));
+    named_creature(
+        "spm.molten_man_inferno_incarnate",
+        "f469d621-25d0-4d8e-909f-47dac0b9c5b0",
+        "Molten Man, Inferno Incarnate",
+        "{2}{R}",
+        true,
+        &["Elemental", "Villain"],
+        (0, 0),
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::enters(TriggerProgram::from(vec![Effect::search_library(
+                    CardPredicate { supertype: Some("basic".into()), ..CardPredicate::subtype("Mountain") },
+                    1.into(),
+                    vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                )])),
+                Ability::Triggered {
+                    condition: TriggerCondition::LeavesTheBattlefield {
+                        subject: TriggerSubject::This,
+                        to: None,
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::sacrifice(CardPredicate::land())].into(),
+                },
+            ],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                None,
+                vec![Modification::ModifyPt {
+                    power: mountains().count(),
+                    toughness: mountains().count(),
+                }],
+            )],
+            text_box: "When Molten Man enters, search your library for a basic Mountain card, put it onto the battlefield tapped, then shuffle.\nMolten Man gets +1/+1 for each Mountain you control.\nWhen Molten Man leaves the battlefield, sacrifice a land.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn shocker_unshakable() -> CardDefinition {
+    let target = || TargetSpec::creature();
+    named_creature(
+        "spm.shocker_unshakable",
+        "8b2c0d9a-364a-4823-aa4c-fe473d4463f0",
+        "Shocker, Unshakable",
+        "{4}{R}{R}",
+        true,
+        &["Human", "Rogue", "Villain"],
+        (5, 5),
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                Some(Condition::YourTurn),
+                vec![Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike]))],
+            )],
+            abilities: vec![Ability::enters(TriggerProgram::from(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(target()),
+                effects: vec![
+                    Effect::deal_damage(2, ObjectSelector::Target(target())),
+                    Effect::DealDamageToPlayer {
+                        player: PlayerSelector::TargetController,
+                        amount: 2.into(),
+                        by: None,
+                    },
+                ],
+            }]))],
+            text_box: "During your turn, Shocker has first strike.\nVibro-Shock Gauntlets — When Shocker enters, he deals 2 damage to target creature and 2 damage to that creature's controller.".into(),
             ..Default::default()
         },
     )
