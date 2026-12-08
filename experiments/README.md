@@ -80,6 +80,7 @@ has not been run, so typing the command again launches what is new.
 | [cross_set_deck_belief](cross_set_deck_belief.py) | zero-shot cross-set format × archetype deck belief across FDN, VOW, FRA, and TLA | `e0-tla-s0`–`s3` (primary fold) and `e0-{fdn,vow,fra}-s0`–`s1` (rotation), one target and optimizer seed per job | [report](reports/cross_set_deck_belief.md) | held-out IWAE, paired score tables, and archetype readout diagnostics |
 | [search_ladder](search_ladder.py) | matched-wall-time search evaluation and compute-scaling curves ([guide](../docs/evaluation.md#search-evaluation)) | — | calibrated open-deck TLA trophy deals against raw and native-v4 across pinned deployments | [leaderboard](reports/search_program.md) |
 | [search_u1868_meta](search_u1868_meta.py) | strong-policy (`u1868`) search meta-parameter sweep and per-bucket attribution across TLA and FDN ([guide](../docs/evaluation.md#decision-bucket-attribution-and-selective-search)) | — | open-deck TLA (`380..435`) and FDN (`200..255`) screen, confirm, and selective-gate ablation deals | [report](reports/search_u1868_meta.md) |
+| [search_auto_mana](search_auto_mana.py) | rollout-only automatic mana payment in `flat_mirror` search and live `auto` vs `manual` parity on `u1868` ([guide](../docs/evaluation.md#rollout-only-automatic-mana-payment)) | — | closed-deck TLA/FDN (`0..63`) live parity and open-deck TLA (`380..395`, `404..435`) / FDN (`200..215`, `224..255`) rollout benchmarks | [report](reports/search_auto_mana.md) |
 | [search_exit](search_exit.py) | Search Expert Iteration (ExIt) vs continued pure RL at equal compute ([loop guide](../docs/training-loop.md#search-expert-iteration-exit)) | `pure-rl`, `exit-pure`, and `exit-hybrid` from warm `champion-u4000` u1600, two seeds each | 64-deal closed-deck TLA H2H, vs warm start and `native-v4`, Value Lens, and `search_benchmark` `SCREEN` | equal-compute learning curves, paired H2H and behavioral breakdown |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
@@ -326,6 +327,40 @@ TLA and FDN and pair matched controls from earlier launches. When a retry
 filled missing deals, pass both held run IDs to recover the complete panel.
 The tree starts at 1,536 Commands. Set `MANABOT_SEARCH_TREE_COMMANDS` from
 screen latency measurements and report the observed latency ratio.
+
+### Automatic mana payment in search rollouts and live evals
+
+The CPU smoke plays one mixed-payment live deal and one rollout duel, each
+with four replay-verified legs. Fetch the TLA and FDN corpora first. [Experiment data](#data)
+
+```sh
+uv run --no-sync python -m etude check experiments/search_auto_mana.py
+uv run --extra evaluation python -m experiments.search_auto_mana smoke --population tla
+uv run --extra evaluation python -m experiments.search_auto_mana smoke --population fdn
+uv run --extra artifacts --extra evaluation python -m experiments.search_auto_mana summarize \
+  --input r2://manabot/jobs --run <held-run>
+```
+
+| `MANABOT_AUTO_MANA_WAVE` | Deals per matchup | Comparison |
+| --- | --- | --- |
+| `live-parity` (default) | TLA and FDN `0..63` | Closed-deck auto vs manual, plus each vs native-v4 |
+| `search-tla` | TLA `380..395` | Three gated auto horizons vs sampled u1868 |
+| `search-fdn` | FDN `200..215` | Same screen on FDN |
+| `confirm` | TLA `404..435` and FDN `224..255` | Matched auto vs manual rollout duel, plus auto and raw vs native-v4 |
+
+Search uses open decklists, manual live payment, β = 0.05 and 32 worlds per
+retained offer. For confirmation, set `MANABOT_AUTO_MANA_HORIZON` to
+`depth12`, `end-of-turn` (cap 48), or `full-turn-cycle` (cap 64). Both duel
+arms skip committed payment roots. `MANABOT_AUTO_MANA_PLACEMENT` defaults
+to `rp-pro6000-s8` and also accepts `rp-l40s-s6`. The four waves declare
+USD 9.90 in job caps against the USD 15 experiment budget.
+
+Repeat `--run` to pool launches. List the original confirmation before its
+retry. Use the bucket root as `--input` to include held ungated manual screen
+arms from `search_u1868_meta`. The readout pairs whole deals, times complete
+live vector batches, and reports decision latency, Commands and forward rows
+per searched root, and realized plies and turn advances by phase.
+[Results and interpretation](reports/search_auto_mana.md) · [Chooser settings](../docs/evaluation.md#rollout-only-automatic-mana-payment)
 
 ### Search Expert Iteration (ExIt) experiment
 
