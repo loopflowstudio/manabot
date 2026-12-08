@@ -719,6 +719,7 @@ impl Game {
                 Some(CastOption::Teamwork(power)) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
                 Some(CastOption::Sneak(cost)) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
                 Some(CastOption::Kicker) => "Choose whether to pay the kicker cost.".into(),
+                Some(CastOption::OptionalAdditional) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
                 None => String::new(),
             }),
             _ => String::new(),

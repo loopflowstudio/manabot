@@ -281,7 +281,7 @@ fn cinder_strike() -> CardDefinition {
             name: "Cinder Strike".into(),
             mana_cost: Some(ManaCost::parse("{R}")),
             types: CardTypes::new([CardType::Sorcery]),
-            additional_costs: vec![AdditionalCost::Kicker(PaymentCost::Blight(1))],
+            additional_costs: vec![AdditionalCost::Optional(PaymentCost::Blight(1))],
             spell_effects: vec![Effect::If {
                 condition: Condition::Kicked,
                 then: vec![Effect::deal_damage(4, target())],
@@ -320,7 +320,7 @@ fn pyrrhic_strike() -> CardDefinition {
             name: "Pyrrhic Strike".into(),
             mana_cost: Some(ManaCost::parse("{2}{W}")),
             types: CardTypes::new([CardType::Instant]),
-            additional_costs: vec![AdditionalCost::Kicker(PaymentCost::Blight(2))],
+            additional_costs: vec![AdditionalCost::Optional(PaymentCost::Blight(2))],
             spell_effects: vec![Effect::Modal(Modes {
                 modes: vec![vec![destroy(rock)], vec![destroy(big)]],
                 when_kicked: Some(WhenKicked::ChooseAll),
@@ -421,7 +421,7 @@ fn requiting_hex() -> CardDefinition {
             name: "Requiting Hex".into(),
             mana_cost: Some(ManaCost::parse("{B}")),
             types: CardTypes::new([CardType::Instant]),
-            additional_costs: vec![AdditionalCost::Kicker(PaymentCost::Blight(1))],
+            additional_costs: vec![AdditionalCost::Optional(PaymentCost::Blight(1))],
             spell_effects: vec![
                 Effect::destroy(ObjectSelector::Target(spec())),
                 Effect::If {
@@ -567,7 +567,7 @@ fn burning_curiosity() -> CardDefinition {
             name: "Burning Curiosity".into(),
             mana_cost: Some(ManaCost::parse("{2}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
-            additional_costs: vec![AdditionalCost::Kicker(PaymentCost::Blight(1))],
+            additional_costs: vec![AdditionalCost::Optional(PaymentCost::Blight(1))],
             spell_effects: vec![Effect::If {
                 condition: Condition::Kicked,
                 then: exile(3),

@@ -244,6 +244,7 @@ impl CastChoices {
             }
             CastOption::Sneak(_) => (alternative(self, AlternativeCost::Sneak), None),
             CastOption::Kicker
+            | CastOption::OptionalAdditional
             | CastOption::Bargain
             | CastOption::Gift(_)
             | CastOption::Teamwork(_) => (
@@ -983,7 +984,7 @@ impl Game {
         let life = permission
             .as_ref()
             .and_then(|permission| permission.life_cost(spell));
-        let kicker = spell.kicker_payment().filter(|_| cast.kicked);
+        let kicker = spell.optional_payment().filter(|_| cast.kicked);
         let costs = spell
             .payment_costs()
             .chain(kicker)
@@ -1982,7 +1983,15 @@ impl Game {
             .or_else(|| spell.teamwork().map(CastOption::Teamwork))
             .or_else(|| spell.bargain().then_some(CastOption::Bargain))
             .or_else(|| spell.gift().map(CastOption::Gift))
-            .or_else(|| spell.has_optional_cost().then_some(CastOption::Kicker))
+            .or_else(|| {
+                spell.has_optional_cost().then(|| {
+                    if spell.optional_payment_is_kicker() {
+                        CastOption::Kicker
+                    } else {
+                        CastOption::OptionalAdditional
+                    }
+                })
+            })
     }
 
     /// Who casts `object` under `cast`: the holder of the play grant it is

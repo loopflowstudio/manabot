@@ -394,6 +394,7 @@ impl Game {
                             cost_description(cost)
                         )),
                         CastOption::Kicker => None,
+                        CastOption::OptionalAdditional => None,
                     }
                 }),
                 Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
@@ -1019,7 +1020,7 @@ impl Game {
                             .payment_costs()
                             .any(crate::state::ability::PaymentCost::may_spend_mana)
                         || spell
-                            .kicker_payment()
+                            .optional_payment()
                             .is_some_and(crate::state::ability::PaymentCost::may_spend_mana)
                         || spell.spell_modes().is_some_and(|modes| {
                             modes.costs.iter().any(|cost| cost.mana_value > 0)
