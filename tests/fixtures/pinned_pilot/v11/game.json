@@ -368,22 +368,6 @@
       },
       {
         "action": 0,
-        "offers": "a9065279d572321f8eefad5b380c88c7b27122e9a3ef788266a3f9d514533a6b",
-        "probabilities": [
-          0.5000550746917725,
-          0.49994489550590515
-        ]
-      },
-      {
-        "action": 0,
-        "offers": "8b4e61432c043265b9c2b6b6944bbbe1bfefe6c1b7c07cc20a764999a9a0a06f",
-        "probabilities": [
-          0.5000550746917725,
-          0.49994489550590515
-        ]
-      },
-      {
-        "action": 0,
         "offers": "5b5cb411b4b8dd9e7fb32e93aa84901870139c4536b416914af8bedf71c3b818",
         "probabilities": [
           0.4999510943889618,
@@ -392,172 +376,51 @@
       },
       {
         "action": 0,
-        "offers": "426f1cebabdc659f9f142c584d2612b4ff5a2fff9a840869ba3488540e440bfd",
+        "offers": "d39d712be84bf01093494b224649b27d0fd00d24854a902ff539999e7d8dc9f6",
         "probabilities": [
-          0.24986706674098969,
-          0.24970215559005737,
-          0.250702828168869,
-          0.24972790479660034
-        ]
-      },
-      {
-        "action": 2,
-        "offers": "9fdc4015fc8ba30a23593144022e83cf9c3915f02875855a7067b69cfa670c20",
-        "probabilities": [
-          0.33406388759613037,
-          0.33328691124916077,
-          0.3326491713523865
-        ]
-      },
-      {
-        "action": 2,
-        "offers": "119fa9ca69a74fb56aaed2517bb75b63f4331fa17d0912adb2a81c4e6e47dc60",
-        "probabilities": [
-          0.33288565278053284,
-          0.33410999178886414,
-          0.33300432562828064
-        ]
-      },
-      {
-        "action": 1,
-        "offers": "6a635da5afaf33dc360cdbdd8156dbd9ededfff33262ceffdc5668a8931fad95",
-        "probabilities": [
-          0.49995261430740356,
-          0.5000473856925964
-        ]
-      },
-      {
-        "action": 2,
-        "offers": "119fa9ca69a74fb56aaed2517bb75b63f4331fa17d0912adb2a81c4e6e47dc60",
-        "probabilities": [
-          0.3328854441642761,
-          0.3341059684753418,
-          0.33300864696502686
+          0.3330235481262207,
+          0.33413809537887573,
+          0.33283835649490356
         ]
       },
       {
         "action": 0,
         "offers": "9fdc4015fc8ba30a23593144022e83cf9c3915f02875855a7067b69cfa670c20",
         "probabilities": [
-          0.334057480096817,
-          0.33327051997184753,
-          0.3326720595359802
+          0.3340644836425781,
+          0.33328577876091003,
+          0.33264973759651184
         ]
       },
       {
         "action": 0,
         "offers": "2c930add289797eef1feaacec860094629b8d621c885517dffdc60d31a00d2b9",
         "probabilities": [
-          0.5004384517669678,
-          0.4995615482330322
-        ]
-      },
-      {
-        "action": 1,
-        "offers": "f1d85b631f156b7deeaa90ecebf8b3339831441ffb0e9951369d3ef4780e9f0e",
-        "probabilities": [
-          0.33364591002464294,
-          0.3338666558265686,
-          0.33248746395111084
-        ]
-      },
-      {
-        "action": 2,
-        "offers": "50429f8ef65337f0e76f8f986ec927be5b25f52d1064c1ce6b180d885802b4a2",
-        "probabilities": [
-          0.3336837887763977,
-          0.33378687500953674,
-          0.33252933621406555
-        ]
-      },
-      {
-        "action": 0,
-        "offers": "d915b41fd6025ccd101406c1a97604b2209d62547f7f15d7ca9f2df175e721a8",
-        "probabilities": [
-          0.24997586011886597,
-          0.2501530945301056,
-          0.25006505846977234,
-          0.24980604648590088
-        ]
-      },
-      {
-        "action": 1,
-        "offers": "8eb96d96a589f51f54af6f10cf585386fd8617ae100d2f11cd9feffe9b529451",
-        "probabilities": [
-          0.5005509257316589,
-          0.4994490146636963
-        ]
-      },
-      {
-        "action": 0,
-        "offers": "5d382ed328ccb204b683779c1c1ff8d00c01a2f1a6966699513da39c709c3145",
-        "probabilities": [
-          0.5000550746917725,
-          0.49994489550590515
-        ]
-      },
-      {
-        "action": 1,
-        "offers": "a9065279d572321f8eefad5b380c88c7b27122e9a3ef788266a3f9d514533a6b",
-        "probabilities": [
-          0.5000550746917725,
-          0.49994489550590515
-        ]
-      },
-      {
-        "action": 0,
-        "offers": "5b5cb411b4b8dd9e7fb32e93aa84901870139c4536b416914af8bedf71c3b818",
-        "probabilities": [
-          0.4999510943889618,
-          0.5000488758087158
-        ]
-      },
-      {
-        "action": 2,
-        "offers": "0a1e3155a50585b77b53ef603153a5316bb989fcf5624e7bf406ea44c5eaab3a",
-        "probabilities": [
-          0.3328790068626404,
-          0.3341715633869171,
-          0.3329494297504425
-        ]
-      },
-      {
-        "action": 0,
-        "offers": "8eb96d96a589f51f54af6f10cf585386fd8617ae100d2f11cd9feffe9b529451",
-        "probabilities": [
-          0.5006082653999329,
-          0.49939170479774475
+          0.5004726648330688,
+          0.49952733516693115
         ]
       },
       {
         "action": 3,
-        "offers": "0a9927cb2e6c60a93fc65f6db185be51dc6bf56a2041c706b927d6ba2463e9fd",
+        "offers": "d915b41fd6025ccd101406c1a97604b2209d62547f7f15d7ca9f2df175e721a8",
         "probabilities": [
-          0.24993839859962463,
-          0.25023970007896423,
-          0.24995553493499756,
-          0.24986642599105835
+          0.24996989965438843,
+          0.2501542866230011,
+          0.2500661611557007,
+          0.24980959296226501
         ]
       },
       {
-        "action": 1,
+        "action": 2,
         "offers": "119fa9ca69a74fb56aaed2517bb75b63f4331fa17d0912adb2a81c4e6e47dc60",
         "probabilities": [
-          0.3328741788864136,
-          0.33415156602859497,
-          0.33297422528266907
+          0.33288079500198364,
+          0.3340989947319031,
+          0.3330201804637909
         ]
       },
       {
         "action": 1,
-        "offers": "567e709805392041fae104c607c782108fa54b14331f743bec724500708d27d0",
-        "probabilities": [
-          0.4999658167362213,
-          0.5000342130661011
-        ]
-      },
-      {
-        "action": 0,
         "offers": "6a635da5afaf33dc360cdbdd8156dbd9ededfff33262ceffdc5668a8931fad95",
         "probabilities": [
           0.49995261430740356,
@@ -565,102 +428,72 @@
         ]
       },
       {
-        "action": 1,
-        "offers": "45a9507e45a0f67a034a23761e91197958057e11e97e3cbc80c7f120b666bace",
+        "action": 2,
+        "offers": "119fa9ca69a74fb56aaed2517bb75b63f4331fa17d0912adb2a81c4e6e47dc60",
         "probabilities": [
-          0.5000726580619812,
-          0.4999273419380188
+          0.33288073539733887,
+          0.334095299243927,
+          0.3330239951610565
         ]
       },
       {
         "action": 0,
-        "offers": "24f1ba418696d42b7b61ffdcee20a11329368e586d8a406b963827dfa8bff0ba",
+        "offers": "ba324b0b062fde692b4d80bdf2bd735d9857599f2ff6dbc499cd14141135af9c",
         "probabilities": [
-          0.5000483393669128,
-          0.49995163083076477
+          0.334049254655838,
+          0.33325767517089844,
+          0.33269307017326355
         ]
       },
       {
         "action": 0,
-        "offers": "c3aee907146a26d3d39fa56fc8197e781219b2be030455b027b60843273b434d",
+        "offers": "8eb96d96a589f51f54af6f10cf585386fd8617ae100d2f11cd9feffe9b529451",
         "probabilities": [
-          0.5000340342521667,
-          0.49996596574783325
+          0.5004241466522217,
+          0.49957582354545593
         ]
       },
       {
         "action": 1,
-        "offers": "f7ac2e49e08de8332b1b4a80ec20f23eb5ed5e5897e2d95db909060dc5f98a46",
+        "offers": "713f769bccc3f3d397ce2e37a0c1b7fb85bd0781406ca88d6bb5d56041b1dff0",
         "probabilities": [
-          0.3333015441894531,
-          0.3333333432674408,
-          0.3333650827407837
-        ]
-      },
-      {
-        "action": 0,
-        "offers": "567e709805392041fae104c607c782108fa54b14331f743bec724500708d27d0",
-        "probabilities": [
-          0.49995189905166626,
-          0.5000481605529785
-        ]
-      },
-      {
-        "action": 1,
-        "offers": "c3a974de8777976f6225a7af326652f5cd973dc24ff59a1df0e77dddb3b00231",
-        "probabilities": [
-          0.3340798616409302,
-          0.3333134651184082,
-          0.332606703042984
+          0.2501901686191559,
+          0.25035542249679565,
+          0.25010743737220764,
+          0.24934689700603485
         ]
       },
       {
         "action": 3,
-        "offers": "d97afec52e847ac33c6985deb5ecbcdc932de2a58b85ad015be40c42a1fda9fd",
+        "offers": "322ea5ce4c83f9e4cc10a0da36f5811118283b62a626e89c97be73ac5d0de946",
         "probabilities": [
-          0.25014737248420715,
-          0.25043612718582153,
-          0.25013530254364014,
-          0.24928121268749237
+          0.2502080798149109,
+          0.25029924511909485,
+          0.2501254379749298,
+          0.24936723709106445
         ]
       },
       {
-        "action": 3,
+        "action": 0,
         "offers": "3de6d78837cafe3aec5fff744112259b67c8280f8992c8b6045221e16e978ec7",
         "probabilities": [
-          0.19992291927337646,
-          0.2001592367887497,
-          0.2000931054353714,
-          0.19992567598819733,
-          0.1998991072177887
-        ]
-      },
-      {
-        "action": 0,
-        "offers": "c72791ae1c460a06824e54817eb99208874c7ee373a8aca73e97df2b7606dea7",
-        "probabilities": [
-          0.5010883808135986,
-          0.498911589384079
+          0.20001442730426788,
+          0.20015496015548706,
+          0.2000846415758133,
+          0.1999327540397644,
+          0.19981315732002258
         ]
       },
       {
         "action": 1,
-        "offers": "724dd0d0fb73b203c0722546738daa8a7b001ca9ab1b78fd0ab4467a37170418",
+        "offers": "84b512eb70b9692f73ea61ccdc3fb473193278ceff4a871609298b253ec024c1",
         "probabilities": [
           0.5000550746917725,
           0.49994489550590515
         ]
       },
       {
-        "action": 1,
-        "offers": "21dc3932593fbea3d8202f0567400637554090d61380583c625d80911fe8a67a",
-        "probabilities": [
-          0.499983012676239,
-          0.500016987323761
-        ]
-      },
-      {
-        "action": 1,
+        "action": 0,
         "offers": "309bcb211501f5b542175260a0d60a40d212b2790364997cb0d941f82154111f",
         "probabilities": [
           0.499983012676239,
@@ -668,16 +501,166 @@
         ]
       },
       {
+        "action": 1,
+        "offers": "5b5cb411b4b8dd9e7fb32e93aa84901870139c4536b416914af8bedf71c3b818",
+        "probabilities": [
+          0.4999510943889618,
+          0.5000488758087158
+        ]
+      },
+      {
         "action": 0,
-        "offers": "5d382ed328ccb204b683779c1c1ff8d00c01a2f1a6966699513da39c709c3145",
+        "offers": "dd1e586acb2dd49c915644fa19ea380d2b5b8c0c3f0f8a6d185536f59103de96",
+        "probabilities": [
+          0.5006959438323975,
+          0.4993040859699249
+        ]
+      },
+      {
+        "action": 2,
+        "offers": "119fa9ca69a74fb56aaed2517bb75b63f4331fa17d0912adb2a81c4e6e47dc60",
+        "probabilities": [
+          0.3328847289085388,
+          0.3341490626335144,
+          0.3329662084579468
+        ]
+      },
+      {
+        "action": 0,
+        "offers": "6a635da5afaf33dc360cdbdd8156dbd9ededfff33262ceffdc5668a8931fad95",
+        "probabilities": [
+          0.49995261430740356,
+          0.5000473856925964
+        ]
+      },
+      {
+        "action": 1,
+        "offers": "4d7bc36936132a5f4a08f8732a47f99b1a0bd2a91192a1bdb2c687ef0aebac51",
+        "probabilities": [
+          0.500070333480835,
+          0.49992963671684265
+        ]
+      },
+      {
+        "action": 1,
+        "offers": "07e1e9ebfc383ea35ddf5b2bfdec374761028996542f2400fb6ad58d4d445476",
+        "probabilities": [
+          0.5000675916671753,
+          0.4999324381351471
+        ]
+      },
+      {
+        "action": 1,
+        "offers": "22e3226cb62a837735d37e124d817df93de1084a0b3b25c10cd663bb5dffe3ef",
+        "probabilities": [
+          0.5000006556510925,
+          0.4999993145465851
+        ]
+      },
+      {
+        "action": 0,
+        "offers": "119fa9ca69a74fb56aaed2517bb75b63f4331fa17d0912adb2a81c4e6e47dc60",
+        "probabilities": [
+          0.3328864574432373,
+          0.3341408669948578,
+          0.3329727053642273
+        ]
+      },
+      {
+        "action": 1,
+        "offers": "304eb4640a41dce0cda2ac2ef3dc6a8d3a2cc12a7cb49e15d6139d012ea18066",
+        "probabilities": [
+          0.5008611083030701,
+          0.4991389214992523
+        ]
+      },
+      {
+        "action": 1,
+        "offers": "9243563692669e8d5a1e9b4ff3c0cb43a08dc9f05f9576e1f65d03c395be1607",
+        "probabilities": [
+          0.33408141136169434,
+          0.33332353830337524,
+          0.3325950503349304
+        ]
+      },
+      {
+        "action": 0,
+        "offers": "f1d85b631f156b7deeaa90ecebf8b3339831441ffb0e9951369d3ef4780e9f0e",
+        "probabilities": [
+          0.33355945348739624,
+          0.33399802446365356,
+          0.3324425518512726
+        ]
+      },
+      {
+        "action": 0,
+        "offers": "39689c6c89ccf55602bd838053f67c9101399b7aab075b5ee5298c3d0c23f997",
+        "probabilities": [
+          0.4996868371963501,
+          0.5003131031990051
+        ]
+      },
+      {
+        "action": 0,
+        "offers": "e824bd62622ccaa683859c326840d587fe47ae00517dd1412706f8d4a80c15d3",
+        "probabilities": [
+          0.5011680722236633,
+          0.49883192777633667
+        ]
+      },
+      {
+        "action": 1,
+        "offers": "5959c4b2462aeeea4d8ab3949ecdf65c0491311b59c84d098e1f2215e1a77568",
         "probabilities": [
           0.5000550746917725,
           0.49994489550590515
         ]
       },
       {
+        "action": 2,
+        "offers": "c8eef2ebbdcbc9ef1872ee6aaffed174c69638c49bc2d13b39a8117b12040005",
+        "probabilities": [
+          0.33290043473243713,
+          0.33421075344085693,
+          0.3328889012336731
+        ]
+      },
+      {
         "action": 1,
-        "offers": "a9065279d572321f8eefad5b380c88c7b27122e9a3ef788266a3f9d514533a6b",
+        "offers": "d5c2cbc38139ef31a314fa3bc33cd4377c14f53741798597523bb340e851bd9d",
+        "probabilities": [
+          0.4999391734600067,
+          0.5000608563423157
+        ]
+      },
+      {
+        "action": 0,
+        "offers": "c8eef2ebbdcbc9ef1872ee6aaffed174c69638c49bc2d13b39a8117b12040005",
+        "probabilities": [
+          0.33290886878967285,
+          0.33418548107147217,
+          0.3329055905342102
+        ]
+      },
+      {
+        "action": 1,
+        "offers": "304eb4640a41dce0cda2ac2ef3dc6a8d3a2cc12a7cb49e15d6139d012ea18066",
+        "probabilities": [
+          0.5009250640869141,
+          0.4990749657154083
+        ]
+      },
+      {
+        "action": 1,
+        "offers": "2654e52d942361989df2aa107ba660e19a3628950c22cffcdcc8d3af9255c7af",
+        "probabilities": [
+          0.5006460547447205,
+          0.49935397505760193
+        ]
+      },
+      {
+        "action": 1,
+        "offers": "8295ce56f2bfc545b68a17a7c735b9b0091ea5e756022308560f9bc75011adcf",
         "probabilities": [
           0.5000550746917725,
           0.49994489550590515
@@ -693,11 +676,248 @@
       },
       {
         "action": 1,
-        "offers": "54183be687a4b7dbe086bdd1f9d20f4cfb97842ae809029ccc6e869dafd13486",
+        "offers": "dd1c9bc110439d941199bd4d2e0f70dcab09ee899a395e1595ab97a1c168eb5d",
         "probabilities": [
-          0.33298221230506897,
-          0.33413445949554443,
-          0.3328832983970642
+          0.500840961933136,
+          0.499159038066864
+        ]
+      },
+      {
+        "action": 0,
+        "offers": "6075c63707389ffcf04d86e4260bc53c7b46fb4646712482966391a28a31ccce",
+        "probabilities": [
+          0.5008534789085388,
+          0.4991465210914612
+        ]
+      },
+      {
+        "action": 0,
+        "offers": "fe72da5b25c2af1b207c4d4659486029e3fe785cb8bc790ad80cd977aad249bf",
+        "probabilities": [
+          0.5009645223617554,
+          0.49903544783592224
+        ]
+      },
+      {
+        "action": 2,
+        "offers": "58c4d6b1b3c277cc4325f749194fe890e83fbca0f29c7973b2d8d2f3db68fe64",
+        "probabilities": [
+          0.1428084522485733,
+          0.1428246796131134,
+          0.1428409069776535,
+          0.1428571492433548,
+          0.1428733766078949,
+          0.1428896188735962,
+          0.14290586113929749
+        ]
+      },
+      {
+        "action": 1,
+        "offers": "2654e52d942361989df2aa107ba660e19a3628950c22cffcdcc8d3af9255c7af",
+        "probabilities": [
+          0.5006563067436218,
+          0.4993436932563782
+        ]
+      },
+      {
+        "action": 2,
+        "offers": "080e80c71045858e8b7226b56f0663a32e0ac9f0056d7d6c444cd03094d49c93",
+        "probabilities": [
+          0.3328991234302521,
+          0.33421599864959717,
+          0.3328847885131836
+        ]
+      },
+      {
+        "action": 1,
+        "offers": "a672ce10a2af38e73e1a6eb4caa0263f50ddbdc95b7618e32c8977a239b44a9d",
+        "probabilities": [
+          0.4999391734600067,
+          0.5000608563423157
+        ]
+      },
+      {
+        "action": 0,
+        "offers": "080e80c71045858e8b7226b56f0663a32e0ac9f0056d7d6c444cd03094d49c93",
+        "probabilities": [
+          0.332908570766449,
+          0.3341887295246124,
+          0.3329026401042938
+        ]
+      },
+      {
+        "action": 1,
+        "offers": "304eb4640a41dce0cda2ac2ef3dc6a8d3a2cc12a7cb49e15d6139d012ea18066",
+        "probabilities": [
+          0.5009303092956543,
+          0.4990697205066681
+        ]
+      },
+      {
+        "action": 0,
+        "offers": "0b8ee109ed588b87de45e5bc827297dacce5805b2265a9c30115f3914b501163",
+        "probabilities": [
+          0.33338308334350586,
+          0.33408811688423157,
+          0.3325287997722626
+        ]
+      },
+      {
+        "action": 2,
+        "offers": "f1d85b631f156b7deeaa90ecebf8b3339831441ffb0e9951369d3ef4780e9f0e",
+        "probabilities": [
+          0.3334963917732239,
+          0.3340880572795868,
+          0.33241549134254456
+        ]
+      },
+      {
+        "action": 0,
+        "offers": "a90031e8a084d5223db7aad2a74819bf8a4065a9265c4221708e3a1e7856aad4",
+        "probabilities": [
+          0.2497643083333969,
+          0.2502066493034363,
+          0.2501334846019745,
+          0.24989557266235352
+        ]
+      },
+      {
+        "action": 0,
+        "offers": "267642e31ca6531824489944278231bd95a88674830a5444e2466240edf36bb0",
+        "probabilities": [
+          0.5012533664703369,
+          0.4987466633319855
+        ]
+      },
+      {
+        "action": 1,
+        "offers": "8295ce56f2bfc545b68a17a7c735b9b0091ea5e756022308560f9bc75011adcf",
+        "probabilities": [
+          0.5000550746917725,
+          0.49994489550590515
+        ]
+      },
+      {
+        "action": 0,
+        "offers": "5b5cb411b4b8dd9e7fb32e93aa84901870139c4536b416914af8bedf71c3b818",
+        "probabilities": [
+          0.4999510943889618,
+          0.5000488758087158
+        ]
+      },
+      {
+        "action": 1,
+        "offers": "63429692a13df0c32ce950943b643eabb9fc6b0fed20f86e5670bffb45acae41",
+        "probabilities": [
+          0.5007703900337219,
+          0.4992295503616333
+        ]
+      },
+      {
+        "action": 0,
+        "offers": "dd1c9bc110439d941199bd4d2e0f70dcab09ee899a395e1595ab97a1c168eb5d",
+        "probabilities": [
+          0.5007716417312622,
+          0.499228298664093
+        ]
+      },
+      {
+        "action": 1,
+        "offers": "4d72cd800eced94c78860d7d476d03dcc54bea68a26656f9a4f65f26f23e1f1e",
+        "probabilities": [
+          0.3343522548675537,
+          0.33286386728286743,
+          0.3327838182449341
+        ]
+      },
+      {
+        "action": 0,
+        "offers": "304eb4640a41dce0cda2ac2ef3dc6a8d3a2cc12a7cb49e15d6139d012ea18066",
+        "probabilities": [
+          0.5011171102523804,
+          0.49888288974761963
+        ]
+      },
+      {
+        "action": 1,
+        "offers": "9017c060d96185a86230830fcc828524fb7ec80d9b74aeb14aad1aceb622c41f",
+        "probabilities": [
+          0.49994131922721863,
+          0.500058650970459
+        ]
+      },
+      {
+        "action": 0,
+        "offers": "48e29a83e7ffac1422212569ad06a4782ac6a5635d4609a442e32f8df631ef8b",
+        "probabilities": [
+          0.5012360215187073,
+          0.49876391887664795
+        ]
+      },
+      {
+        "action": 1,
+        "offers": "7907e14c34230d3c05551d3bf8b92ee79b989689a0209f35a970a0b8e6e5ba05",
+        "probabilities": [
+          0.5000550746917725,
+          0.49994489550590515
+        ]
+      },
+      {
+        "action": 0,
+        "offers": "5b5cb411b4b8dd9e7fb32e93aa84901870139c4536b416914af8bedf71c3b818",
+        "probabilities": [
+          0.4999510943889618,
+          0.5000488758087158
+        ]
+      },
+      {
+        "action": 0,
+        "offers": "2b9b06f18b8fbccd446c3cbdaa05e5755e1e7a4874ba4c5ef85a171b964dac95",
+        "probabilities": [
+          0.5007385611534119,
+          0.49926137924194336
+        ]
+      },
+      {
+        "action": 1,
+        "offers": "63429692a13df0c32ce950943b643eabb9fc6b0fed20f86e5670bffb45acae41",
+        "probabilities": [
+          0.5007553100585938,
+          0.499244749546051
+        ]
+      },
+      {
+        "action": 2,
+        "offers": "ff53e410d1e226fb19f2ec70bcf123b3d50f102a8a6effcd7704d4024959f66f",
+        "probabilities": [
+          0.3342946171760559,
+          0.3329220414161682,
+          0.3327833414077759
+        ]
+      },
+      {
+        "action": 1,
+        "offers": "9017c060d96185a86230830fcc828524fb7ec80d9b74aeb14aad1aceb622c41f",
+        "probabilities": [
+          0.4999391734600067,
+          0.5000608563423157
+        ]
+      },
+      {
+        "action": 0,
+        "offers": "ff53e410d1e226fb19f2ec70bcf123b3d50f102a8a6effcd7704d4024959f66f",
+        "probabilities": [
+          0.33426961302757263,
+          0.33293068408966064,
+          0.3327997326850891
+        ]
+      },
+      {
+        "action": 1,
+        "offers": "2d27b5b1a3eaf247be5a763874c16006f110f1d7c6db332414147b7cf16aba96",
+        "probabilities": [
+          0.5001378655433655,
+          0.4998621344566345
         ]
       }
     ],
@@ -789,8 +1009,8 @@
       "decklists_open"
     ],
     "seed": 353,
-    "winner": 1
+    "winner": 0
   },
-  "reason": "Manual mana production remains in the pool until payment commits. Payment observations now expose the eligible pool balance separately from the full owed cost.",
-  "revision": "3c4984f6936a11a62a2bf101ef521e18b48abfe6"
+  "reason": "Refresh legal offers after folding interchangeable objects by match-pool turn-history readers",
+  "revision": "bb929acbbc60191c3ed8c0541fe376e71d805a8d"
 }

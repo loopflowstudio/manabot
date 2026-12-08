@@ -40,7 +40,7 @@ pub(super) const STATES: &[State] = &[
     ),
     State::new(
         "yshtola-end-steps-and-genji-combats",
-        "Y'shtola Rhul, a Genji Glove-equipped attacker and N Dragoon's Wyverns; double-strike attack, then the end-step blink target among N + 2 creatures",
+        "Y'shtola Rhul, a Genji Glove-equipped attacker and N Dragoon's Wyverns with distinct counter totals; double-strike attack, then the end-step blink target among N + 2 creatures",
     ),
     State::new(
         "balthier-fran-vehicles-and-crew",
@@ -189,6 +189,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
         }
         "yshtola-end-steps-and-genji-combats" => {
             let glove = named("Genji Glove")[0];
+            let wyverns = named("Dragoon's Wyvern");
             let ogre = battlefield
                 .iter()
                 .copied()
@@ -197,6 +198,12 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                 .unwrap();
             game.state.permanents[glove].as_mut().unwrap().attached_to =
                 Some(AttachmentTarget::Permanent(ogre));
+            for (i, wyvern) in wyverns.into_iter().enumerate() {
+                game.state.permanents[wyvern]
+                    .as_mut()
+                    .unwrap()
+                    .change_counters(CounterKind::PlusOnePlusOne, i as i32);
+            }
         }
         "blitzball-legendary-combat-and-realm-reborn" => {
             game.state.players[0].mana_pool.add(&Mana::parse("C"), None);

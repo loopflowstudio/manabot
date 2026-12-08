@@ -959,7 +959,6 @@ impl TargetAudit {
                     | "TargetOwner"
                     | "TargetMatches"
                     | "TargetCardExiled"
-                    | "TargetControlledByYou"
                     | "TargetDivision"
             )
         {
@@ -1085,7 +1084,7 @@ fn rejects_invalid_target_provenance() {
         ),
         (
             vec![Effect::If {
-                condition: Condition::TargetMatches(CardPredicate::creature()),
+                condition: Condition::target_matches(CardPredicate::creature()),
                 then: vec![damage(ObjectSelector::AllTargets)],
                 otherwise: vec![Effect::gain_life(EffectValue::TargetDivision)],
             }],
@@ -1198,7 +1197,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
         spell_effects: vec![Effect::If {
             condition: Condition::AnyOf(vec![
                 Condition::Kicked,
-                Condition::TargetMatches(CardPredicate::creature()),
+                Condition::target_matches(CardPredicate::creature()),
                 compares_x.clone(),
             ]),
             then: vec![Effect::discard()],
@@ -1212,7 +1211,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
         name: "Witness".into(),
         abilities: vec![Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-            intervening_if: Some(Condition::TargetControlledByYou),
+            intervening_if: Some(Condition::target_controlled_by(Actor::You)),
             program: vec![Effect::discard()].into(),
         }],
         ..Default::default()

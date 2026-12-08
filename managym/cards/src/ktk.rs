@@ -1,13 +1,9 @@
 //! Khans of Tarkir.
-use managym_state::ability::PaymentCost;
-use managym_state::payment::How;
+use managym_cards_shared::gain_land;
 use managym_state::{
-    ability::{Ability, Effect},
-    card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, ReplacementEffect,
-    },
-    mana::{Mana, ManaCost},
+    ability::Ability,
+    card::{CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics},
+    mana::ManaCost,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -24,38 +20,6 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         tranquil_cove(),
         wind_scarred_crag(),
     ]
-}
-
-/// A land of the ten-card cycle: enters tapped, gains 1 life on entering and
-/// taps for either of two colors.
-fn gain_land(
-    key: &'static str,
-    scryfall_id: &'static str,
-    name: &str,
-    colors: [&str; 2],
-) -> CardDefinition {
-    let text_box = format!(
-        "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{{T}}: Add {{{}}} or {{{}}}.",
-        colors[0], colors[1]
-    );
-    CardDefinition {
-        key,
-        scryfall_id,
-        printed: PrintedCharacteristics {
-            name: name.into(),
-            types: CardTypes::new([CardType::Land]),
-            abilities: vec![Ability::enters(vec![Effect::gain_life(1)])],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::source(How::Tapped)],
-                effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
-                ..Default::default()
-            }],
-            replacement_effects: vec![ReplacementEffect::enters_tapped()],
-            text_box: text_box.into(),
-            ..Default::default()
-        },
-        ..Default::default()
-    }
 }
 
 fn bloodfell_caves() -> CardDefinition {

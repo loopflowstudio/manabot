@@ -493,14 +493,15 @@ catalog and Oracle text checks.
 
 `Env.state_digest()`, `GameSnapshot.state_digest`, and
 `VectorEnv.state_digests()` all emit canonical match state hashes
-(`MATCH_STATE_HASH_VERSION = 52`), which serialize stable card keys and bind
+(`MATCH_STATE_HASH_VERSION = 53`), which serialize stable card keys and bind
 only the definitions referenced by the state (including runtime-created
 tokens). Adding unrelated cards leaves unaffected state digests, digest-bearing
 recordings, new Academy played games, Academy fixtures, conformance receipts,
 and tactics admissions (which bind referenced definitions through
-`managym.definitions_digest`) unchanged. Digest-less recordings, snapshot
-replays (`GameSnapshot.from_replay_json`), and checkpoints still check the
-whole-world identity in `world_identity()["card_digest"]`. When rules
+`managym.definitions_digest`) unchanged. `GameSnapshot.from_replay_json` accepts
+snapshots from other catalogs when the restored state digest matches. Digest-less
+recordings and checkpoints still check the whole-world identity in
+`world_identity()["card_digest"]`. When rules
 behavior, the hash format, or a card referenced by a conformance matchup
 changes, inspect any drifted cases first, then re-record the canonical
 conformance receipts in place with `./scripts/record-conformance` (git history
@@ -1862,6 +1863,12 @@ policies, search, Python callers and Academy — sees the shorter action space:
   targeted on the stack or carries a counter, or if one of two identical cards
   in hand or library is pinned by a reveal (`ObjectBinding.known_to` or an
   active library reveal), it stays in its own class and keeps its own offer.
+  Turn-history differences fold only when no card in the match can read them:
+  two identical Forests where one was tapped and untapped earlier this turn
+  fold into one `TapForMana` offer when neither decklist nor sideboard reads
+  first-tap-this-turn, and stay separate when Captain America, Living Legend is
+  in a player's decklist (even while still in hand) or when the opposing
+  decklist is closed.
 
 Two objects in the same zone (or outside-game sideboard entries for
 `LearnTakeLesson`) are interchangeable when all of the following hold:
@@ -1869,10 +1876,30 @@ Two objects in the same zone (or outside-game sideboard entries for
 - **Same object state.** Same zone, owner, controller, definition, object kind
   and form, neither face down, and — on the battlefield — equal layered
   characteristics and permanent state. A settled permanent's `spell_entry`
-  compares only whether it was paid, whether it was kicked and its X value.
-  Plain non-creature, non-animating lands ignore summoning sickness and turn of
-  entry; creatures, non-lands, self-animating lands (such as Soulstone
-  Sanctuary) and permanents with `power_up` abilities compare both.
+  compares whether it was paid, whether it was kicked, its X value, and the
+  zone it was cast from.
+  Plain non-creature, non-animating lands ignore summoning sickness; creatures,
+  non-lands, and self-animating lands (such as Soulstone Sanctuary) compare it.
+  Per-object history facts are checked only when gated in below.
+- **No match-pool reader for differing turn history.** Per-object turn-history
+  fields on `Permanent` and `TurnState` — tapped this turn, dealt or taken
+  damage this turn, counters put this turn, attacks, crewing, turn of entry,
+  damage pairs, combat-hit sources, graveyard arrivals, and discards —
+  distinguish two otherwise identical objects only when a card in the match's
+  card pool can read that fact. The pool covers both rosters, sideboards, and
+  definitions they can create (named tokens, back faces, and meld results), so
+  a reader still in a hand keeps objects distinct before it is cast without
+  inspecting private hands. Self-only checks (`power_up` reading turn of entry,
+  `Condition::SourceDealtCombatDamage` reading lifetime combat damage, and
+  source-scoped counter checks) additionally check the candidates' shared
+  layered abilities, so a single `power_up` card in the pool does not stop
+  plain lands from folding across turn of entry. Under a closed opposing
+  decklist, every gated history fact counts as read so folded action spaces
+  never depend on hidden rosters; a `hypothesize_decklist` branch uses the same
+  closed-decklist gate throughout its continuation. Always-active legality
+  fields (such as `activated_this_turn`, `loyalty_activated_this_turn`, `spent_abilities`,
+  `control_differs_from_entry`, `casts`, and per-turn ability trigger or
+  resolution counts) remain unconditionally compared.
 - **No live rules reference.** Neither object is named anywhere in live rules
   state outside its own zone slot, its own record, or the current decision's
   candidate list (already-chosen targets or selections still distinguish them).
@@ -1986,8 +2013,9 @@ the color modal, because `{G}` leaves a choice between Plains and Forest while
   Any distinguishing state — a land targeted on the stack,
   enchanted, animated, carrying counters, or referenced by a trigger or
   continuous effect — places that permanent in its own class and keeps the
-  prompt. Plain non-creature, non-animating lands played this turn are
-  interchangeable with earlier copies, while creatures, non-lands,
+  prompt. Plain non-creature, non-animating lands played this turn stay
+  interchangeable with earlier copies when no card in the match pool reads turn
+  of entry and the opposing decklist is open; creatures, non-lands,
   self-animating lands (such as Soulstone Sanctuary), and permanents with
   `power_up` abilities stay distinct when summoning sickness or turn of entry
   differs.

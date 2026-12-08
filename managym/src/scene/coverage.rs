@@ -128,6 +128,7 @@ coverage!(PERMANENT, PermanentData {
     dealt_damage_this_turn => Gap("damage taken this turn after damage is removed"),
     entered_this_turn => Term(TextTerm::EnteredThisTurn),
     attacked_this_turn => Gap("attack history beyond the current combat"),
+    kicked => Column("kicked"),
     effects => EffectNode,
     timestamp => Gap("static and attachment timestamp order"),
     copy => EffectNode,

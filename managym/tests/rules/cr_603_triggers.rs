@@ -894,7 +894,7 @@ fn attack_trigger_with_no_chosen_target_does_not_fall_back_to_attacker() {
                 requirement: TargetRequirement::up_to(1, spec.clone()),
                 effects: vec![
                     Effect::If {
-                        condition: Condition::TargetMatches(CardPredicate::creature()),
+                        condition: Condition::target_matches(CardPredicate::creature()),
                         then: vec![Effect::gain_life(4)],
                         otherwise: vec![],
                     },
