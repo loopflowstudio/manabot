@@ -2540,7 +2540,7 @@ fn don_and_raph_grant_is_visible_and_skips_creature_spells() {
     // Casting the creature leaves the grant while Wildborn Preserver's mode
     // is pending. (Answering it runs the turn out under trivial skipping, so
     // the later clearing by Think Twice is not observable here.)
-    s.set_player_mana_pool(0, "1GU");
+    s.set_player_mana_pool(0, "1GUU");
     cast_card(&mut s, preserver);
     assert_eq!(
         don_and_raph_grant_descriptions(&s).len(),
@@ -5008,6 +5008,80 @@ fn super_shredder_grows_per_departure_and_splinter_doubles_it() {
     }
 }
 
+/// Lita triggers for each other creature that enters at the same time as
+/// she does.
+#[test]
+fn lita_triggers_for_creatures_that_enter_simultaneously_with_her() {
+    let mut s = five_color_setup(&[
+        "Lita, Little Orphan Amphibian",
+        "Gray Ogre",
+        "Rise of the Dark Realms",
+    ]);
+    for name in ["Lita, Little Orphan Amphibian", "Gray Ogre", "Gray Ogre"] {
+        let card = force_new_card_in_hand(&mut s, 0, name);
+        move_and_settle(&mut s, card, ZoneType::Graveyard);
+    }
+    s.set_player_mana_pool(0, "5BBBBBB");
+    let rise = force_new_card_in_hand(&mut s, 0, "Rise of the Dark Realms");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, rise);
+    settle(&mut s);
+    let lita = s.battlefield_permanents_named(0, "Lita, Little Orphan Amphibian");
+    assert_eq!(lita.len(), 1);
+    assert_eq!(counters(&s, lita[0]), 1, "first trigger: a counter");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Food Token").len(),
+        1,
+        "second trigger: a Food"
+    );
+}
+
+/// Splinter makes a Ninja's trigger fire an additional time without copying
+/// it: each instance chooses its own target.
+#[test]
+fn splinter_triggers_each_instance_with_its_own_target() {
+    let mut s = five_color_setup(&["Splinter, Radical Rat", "Foot Elite", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Splinter, Radical Rat");
+    let elite = s.force_permanent_on_battlefield(0, "Foot Elite");
+    clear_summoning_sickness(&mut s, elite);
+    let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, elite);
+    for target in [first, second] {
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+    settle(&mut s);
+    for ogre in [first, second] {
+        assert_eq!(s.game().characteristics(ogre).power, 3, "pumped once each");
+    }
+}
+
+/// Fugitive Droid may target a spell with several targets as long as one of
+/// them is an artifact or creature its controller controls.
+#[test]
+fn fugitive_droid_counters_a_multi_target_spell_with_one_of_your_creatures() {
+    let mut s = five_color_setup(&["Fugitive Droid", "Gray Ogre", "Hill Giant", "Bite Down"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let droid = s.force_permanent_on_battlefield(0, "Fugitive Droid");
+    s.set_player_mana_pool(0, "1GUU");
+    let bite = force_new_card_in_hand(&mut s, 0, "Bite Down");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bite);
+    s.choose_target_named("Gray Ogre");
+    s.choose_target_named("Hill Giant");
+    let bite = top_spell(&s).object;
+    activate(&mut s, droid, 0);
+    assert!(s.choose_target(Target::StackSpell(bite)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bite), Some(ZoneType::Graveyard));
+    assert!(s.game().state.permanents[giant].is_some());
+    assert!(s.game().state.permanents[ogre].is_some());
+}
+
 /// Brilliance Unleashed's second mode returns a noncreature artifact card as
 /// a 3/3 flying Robot creature.
 #[test]
@@ -5222,6 +5296,59 @@ fn tokka_and_rahzar_punishes_only_underpaid_spells() {
             "sneaked {sneaked}"
         );
     }
+}
+
+/// Tokka & Rahzar's trigger still resolves when its spell was countered
+/// first; it compares mana spent with the spell's last-known mana value.
+#[test]
+fn tokka_and_rahzar_uses_last_known_mana_value_after_the_spell_is_countered() {
+    let mut s = combat_priority_setup(&[
+        "Tokka & Rahzar, Terrible Twos",
+        "The Last Ronin's Technique",
+        "Gray Ogre",
+        "Counterspell",
+    ]);
+    s.force_permanent_on_battlefield(0, "Tokka & Rahzar, Terrible Twos");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let spell = force_new_card_in_hand(&mut s, 0, "The Last Ronin's Technique");
+    s.set_player_mana_pool(0, "1WUUU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let life = s.life(0);
+    cast_card(&mut s, spell);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            break;
+        }
+        s.step_action(0);
+    }
+    cast(&mut s, "Counterspell");
+    for _ in 0..4 {
+        match s.action_space().kind {
+            ActionSpaceKind::PayOrNot => {
+                choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            }
+            ActionSpaceKind::ChooseTarget => {
+                choose(&mut s, |a| {
+                    matches!(
+                        a,
+                        Action::ChooseTarget {
+                            target: Target::StackSpell(_),
+                            ..
+                        }
+                    )
+                });
+            }
+            _ => break,
+        }
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, spell)), Some(ZoneType::Graveyard));
+    assert_eq!(s.life(0), life - 3, "trigger used last-known mana value");
 }
 
 /// Koya exiles another creature when it enters; if its controller does not pay
@@ -5533,6 +5660,27 @@ fn pizza_face_makes_food_then_animates_it_after_a_departure() {
     assert_eq!((animated.power, animated.toughness), (3, 3));
 }
 
+/// An animated Food that was already on the battlefield when the turn began
+/// can attack: summoning sickness tracks time on the battlefield, not time as
+/// a creature.
+#[test]
+fn pizza_face_animated_food_attacks_when_controlled_since_the_turn_began() {
+    let mut s = five_color_setup(&["Pizza Face, Gastromancer", "Mountain"]);
+    enter_and_settle(&mut s, "Pizza Face, Gastromancer");
+    let food = s.battlefield_permanents_named(0, "Food Token")[0];
+    let land = s.force_permanent_on_battlefield(0, "Mountain");
+    let object = card_of(&s, land);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(food)));
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, food);
+    let _ = s.game().state.combat.as_ref().unwrap().defender(food);
+}
+
 #[test]
 fn pizza_face_pays_ten_to_gain_fifteen_life() {
     let mut s = five_color_setup(&["Pizza Face, Gastromancer"]);
@@ -5600,6 +5748,28 @@ fn the_cloning_of_shredder_copies_the_exiled_card_each_chapter() {
             .len(),
         2
     );
+}
+
+/// The token copies the card as it is in exile, not the permanent it was
+/// before dying (no counters, no earlier copy effects).
+#[test]
+fn the_cloning_of_shredder_token_copies_only_the_card() {
+    let mut s = five_color_setup(&["The Cloning of Shredder", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    let card = card_of(&s, ogre);
+    let card = move_and_settle(&mut s, card, ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "4BB");
+    let spell = force_new_card_in_hand(&mut s, 0, "The Cloning of Shredder");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, card))));
+    settle(&mut s);
+    let copies = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(copies.len(), 1);
+    assert_eq!(counters(&s, copies[0]), 0);
+    assert_eq!(s.game().characteristics(copies[0]).power, 2);
 }
 
 /// Featherbrained Filcher leaves a Food behind whatever the destination.
