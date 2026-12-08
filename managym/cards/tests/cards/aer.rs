@@ -245,3 +245,32 @@ fn metallic_mimic_adds_a_counter_only_to_later_chosen_type_creatures_you_control
     enter_and_settle(&mut s, "Gray Ogre");
     assert_eq!(counters(&s, permanent_named(&s, "Gray Ogre")), 0);
 }
+
+#[test]
+fn metallic_mimic_offers_only_creature_types() {
+    let types = managym::state::subtype::creature_type_names();
+    assert!(types.contains(&"Shapeshifter"));
+    assert!(!types.contains(&"Artifact"));
+    assert!(!types.contains(&"Vehicle"));
+}
+
+#[test]
+fn metallic_mimic_counts_a_copy_by_the_types_it_enters_with() {
+    use crate::support::{
+        inspect::{counters, permanent_named},
+        play::{cast, cast_clone_as, choose_entry_value, resolve_top, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Metallic Mimic", "Clone", "Clone", "Llanowar Elves"]);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    cast(&mut s, "Metallic Mimic");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Shapeshifter");
+    let mimic = permanent_named(&s, "Metallic Mimic");
+
+    let copy = cast_clone_as(&mut s, elves);
+    let copy = crate::support::inspect::permanent_of(&s, copy).unwrap();
+    assert_eq!(counters(&s, copy), 0);
+    assert_eq!(counters(&s, mimic), 0);
+}
