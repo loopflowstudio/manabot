@@ -144,33 +144,30 @@ impl Game {
                     PlayRoute::Hand => "from hand".into(),
                     _ => {
                         let permission = self.resolve_play_permission(*object, route)?;
-                        match (route, permission.scope, permission.keyword) {
+                        let play = permission.static_play()?;
+                        match (route, play.from, play.keyword) {
                             (_, _, Some(PlayKeyword::Flashback)) => "with printed flashback".into(),
                             (_, _, Some(PlayKeyword::Escape)) => "with escape".into(),
-                            (_, _, Some(PlayKeyword::Mayhem)) => match &permission.terms.cost {
+                            (_, _, Some(PlayKeyword::Mayhem)) => match &play.terms.cost {
                                 PlayCost::Mana(cost) => {
                                     format!("with mayhem for {}", cost_description(cost))
                                 }
                                 _ => "with mayhem".into(),
                             },
-                            (_, _, Some(PlayKeyword::Sneak)) => match &permission.terms.cost {
+                            (_, _, Some(PlayKeyword::Sneak)) => match &play.terms.cost {
                                 PlayCost::Sneak(cost) => {
                                     format!("with sneak for {}", cost_description(cost))
                                 }
                                 _ => "with sneak".into(),
                             },
-                            (_, _, Some(PlayKeyword::Disturb)) => match &permission.terms.cost {
+                            (_, _, Some(PlayKeyword::Disturb)) => match &play.terms.cost {
                                 PlayCost::Mana(cost) => {
                                     format!("with disturb for {}", cost_description(cost))
                                 }
                                 _ => "with disturb".into(),
                             },
-                            (_, Some(PlayScope::LibraryTop { .. }), _) => "from library".into(),
-                            (
-                                PlayRoute::Static { source, .. },
-                                Some(PlayScope::ExiledWithSource),
-                                _,
-                            ) => {
+                            (_, PlayScope::LibraryTop { .. }, _) => "from library".into(),
+                            (PlayRoute::Static { source, .. }, PlayScope::ExiledWithSource, _) => {
                                 format!(
                                     "from among the cards exiled with {}",
                                     self.state[source].name
@@ -178,26 +175,26 @@ impl Game {
                             }
                             (
                                 _,
-                                Some(PlayScope::Zone {
+                                PlayScope::Zone {
                                     zone: ZoneType::Hand,
                                     ..
-                                }),
+                                },
                                 _,
-                            ) if permission.terms.cost == PlayCost::WithoutPayingManaCost => {
+                            ) if play.terms.cost == PlayCost::WithoutPayingManaCost => {
                                 "from hand without paying its mana cost".into()
                             }
                             (
                                 _,
-                                Some(PlayScope::Zone {
+                                PlayScope::Zone {
                                     zone: ZoneType::Graveyard,
                                     ..
-                                }),
+                                },
                                 _,
-                            ) if permission.terms.leave_stack == LeaveStack::Exile => {
+                            ) if play.terms.leave_stack == LeaveStack::Exile => {
                                 "with granted flashback".into()
                             }
-                            (_, Some(PlayScope::ThisCard(ZoneType::Graveyard)), _) => {
-                                match permission.terms.additional_costs.as_slice() {
+                            (_, PlayScope::ThisCard(ZoneType::Graveyard), _) => {
+                                match play.terms.additional_costs.as_slice() {
                                     [crate::state::ability::PaymentCost::RemoveCounters {
                                         count,
                                         ..
@@ -205,7 +202,7 @@ impl Game {
                                     _ => "from graveyard".into(),
                                 }
                             }
-                            (_, Some(PlayScope::ExiledWithCounter { counter, .. }), _) => {
+                            (_, PlayScope::ExiledWithCounter { counter, .. }, _) => {
                                 format!(
                                     "from exile with a {} counter",
                                     counter.name().replace('_', " ")
@@ -1027,9 +1024,8 @@ impl Game {
                         || zone_permission
                         || self.issued_grants(object).next().is_some()
                         || definition
-                            .statics
-                            .iter()
-                            .any(|s| s.play_scope() == Some(PlayScope::ThisCard(zone)))
+                            .play_permissions()
+                            .any(|play| play.from == PlayScope::ThisCard(zone))
                     {
                         self.priority_actions_for_object(player, object, locked, rules, &mut offer);
                     }

@@ -5208,7 +5208,7 @@ fn sawblade_slinger() -> CardDefinition {
 fn disturb(cost: &str, mut front: PrintedCharacteristics) -> PrintedCharacteristics {
     front
         .statics
-        .push(StaticAbility::Disturb(ManaCost::parse(cost)));
+        .push(StaticAbility::disturb(ManaCost::parse(cost)));
     let separator = if front.text_box.is_empty() { "" } else { "\n" };
     front.text_box = format!(
         "{}{separator}Disturb {cost} (You may cast this card from your graveyard transformed for its disturb cost.)",

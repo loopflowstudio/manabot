@@ -1216,7 +1216,7 @@ fn spider_islanders() -> CardDefinition {
             subtypes: vec!["Spider".into(), "Horror".into(), "Citizen".into()],
             power: Some(4),
             toughness: Some(3),
-            statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{1}{R}")))],
+            statics: vec![StaticAbility::mayhem(Some(ManaCost::parse("{1}{R}")))],
             text_box: "Mayhem {1}{R} (You may cast this card from your graveyard for {1}{R} if you discarded it this turn. Timing rules still apply.)".into(),
             ..Default::default()
         },
@@ -1236,7 +1236,7 @@ fn raging_goblinoids() -> CardDefinition {
             power: Some(5),
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Haste]),
-            statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{2}{R}")))],
+            statics: vec![StaticAbility::mayhem(Some(ManaCost::parse("{2}{R}")))],
             text_box: "Haste\nMayhem {2}{R} (You may cast this card from your graveyard for {2}{R} if you discarded it this turn. Timing rules still apply.)".into(),
             ..Default::default()
         },
@@ -1257,7 +1257,7 @@ fn swarm_being_of_bees() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Flash, Keyword::Flying]),
-            statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{B}")))],
+            statics: vec![StaticAbility::mayhem(Some(ManaCost::parse("{B}")))],
             text_box: "Flash\nFlying\nMayhem {B} (You may cast this card from your graveyard for {B} if you discarded it this turn. Timing rules still apply.)".into(),
             ..Default::default()
         },
@@ -1280,7 +1280,7 @@ fn electro_s_bolt() -> CardDefinition {
                 4,
                 ObjectSelector::Target(TargetSpec::permanent(CardPredicate::creature())),
             )],
-            statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{1}{R}")))],
+            statics: vec![StaticAbility::mayhem(Some(ManaCost::parse("{1}{R}")))],
             text_box: "Electro's Bolt deals 4 damage to target creature.\nMayhem {1}{R} (You may cast this card from your graveyard for {1}{R} if you discarded it this turn. Timing rules still apply.)".into(),
             ..Default::default()
         },
@@ -1307,7 +1307,7 @@ fn sandmans_quicksand() -> CardDefinition {
                     Modification::pump(-2, -2),
                 )],
             }],
-            statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{3}{B}")))],
+            statics: vec![StaticAbility::mayhem(Some(ManaCost::parse("{3}{B}")))],
             text_box: "Mayhem {3}{B} (You may cast this card from your graveyard for {3}{B} if you discarded it this turn. Timing rules still apply.)\nAll creatures get -2/-2 until end of turn. If this spell's mayhem cost was paid, creatures your opponents control get -2/-2 until end of turn instead.".into(),
             ..Default::default()
         },
@@ -1340,7 +1340,7 @@ fn rocket_powered_goblin_glider() -> CardDefinition {
                     condition: None,
                     keywords: Keywords::of(&[Keyword::Flying, Keyword::Haste]),
                 }),
-                StaticAbility::Mayhem(Some(ManaCost::parse("{2}"))),
+                StaticAbility::mayhem(Some(ManaCost::parse("{2}"))),
             ],
             text_box: "When this Equipment enters, if it was cast from your graveyard, attach it to target creature you control.\nEquipped creature gets +2/+0 and has flying and haste.\nEquip {2}\nMayhem {2}".into(),
             ..Default::default()
@@ -1377,7 +1377,7 @@ fn prison_break() -> CardDefinition {
                     attach_to: None,
                 }],
             }],
-            statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{3}{B}")))],
+            statics: vec![StaticAbility::mayhem(Some(ManaCost::parse("{3}{B}")))],
             text_box: "Return target creature card from your graveyard to the battlefield with an additional +1/+1 counter on it.\nMayhem {3}{B} (You may cast this card from your graveyard for {3}{B} if you discarded it this turn. Timing rules still apply.)".into(),
             ..Default::default()
         },
@@ -1402,7 +1402,7 @@ fn scarlet_spider_kaine() -> CardDefinition {
                 1,
                 vec![Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, EffectValue::Fixed(1))],
             )])],
-            statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{B/R}")))],
+            statics: vec![StaticAbility::mayhem(Some(ManaCost::parse("{B/R}")))],
             text_box: "Menace (This creature can't be blocked except by two or more creatures.)\nWhen Scarlet Spider enters, you may discard a card. If you do, put a +1/+1 counter on him.\nMayhem {B/R} (You may cast this card from your graveyard for {B/R} if you discarded it this turn. Timing rules still apply.)".into(),
             ..Default::default()
         },
@@ -1431,7 +1431,7 @@ fn ultimate_green_goblin() -> CardDefinition {
                 ]
                 .into(),
             }],
-            statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{2}{B/R}")))],
+            statics: vec![StaticAbility::mayhem(Some(ManaCost::parse("{2}{B/R}")))],
             text_box: "At the beginning of your upkeep, discard a card, then create a Treasure token.\nMayhem {2}{B/R} (You may cast this card from your graveyard for {2}{B/R} if you discarded it this turn. Timing rules still apply.)".into(),
             ..Default::default()
         },
@@ -1499,7 +1499,7 @@ fn carnage_crimson_chaos() -> CardDefinition {
                     ),
                 ],
             }])],
-            statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{B}{R}")))],
+            statics: vec![StaticAbility::mayhem(Some(ManaCost::parse("{B}{R}")))],
             text_box: "Trample\nWhen Carnage enters, return target creature card with mana value 3 or less from your graveyard to the battlefield. It gains \"This creature attacks each combat if able\" and \"When this creature deals combat damage to a player, sacrifice it.\"\nMayhem {B}{R}".into(),
             ..Default::default()
         },
@@ -1535,7 +1535,7 @@ fn oscorp_industries() -> CardDefinition {
                 .into(),
             }],
             replacement_effects: vec![ReplacementEffect::enters_tapped()],
-            statics: vec![StaticAbility::Mayhem(None)],
+            statics: vec![StaticAbility::mayhem(None)],
             text_box: "This land enters tapped.\nWhen this land enters from a graveyard, you lose 2 life.\n{T}: Add {U}, {B}, or {R}.\nMayhem (You may play this card from your graveyard if you discarded it this turn. Timing rules still apply.)".into(),
             ..Default::default()
         },
@@ -2779,7 +2779,7 @@ fn chameleon_master_of_disguise() -> CardDefinition {
                 )],
                 additional_counters: None,
             }],
-            statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{2}{U}")))],
+            statics: vec![StaticAbility::mayhem(Some(ManaCost::parse("{2}{U}")))],
             text_box: "You may have Chameleon enter as a copy of a creature you control, except his name is Chameleon, Master of Disguise.\nMayhem {2}{U} (You may cast this card from your graveyard for {2}{U} if you discarded it this turn. Timing rules still apply.)".into(),
             ..Default::default()
         },

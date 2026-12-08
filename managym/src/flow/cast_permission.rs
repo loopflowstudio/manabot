@@ -14,7 +14,7 @@
 // Hideaway adds each controller of the exiling permanent while the card
 // stays in exile (CR 702.75a, 406.3). A play grant never grants visibility.
 
-use std::{borrow::Cow, collections::BTreeSet, ops::Deref, sync::Arc};
+use std::{collections::BTreeSet, sync::Arc};
 
 use crate::{
     agent::action::AgentError,
@@ -113,22 +113,12 @@ impl PlayGrant {
         }
     }
 
-    fn permission(&self) -> PlayPermission<'_> {
-        PlayPermission {
-            terms: PermissionTerms::Borrowed(&self.terms),
-            scope: None,
-            keyword: self.keyword,
-            limit: PlayLimit::Unlimited,
-            fixed_cost: self.fixed_cost.as_ref(),
-        }
-    }
-
     /// Cost shown for an exact grant, including its spending permission.
     pub(crate) fn cast_cost(&self, face: &PrintedCharacteristics) -> Option<ManaCost> {
         if face.types.is_land() {
             return None;
         }
-        let cost = self.permission().mana_cost(face)?;
+        let cost = PlayPermission::Grant(self).mana_cost(face)?;
         Some(match self.terms.spending {
             Some(spending) => cost.spent_as(spending),
             None => cost,
@@ -152,44 +142,55 @@ impl PlayGrant {
     }
 }
 
-pub(super) struct PlayPermission<'a> {
-    pub terms: PermissionTerms<'a>,
-    pub scope: Option<PlayScope>,
-    pub keyword: Option<PlayKeyword>,
-    pub limit: PlayLimit,
-    pub fixed_cost: Option<&'a ManaCost>,
-}
-
-pub(super) enum PermissionTerms<'a> {
-    Borrowed(&'a PlayTerms),
-    Keyword(PlayTerms),
-    Static(Arc<StaticPlay>),
-}
-
-impl Deref for PermissionTerms<'_> {
-    type Target = PlayTerms;
-
-    fn deref(&self) -> &PlayTerms {
-        match self {
-            Self::Borrowed(terms) => terms,
-            Self::Keyword(terms) => terms,
-            Self::Static(play) => &play.terms,
-        }
-    }
+pub(super) enum PlayPermission<'a> {
+    Grant(&'a PlayGrant),
+    Printed(&'a StaticPlay),
+    Battlefield(Arc<StaticPlay>),
 }
 
 impl PlayPermission<'_> {
+    pub(super) fn static_play(&self) -> Option<&StaticPlay> {
+        match self {
+            Self::Grant(_) => None,
+            Self::Printed(play) => Some(play),
+            Self::Battlefield(play) => Some(play),
+        }
+    }
+
+    pub(super) fn terms(&self) -> &PlayTerms {
+        match self {
+            Self::Grant(grant) => &grant.terms,
+            Self::Printed(play) => &play.terms,
+            Self::Battlefield(play) => &play.terms,
+        }
+    }
+
+    pub(super) fn keyword(&self) -> Option<PlayKeyword> {
+        match self {
+            Self::Grant(grant) => grant.keyword,
+            Self::Printed(play) => play.keyword,
+            Self::Battlefield(play) => play.keyword,
+        }
+    }
+
     pub(super) fn mana_cost(&self, spell: &PrintedCharacteristics) -> Option<ManaCost> {
-        match &self.terms.cost {
+        match &self.terms().cost {
             PlayCost::Normal | PlayCost::OwnManaCost => spell.mana_cost.clone(),
             PlayCost::WithoutPayingManaCost | PlayCost::PayLifeManaValue => {
                 Some(ManaCost::default())
             }
             PlayCost::Mana(cost) | PlayCost::Sneak(cost) => Some(cost.clone()),
-            PlayCost::WaterbendManaValue => Some(self.fixed_cost.cloned().unwrap_or_else(|| {
-                ManaCost::default()
-                    .with_generic(spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value))
-            })),
+            PlayCost::WaterbendManaValue => {
+                if let Self::Grant(grant) = self {
+                    if let Some(cost) = &grant.fixed_cost {
+                        return Some(cost.clone());
+                    }
+                }
+                Some(
+                    ManaCost::default()
+                        .with_generic(spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value)),
+                )
+            }
             PlayCost::Foretell => spell.foretell().cloned(),
         }
     }
@@ -201,42 +202,36 @@ impl PlayPermission<'_> {
         spell: &PrintedCharacteristics,
     ) -> Option<crate::state::ability::PaymentCost> {
         let life = spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value);
-        (self.terms.cost == PlayCost::PayLifeManaValue && life > 0)
+        (self.terms().cost == PlayCost::PayLifeManaValue && life > 0)
             .then(|| crate::state::ability::PaymentCost::Life(u32::from(life)))
     }
+}
 
-    pub(super) fn code(&self) -> u8 {
-        match self.scope {
-            None => 6,
-            Some(PlayScope::ThisCard(_)) => match self.keyword {
-                Some(PlayKeyword::Flashback) => 4,
-                Some(PlayKeyword::Disturb) => 10,
-                _ => 9,
-            },
-            Some(PlayScope::Zone {
-                zone: ZoneType::Hand,
-                ..
-            }) => 2,
-            Some(PlayScope::LibraryTop { .. }) => {
-                if self.limit == PlayLimit::OnceEachTurn {
-                    11
-                } else {
-                    3
-                }
+fn static_play_code(play: &StaticPlay) -> u8 {
+    match play.from {
+        PlayScope::ThisCard(_) => match play.keyword {
+            Some(PlayKeyword::Flashback) => 4,
+            Some(PlayKeyword::Disturb) => 10,
+            _ => 9,
+        },
+        PlayScope::Zone {
+            zone: ZoneType::Hand,
+            ..
+        } => 2,
+        PlayScope::LibraryTop { .. } if play.limit == PlayLimit::OnceEachTurn => 11,
+        PlayScope::LibraryTop { .. } => 3,
+        PlayScope::Zone {
+            zone: ZoneType::Graveyard,
+            ..
+        } => {
+            if play.terms.leave_stack == LeaveStack::Exile {
+                5
+            } else {
+                7
             }
-            Some(PlayScope::Zone {
-                zone: ZoneType::Graveyard,
-                ..
-            }) => {
-                if self.terms.leave_stack == LeaveStack::Exile {
-                    5
-                } else {
-                    7
-                }
-            }
-            Some(PlayScope::ExiledWithCounter { .. }) => 8,
-            Some(PlayScope::ExiledWithSource | PlayScope::Zone { .. }) => 12,
         }
+        PlayScope::ExiledWithCounter { .. } => 8,
+        PlayScope::ExiledWithSource | PlayScope::Zone { .. } => 12,
     }
 }
 
@@ -694,7 +689,7 @@ impl Game {
             return self
                 .issued_grants(origin.object)
                 .find(|grant| grant.key == key)
-                .map(PlayGrant::permission);
+                .map(PlayPermission::Grant);
         }
         self.resolve_play_permission(object, route)
     }
@@ -704,49 +699,29 @@ impl Game {
         object: ObjectId,
         route: PlayRoute,
     ) -> Option<PlayPermission<'_>> {
-        let (terms, scope, keyword, limit) = match route {
-            PlayRoute::Hand => return None,
-            PlayRoute::Grant(key) => {
-                return self.grant_by_key(object, key).map(PlayGrant::permission)
-            }
+        match route {
+            PlayRoute::Hand => None,
+            PlayRoute::Grant(key) => self.grant_by_key(object, key).map(PlayPermission::Grant),
             PlayRoute::SelfCard(slot) => {
                 // Disturb selects the back face for the spell, but the
                 // permission still comes from the original front.
-                let (play, keyword) = self.state[object]
+                let play = self.state[object]
                     .retained_base()
                     .1
                     .statics
                     .get(usize::from(slot))?
                     .play_permission()?;
-                let (scope, limit) = (play.from, play.limit);
-                let terms = match play {
-                    Cow::Borrowed(play) => PermissionTerms::Borrowed(&play.terms),
-                    Cow::Owned(play) => PermissionTerms::Keyword(play.terms),
-                };
-                (terms, scope, keyword, limit)
+                Some(PlayPermission::Printed(play))
             }
-            PlayRoute::Static { source, slot, .. } => {
-                let board = self.layer_board();
-                let play = board
+            PlayRoute::Static { source, slot, .. } => self.with_layer_board(|board| {
+                board
                     .play_rules
                     .iter()
                     .flat_map(|rules| &rules.play_permissions)
-                    .find(|entry| entry.source == source && entry.slot == slot)?;
-                (
-                    PermissionTerms::Static(Arc::clone(&play.ability)),
-                    play.ability.from,
-                    play.ability.keyword,
-                    play.ability.limit,
-                )
-            }
-        };
-        Some(PlayPermission {
-            terms,
-            scope: Some(scope),
-            keyword,
-            limit,
-            fixed_cost: None,
-        })
+                    .find(|entry| entry.source == source && entry.slot == slot)
+                    .map(|entry| PlayPermission::Battlefield(Arc::clone(&entry.ability)))
+            }),
+        }
     }
 
     pub fn play_route_code(&self, object: ObjectId, route: PlayRoute) -> Option<u8> {
@@ -754,8 +729,9 @@ impl Game {
             PlayRoute::Hand => Some(1),
             PlayRoute::Grant(_) => Some(6),
             _ => self
-                .resolve_play_permission(object, route)
-                .map(|permission| permission.code()),
+                .resolve_play_permission(object, route)?
+                .static_play()
+                .map(static_play_code),
         }
     }
 
@@ -845,20 +821,9 @@ mod tests {
             for face in std::iter::once(front)
                 .chain(front.inset.iter().map(|inset| inset.characteristics()))
             {
-                for (play, keyword) in face
-                    .statics
-                    .iter()
-                    .filter_map(|ability| ability.play_permission())
-                {
-                    let code = PlayPermission {
-                        terms: PermissionTerms::Borrowed(&play.terms),
-                        scope: Some(play.from),
-                        keyword,
-                        limit: play.limit,
-                        fixed_cost: None,
-                    }
-                    .code();
-                    let expected = match (play.from, keyword, play.limit) {
+                for play in face.play_permissions() {
+                    let code = static_play_code(play);
+                    let expected = match (play.from, play.keyword, play.limit) {
                         (
                             PlayScope::Zone {
                                 zone: ZoneType::Hand,
@@ -886,7 +851,8 @@ mod tests {
                                 zone: ZoneType::Graveyard,
                                 ..
                             },
-                            None | Some(PlayKeyword::Mayhem | PlayKeyword::Sneak | PlayKeyword::Escape),
+                            None
+                            | Some(PlayKeyword::Mayhem | PlayKeyword::Sneak | PlayKeyword::Escape),
                             PlayLimit::OncePerPermanentTypeEachTurn | PlayLimit::Unlimited,
                         ) => 7,
                         (PlayScope::ExiledWithCounter { .. }, None, PlayLimit::Unlimited) => 8,

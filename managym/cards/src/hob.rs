@@ -6500,10 +6500,7 @@ fn hob_flashback_spell(
         PrintedCharacteristics {
             types: CardTypes::new([card_type]),
             spell_effects,
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse(flashback),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse(flashback))],
             text_box: text_box.into(),
             ..Default::default()
         },

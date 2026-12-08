@@ -479,6 +479,9 @@ def test_new_token_name_text_starts_from_its_old_spelling() -> None:
         ("text", ("cascade mana value limit",), "spell mana value limit"),
         ("variant", ("EffectValue::CardsInHand",), "PlayerQuantity::CardsInHand"),
         ("variant", ("EffectValue::SpellsCastThisTurn",), "EffectValue::TurnHistory"),
+        ("variant", ("StaticAbility::Flashback",), "PlayKeyword::Flashback"),
+        ("variant", ("StaticAbility::Disturb",), "PlayKeyword::Disturb"),
+        ("variant", ("StaticAbility::Mayhem",), "PlayKeyword::Mayhem"),
         (
             "variant",
             ("StaticAbility::PlayersCantGainLife",),
@@ -615,12 +618,17 @@ def test_champion_checkpoint_token_vocabulary_binds() -> None:
         {},
     )
 
-    always = catalog_key(TOKEN_KINDS["variant"], "Condition::Always")
-    learned_row = saved["record_token_rows"][token_keys == always].item()
-    live_row = running["record_token_rows"][
-        running["record_token_keys"] == always
-    ].item()
-    assert rows.sources[live_row] == learned_row
+    for writer_name, running_name in [
+        ("Condition::Always", "Condition::Always"),
+        ("StaticAbility::Flashback", "PlayKeyword::Flashback"),
+    ]:
+        old_key = catalog_key(TOKEN_KINDS["variant"], writer_name)
+        live_key = catalog_key(TOKEN_KINDS["variant"], running_name)
+        learned_row = saved["record_token_rows"][token_keys == old_key].item()
+        live_row = running["record_token_rows"][
+            running["record_token_keys"] == live_key
+        ].item()
+        assert rows.sources[live_row] == learned_row
 
     # Record names can share token rows. The fixture only records their keys.
     missing = set(writer["record_name_keys"]).difference(

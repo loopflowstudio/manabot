@@ -1316,10 +1316,7 @@ fn esper_origins() -> CardDefinition {
                     otherwise: vec![],
                 },
             ],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{3}{G}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{3}{G}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -3099,10 +3096,7 @@ fn memories_returning() -> CardDefinition {
                 },
                 take_one(ObjectSelector::LibraryTop(Box::new(5.into())), second),
             ],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{7}{U}{U}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{7}{U}{U}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -4046,10 +4040,7 @@ fn resentful_revelation() -> CardDefinition {
                 ],
                 vec![rest],
             )],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{6}{B}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{6}{B}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -4146,10 +4137,7 @@ fn call_the_mountain_chocobo() -> CardDefinition {
                 ),
                 Effect::create_tokens("token.bird_2_2_g_landfall", 1),
             ],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{5}{R}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{5}{R}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -4255,10 +4243,7 @@ fn random_encounter() -> CardDefinition {
                     vec![Effect::return_to_hand(ObjectSelector::Remembered)],
                 ),
             ],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{6}{R}{R}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{6}{R}{R}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -7038,10 +7023,7 @@ fn gysahl_greens() -> CardDefinition {
             name: "Gysahl Greens".into(),
             mana_cost: Some(ManaCost::parse("{1}{G}")),
             spell_effects: vec![Effect::create_tokens("token.bird_2_2_g_landfall", 1)],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{6}{G}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{6}{G}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -7279,10 +7261,7 @@ fn nibelheim_aflame() -> CardDefinition {
                     otherwise: vec![],
                 },
             ],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{5}{R}{R}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{5}{R}{R}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -10930,10 +10909,7 @@ fn sorceresss_schemes() -> CardDefinition {
                 },
                 Effect::add_mana(Mana::parse("R")),
             ],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{4}{R}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{4}{R}"))],
             text_box: "Return target instant or sorcery card from your graveyard or exiled card with flashback you own to your hand. Add {R}.\nFlashback {4}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
             ..Default::default()
         },
@@ -11042,10 +11018,7 @@ fn dreams_of_laguna() -> CardDefinition {
                 Effect::surveil(1),
                 Effect::draw_cards(EffectValue::Fixed(1)),
             ],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{3}{U}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{3}{U}"))],
             text_box: "Surveil 1, then draw a card. (To surveil 1, look at the top card of your library. You may put it into your graveyard.)\nFlashback {3}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
             ..Default::default()
         },
@@ -11254,10 +11227,7 @@ fn retrieve_the_esper() -> CardDefinition {
                     otherwise: vec![],
                 },
             ],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{5}{U}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{5}{U}"))],
             text_box: "Create a 3/3 blue Robot Warrior artifact creature token. Then if this spell was cast from a graveyard, put two +1/+1 counters on that token.\nFlashback {5}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
             ..Default::default()
         },
@@ -11274,10 +11244,7 @@ fn laughing_mad() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{R}")),
             additional_costs: vec![AdditionalCost::Pay(PaymentCost::Discard)],
             spell_effects: vec![Effect::draw_cards(EffectValue::Fixed(2))],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{3}{R}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{3}{R}"))],
             text_box: "As an additional cost to cast this spell, discard a card.\nDraw two cards.\nFlashback {3}{R} (You may cast this card from your graveyard for its flashback cost and any additional costs. Then exile it.)".into(),
             ..Default::default()
         },
@@ -11333,10 +11300,7 @@ fn aurons_inspiration() -> CardDefinition {
                     toughness: EffectValue::Fixed(0),
                 },
             )],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{2}{W}{W}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{2}{W}{W}"))],
             text_box: "Attacking creatures get +2/+0 until end of turn.\nFlashback {2}{W}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
             ..Default::default()
         },
@@ -11403,10 +11367,7 @@ fn the_final_days() -> CardDefinition {
                     base_pt: None,
                 }],
             }],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{4}{B}{B}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{4}{B}{B}"))],
             text_box: "Create two tapped 2/2 black Horror creature tokens. If this spell was cast from a graveyard, instead create X of those tokens, where X is the number of creature cards in your graveyard.\nFlashback {4}{B}{B} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
             ..Default::default()
         },
@@ -11460,10 +11421,7 @@ fn from_father_to_son() -> CardDefinition {
                     otherwise: vec![Effect::return_to_hand(ObjectSelector::Selected)],
                 }],
             )],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{4}{W}{W}{W}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{4}{W}{W}{W}"))],
             text_box: "Search your library for a Vehicle card, reveal it, and put it into your hand. If this spell was cast from a graveyard, put that card onto the battlefield instead. Then shuffle.\nFlashback {4}{W}{W}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
             ..Default::default()
         },

@@ -327,11 +327,7 @@ impl HistoryReads {
                             "from_battlefield_this_turn" | "put_into_graveyard_this_turn",
                             Value::Bool(true),
                         ) => Self::GRAVEYARD_ARRIVAL,
-                        // Credit keyword statics for reads in their Rust-built play terms.
-                        // `keyword_play_permissions_read_no_hidden_history` checks these bits.
-                        ("discarded_this_turn", Value::Bool(true)) | ("Mayhem", _) => {
-                            Self::DISCARDED
-                        }
+                        ("discarded_this_turn", Value::Bool(true)) => Self::DISCARDED,
                         ("DealtCombatDamageBy", _) => Self::COMBAT_HITS,
                         ("CrewedByThis", _) => Self::CREWED,
                         ("PutCounterOnSourceThisTurn", _) => Self::SOURCE_COUNTERS_PUT,
@@ -408,8 +404,6 @@ fn catalog_reads() -> Vec<HistoryReads> {
 
 #[cfg(test)]
 mod tests {
-    use std::borrow::Cow;
-
     use super::*;
     use crate::state::ability::Condition;
 
@@ -539,35 +533,6 @@ mod tests {
         }
         let forest = pack.definition_id("Forest").unwrap();
         assert_eq!(HistoryReads::definition(forest), HistoryReads::default());
-    }
-
-    #[test]
-    fn keyword_play_permissions_read_no_hidden_history() {
-        let mut saw_history_read = false;
-        for definition in default_content_pack().definitions() {
-            let printed = &definition.printed;
-            let statics = printed.statics.iter().chain(
-                printed
-                    .inset
-                    .iter()
-                    .flat_map(|inset| &inset.characteristics().statics),
-            );
-            for ability in statics {
-                let Some((Cow::Owned(play), _)) = ability.play_permission() else {
-                    continue;
-                };
-                let built = HistoryReads::program(&play);
-                let named = HistoryReads::program(ability);
-                let missing = built.0 & !named.0;
-                assert_eq!(
-                    missing, 0,
-                    "{}: {ability:?} is missing history bits {missing:#x}",
-                    definition.key,
-                );
-                saw_history_read |= built != HistoryReads::default();
-            }
-        }
-        assert!(saw_history_read, "no keyword play permission read history");
     }
 
     #[test]

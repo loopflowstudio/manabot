@@ -3578,10 +3578,7 @@ fn fire_nation_attacks() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{4}{R}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::create_tokens("token.soldier", 2)],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{8}{R}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{8}{R}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -7535,10 +7532,7 @@ fn rockalanche() -> CardDefinition {
                 count: ObjectSelector::each_you_control(CardPredicate::subtype("Forest")).count(),
                 what: ObjectSelector::Target(TargetSpec::land_you_control()),
             }],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{5}{G}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{5}{G}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8245,10 +8239,7 @@ fn solstice_revelations() -> CardDefinition {
                 )),
                 ..CastWindow::new(CastFrom::UntilNonland).free()
             })],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{6}{R}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{6}{R}"))],
             text_box: text_box.into(),
             ..Default::default()
         },

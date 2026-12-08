@@ -136,7 +136,6 @@ impl BoardArithmeticProfile {
             | CantBeCountered
             | FlashIf(_)
             | CastOnlyIf(_)
-            | Flashback { .. }
             | Foretell(_)
             | SkipStep(_)
             | Ward(_)
@@ -153,9 +152,7 @@ impl BoardArithmeticProfile {
             | TriggersAdditionalTime(_)
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
-            | SpellsHave { .. }
-            | Disturb(_)
-            | Mayhem(_) => return None,
+            | SpellsHave { .. } => return None,
         }
         profile.reads = reads.state;
         Some(profile)
