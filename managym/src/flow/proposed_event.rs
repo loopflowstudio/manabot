@@ -719,21 +719,10 @@ impl ReplacementCandidate {
         self.identity.source
     }
 
-    fn damage_fold_class(&self) -> DamageFoldClass {
-        let ReplacementEffect::ModifyDamage { transform, .. } = &self.effect else {
-            return DamageFoldClass::Distinct;
-        };
-        match transform {
-            DamageTransform::PreventAll => DamageFoldClass::AbsorbingZero,
-            DamageTransform::Double => DamageFoldClass::Double,
-            DamageTransform::Prevent(amount) => DamageFoldClass::Prevent(*amount),
-            DamageTransform::RedirectToSource | DamageTransform::RedirectToAttached => {
-                DamageFoldClass::ChangesApplicability
-            }
-            DamageTransform::Add(_)
-            | DamageTransform::HealPriorDamage
-            | DamageTransform::PreventAndAddCounters { .. }
-            | DamageTransform::PreventAndRemoveCounters { .. } => DamageFoldClass::Distinct,
+    fn damage_transform(&self) -> Option<&DamageTransform> {
+        match &self.effect {
+            ReplacementEffect::ModifyDamage { transform, .. } => Some(transform),
+            _ => None,
         }
     }
 
@@ -1384,39 +1373,31 @@ fn matching_records<'a>(
     })
 }
 
-#[derive(PartialEq, Eq)]
-enum DamageFoldClass {
-    AbsorbingZero,
-    Double,
-    Prevent(u32),
-    ChangesApplicability,
-    Distinct,
-}
-
 fn fold_duplicate_damage_candidates(candidates: &mut Vec<ReplacementCandidate>) {
-    // A redirect can make one of two otherwise identical transforms stop
-    // matching. Until then, keep both identities available to the chooser.
-    let fold_pure = !candidates
+    use DamageTransform::*;
+
+    // A redirect can change which copies still match the new recipient.
+    let can_redirect = candidates
         .iter()
-        .any(|candidate| candidate.damage_fold_class() == DamageFoldClass::ChangesApplicability);
+        .filter_map(ReplacementCandidate::damage_transform)
+        .any(|transform| match transform {
+            RedirectToSource | RedirectToAttached => true,
+            Double
+            | Add(_)
+            | Prevent(_)
+            | PreventAll
+            | HealPriorDamage
+            | PreventAndAddCounters { .. }
+            | PreventAndRemoveCounters { .. } => false,
+        });
     let mut first_prevent_all = true;
     let mut first_double = true;
-    let mut seen_prevents = Vec::new();
-    candidates.retain(|candidate| match candidate.damage_fold_class() {
-        // Any PreventAll ends replacement, even if a redirect competes.
-        DamageFoldClass::AbsorbingZero => std::mem::take(&mut first_prevent_all),
-        DamageFoldClass::Double if fold_pure => std::mem::take(&mut first_double),
-        DamageFoldClass::Prevent(amount) if fold_pure => {
-            if seen_prevents.contains(&amount) {
-                return false;
-            }
-            seen_prevents.push(amount);
-            true
-        }
-        DamageFoldClass::Double
-        | DamageFoldClass::Prevent(_)
-        | DamageFoldClass::ChangesApplicability
-        | DamageFoldClass::Distinct => true,
+    let mut seen_prevents = std::collections::BTreeSet::new();
+    candidates.retain(|candidate| match candidate.damage_transform() {
+        Some(PreventAll) => std::mem::take(&mut first_prevent_all),
+        Some(Double) if !can_redirect => std::mem::take(&mut first_double),
+        Some(Prevent(amount)) if !can_redirect => seen_prevents.insert(*amount),
+        _ => true,
     });
 }
 
@@ -1644,7 +1625,7 @@ impl Game {
                 return None;
             }
             candidates.retain(|candidate| !pending.applied.contains(&candidate.identity));
-            if candidates.len() > 1 {
+            if candidates.len() > 1 && matches!(pending.event, ProposedEvent::Damage { .. }) {
                 fold_duplicate_damage_candidates(&mut candidates);
             }
             // CR 702.136b: riot instances only add a choice owed on entry, so
@@ -5518,26 +5499,26 @@ mod tests {
         )
     }
 
-    fn assert_damage_applies_without_order(
+    fn assert_duplicate_damage_replacements(
         game: &mut Game,
         event: ProposedEvent,
+        transform: DamageTransform,
         amount: i32,
         applied: usize,
     ) {
+        let candidates = game.collect_replacements(&event, None);
+        assert_eq!(candidates.len(), 2);
+        assert!(candidates
+            .iter()
+            .all(|c| c.damage_transform() == Some(&transform)));
+        assert_ne!(candidates[0].identity, candidates[1].identity);
         let mut batch = game.event_batch(EventBinding::None, [event]);
-        let mut rounds = Vec::new();
-        assert!(game
-            .member_question(0, &mut batch.events[0], &batch.binding, None, |_, raw| {
-                rounds.push(raw.iter().map(|c| c.identity).collect::<Vec<_>>());
-                true
-            })
-            .is_none());
-        let first = &rounds[0];
-        assert_eq!(first.len(), 2);
-        assert_ne!(first[0], first[1]);
-        assert_eq!(rounds.len(), applied + 1);
-        assert_eq!(rounds[1], if amount == 0 { &[][..] } else { first });
-        assert_eq!(batch.events[0].applied, first[..applied]);
+        assert!(matches!(
+            game.advance_event_batch(&mut batch, None),
+            super::BatchProgress::Complete { .. }
+        ));
+        let expected: Vec<_> = candidates[..applied].iter().map(|c| c.identity).collect();
+        assert_eq!(batch.events[0].applied, expected);
         assert!(matches!(
             batch.events[0].event,
             ProposedEvent::Damage { amount: dealt, .. } if dealt == amount
@@ -5572,7 +5553,7 @@ mod tests {
                 combat: true,
                 amount: 2,
             };
-            assert_damage_applies_without_order(&mut game, event, 8, 2);
+            assert_duplicate_damage_replacements(&mut game, event, DamageTransform::Double, 8, 2);
             let counts = &game.ability_coverage.as_ref().unwrap().counts;
             for key in keys {
                 assert_eq!(
@@ -5610,7 +5591,7 @@ mod tests {
             combat: false,
             amount: 2,
         };
-        assert_damage_applies_without_order(&mut game, event, 8, 2);
+        assert_duplicate_damage_replacements(&mut game, event, DamageTransform::Double, 8, 2);
     }
 
     #[test]
@@ -5631,7 +5612,13 @@ mod tests {
                 combat: false,
                 amount,
             };
-            assert_damage_applies_without_order(&mut game, event, remaining, applied);
+            assert_duplicate_damage_replacements(
+                &mut game,
+                event,
+                DamageTransform::Prevent(1),
+                remaining,
+                applied,
+            );
         }
     }
 
@@ -5655,7 +5642,7 @@ mod tests {
                 source: Some(object),
                 target: ProposedDamageTarget::Player(PlayerId(0)),
                 combat: false,
-                amount: 2,
+                amount: 3,
             }],
         );
         (game, batch)
@@ -5696,10 +5683,10 @@ mod tests {
             (
                 [Double, Double, DamageTransform::add(1.into())],
                 2,
-                &[9, 10, 12][..],
+                &[13, 14, 16][..],
             ),
-            ([Prevent(1), Prevent(1), Double], 2, &[0, 1, 2]),
-            ([Prevent(1), Prevent(2), Double], 3, &[0, 1]),
+            ([Prevent(1), Prevent(1), Double], 2, &[2, 3, 4]),
+            ([Prevent(1), Prevent(2), Double], 3, &[0, 1, 2, 3]),
         ] {
             let (mut game, mut batch) =
                 damage_order_fixture(transforms.map(|t| (t, DamageRecipient::any())));
@@ -5720,18 +5707,12 @@ mod tests {
             (DamageTransform::add(1.into()), player_only()),
             (DamageTransform::RedirectToSource, DamageRecipient::any()),
         ]);
-        // Choosing the narrow Double instead of the broad one here would
-        // leave a second applicable Double after redirection and deal 10.
-        for (count, index) in [(4, 1), (3, 2), (2, 3)] {
-            let choices = damage_choices(&mut game, &mut batch);
-            assert_eq!(choices.len(), count);
-            let choice = choices
-                .iter()
-                .find(|c| c.identity.definition_index == index)
-                .unwrap();
-            game.choose_replacement(&mut batch, choice);
-        }
-        assert_eq!(damage_outcomes(game, batch), BTreeSet::from([5]));
+        assert_eq!(damage_choices(&mut game, &mut batch).len(), 4);
+        // Only the broad Double followed by Add and the redirect can deal 7.
+        assert_eq!(
+            damage_outcomes(game, batch),
+            BTreeSet::from([6, 7, 8, 12, 13, 14, 16])
+        );
     }
 
     #[test]
@@ -5754,29 +5735,7 @@ mod tests {
         // The redirect still matches its new target but is already applied.
         assert!(damage_choices(&mut game, &mut batch).is_empty());
         assert_eq!(batch.events[0].applied.len(), 3);
-        assert_eq!(damage_outcomes(game, batch), BTreeSet::from([8]));
-    }
-
-    fn assert_prevent_all_applies_once(game: &mut Game, event: ProposedEvent) {
-        let candidates = game.collect_replacements(&event, None);
-        assert_eq!(candidates.len(), 2);
-        assert!(candidates.iter().all(|candidate| matches!(
-            candidate.effect,
-            ReplacementEffect::ModifyDamage {
-                transform: DamageTransform::PreventAll,
-                ..
-            }
-        )));
-        let mut batch = game.event_batch(EventBinding::None, [event]);
-        assert!(matches!(
-            game.advance_event_batch(&mut batch, None),
-            super::BatchProgress::Complete { .. }
-        ));
-        assert_eq!(batch.events[0].applied, [candidates[0].identity]);
-        assert!(matches!(
-            batch.events[0].event,
-            ProposedEvent::Damage { amount: 0, .. }
-        ));
+        assert_eq!(damage_outcomes(game, batch), BTreeSet::from([12]));
     }
 
     #[test]
@@ -5802,7 +5761,13 @@ mod tests {
                 combat: true,
                 amount: 2,
             };
-            assert_prevent_all_applies_once(&mut game, event);
+            assert_duplicate_damage_replacements(
+                &mut game,
+                event,
+                DamageTransform::PreventAll,
+                0,
+                1,
+            );
             assert_eq!(game.live_permanent(defender).damage, 0);
         }
     }
@@ -5828,7 +5793,7 @@ mod tests {
             combat: false,
             amount: 2,
         };
-        assert_prevent_all_applies_once(&mut game, event);
+        assert_duplicate_damage_replacements(&mut game, event, DamageTransform::PreventAll, 0, 1);
         assert_eq!(game.state.players[defender.0].life, 20);
     }
 
@@ -5865,13 +5830,10 @@ mod tests {
         let [protection, shield] = candidates.as_slice() else {
             panic!("expected one protection and one shield");
         };
-        assert!(matches!(
-            protection.effect,
-            ReplacementEffect::ModifyDamage {
-                transform: DamageTransform::PreventAll,
-                ..
-            }
-        ));
+        assert_eq!(
+            protection.damage_transform(),
+            Some(&DamageTransform::PreventAll)
+        );
         assert!(shield.effect.removes_shield_counter());
         for (choice, remaining_shields) in [(protection, 1), (shield, 0)] {
             let mut branch = game.clone();
