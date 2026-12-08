@@ -354,6 +354,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::Saddled),
         permanent(Modification::Prepared),
         permanent(Modification::Harnessed),
+        permanent(Modification::ClassLevel(2)),
         (true, Modification::Hexproof),
         permanent(Modification::LoseKeywords(Keywords::of(&[
             Keyword::Hexproof,
@@ -993,6 +994,7 @@ effect_variants! {
     Fight,
     RemoveCounters,
     Remember,
+    SetClassLevel,
     RecordSourceChoice,
     MayLookAtWhileExiled,
     Connive,
@@ -1286,6 +1288,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Remember {
             what: ObjectSelector::chosen(CardPredicate::creature()),
         },
+        Effect::SetClassLevel(2),
         Effect::RecordSourceChoice {
             what: ObjectSelector::Selected,
         },
@@ -1509,6 +1512,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Blocks { .. } => "TriggerCondition::Blocks",
         TriggerCondition::BecomesBlocked { .. } => "TriggerCondition::BecomesBlocked",
         TriggerCondition::BecomesTapped { .. } => "TriggerCondition::BecomesTapped",
+        TriggerCondition::BecomesClassLevel(_) => "TriggerCondition::BecomesClassLevel",
         TriggerCondition::BecomesUntapped { .. } => "TriggerCondition::BecomesUntapped",
         TriggerCondition::TappedForMana { .. } => "TriggerCondition::TappedForMana",
         TriggerCondition::BecomesTargeted { .. } => "TriggerCondition::BecomesTargeted",
@@ -1762,6 +1766,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::BecomesUntapped {
             subject: TriggerSubject::Attached,
         },
+        TriggerCondition::BecomesClassLevel(2),
         TriggerCondition::TappedForMana { subject: this() },
         TriggerCondition::BecomesTargeted {
             subject: this(),
@@ -1889,6 +1894,8 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::WonFlip => "Condition::WonFlip",
         Condition::CountersPut => "Condition::CountersPut",
         Condition::PutCounterOnSourceThisTurn { .. } => "Condition::PutCounterOnSourceThisTurn",
+        Condition::SourceClassLevel(_) => "Condition::SourceClassLevel",
+        Condition::SourceClassLevelAtLeast(_) => "Condition::SourceClassLevelAtLeast",
     }
 }
 
@@ -1936,6 +1943,8 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::SourceDealtCombatDamage,
         Condition::PutCounterOnSourceThisTurn { kind: None },
+        Condition::SourceClassLevel(2),
+        Condition::SourceClassLevelAtLeast(2),
         Condition::DealtCombatDamageBy {
             who: Actor::Opponent,
             source: CardPredicate::creature(),

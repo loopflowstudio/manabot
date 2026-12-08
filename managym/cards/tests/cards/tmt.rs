@@ -4556,3 +4556,53 @@ fn ninja_teen_level_three_grants_sneak_to_graveyard_creatures() {
     let combat = s.game().state.combat.as_ref().unwrap();
     assert_eq!(combat.defender(giants[0]), defender);
 }
+
+/// Leader's Talent level 2: a creature with a counter leaving gains 2 life;
+/// level 1 does not.
+#[test]
+fn leaders_talent_level_two_gains_life_when_a_countered_creature_leaves() {
+    for level_up in [false, true] {
+        let mut s = five_color_setup(&["Leader's Talent", "Gray Ogre", "Lightning Bolt"]);
+        let class = s.force_permanent_on_battlefield(0, "Leader's Talent");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+        if level_up {
+            s.set_player_mana_pool(0, "2W");
+            activate(&mut s, class, 0);
+            settle(&mut s);
+        }
+        let life = s.life(0);
+        s.set_player_mana_pool(0, "R");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, bolt);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == ogre),
+        );
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert_eq!(s.life(0), life + if level_up { 2 } else { 0 }, "{level_up}");
+    }
+}
+
+/// Leader's Talent level 3: casting a spell puts a +1/+1 counter on each
+/// creature you control.
+#[test]
+fn leaders_talent_level_three_counters_each_creature_on_cast() {
+    let mut s = five_color_setup(&["Leader's Talent", "Gray Ogre", "Lightning Bolt"]);
+    let class = s.force_permanent_on_battlefield(0, "Leader's Talent");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for (index, mana) in [(0, "2W"), (1, "3W")] {
+        s.set_player_mana_pool(0, mana);
+        activate(&mut s, class, index);
+        settle(&mut s);
+    }
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 1);
+}
