@@ -317,7 +317,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         flow::{
             cast_permission::PlayRoute,
             event::GameEvent,
-            game::{CastChoices, HybridAnnouncement},
+            game::{AlternativeCost, CastChoices, HybridAnnouncement},
             payment::{CostComponent, Help},
             proposed_event::{CounterProvenance, EventBinding, EventCause},
             turn::{AdditionalCombat, Bending},
@@ -442,6 +442,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &StaticAbility::HexproofFrom(SourceQuality::Everything));
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
     witnesses!(out, StateBasedAction; ZeroLoyalty, LegendRule);
+    witnesses!(out, AlternativeCost; Free, Permission, Cleave, WebSlinging(0), Sneak, AlternativeMana, ExileFromHand);
     witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, Cleaved);
     witnesses!(out, ZoneType; Library, Hand, Battlefield, Graveyard, Stack, Exile, Command);
     witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld);
@@ -817,13 +818,11 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             from_prepared: true,
             flash_surcharge: true,
             kicked: true,
-            web_slinging: Some(true),
-            web_slinging_index: 1,
+            alternative: Some(AlternativeCost::WebSlinging(1)),
             x: 1,
             additional_cost: Some(0),
             tiered_mode: Some(0),
             hybrid: Some(hybrid),
-            free: true,
             spending: Some(ManaSpending::AnyType),
             resolving: true,
             origin: None,

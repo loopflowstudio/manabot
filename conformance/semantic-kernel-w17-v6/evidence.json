@@ -20,7 +20,7 @@
       "commands": 360,
       "outcome": "terminal",
       "final_state_hash": "v54:1e375ec70a3daa313fa4cd9008ec8adf23af662dd55254e5ec50958317be15c0",
-      "trace_sha256": "82cf194987abae23d99bc9d88c4768cfc3d3da317d5db0c605ffaa691997dc64"
+      "trace_sha256": "e9933e883b24cdcc1e63775d3672d382aaa71949fff92c6fe58bc0b2972adf12"
     },
     {
       "case_id": "ur-vs-gw-5eef",
@@ -100,7 +100,7 @@
       "commands": 147,
       "outcome": "terminal",
       "final_state_hash": "v54:30925c4c77a8cd1a863cedad522ce7f02219eedd842b26ed4595b322d0f08cde",
-      "trace_sha256": "5f1f421897c35ac12ea02a9a109a8202d723697fdad7d89c64dd9ebfda97c53f"
+      "trace_sha256": "991b348ceb0647c59b5d4ed214134d48a1086cb9ad1b8840cee96304ec7aa895"
     },
     {
       "case_id": "elemental-world-gr_vs_ug",

@@ -923,7 +923,6 @@ impl<'a> Projection<'a> {
                     &CastChoices {
                         route: None,
                         x: spell.x,
-                        kicked: spell.kicked,
                         ..*cast
                     },
                 );

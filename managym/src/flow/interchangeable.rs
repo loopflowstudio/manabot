@@ -650,13 +650,11 @@ impl<'a> ReferenceCensus<'a> {
             from_prepared: _,
             flash_surcharge: _,
             kicked: _,
-            web_slinging: _,
-            web_slinging_index: _,
+            alternative: _,
             x: _,
             additional_cost: _,
             tiered_mode: _,
             hybrid: _,
-            free: _,
             spending: _,
             resolving: _,
             origin: _,
@@ -1189,10 +1187,11 @@ impl<'a> ReferenceCensus<'a> {
                 object,
                 cast,
             }
-            | PendingChoice::KickerChoice {
+            | PendingChoice::CastCostChoice {
                 player: _,
                 object,
                 cast,
+                web_slinging_index: _,
             }
             | PendingChoice::SpellMode {
                 chosen_modes: _,
@@ -2864,7 +2863,7 @@ impl Game {
                 | PendingChoice::AnnounceX { .. }
                 | PendingChoice::AnnounceHybrid { .. }
                 | PendingChoice::FreeCastChoice { .. }
-                | PendingChoice::KickerChoice { .. }
+                | PendingChoice::CastCostChoice { .. }
                 | PendingChoice::AdditionalCost { .. }
                 | PendingChoice::ActivationX { .. }
                 | PendingChoice::SpellMode { .. }
