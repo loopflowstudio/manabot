@@ -1763,6 +1763,53 @@ fn rime_chill_costs_less_per_color() {
     assert!(can_cast(&s, chill));
 }
 
+/// Squawkroaster's power-defining ability works in every zone, not just the battlefield.
+#[test]
+fn squawkroaster_power_applies_in_every_zone() {
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Squawkroaster", "Llanowar Elves", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    let object = force_new_card_in_hand(&mut s, 0, "Squawkroaster");
+    for zone in [
+        ZoneType::Library,
+        ZoneType::Hand,
+        ZoneType::Graveyard,
+        ZoneType::Exile,
+    ] {
+        s.game_mut().state.place_object(object, PlayerId(0), zone);
+        assert_eq!(s.game().object_pt(object).0, 2, "{zone:?}");
+    }
+}
+
+/// Prismatic Undercurrents' extra land play is cumulative: two copies allow three land plays.
+#[test]
+fn two_prismatic_undercurrents_allow_three_land_plays() {
+    use crate::support::play::play_land;
+    let mut s = five_color_unfunded_setup(&[
+        "Prismatic Undercurrents",
+        "Forest",
+        "Island",
+        "Mountain",
+        "Plains",
+    ]);
+    s.force_permanent_on_battlefield(0, "Prismatic Undercurrents");
+    s.force_permanent_on_battlefield(0, "Prismatic Undercurrents");
+    for land in ["Forest", "Island", "Mountain"] {
+        force_new_card_in_hand(&mut s, 0, land);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            has_action(&s, |a| matches!(a, Action::PlayLand { .. })),
+            "land play available"
+        );
+        play_land(&mut s, land);
+    }
+    force_new_card_in_hand(&mut s, 0, "Plains");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!has_action(&s, |a| matches!(a, Action::PlayLand { .. })));
+}
+
 /// Colorless permanents add no color: a Squawkroaster beside a colorless artifact counts one.
 #[test]
 fn squawkroaster_ignores_colorless_permanents() {
