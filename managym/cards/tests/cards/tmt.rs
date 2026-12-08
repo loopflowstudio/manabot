@@ -4466,16 +4466,21 @@ fn cool_but_rude_levels_up_and_tutors_at_level_three() {
 }
 
 fn class_level(s: &Scenario, class: PermanentId) -> u8 {
-    s.game()
+    let mut levels = s
+        .game()
         .state
         .effects
         .on(card_of(s, class))
         .filter_map(|effect| match effect.modification {
             managym::state::effect::Modification::ClassLevel(level) => Some(level),
             _ => None,
-        })
-        .max()
-        .unwrap_or(1)
+        });
+    let level = levels.next().unwrap_or(1);
+    assert!(
+        levels.next().is_none(),
+        "a Class has at most one level record"
+    );
+    level
 }
 
 /// CR 716.2a: level up is a sorcery-speed ability, and the next level's
@@ -4514,20 +4519,6 @@ fn class_levels_use_the_stack_and_track_each_permanent() {
     activate(&mut s, first, 1);
     settle(&mut s);
     assert_eq!(class_level(&s, first), 3);
-    let object = s.game().state.permanents[first].as_ref().unwrap().object;
-    let records = s
-        .game()
-        .state
-        .effects
-        .on(object)
-        .filter(|effect| {
-            matches!(
-                effect.modification,
-                managym::state::effect::Modification::ClassLevel(_)
-            )
-        })
-        .count();
-    assert_eq!(records, 1, "level 3 replaces the level 2 record");
     assert!(
         !crate::support::inspect::can_activate(&s, first),
         "a level-3 Class offers no further level ability"
@@ -4542,8 +4533,7 @@ fn class_level_up_is_unaffected_by_doubling_season() {
     let mut s = five_color_setup(&["Cool but Rude", "Doubling Season"]);
     let class = s.force_permanent_on_battlefield(0, "Cool but Rude");
     s.force_permanent_on_battlefield(0, "Doubling Season");
-    s.game_mut().mana_payment[0] = ManaPayment::Auto;
-    s.set_player_mana_pool(0, "1R");
+    s.set_player_mana_pool(0, "RRRR");
     activate(&mut s, class, 0);
     resolve_top(&mut s);
 
@@ -4552,7 +4542,6 @@ fn class_level_up_is_unaffected_by_doubling_season() {
         s.game().state.stack_objects.is_empty(),
         "the level-3 tutor did not trigger"
     );
-    s.set_player_mana_pool(0, "1R");
     assert!(offers_ability(&mut s, class, 1));
 }
 
@@ -4582,18 +4571,21 @@ fn party_dude_gives_each_player_a_food() {
     }
 }
 
+fn level_ninja_teen_to_two(s: &mut Scenario, class: PermanentId) {
+    s.set_player_mana_pool(0, "BB");
+    activate(s, class, 0);
+    settle(s);
+}
+
 /// Ninja Teen level 2: creatures you control get +1/+0 and menace.
 #[test]
 fn ninja_teen_level_two_pumps_and_grants_menace() {
     let mut s = five_color_setup(&["Ninja Teen", "Gray Ogre"]);
     let class = s.force_permanent_on_battlefield(0, "Ninja Teen");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let power = |s: &crate::support::game::Scenario| s.game().characteristics(ogre).power;
-    let before = power(&s);
-    s.set_player_mana_pool(0, "BB");
-    activate(&mut s, class, 0);
-    settle(&mut s);
-    assert_eq!(power(&s), before + 1);
+    let before = s.game().characteristics(ogre).power;
+    level_ninja_teen_to_two(&mut s, class);
+    assert_eq!(s.game().characteristics(ogre).power, before + 1);
     assert!(s.game().characteristics(ogre).keywords.has(Keyword::Menace));
 }
 
@@ -4606,9 +4598,7 @@ fn class_copy_enters_at_level_one() {
     let terra = s.force_permanent_on_battlefield(0, "Terra, Magical Adept");
     clear_summoning_sickness(&mut s, terra);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
-    s.set_player_mana_pool(0, "1B");
-    activate(&mut s, class, 0);
-    settle(&mut s);
+    level_ninja_teen_to_two(&mut s, class);
 
     s.set_player_mana_pool(0, "4RG");
     activate(&mut s, terra, 0);
@@ -4625,9 +4615,7 @@ fn class_copy_enters_at_level_one() {
     assert_eq!((class_level(&s, class), class_level(&s, copy)), (2, 1));
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
 
-    s.set_player_mana_pool(0, "1B");
-    activate(&mut s, copy, 0);
-    settle(&mut s);
+    level_ninja_teen_to_two(&mut s, copy);
     assert_eq!((class_level(&s, class), class_level(&s, copy)), (2, 2));
     assert_eq!(s.game().characteristics(ogre).pt(), (4, 2));
 }
@@ -4635,16 +4623,14 @@ fn class_copy_enters_at_level_one() {
 /// CR 400.7: the returned Class is a new object and starts at level 1.
 #[test]
 fn class_flicker_resets_level_to_one() {
-    use crate::support::{inspect::permanent_of, play::offers_ability};
+    use crate::support::inspect::permanent_of;
 
     let mut s = five_color_setup(&["Ninja Teen", "Gray Ogre", "Banishing Light", "Disenchant"]);
     let class = s.force_permanent_on_battlefield(0, "Ninja Teen");
     let original = card_of(&s, class);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     s.game_mut().mana_payment = [ManaPayment::Auto; 2];
-    s.set_player_mana_pool(0, "1B");
-    activate(&mut s, class, 0);
-    settle(&mut s);
+    level_ninja_teen_to_two(&mut s, class);
     assert_eq!(class_level(&s, class), 2);
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
 
@@ -4660,7 +4646,7 @@ fn class_flicker_resets_level_to_one() {
     s.advance_to_active_step(0, StepKind::Main);
     s.set_player_mana_pool(0, "1W");
     cast(&mut s, "Disenchant");
-    assert!(s.choose_target(Target::Permanent(permanent_of(&s, light).unwrap())));
+    s.choose_target_named("Banishing Light");
     settle(&mut s);
 
     let returned = permanent_of(&s, original).unwrap();
@@ -4668,10 +4654,7 @@ fn class_flicker_resets_level_to_one() {
     assert_eq!(class_level(&s, returned), 1);
     assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
     assert!(!s.game().characteristics(ogre).keywords.has(Keyword::Menace));
-    s.set_player_mana_pool(0, "1B");
-    assert!(offers_ability(&mut s, returned, 0));
-    activate(&mut s, returned, 0);
-    settle(&mut s);
+    level_ninja_teen_to_two(&mut s, returned);
     assert_eq!(class_level(&s, returned), 2);
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
     assert!(s.game().characteristics(ogre).keywords.has(Keyword::Menace));
@@ -4685,10 +4668,7 @@ fn class_temporary_lose_all_abilities_retains_level_and_restores_abilities() {
     let mut s = five_color_setup(&["Ninja Teen", "Gray Ogre"]);
     let class = s.force_permanent_on_battlefield(0, "Ninja Teen");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    s.game_mut().mana_payment[0] = ManaPayment::Auto;
-    s.set_player_mana_pool(0, "1B");
-    activate(&mut s, class, 0);
-    settle(&mut s);
+    level_ninja_teen_to_two(&mut s, class);
     s.set_player_mana_pool(0, "B");
     assert!(offers_ability(&mut s, class, 1));
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));

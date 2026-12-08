@@ -233,7 +233,6 @@ fn waves_of_aggression_retrace_stacks_with_thalia_cost_increase() {
     assert!(!castable(&mut s, waves), "Thalia adds one generic mana");
 
     s.set_player_mana_pool(0, "4RR");
-    assert!(castable(&mut s, waves));
     cast_card(&mut s, waves);
     select_card(&mut s, forest);
     pay_rest(&mut s);

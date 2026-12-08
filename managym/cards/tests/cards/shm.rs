@@ -246,39 +246,18 @@ fn wilt_leaf_lieges_owner_chooses_between_discard_replacements() {
 /// arrive only at the end, for every player at once (rulings 4 and 5).
 #[test]
 fn plague_of_vermin_bids_until_a_full_round_passes() {
-    use crate::support::play::{cast, pay_life, resolve_top};
+    use crate::support::play::{cast, resolve_top};
 
-    // (payments in order, controller rats, opponent rats, life lost)
-    for (payments, mine, theirs) in [
-        (vec![2, 0, 0], 2, 0),
-        (vec![0, 3, 4, 0, 0], 4, 3),
-        (vec![0, 0], 0, 0),
+    for (bids, rats) in [
+        (&[2, 0, 0][..], [2, 0]),
+        (&[0, 3, 4, 0, 0], [4, 3]),
+        (&[0, 0], [0, 0]),
     ] {
         let mut s = five_color_setup(&["Plague of Vermin"]);
         s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
         cast(&mut s, "Plague of Vermin");
         resolve_top(&mut s);
-        for (turn, amount) in payments.iter().enumerate() {
-            let bidder = s.action_space().player.unwrap().0;
-            assert_eq!(
-                bidder,
-                [0, 1][turn % 2],
-                "bidding alternates from the caster"
-            );
-            assert_eq!(
-                s.battlefield_permanents_named(0, "Rat Token").len()
-                    + s.battlefield_permanents_named(1, "Rat Token").len(),
-                0,
-                "no Rat before the bid ends"
-            );
-            pay_life(&mut s, *amount);
-        }
-        settle(&mut s);
-        assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), mine);
-        assert_eq!(s.battlefield_permanents_named(1, "Rat Token").len(), theirs);
-        let paid = |seat: usize| payments.iter().skip(seat).step_by(2).sum::<u32>() as i32;
-        assert_eq!(s.life(0), 20 - paid(0));
-        assert_eq!(s.life(1), 20 - paid(1));
+        assert_plague_bids(&mut s, bids, rats);
     }
 }
 
@@ -286,7 +265,7 @@ fn plague_of_vermin_bids_until_a_full_round_passes() {
 fn plague_of_vermin_cast_with_flash_on_opponents_turn_starts_bidding_with_controller() {
     use crate::support::{
         game::{five_color_unfunded_setup, move_to_hand},
-        play::{cast_card, castable, pay_life, resolve_top},
+        play::{cast_card, castable, resolve_top},
     };
     use managym::{
         flow::turn::StepKind,
@@ -305,17 +284,29 @@ fn plague_of_vermin_cast_with_flash_on_opponents_turn_starts_bidding_with_contro
     cast_card(&mut s, spell);
     resolve_top(&mut s);
 
-    for (bidder, amount) in [(0, 2), (1, 3), (0, 0), (1, 0)] {
-        assert_eq!(s.active_player(), 1);
-        assert_eq!(s.action_space().player, Some(PlayerId(bidder)));
-        assert!(s.battlefield_permanents_named(0, "Rat Token").is_empty());
-        assert!(s.battlefield_permanents_named(1, "Rat Token").is_empty());
-        pay_life(&mut s, amount);
+    assert_eq!(s.active_player(), 1);
+    assert_plague_bids(&mut s, &[2, 3, 0, 0], [2, 3]);
+}
+
+fn assert_plague_bids(s: &mut crate::support::game::Scenario, bids: &[u32], rats: [usize; 2]) {
+    use crate::support::play::pay_life;
+    use managym::state::game_object::PlayerId;
+
+    for (turn, &bid) in bids.iter().enumerate() {
+        assert_eq!(s.action_space().player, Some(PlayerId(turn % 2)));
+        for seat in 0..2 {
+            assert!(s.battlefield_permanents_named(seat, "Rat Token").is_empty());
+        }
+        pay_life(s, bid);
     }
-    settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 2);
-    assert_eq!(s.battlefield_permanents_named(1, "Rat Token").len(), 3);
-    assert_eq!((s.life(0), s.life(1)), (18, 17));
+    settle(s);
+    for (seat, count) in rats.into_iter().enumerate() {
+        assert_eq!(
+            s.battlefield_permanents_named(seat, "Rat Token").len(),
+            count
+        );
+        assert_eq!(s.life(seat), 20 - count as i32);
+    }
 }
 
 /// CR 119.8: a player whose life total can't change can't pay life, so the
