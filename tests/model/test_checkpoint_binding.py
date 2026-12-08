@@ -473,57 +473,56 @@ def test_new_token_name_text_starts_from_its_old_spelling() -> None:
 
 @pytest.mark.parametrize("learned_successor", [False, True])
 @pytest.mark.parametrize(
-    ("kind", "before", "after"),
+    ("kind", "predecessors", "after"),
     [
-        ("variant", "PlayWindow::ThisTurn", "PlayDuration::ThisTurn"),
-        ("text", "cascade mana value limit", "spell mana value limit"),
-        ("variant", "EffectValue::CardsInHand", "PlayerQuantity::CardsInHand"),
-        ("variant", "EffectValue::SpellsCastThisTurn", "EffectValue::TurnHistory"),
+        ("variant", ("PlayWindow::ThisTurn",), "PlayDuration::ThisTurn"),
+        ("text", ("cascade mana value limit",), "spell mana value limit"),
+        ("variant", ("EffectValue::CardsInHand",), "PlayerQuantity::CardsInHand"),
+        ("variant", ("EffectValue::SpellsCastThisTurn",), "EffectValue::TurnHistory"),
         (
             "variant",
-            "Effect::OpponentsCastOnlyFromHand",
+            ("StaticAbility::PlayersCantGainLife",),
+            "Modification::CantGainLife",
+        ),
+        ("variant", ("ProhibitedAction::CastSource",), "StaticAbility::CastOnlyIf"),
+        (
+            "variant",
+            ("ProhibitedAction::CastOrActivateNonmana",),
+            "Modification::CantCastOrActivateNonmana",
+        ),
+        (
+            "variant",
+            ("Effect::OpponentsCastOnlyFromHand",),
+            "Modification::CastOnlyFromHand",
+        ),
+        (
+            "variant",
+            (
+                "StaticAbility::OpponentsCastOnlyFromHand",
+                "Effect::OpponentsCastOnlyFromHand",
+            ),
             "Modification::CastOnlyFromHand",
         ),
     ],
 )
 def test_program_rename_preserves_learned_vectors(
-    kind: str, before: str, after: str, learned_successor: bool
+    kind: str, predecessors: tuple[str, ...], after: str, learned_successor: bool
 ) -> None:
-    old_key = catalog_key(TOKEN_KINDS[kind], before)
+    # Store predecessors in reverse priority so writer order cannot choose the live row.
+    learned = [catalog_key(TOKEN_KINDS[kind], name) for name in reversed(predecessors)]
     live_key = catalog_key(TOKEN_KINDS[kind], after)
-    learned_keys = [old_key, live_key] if learned_successor else [old_key]
-    writer = token_program(learned_keys)
-    running = token_program([live_key])
-    weights = np.arange(2 * (len(learned_keys) + 1), dtype=np.float32).reshape(-1, 2)
-    rows, report = rebind_program_tokens(len(weights), writer, running, 2, {0: 0})
-    table = rows.weights(weights)
-
-    np.testing.assert_array_equal(table[1], weights[2 if learned_successor else 1])
-    np.testing.assert_array_equal(table[running["tokens"][0]], weights[1:])
-    assert report.retired_keys == int(learned_successor)
-    assert report.renamed_keys == int(not learned_successor)
-
-
-@pytest.mark.parametrize("learned_successor", [False, True])
-def test_hand_only_token_aliases_preserve_both_writer_rows(
-    learned_successor: bool,
-) -> None:
-    variant = TOKEN_KINDS["variant"]
-    effect = catalog_key(variant, "Effect::OpponentsCastOnlyFromHand")
-    static = catalog_key(variant, "StaticAbility::OpponentsCastOnlyFromHand")
-    successor = catalog_key(variant, "Modification::CastOnlyFromHand")
-    learned = [effect, static, successor] if learned_successor else [effect, static]
+    if learned_successor:
+        learned.append(live_key)
     writer = token_program(learned)
-    running = token_program([successor])
+    running = token_program([live_key])
     weights = np.arange(2 * (len(learned) + 1), dtype=np.float32).reshape(-1, 2)
     rows, report = rebind_program_tokens(len(weights), writer, running, 2, {0: 0})
 
-    preferred = 3 if learned_successor else 2
-    np.testing.assert_array_equal(rows.sources, [0, preferred, *range(1, preferred)])
+    assert rows.sources[1] == len(learned)
     np.testing.assert_array_equal(
         rows.weights(weights)[running["tokens"][0]], weights[1:]
     )
-    assert report.retired_keys == preferred - 1
+    assert report.retired_keys == len(learned) - 1
     assert report.renamed_keys == int(not learned_successor)
 
 

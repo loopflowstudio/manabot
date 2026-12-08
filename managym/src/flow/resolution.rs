@@ -2072,20 +2072,16 @@ impl Game {
     /// The players and battlefield permanents a selector names, fixed now
     /// (CR 611.2c), including player targets in the active clause.
     fn resolve_affected(&self, what: &ObjectSelector, frame: &EffectFrame) -> Vec<Affected> {
-        if let ObjectSelector::Players(who) = what {
+        let players = match what {
+            ObjectSelector::Players(who) => Some(who),
+            ObjectSelector::You => Some(&PlayerSelector::You),
+            ObjectSelector::TriggeringPlayer => Some(&PlayerSelector::TriggeringPlayer),
+            _ => None,
+        };
+        if let Some(who) = players {
             return self
                 .selected_players(who, frame)
                 .map(Affected::Player)
-                .collect();
-        }
-        if *what == ObjectSelector::You {
-            return vec![Affected::Player(frame.controller)];
-        }
-        if *what == ObjectSelector::TriggeringPlayer {
-            return frame
-                .triggering_player
-                .map(Affected::Player)
-                .into_iter()
                 .collect();
         }
         // "When you next cast a creature spell ... it gains haste": the

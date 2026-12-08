@@ -3077,6 +3077,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         BTreeSet::from(variants),
         "one witness per observed modification"
     );
+    let records = managym::agent::record_vocabulary::record_names();
     for (on_player, modification) in witnesses {
         let name = format!("Modification::{}", modification.record_name());
         if matches!(modification, Modification::Copy(_)) {
@@ -3100,7 +3101,14 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         let expected = match modification {
             Modification::Restriction(kind) => format!("Restriction::{}", kind.name()),
             Modification::Replacement(effect) => format!("ReplacementEffect::{}", effect.name()),
-            _ => name,
+            _ => {
+                let token = Some((TokenKind::Variant as u16, name_value(&name)));
+                assert!(
+                    records.iter().any(|r| r.name == name && r.token == token),
+                    "{name}"
+                );
+                name
+            }
         };
         assert!(
             tokens.contains(&(TokenKind::Variant, name_value(&expected))),

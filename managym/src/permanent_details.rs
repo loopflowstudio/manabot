@@ -209,63 +209,41 @@ impl Game {
                         })
                     })
                     .collect();
-                let mut block_prohibitions = self.unconditional_block_prohibitions(id);
                 let mut restrictions: Vec<_> = [
                     (
                         PermanentRestriction::CantBeBlocked,
                         Restriction::CantBeBlocked,
-                        self.cant_be_blocked(id),
                     ),
-                    (
-                        PermanentRestriction::CantBlock,
-                        Restriction::CantBlock,
-                        !block_prohibitions.is_empty(),
-                    ),
+                    (PermanentRestriction::CantBlock, Restriction::CantBlock),
                     (
                         PermanentRestriction::CantAttackOrBlock,
                         Restriction::CantAttackOrBlock,
-                        self.has_restriction(id, Restriction::CantAttackOrBlock),
                     ),
-                    (
-                        PermanentRestriction::DoesntUntap,
-                        Restriction::DoesntUntap,
-                        self.doesnt_untap(id),
-                    ),
+                    (PermanentRestriction::DoesntUntap, Restriction::DoesntUntap),
                     (
                         PermanentRestriction::CantBecomeUntapped,
                         Restriction::CantBecomeUntapped,
-                        self.cant_become_untapped(id),
                     ),
                     (
                         PermanentRestriction::MustAttack,
                         Restriction::AttacksEachCombat,
-                        self.must_attack(id),
                     ),
-                    (
-                        PermanentRestriction::CantAttack,
-                        Restriction::CantAttack,
-                        self.has_restriction(id, Restriction::CantAttack),
-                    ),
+                    (PermanentRestriction::CantAttack, Restriction::CantAttack),
                     (
                         PermanentRestriction::CantAttackAlone,
                         Restriction::CantAttackAlone,
-                        self.has_restriction(id, Restriction::CantAttackAlone),
                     ),
                 ]
                 .into_iter()
-                .filter(|(_, _, active)| *active)
-                .flat_map(|(kind, rule, _)| {
-                    let sources = if rule == Restriction::CantBlock {
-                        std::mem::take(&mut block_prohibitions)
-                    } else {
-                        self.external_restriction_sources(id, rule)
-                    };
-                    let own = sources.is_empty().then_some(id).into_iter();
-                    own.chain(sources).map(move |source| RestrictionView {
-                        kind,
-                        source: (source != id).then(|| self.characteristics(source).name.clone()),
-                        amount: None,
-                    })
+                .flat_map(|(kind, rule)| {
+                    self.displayed_restriction_sources(id, rule)
+                        .into_iter()
+                        .map(move |source| RestrictionView {
+                            kind,
+                            source: (source != id)
+                                .then(|| self.characteristics(source).name.clone()),
+                            amount: None,
+                        })
                 })
                 .collect();
                 for (source, count) in self.min_blocker_sources(id) {

@@ -2296,17 +2296,31 @@ impl Game {
         })
     }
 
-    pub(crate) fn external_restriction_sources(
+    /// CantBlock lists every distinct source. Other badges show the holder's
+    /// own restriction only when there is no external source to name.
+    pub(crate) fn displayed_restriction_sources(
         &self,
         target: PermanentId,
         kind: Restriction,
     ) -> Vec<PermanentId> {
-        if !self.with_layer_board(|board| board.has_restriction(kind)) {
-            return Vec::new();
+        let board = self.layer_board();
+        let mut sources = Vec::new();
+        let mut own = false;
+        for source in self.restriction_sources(&board, target, kind) {
+            if kind == Restriction::CantBlock {
+                if !sources.contains(&source) {
+                    sources.push(source);
+                }
+            } else if source == target {
+                own = true;
+            } else {
+                sources.push(source);
+            }
         }
-        self.restriction_sources(&self.layer_board(), target, kind)
-            .filter(|source| *source != target)
-            .collect()
+        if own && sources.is_empty() {
+            sources.push(target);
+        }
+        sources
     }
 
     pub(super) fn restriction_sources<'a>(

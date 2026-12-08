@@ -2061,85 +2061,39 @@ they control. [Crystal Barricade and Twinflame Tyrant](../managym/cards/src/fdn.
 
 ### Continuous restrictions, replacements, and player statics
 
-Static and duration-limited rules share the same underlying rule types and
-evaluators, while card-level casting gates stay on the spell itself:
-
-```rust
-// Gutter Skulker: "This creature can't be blocked as long as it's attacking alone."
-StaticAbility::Restriction(StaticRestriction {
-    scope: StaticScope::This,
-    kind: Restriction::CantBeBlocked,
-    unless: Some(Condition::not(Condition::SourceAttackingAlone)),
-})
-
-// Yuriko, Blade of the Mighty: "During combat, players can't cast spells or
-// activate abilities that aren't mana abilities."
-StaticAbility::PlayerHas {
-    who: Actor::AnyPlayer,
-    modification: Box::new(Modification::CantCastOrActivateNonmana),
-    condition: Some(Condition::DuringCombat),
-}
-
-// Proft, Sinister Mastermind: "Threshold — You can't cast this spell unless
-// there are seven or more cards in your graveyard."
-let other_graveyard_cards = ObjectSelector::Each {
-    clause: ObjectClause::graveyard_card_by(Actor::You, CardPredicate::default()),
-    controller: None,
-    except: Some(Except::This),
-    max_mana_value: None,
-    exact_mana_value: None,
-};
-StaticAbility::CastOnlyIf(Condition::at_least(other_graveyard_cards.count(), 7))
-```
-
-In play, Gutter Skulker becomes unblockable only while it is the sole attacker
-(and reports the same restriction state as a temporary `CantBeBlocked` effect);
-Yuriko locks nonmana priority actions for every player during combat through the
-same player-rule evaluator as a continuous effect on a player; and Proft checks
-its threshold condition while being cast without entering any player-rule table
-(excluding itself with `Except::This` when cast from a graveyard).
-
 A temporary restriction or replacement applies from its holder. For Fleeting
 Flight, `DamageRecipient::This` is the protected creature, even if it loses
 all abilities. For Lightning, Army of One, `Actor::You` is the player affected
-by its damage-doubling record.
+by its damage-doubling record. [Fleeting Flight](../managym/cards/src/fdn.rs) · [Lightning, Army of One](../managym/cards/src/fin.rs)
 
 | Rule kind | Printed / static form | Duration-limited continuous form |
 | --- | --- | --- |
-| Permanent restriction (every `Restriction` kind, including `CantBeBlocked`, `CantAttackOrBlock`, and `MustBeBlockedByAllAble`) | `StaticAbility::restriction(scope, Restriction::*)` or `StaticAbility::Restriction(StaticRestriction { scope, kind, unless: Some(...) })` | `Modification::Restriction(Restriction::*)` |
+| Permanent restriction | `StaticAbility::restriction(scope, kind)` or `StaticRestriction { scope, kind, unless }` inside `StaticAbility::Restriction` | `Modification::Restriction(kind)` |
 | Replacement or prevention | Damage, graveyard, tokens, and battlefield entry through `PrintedCharacteristics.replacement_effects` | Damage, graveyard, tokens, and own-entry counters through `Modification::Replacement(Box<ReplacementEffect>)` |
-| Player-affecting rule (`CantCast`, `CantGainLife`, `CastOnlyFromHand`, `CantCastOrActivateNonmana`, `AdditionalLandPlay`, `MaxHandSize`, etc.) | `StaticAbility::PlayerHas { who, modification, condition }` (`StaticAbility::controller_has` for `Actor::You`) | `Effect::ApplyContinuous` on a player selector |
+| Player rule | `StaticAbility::PlayerHas { who, modification, condition }` (`StaticAbility::controller_has` for `Actor::You`) | `Effect::ApplyContinuous` on a player selector |
 | State-based action exemption (`LegendRule`, `ZeroLoyalty`) | `StaticAbility::continuous(scope, condition, vec![Modification::StateBasedActionDoesntApply(action)])` (Layer 6) | `Modification::StateBasedActionDoesntApply(action)` on a player or permanent |
 | Stack-only "can't be countered" (CR 113.6b) | `StaticAbility::CantBeCountered` | `Modification::GrantStatic(Box::new(StaticAbility::CantBeCountered))` |
-| This-spell casting condition ("can't be cast unless ...") | `StaticAbility::CastOnlyIf(condition)` (functions while casting, beside `FlashIf`) | — (card-level rule, not a player modification) |
+| Condition required to cast this spell | `StaticAbility::CastOnlyIf(condition)` | — |
 
-For conditional permanent restrictions, put an "unless [condition]" clause
-directly in `StaticRestriction.unless` (as on Tiger-Dillo), and negate an
-"as long as [condition]" clause with `Condition::not(...)` (as on Gutter
-Skulker).
+Put an “unless” clause directly in `StaticRestriction.unless`, as on Tiger-Dillo.
+For “as long as,” negate the condition. Gutter Skulker's exception is
+`Condition::not(Condition::SourceAttackingAlone)`. A spell's own `CastOnlyIf`
+takes a positive condition. Proft counts seven graveyard cards, excluding
+itself with `Except::This` when cast from the graveyard. [Gutter Skulker](../managym/cards/src/vow.rs) · [Tiger-Dillo](../managym/cards/src/tla.rs) · [Proft](../managym/cards/src/fra.rs)
 
-`PlayerHas.condition` reads the source's controller. For “during your turn,
-your opponents can't cast spells,” the prohibition applies on that controller's
-turn, and `who: Actor::Opponent` selects the affected seat. Giant Cindermaw
-(`Modification::CantGainLife`), Drannith Magistrate
-(`Modification::CastOnlyFromHand`), and Yuriko, Blade of the Mighty
-(`Modification::CantCastOrActivateNonmana`) all author through `PlayerHas` and
-share the same evaluator as `Effect::ApplyContinuous` records carrying those
-modifications. Avatar's Wrath applies `CastOnlyFromHand` to
-`ObjectSelector::Players(PlayerSelector::EachOpponent)` for
-`EffectDuration::UntilYourNextTurn`. The player observation's
-`hand_only_until` names the controller whose next turn ends that effect.
-Use `StaticAbility::Continuous` for modifications applied in a
-layer, and `StaticAbility::CastOnlyIf(condition)` for a positive condition
-required to cast that spell itself.
+Evaluate `PlayerHas.condition` from the source controller's perspective.
+The `who` field selects the affected players. Yuriko uses `DuringCombat` with `AnyPlayer`.
+Drannith Magistrate and Avatar's Wrath both use `Modification::CastOnlyFromHand`.
+The Wrath applies it to `Players(PlayerSelector::EachOpponent)` for
+`UntilYourNextTurn`. The player observation's `hand_only_until` names the
+controller whose next turn ends that effect. Use `StaticAbility::Continuous`
+for modifications applied in a layer. [Drannith Magistrate](../managym/cards/src/iko.rs) · [Yuriko](../managym/cards/src/fra.rs) · [Avatar's Wrath](../managym/cards/src/tla.rs)
 
 Observations and Experience v1 use the inner rule's name as the record's
 `modification` key (for example, `CantBeBlocked` or `ModifyDamage`). Academy
 uses the optional `description` for display. The enum contract guards name
 collisions, and the checkpoint vocabulary records historical names.
 [Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs)
-
-[Fleeting Flight](../managym/cards/src/fdn.rs) · [Lightning, Army of One](../managym/cards/src/fin.rs) · [Void Winnower](../managym/cards/src/bfz.rs) · [Rites of Flourishing](../managym/cards/src/fut.rs) · [Giant Cindermaw](../managym/cards/src/bro.rs) · [Drannith Magistrate](../managym/cards/src/iko.rs) · [Gutter Skulker](../managym/cards/src/vow.rs) · [Tiger-Dillo](../managym/cards/src/tla.rs) · [Theorist's Proxy, Proft, and Yuriko](../managym/cards/src/fra.rs)
 
 ### Play permissions
 
@@ -2641,14 +2595,11 @@ X-ATM092 requires at least three blockers. Academy shows its threshold as
 | Minimum blocker count ("can't be blocked except by N or more creatures") | `StaticAbility::restriction(scope, Restriction::MinBlockers(n))` or `Modification::Restriction(Restriction::MinBlockers(n))` | `min_blockers_on` enforces the threshold in combat. `permanent_details` reports `PermanentRestriction::MinBlockers` with `amount: Some(n)` and names external static sources. Own statics and continuous restrictions have `source: None`. The continuous effect record carries its source and duration. Observation, `text_observation`, and Scene expose the printed definition and the active effect record. |
 | Attacker-specific "can't block [predicate]" | `StaticAbility::BlockRestriction(BlockRestriction::CantBlock(predicate))` with a nonempty `CardPredicate` | Checked per attacker–blocker pair only; leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
 
-The catalog test rejects empty `CardPredicate::default()` in both
-`BlockRestriction::CantBlock` and `BlockRestriction::CantBeBlockedBy`. Use
-`StaticAbility::restriction(scope, Restriction::CantBlock)` for unconditional
-"can't block", `StaticAbility::restriction(scope, Restriction::CantBeBlocked)`
-for unconditional "can't be blocked", `StaticAbility::Restriction(StaticRestriction
-{ scope, kind, unless: Some(...) })` for conditional static restrictions (using
-`Condition::not(...)` for "as long as" clauses), or wrap either `Restriction` in
-`Modification::Restriction` for a duration-limited effect.
+The catalog test rejects an empty `CardPredicate` in both
+`BlockRestriction::CantBlock` and `BlockRestriction::CantBeBlockedBy`.
+Use `Restriction::CantBlock` or `Restriction::CantBeBlocked` when the rule
+applies regardless of the other creature.
+[Continuous restrictions](#continuous-restrictions-replacements-and-player-statics)
 
 ### Block triggers and effect-added blockers
 

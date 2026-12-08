@@ -551,13 +551,10 @@ impl Game {
     /// nonmana abilities for `player`. It is the same for every
     /// object, so an offer scan answers it once.
     pub(super) fn nonmana_priority_locked(&self, player: PlayerId) -> bool {
-        if self.state.stack_objects.iter().any(|item| {
+        self.state.stack_objects.iter().any(|item| {
             matches!(item, crate::state::stack_object::StackObject::Spell(spell)
                 if self.spell_keywords(spell.object, spell.controller).has(Keyword::SplitSecond))
-        }) {
-            return true;
-        }
-        self.player_has(player, &Modification::CantCastOrActivateNonmana)
+        }) || self.player_has(player, &Modification::CantCastOrActivateNonmana)
     }
 
     /// The object's own "can't be cast". The player-wide
