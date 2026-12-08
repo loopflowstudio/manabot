@@ -6808,3 +6808,128 @@ fn flow_state_takes_two_only_with_both_types_and_orders_the_private_remainder() 
         assert_eq!(library(&s, 0).last(), Some(&top[3]));
     }
 }
+
+
+#[test]
+fn divergent_equation_pays_double_x_and_exiles_only_on_resolution() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{offered_targets, top_spell},
+        play::{choose, choose_mode, resolve_top},
+    };
+
+    let mut s =
+        response_priority_setup(&["Divergent Equation", "Unsummon", "Divination", "Gray Ogre"]);
+    s.game_mut().skip_trivial = false;
+    let spell = move_to_hand(&mut s, "Divergent Equation");
+    let instant = move_from_library(&mut s, 0, "Unsummon", ZoneType::Graveyard);
+    let sorcery = move_from_library(&mut s, 0, "Divination", ZoneType::Graveyard);
+    let third = move_from_library(&mut s, 0, "Divergent Equation", ZoneType::Graveyard);
+    let creature = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    let other = move_from_library(&mut s, 1, "Unsummon", ZoneType::Graveyard);
+    only_pool(&mut s, "CCCCU");
+    cast_card(&mut s, spell);
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| { matches!(a, Action::ChooseMode { mode: 3, .. }) })
+    );
+
+    let mut zero = s.clone();
+    choose_mode(&mut zero, 0);
+    assert!(top_spell(&zero).targets.is_empty());
+    resolve_top(&mut zero);
+    assert_eq!(zone_of(&zero, spell), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&zero, instant), Some(ZoneType::Graveyard));
+
+    choose_mode(&mut s, 2);
+    let offered = offered_targets(&s);
+    assert_eq!(offered.len(), 3);
+    for card in [instant, sorcery, third] {
+        assert!(offered.contains(&Target::GraveyardCard(card)));
+    }
+    assert!(s.choose_target(Target::GraveyardCard(instant)));
+    assert!(!offered_targets(&s).contains(&Target::GraveyardCard(instant)));
+
+    let mut fewer = s.clone();
+    choose(&mut fewer, |a| matches!(a, Action::Decline { .. }));
+    fewer.game_mut().move_object(instant, ZoneType::Exile);
+    resolve_top(&mut fewer);
+    assert_eq!(zone_of(&fewer, spell), Some(ZoneType::Graveyard));
+
+    assert!(s.choose_target(Target::GraveyardCard(sorcery)));
+    let on_stack = top_spell(&s);
+    assert_eq!(
+        (on_stack.x, on_stack.spent.total(), on_stack.targets.len()),
+        (2, 5, 2)
+    );
+    let mut partial = s.clone();
+    partial.game_mut().move_object(instant, ZoneType::Exile);
+    resolve_top(&mut partial);
+    assert_eq!(zone_of(&partial, spell), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&partial, sorcery), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&partial, instant), Some(ZoneType::Exile));
+
+    resolve_top(&mut s);
+    for card in [instant, sorcery] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+    }
+    for card in [creature, third, other] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+}
+
+#[test]
+fn mind_into_matter_draws_x_and_puts_mv_at_most_x_including_x_card() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::{hand, now, offered_cards},
+        play::{choose, choose_mode, resolve_top, selection_command},
+    };
+
+    let mut s = response_priority_setup(&[
+        "Mind into Matter",
+        "Pterafractyl",
+        "Hedron Archive",
+        "Serra Angel",
+        "Unsummon",
+    ]);
+    s.game_mut().skip_trivial = false;
+    let spell = move_to_hand(&mut s, "Mind into Matter");
+    let angel = move_to_hand(&mut s, "Serra Angel");
+    let [x_card, forest, artifact, instant, next] = pin_top(
+        &mut s,
+        &["Pterafractyl", "Forest", "Hedron Archive", "Unsummon", "Island"],
+    )[..]
+    else {
+        unreachable!()
+    };
+    only_pool(&mut s, "CCCCGU");
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 4);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), 5);
+    assert_eq!(zone_of(&s, next), Some(ZoneType::Library));
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 3);
+    for card in [x_card, forest, artifact] {
+        assert!(offered.contains(&now(&s, card)));
+    }
+
+    let mut declined = s.clone();
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(hand(&declined, 0).len(), 5);
+    assert!(declined.game().state.players[0].known_hand.is_empty());
+
+    let command = selection_command(&s, now(&s, artifact));
+    s.assert_exact_restore(|s| {
+        s.game_mut().execute_semantic_command(&command).unwrap();
+    });
+    let archive = s.battlefield_permanents_named(0, "Hedron Archive")[0];
+    assert!(permanent(&s, archive).tapped);
+    for card in [x_card, angel, instant, forest] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+    }
+}

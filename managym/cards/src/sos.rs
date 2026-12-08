@@ -41,6 +41,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         erode(),
         dinas_guidance(),
         flow_state(),
+        divergent_equation(),
+        mind_into_matter(),
         geometers_arthropod(),
         paradox_surveyor(),
         matterbending_mage(),
@@ -4350,6 +4352,63 @@ fn flow_state() -> CardDefinition {
                 then: vec![take(2)],
                 otherwise: vec![take(1)],
             }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+
+fn divergent_equation() -> CardDefinition {
+    let target = TargetSpec::graveyard_card_you_own(CardPredicate::instant_or_sorcery());
+    CardDefinition {
+        key: "sos.divergent_equation",
+        scryfall_id: "26295e25-f1bf-4665-ba00-dad35c49bbc2",
+        printed: PrintedCharacteristics {
+            name: "Divergent Equation".into(),
+            mana_cost: Some(ManaCost::parse("{X}{X}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: "Return up to X target instant and/or sorcery cards from your graveyard to your hand.\nExile Divergent Equation.".into(),
+            targeting: vec![TargetRequirement {
+                max_x: true,
+                ..TargetRequirement::up_to(1, target.clone())
+            }],
+            spell_effects: vec![
+                Effect::move_to(ObjectSelector::Targets(target), ZoneType::Hand),
+                Effect::exile(ObjectSelector::This),
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn mind_into_matter() -> CardDefinition {
+    CardDefinition {
+        key: "sos.mind_into_matter",
+        scryfall_id: "0a7f0fdf-1d4b-4458-a19c-274611e8a59a",
+        printed: PrintedCharacteristics {
+            name: "Mind into Matter".into(),
+            mana_cost: Some(ManaCost::parse("{X}{G}{U}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: "Draw X cards. Then you may put a permanent card with mana value X or less from your hand onto the battlefield tapped.".into(),
+            spell_effects: vec![
+                Effect::draw_cards(EffectValue::X),
+                Effect::SelectCards {
+                    from: ObjectSelector::Zone(ZoneType::Hand),
+                    predicate: CardPredicate::permanent(),
+                    min: 0,
+                    max: 1.into(),
+                    max_mana_value: Some(Box::new(EffectValue::X)),
+                    effects: vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                    if_declined: vec![],
+                    may: false,
+                    distinct_names: false,
+                    random: false,
+                    max_total_mana_value: None,
+                    slots: vec![],
+                },
+            ],
             ..Default::default()
         },
         ..Default::default()
