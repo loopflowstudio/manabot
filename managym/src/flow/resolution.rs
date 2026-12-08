@@ -744,6 +744,18 @@ impl ValueEnv for GameValueEnv<'_> {
             .players_for_selector(who, self.controller, self.frame)
     }
 
+    fn distinct_permanent_names(&self, predicate: &CardPredicate) -> usize {
+        self.game.with_layer_board(|board| {
+            board.distinct_permanent_names(
+                self.game,
+                self.controller,
+                predicate,
+                self.asker,
+                usize::MAX,
+            )
+        })
+    }
+
     fn atom(&self, value: &EffectValue) -> Option<i32> {
         if matches!(value, EffectValue::SharedCardTypesWithExiledWithSource) {
             let spell = self.cast_spell?;

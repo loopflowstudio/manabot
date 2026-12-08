@@ -29,6 +29,8 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         plasma_bolt(),
+        fungal_colossus(),
+        all_fates_scroll(),
         brightspear_zealot(),
         cosmogrand_zenith(),
         illvoi_infiltrator(),
@@ -1259,6 +1261,59 @@ fn terrasymbiosis() -> CardDefinition {
                 }].into(),
             }],
             text_box: "Whenever you put one or more +1/+1 counters on a creature you control, you may draw that many cards. Do this only once each turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn differently_named_lands() -> EffectValue {
+    EffectValue::DistinctPermanentNames(Box::new(CardPredicate::land()))
+}
+
+fn fungal_colossus() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.fungal_colossus",
+        scryfall_id: "9dc9559f-cece-4c85-807c-158291666007",
+        printed: PrintedCharacteristics {
+            name: "Fungal Colossus".into(),
+            mana_cost: Some(ManaCost::parse("{6}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Fungus".into(), "Beast".into()],
+            power: Some(5), toughness: Some(5),
+            statics: vec![CostModification::reduce(CostSubject::This, differently_named_lands()).into()],
+            text_box: "This spell costs {X} less to cast, where X is the number of differently named lands you control.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn all_fates_scroll() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.all_fates_scroll",
+        scryfall_id: "3a5ed010-cb17-45df-b169-ebc807dae534",
+        printed: PrintedCharacteristics {
+            name: "All-Fates Scroll".into(),
+            mana_cost: Some(ManaCost::parse("{3}")),
+            types: CardTypes::new([CardType::Artifact]),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::mana_choice(["W", "U", "B", "R", "G"].map(Mana::parse))],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{7}"),
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
+                    effects: vec![Effect::draw_cards(differently_named_lands())],
+                    ..Default::default()
+                },
+            ],
+            text_box: "{T}: Add one mana of any color.\n{7}, {T}, Sacrifice this artifact: Draw X cards, where X is the number of differently named lands you control.".into(),
             ..Default::default()
         },
         ..Default::default()

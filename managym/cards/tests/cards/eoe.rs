@@ -2583,3 +2583,195 @@ fn history_dawnstrike_vanguard_intervening_if() {
 fn history_frontline_war_rager_intervening_if() {
     history_tapped_creatures_end_step("Frontline War-Rager", 0, [1, 0, 0, 0]);
 }
+
+#[test]
+fn distinct_land_names_exact_english_names() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::top_spell,
+        play::{cast_card, pay_rest},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Fungal Colossus", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Plains");
+    s.force_permanent_on_battlefield(0, "Plains");
+    let third = s.force_permanent_on_battlefield(0, "Plains");
+    s.force_permanent_on_battlefield(1, "Swamp");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let colossus = force_new_card_in_hand(&mut s, 0, "Fungal Colossus");
+
+    for rename in [false, true] {
+        let mut fork = s.clone();
+        if rename {
+            until_end_of_turn(
+                &mut fork,
+                third,
+                Modification::SetName("Other Plains".into()),
+            );
+        }
+        fork.set_player_mana_pool(0, "6G");
+        cast_card(&mut fork, colossus);
+        pay_rest(&mut fork);
+        assert_eq!(top_spell(&fork).spent.total(), if rename { 5 } else { 6 });
+    }
+}
+
+#[test]
+fn distinct_land_names_price_is_locked() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{top_spell, zone_of},
+        play::{cast_card, command, pay_rest, tap_for_mana},
+    };
+    use managym::state::{
+        ability::{Effect, PaymentCost},
+        card::ActivatedAbilityDefinition,
+        mana::Mana,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Fungal Colossus", "Evolving Wilds"]);
+    s.force_permanent_on_battlefield(0, "Plains");
+    let land = s.force_permanent_on_battlefield(0, "Evolving Wilds");
+    let object = card_of(&s, land);
+    s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::source(How::Sacrificed),
+        ],
+        effects: vec![Effect::add_mana(Mana::parse("C"))],
+        ..Default::default()
+    }];
+    let colossus = force_new_card_in_hand(&mut s, 0, "Fungal Colossus");
+
+    s.allow_priority_floats();
+    let mut early = s.clone();
+    tap_for_mana(&mut early, land);
+    early.set_player_mana_pool(0, "5G");
+    cast_card(&mut early, colossus);
+    pay_rest(&mut early);
+
+    s.set_player_mana_pool(0, "3G");
+    cast_card(&mut s, colossus);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert!(!has_action(&s, |a| matches!(
+        a,
+        Action::PassPriority { .. }
+    )));
+    let snapshot = s.snapshot();
+    let (_, sacrifice) = command(&mut s, |a| {
+        matches!(
+            a,
+            Action::ActivateAbility { permanent, ability_index: 0, .. }
+                if *permanent == land
+        )
+    });
+    pay_rest(&mut s);
+    let end = s.snapshot();
+    s.restore(&snapshot);
+    s.game_mut().execute_semantic_command(&sacrifice).unwrap();
+    pay_rest(&mut s);
+    assert_eq!(s.snapshot().state_digest(), end.state_digest());
+
+    for (case, cost) in [(&early, 6), (&s, 5)] {
+        let spell = top_spell(case);
+        assert_eq!(zone_of(case, object), Some(ZoneType::Graveyard));
+        assert_eq!(spell.spent.total(), cost);
+        assert_eq!(
+            case.game().state[spell.object].mana_value_with_x(spell.x),
+            7
+        );
+    }
+}
+
+#[test]
+fn distinct_land_names_scroll_counts_effective_names() {
+    use crate::support::{inspect::hand, play::pay_rest};
+    use managym::{cards::content_pack::default_content_pack, state::game_object::CopiableValues};
+
+    let mut s = five_color_unfunded_setup(&["All-Fates Scroll"]);
+    let scroll = s.force_permanent_on_battlefield(0, "All-Fates Scroll");
+    let plains = s.force_permanent_on_battlefield(0, "Plains");
+    s.force_permanent_on_battlefield(0, "Plains");
+    let island = s.force_permanent_on_battlefield(0, "Island");
+    s.force_permanent_on_battlefield(1, "Swamp");
+    let copy = &s.game().state[card_of(&s, plains)];
+    let values = std::sync::Arc::new(CopiableValues {
+        definition_id: copy.definition_id.catalog_id(),
+        definition: default_content_pack().object_row(copy),
+        faces: None,
+        copy_overrides_faces: false,
+        copy: None,
+    });
+    for (copy_plains, rename, drawn) in [(false, false, 2), (true, false, 1), (true, true, 2)] {
+        let mut fork = s.clone();
+        if copy_plains {
+            until_end_of_turn(&mut fork, island, Modification::Copy(values.clone()));
+        }
+        if rename {
+            until_end_of_turn(
+                &mut fork,
+                island,
+                Modification::SetName("Other Plains".into()),
+            );
+        }
+        fork.set_player_mana_pool(0, "7");
+        activate(&mut fork, scroll, 1);
+        pay_rest(&mut fork);
+        settle(&mut fork);
+        assert_eq!(hand(&fork, 0).len(), drawn);
+    }
+}
+
+#[test]
+fn distinct_land_names_scroll_reads_at_resolution() {
+    use crate::support::{
+        inspect::{hand, library_card, zone_of},
+        play::{pass_until, pay_rest},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_unfunded_setup(&["All-Fates Scroll", "Evolving Wilds"]);
+    let scroll = s.force_permanent_on_battlefield(0, "All-Fates Scroll");
+    let scroll_card = card_of(&s, scroll);
+    let wilds = s.force_permanent_on_battlefield(0, "Evolving Wilds");
+    s.force_permanent_on_battlefield(0, "Plains");
+    s.set_player_mana_pool(0, "7");
+    activate(&mut s, scroll, 1);
+    pay_rest(&mut s);
+    assert_eq!(zone_of(&s, scroll_card), Some(ZoneType::Graveyard));
+    assert!(hand(&s, 0).is_empty());
+
+    activate(&mut s, wilds, 0);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    for (name, drawn) in [("Plains", 1), ("Forest", 2)] {
+        let card = library_card(&s, 0, name);
+        let mut fork = fork_selecting(&s, card);
+        settle(&mut fork);
+        assert_eq!(hand(&fork, 0).len(), drawn);
+    }
+}
+
+#[test]
+fn distinct_land_names_scroll_mana_is_one_color_of_choice() {
+    use crate::support::play::{choose, choose_mode};
+    use managym::state::mana::Mana;
+
+    let mut s = five_color_unfunded_setup(&["All-Fates Scroll"]);
+    let scroll = s.force_permanent_on_battlefield(0, "All-Fates Scroll");
+    s.allow_priority_floats();
+    choose(&mut s, |action| {
+        matches!(
+            action,
+            Action::TapForMana { permanent, .. }
+                | Action::ActivateAbility { permanent, ability_index: 0, .. }
+                if *permanent == scroll
+        )
+    });
+    for (index, color) in ["W", "U", "B", "R", "G"].into_iter().enumerate() {
+        let mut fork = s.clone();
+        choose_mode(&mut fork, index);
+        assert!(tapped(&fork, scroll));
+        assert_eq!(fork.game().state.players[0].mana_pool, Mana::parse(color));
+        assert!(fork.game().state.stack_objects.is_empty());
+    }
+}

@@ -2300,6 +2300,13 @@ ability's own "this ability costs less" text lives in
 `ActivatedAbilityDefinition::cost_modifications`.
 [Cost modification types](../managym/state/src/cost_modification.rs)
 
+Fungal Colossus and All-Fates Scroll both use
+`EffectValue::DistinctPermanentNames` to count distinct, nonempty effective
+English names among matching permanents you control. The total
+cost locks the value before mana abilities can change the battlefield
+(CR 601.2f–g). A resolving draw reads the same value at resolution
+(CR 608.2h). Neither use changes a spell's mana value.
+
 Thalia, the Survivor adds `{1}` to noncreature spells cast by opponents.
 
 ```rust
