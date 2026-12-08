@@ -595,6 +595,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Destroyed,
         OwnSacrifices,
         LifeLost,
+        LifeExchange { player: PlayerId(0) },
         Damage { result: Some(1) },
         Deaths,
         Combat,

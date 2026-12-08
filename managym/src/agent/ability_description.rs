@@ -2955,6 +2955,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             );
             format!("{subject} {} damage to {}", value_description(triggering, amount), player_description(triggering, player))
         }
+        ExchangeLifeTotals { with } => format!("Exchange life totals with {}",player_description(triggering, with)),
         DrainLife { amount } => format!("Each opponent loses {0} life and you gain {0} life",value_description(triggering, amount)),
         MillCards { count, player: Some(player), .. } => format!("{} mills {} cards", player_description(triggering, player), describe_value(count)),
         MillCards { count, target: None, .. } => format!("Mill {} cards", describe_value(count)),

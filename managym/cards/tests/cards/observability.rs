@@ -902,6 +902,7 @@ effect_variants! {
     Sacrifice,
     DealDamageToPlayer,
     DrainLife,
+    ExchangeLifeTotals,
     MillCards,
     MillUntil,
     SelectCards,
@@ -1123,6 +1124,9 @@ fn effect_witnesses() -> Vec<Effect> {
             if_declined: draw(),
         },
         Effect::DrainLife { amount: value() },
+        Effect::ExchangeLifeTotals {
+            with: PlayerSelector::EachOpponent,
+        },
         Effect::TargetClause {
             requirement: TargetRequirement::one(target()),
             effects: draw(),

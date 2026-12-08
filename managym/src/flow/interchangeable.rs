@@ -1585,6 +1585,7 @@ impl<'a> ReferenceCensus<'a> {
             | EventBinding::Destroyed
             | EventBinding::OwnSacrifices
             | EventBinding::LifeLost
+            | EventBinding::LifeExchange { .. }
             | EventBinding::Damage { .. }
             | EventBinding::Deaths
             | EventBinding::Combat

@@ -3207,6 +3207,13 @@ pub enum Effect {
     CumulativeUpkeep {
         each: ManaCost,
     },
+    /// Exchange life totals with the player `with` names (CR 701.12a, 119.5):
+    /// the higher total loses and the lower gains the difference, through the
+    /// life events. Nothing happens unless both changes can happen (CR
+    /// 119.7-119.8). `LifeLostThisWay` is what the controller lost.
+    ExchangeLifeTotals {
+        with: PlayerSelector,
+    },
     /// Each opponent loses `amount` life and you gain that much.
     DrainLife {
         amount: EffectValue,
@@ -5390,6 +5397,7 @@ impl Effect {
             | Effect::Discard { .. }
             | Effect::Reveal { .. }
             | Effect::DrainLife { .. }
+            | Effect::ExchangeLifeTotals { .. }
             | Effect::SelectTargetRequirement { .. }
             | Effect::ApplyContinuous { .. }
             | Effect::ShuffleLibrary

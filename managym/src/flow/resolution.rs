@@ -2735,6 +2735,42 @@ impl Game {
                 );
                 None
             }
+            Effect::ExchangeLifeTotals { with } => {
+                frame.life_lost = 0;
+                let other = self.selected_player(with, frame)?;
+                let me = frame.controller;
+                let life = |game: &Self, player: PlayerId| game.state.players[player.0].life;
+                let (mine, theirs) = (life(self, me), life(self, other));
+                let (high, low) = if mine > theirs {
+                    (me, other)
+                } else {
+                    (other, me)
+                };
+                if other == me
+                    || mine == theirs
+                    || self.life_total_cant_change(high)
+                    || !self.can_gain_life(low)
+                {
+                    return None;
+                }
+                let diff = (mine - theirs).abs();
+                frame.batch = Some(self.event_batch(
+                    EventBinding::LifeExchange { player: me },
+                    [
+                        ProposedEvent::LifeChange {
+                            lifelink: None,
+                            player: high,
+                            delta: -diff,
+                        },
+                        ProposedEvent::LifeChange {
+                            lifelink: None,
+                            player: low,
+                            delta: diff,
+                        },
+                    ],
+                ));
+                None
+            }
             Effect::DrainLife { amount } => {
                 let amount = self.effect_value(amount, frame).max(0);
                 frame.batch = Some(self.event_batch(

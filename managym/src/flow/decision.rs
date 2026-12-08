@@ -2569,6 +2569,18 @@ impl Game {
                     lost.saturating_sub(result.life_delta.min(0))
                 });
             }
+            EventBinding::LifeExchange { player } => {
+                frame.life_lost = batch
+                    .events
+                    .iter()
+                    .zip(results.iter())
+                    .filter(|(event, _)| {
+                        matches!(event.event, ProposedEvent::LifeChange { player: p, .. } if p == player)
+                    })
+                    .fold(0_i32, |lost, (_, result)| {
+                        lost.saturating_sub(result.life_delta.min(0))
+                    });
+            }
             EventBinding::Bending { player, kind } => {
                 if kind == crate::flow::turn::Bending::Air {
                     for object in moved {

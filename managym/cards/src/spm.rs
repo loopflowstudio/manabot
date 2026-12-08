@@ -92,6 +92,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         web_up(),
         spider_punk(),
         j_jonah_jameson(),
+        mister_negative(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -4066,6 +4067,43 @@ fn j_jonah_jameson() -> CardDefinition {
                 },
             ],
             text_box: "When J. Jonah Jameson enters, suspect up to one target creature. (A suspected creature has menace and can't block.)\nWhenever a creature you control with menace attacks, create a Treasure token.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn mister_negative() -> CardDefinition {
+    let opponent = TargetSpec::opponent();
+    CardDefinition {
+        key: "spm.mister_negative",
+        scryfall_id: "2c9cb13d-55ff-4e26-aa49-755f8bcebc11",
+        printed: PrintedCharacteristics {
+            name: "Mister Negative".into(),
+            mana_cost: Some(ManaCost::parse("{5}{W}{B}")),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Villain".into()],
+            power: Some(5),
+            toughness: Some(5),
+            keywords: Keywords::of(&[Keyword::Vigilance, Keyword::Lifelink]),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::This,
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(opponent.clone()),
+                    effects: vec![Effect::OptionalPayment {
+                        cost: PaymentCost::Mana(ManaCost::default()),
+                        if_paid: vec![
+                            Effect::ExchangeLifeTotals {
+                                with: PlayerSelector::Target(Box::new(opponent)),
+                            },
+                            Effect::draw_cards(EffectValue::LifeLostThisWay),
+                        ],
+                        if_declined: Vec::new(),
+                    }],
+                }],
+            )],
+            text_box: "Vigilance, lifelink\nDarkforce Inversion — When Mister Negative enters, you may exchange life totals with target opponent. If you lost life this way, draw that many cards.".into(),
             ..Default::default()
         },
         ..Default::default()

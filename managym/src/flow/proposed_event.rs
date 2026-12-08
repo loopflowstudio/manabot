@@ -1145,6 +1145,11 @@ pub(crate) enum EventBinding {
         exploiter: ObjectId,
     },
     LifeLost,
+    /// An exchange of life totals: only `player`'s own loss is "the life lost
+    /// this way".
+    LifeExchange {
+        player: PlayerId,
+    },
     Damage {
         result: Option<usize>,
     },

@@ -5365,3 +5365,34 @@ fn j_jonah_jameson_suspects_and_rewards_menace_attackers() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
+
+/// Mister Negative's Darkforce Inversion exchanges life totals (CR 701.12a)
+/// and draws for the life its controller lost; a higher opponent costs the
+/// controller nothing and draws nothing.
+#[test]
+fn mister_negative_exchanges_life_and_draws_for_the_life_lost() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose, pass_until, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::game_object::Target,
+    };
+    for (mine, theirs, drawn) in [(20, 12, 8), (10, 18, 0), (15, 15, 0)] {
+        let mut s = five_color_setup(&["Mister Negative"]);
+        s.game_mut().state.players[0].life = mine;
+        s.game_mut().state.players[1].life = theirs;
+        crate::support::game::clear_hand(&mut s, 0);
+        cast(&mut s, "Mister Negative");
+        crate::support::play::pay_rest(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        settle(&mut s);
+        assert_eq!(s.life(0), theirs, "{mine} v {theirs}");
+        assert_eq!(s.life(1), mine, "{mine} v {theirs}");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), drawn as usize);
+    }
+}
