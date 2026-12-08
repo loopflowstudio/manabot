@@ -1057,4 +1057,53 @@ mod core_composition {
         enter_and_settle(&mut s, "Aatchik, Emerald Radian");
         assert_eq!(s.battlefield_permanents_named(0, "Insect Token").len(), 1);
     }
+    /// Plow Through's fight is combat-free damage, so a lifelink fighter still gains life (CR 702.15b).
+    #[test]
+    fn plow_through_fight_with_a_lifelinker_gains_life() {
+        let mut s = five_color_setup(&["Plow Through", "Healer's Hawk", "Migrating Ketradon"]);
+        let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
+        let victim = s.force_permanent_on_battlefield(1, "Migrating Ketradon");
+        cast(&mut s, "Plow Through");
+        crate::support::play::choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::Permanent(hawk)));
+        assert!(s.choose_target(Target::Permanent(victim)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, victim).damage, 1);
+        assert_eq!(s.life(0), 21);
+    }
+
+    /// Collision Course counts each creature, and each Vehicle, exactly once.
+    #[test]
+    fn collision_course_counts_creatures_and_vehicles() {
+        let mut s = five_color_setup(&[
+            "Collision Course",
+            "Alacrian Jaguar",
+            "Phoenix Fleet Airship",
+            "Migrating Ketradon",
+        ]);
+        s.force_permanent_on_battlefield(0, "Alacrian Jaguar");
+        s.force_permanent_on_battlefield(0, "Phoenix Fleet Airship");
+        let target = s.force_permanent_on_battlefield(1, "Migrating Ketradon");
+        cast(&mut s, "Collision Course");
+        crate::support::play::choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, target).damage, 2);
+    }
+
+    /// Unstoppable Plan untaps every nonland permanent at its controller's end step.
+    #[test]
+    fn unstoppable_plan_untaps_nonland_permanents_at_end_step() {
+        let mut s = five_color_setup(&["Unstoppable Plan", "Alacrian Jaguar", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Unstoppable Plan");
+        let jaguar = s.force_permanent_on_battlefield(0, "Alacrian Jaguar");
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        for id in [jaguar, forest] {
+            s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+        }
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+        settle(&mut s);
+        assert!(!crate::support::inspect::tapped(&s, jaguar));
+        assert!(crate::support::inspect::tapped(&s, forest));
+    }
 }
