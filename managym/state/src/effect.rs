@@ -213,6 +213,8 @@ pub enum Modification<N = i32> {
     CastOnlyFromHand,
     /// The affected player can't cast spells or activate nonmana abilities.
     CantCastOrActivateNonmana,
+    /// The affected player can't lose the game and their opponents can't win it.
+    CantLoseAndOpponentsCantWin,
 }
 
 impl<N> Modification<N> {
@@ -316,6 +318,7 @@ impl<N> Modification<N> {
             Self::CantGainLife => Modification::CantGainLife,
             Self::CastOnlyFromHand => Modification::CastOnlyFromHand,
             Self::CantCastOrActivateNonmana => Modification::CantCastOrActivateNonmana,
+            Self::CantLoseAndOpponentsCantWin => Modification::CantLoseAndOpponentsCantWin,
             Self::Hexproof => Modification::Hexproof,
             Self::ProtectionFromEverything => Modification::ProtectionFromEverything,
             Self::ProtectionFromOpponents => Modification::ProtectionFromOpponents,

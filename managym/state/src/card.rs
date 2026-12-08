@@ -2274,7 +2274,6 @@ pub enum StaticAbility {
     /// over that step entirely, with no turn-based actions, triggers or
     /// priority in it.
     SkipStep(crate::ability::TurnStep),
-    CantLoseAndOpponentsCantWin,
     /// Ward (CR 702.21): registration expands it into its "becomes the
     /// target" trigger, "counter it unless that player pays [cost]".
     Ward(PaymentCost),

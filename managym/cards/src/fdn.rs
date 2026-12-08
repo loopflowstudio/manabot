@@ -1232,7 +1232,9 @@ fn herald_of_eternal_dawn() -> CardDefinition {
             power: Some(6),
             toughness: Some(6),
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Flash]),
-            statics: vec![StaticAbility::CantLoseAndOpponentsCantWin],
+            statics: vec![StaticAbility::controller_has(
+                Modification::CantLoseAndOpponentsCantWin,
+            )],
             text_box: "Flash (You may cast this spell any time you could cast an instant.)\nFlying\nYou can't lose the game and your opponents can't win the game.".into(),
             ..Default::default()
         },

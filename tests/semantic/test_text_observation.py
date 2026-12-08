@@ -77,6 +77,10 @@ def test_every_native_decision_code_has_a_label() -> None:
             "CantCastOrActivateNonmana",
             "can't cast spells or activate nonmana abilities",
         ),
+        (
+            "CantLoseAndOpponentsCantWin",
+            "can't lose the game and their opponents can't win the game",
+        ),
     ],
 )
 def test_player_rule_effect_text_without_native_description(

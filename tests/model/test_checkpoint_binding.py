@@ -484,6 +484,11 @@ def test_new_token_name_text_starts_from_its_old_spelling() -> None:
             ("StaticAbility::PlayersCantGainLife",),
             "Modification::CantGainLife",
         ),
+        (
+            "variant",
+            ("StaticAbility::CantLoseAndOpponentsCantWin",),
+            "Modification::CantLoseAndOpponentsCantWin",
+        ),
         ("variant", ("ProhibitedAction::CastSource",), "StaticAbility::CastOnlyIf"),
         (
             "variant",
