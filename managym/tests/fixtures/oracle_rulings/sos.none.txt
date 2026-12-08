@@ -1,4 +1,6 @@
+sos.dinas_guidance
 sos.efflorescence
+sos.flow_state
 sos.follow_the_lumarets
 sos.mathemagics
 sos.mind_roots

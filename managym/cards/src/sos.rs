@@ -39,6 +39,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         pox_plague(),
         end_of_the_hunt(),
         erode(),
+        dinas_guidance(),
+        flow_state(),
         geometers_arthropod(),
         paradox_surveyor(),
         matterbending_mage(),
@@ -4281,6 +4283,73 @@ fn erode() -> CardDefinition {
                     }],
                 },
             ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn dinas_guidance() -> CardDefinition {
+    CardDefinition {
+        key: "sos.dinas_guidance",
+        scryfall_id: "775c1e50-08a4-413f-ab0f-f1c2a79cfe94",
+        printed: PrintedCharacteristics {
+            name: "Dina's Guidance".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}{G}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: "Search your library for a creature card, reveal it, put it into your hand or graveyard, then shuffle.".into(),
+            spell_effects: vec![Effect::search_library(
+                CardPredicate::creature(),
+                1.into(),
+                vec![
+                    Effect::Reveal { what: ObjectSelector::Selected },
+                    Effect::Modal(Modes {
+                        modes: [ZoneType::Hand, ZoneType::Graveyard]
+                            .map(|zone| vec![Effect::move_to(ObjectSelector::Selected, zone)])
+                            .into(),
+                        ..Default::default()
+                    }),
+                ],
+            )],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn flow_state() -> CardDefinition {
+    let has_in_graveyard = |card_type| {
+        Condition::at_least(
+            ObjectSelector::graveyard(Actor::You, CardPredicate::card_type(card_type)).count(),
+            1,
+        )
+    };
+    let take = |count| {
+        Effect::look_at_top(
+            3,
+            CardPredicate::default(),
+            count,
+            count,
+            Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+            LibraryEnd::Bottom,
+        )
+    };
+    CardDefinition {
+        key: "sos.flow_state",
+        scryfall_id: "47d6093b-b1b6-4956-8bfd-02cce899f832",
+        printed: PrintedCharacteristics {
+            name: "Flow State".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: "Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order. If there is an instant card and a sorcery card in your graveyard, instead put two of them into your hand and the rest on the bottom of your library in any order.".into(),
+            spell_effects: vec![Effect::If {
+                condition: Condition::AllOf(vec![
+                    has_in_graveyard(CardType::Instant),
+                    has_in_graveyard(CardType::Sorcery),
+                ]),
+                then: vec![take(2)],
+                otherwise: vec![take(1)],
+            }],
             ..Default::default()
         },
         ..Default::default()

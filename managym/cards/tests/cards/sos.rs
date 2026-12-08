@@ -6669,3 +6669,142 @@ fn erode_destroys_and_controller_searches_or_fizzles_without_search() {
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     assert_eq!(library(&s, 1), before);
 }
+
+#[test]
+fn dinas_guidance_reveals_before_destination_and_shuffles_even_on_miss() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{library, offered_cards},
+        play::{choose, choose_mode, resolve_top, select_card},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = response_priority_setup(&["Dina's Guidance", "Gray Ogre", "Hill Giant"]);
+    let spell = move_to_hand(&mut s, "Dina's Guidance");
+    let before = library(&s, 0);
+    cast_card(&mut s, spell);
+    resolve_top(&mut s);
+    let offers = offered_cards(&s);
+    assert_eq!(
+        offers
+            .iter()
+            .copied()
+            .collect::<std::collections::BTreeSet<_>>(),
+        before
+            .iter()
+            .copied()
+            .filter(|&card| {
+                matches!(
+                    s.game().state[card].name.as_str(),
+                    "Gray Ogre" | "Hill Giant"
+                )
+            })
+            .collect::<std::collections::BTreeSet<_>>()
+    );
+
+    let mut miss = s.clone();
+    choose(&mut miss, |a| matches!(a, Action::Decline { .. }));
+    assert_ne!(library(&miss, 0), before);
+    assert_eq!(library(&miss, 0).len(), before.len());
+    assert_eq!(zone_of(&miss, spell), Some(ZoneType::Graveyard));
+
+    let found = offers[0];
+    let definition = s.game().state[found].definition_id;
+    let cursor = s.game().state.events.len();
+    select_card(&mut s, found);
+    assert!(
+        s.game()
+            .state
+            .events
+            .iter()
+            .skip(cursor)
+            .any(|event| matches!(
+                event,
+                managym::flow::event::GameEvent::CardRevealed {
+                    owner: PlayerId(0), definition: shown
+                } if *shown == definition
+            ))
+    );
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(library(&s, 0), before);
+    let remaining: Vec<_> = before.into_iter().filter(|&card| card != found).collect();
+
+    for (mode, destination) in [(0, ZoneType::Hand), (1, ZoneType::Graveyard)] {
+        let mut branch = s.clone();
+        branch.assert_exact_restore(|s| choose_mode(s, mode));
+        assert_eq!(zone_of(&branch, found), Some(destination));
+        assert_ne!(library(&branch, 0), remaining);
+        assert_eq!(library(&branch, 0).len(), remaining.len());
+        if destination == ZoneType::Hand {
+            assert_eq!(
+                branch.game().state.players[0].known_hand.get(&definition),
+                Some(&1)
+            );
+        }
+    }
+}
+
+#[test]
+fn flow_state_takes_two_only_with_both_types_and_orders_the_private_remainder() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::{hand, library, now, offered_cards},
+        play::{resolve_top, select_card},
+    };
+
+    for (instant, sorcery, short) in [
+        (false, false, false),
+        (true, false, false),
+        (false, true, false),
+        (true, true, false),
+        (true, true, true),
+    ] {
+        let mut s = response_priority_setup(&["Flow State", "Unsummon", "Divination"]);
+        let spell = move_to_hand(&mut s, "Flow State");
+        for (present, name) in [(instant, "Unsummon"), (sorcery, "Divination")] {
+            if present {
+                move_from_library(&mut s, 0, name, ZoneType::Graveyard);
+                move_from_library(&mut s, 0, name, ZoneType::Graveyard);
+            }
+        }
+        let top = pin_top(&mut s, &["Forest", "Plains", "Island", "Swamp"]);
+        if short {
+            limit_library(&mut s, 0, 1);
+            let last = library(&s, 0)[0];
+            cast_card(&mut s, spell);
+            resolve_top(&mut s);
+            assert_eq!(zone_of(&s, last), Some(ZoneType::Hand));
+            assert!(library(&s, 0).is_empty());
+            continue;
+        }
+
+        cast_card(&mut s, spell);
+        resolve_top(&mut s);
+
+        assert_eq!(offered_cards(&s), top[..3]);
+        select_card(&mut s, top[0]);
+        assert_eq!(offered_cards(&s), top[1..3]);
+        if instant && sorcery {
+            assert!(hand(&s, 0).is_empty(), "both picks precede the move");
+            select_card(&mut s, top[2]);
+            assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Hand));
+            assert_eq!(library(&s, 0)[0], now(&s, top[1]));
+            assert_eq!(hand(&s, 0).len(), 2);
+        } else {
+            assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+            for (first, second) in [(top[1], top[2]), (top[2], top[1])] {
+                let mut branch = s.clone();
+                select_card(&mut branch, first);
+                assert_eq!(
+                    &library(&branch, 0)[..2],
+                    &[now(&branch, second), now(&branch, first)]
+                );
+            }
+            select_card(&mut s, top[2]);
+            assert_eq!(hand(&s, 0).len(), 1);
+        }
+        assert!(s.game().state.players[0].known_hand.is_empty());
+        assert_eq!(library(&s, 0).last(), Some(&top[3]));
+    }
+}
