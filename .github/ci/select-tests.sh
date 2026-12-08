@@ -14,10 +14,10 @@ select_path() {
         select_jobs python_unit ;;
       .github/ci/*|.github/workflows/ci.yml|pyproject.toml|uv.lock|managym/Cargo.toml|managym/Cargo.lock|managym/*/Cargo.toml|managym/pyproject.toml)
         all ;;
-      .github/workflows/manabot-integration.yml) select_jobs integration ;;
-      .github/workflows/academy-integration.yml) select_jobs academy_integration ;;
+      .github/workflows/manabot-integration.yml) select_jobs python_unit integration ;;
+      .github/workflows/academy-integration.yml) select_jobs python_unit academy_integration ;;
       .github/workflows/engine-budget.yml) select_jobs python_unit engine_budget ;;
-      .github/workflows/stress-states-nightly.yml|.github/workflows/ability-coverage-nightly.yml)
+      .github/workflows/stress-states-nightly.yml|.github/workflows/ability-coverage-nightly.yml|.github/workflows/macos-nightly.yml|.github/workflows/baseline.yml)
         select_jobs python_unit ;;
       managym/examples/bench_footprint.rs|managym/examples/bench_states.rs|managym/examples/bench_states/*)
         select_jobs rust ;;
