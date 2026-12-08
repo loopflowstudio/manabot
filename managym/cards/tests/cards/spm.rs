@@ -4864,3 +4864,42 @@ fn hide_on_the_ceiling_with_two_targets_exiles_and_returns_both() {
     assert_eq!(named(&s, "Gray Ogre"), 1);
     assert_eq!(named(&s, "Craw Wurm"), 1);
 }
+
+/// Noir's trigger needs the creature to attack alone: with two attackers it
+/// never goes on the stack, so no counter and no surveil.
+#[test]
+fn spider_man_noir_does_not_trigger_with_several_attackers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::counters_of,
+        play::{attack_with_group, settle},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+    let mut s = five_color_setup(&["Spider-Man Noir", "Gray Ogre"]);
+    let noir = s.force_permanent_on_battlefield(0, "Spider-Man Noir");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, noir);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[noir, ogre]);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(counters_of(&s, noir, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// With no creature to target, Heroes' Hangout does not offer Patrol Night.
+#[test]
+fn heroes_hangout_patrol_night_is_not_offered_without_creatures() {
+    use crate::support::play::cast;
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let mut s = five_color_unfunded_setup(&["Heroes' Hangout"]);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Heroes' Hangout");
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseMode { mode: 1, .. })));
+    }
+}
