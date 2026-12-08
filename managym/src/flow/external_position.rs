@@ -1294,6 +1294,7 @@ impl Game {
                         chosen_modes: announced.modes.clone(),
                         spent: Default::default(),
                         extra_entry_counters: None,
+                        sneak_defender: None,
                     })
                 }
                 StackKind::Ability => {

@@ -690,7 +690,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 65] = [
+pub const MODIFICATION_NAMES: [&str; 72] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -756,6 +756,13 @@ pub const MODIFICATION_NAMES: [&str; 65] = [
     Restriction::BlocksEachCombat.name(),
     Restriction::CantAttackAlone.name(),
     Restriction::CantAttack.name(),
+    "SpellCost",
+    "NextSpellFree",
+    "Legendary",
+    "CombatRule",
+    "CantBeBlockedBy",
+    Restriction::CantAttackYou.name(),
+    Restriction::CantBlockYourCreatures.name(),
 ];
 
 impl ContinuousEffectData {
@@ -915,6 +922,7 @@ impl ContinuousEffectData {
             | Modification::BecomeCreature
             | Modification::AllCreatureTypes
             | Modification::Nonlegendary
+            | Modification::Legendary
             | Modification::LoseAllAbilities
             | Modification::Saddled
             | Modification::Prepared
@@ -922,6 +930,10 @@ impl ContinuousEffectData {
             | Modification::ExileIfWouldLeave
             | Modification::AdditionalLandPlay
             | Modification::NextCreatureCastFlash
+            | Modification::SpellCost(_)
+            | Modification::NextSpellFree(_)
+            | Modification::CombatRule(_)
+            | Modification::CantBeBlockedBy(_)
             | Modification::SkipsCombatPhasesNextTurn
             | Modification::LifeTotalCantChange
             | Modification::CantActivatePowerUp
