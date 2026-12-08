@@ -6191,3 +6191,116 @@ fn visionarys_dance_casts_for_two_tokens_or_discards_for_a_private_pick() {
     assert_eq!(zone_of(&s, other), Some(ZoneType::Graveyard));
     assert!(!s.game().state.players[0].known_hand.contains_key(&def));
 }
+
+#[test]
+fn borrowed_knowledge_mode_one_fizzles_and_mode_two_draws_discarded_count() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::hand,
+        play::{choose_mode, resolve_top},
+    };
+
+    let mut s =
+        response_priority_setup(&["Borrowed Knowledge", "Crystal Barricade", "Necrodominance"]);
+    s.game_mut().skip_trivial = false;
+    let spell = move_to_hand(&mut s, "Borrowed Knowledge");
+    let discarded = move_to_hand(&mut s, "Mountain");
+    for name in ["Plains", "Island"] {
+        move_from_library(&mut s, 1, name, ZoneType::Hand);
+    }
+    let draws = pin_top(&mut s, &["Forest", "Swamp"]);
+    cast_card(&mut s, spell);
+
+    let mut opponent_count = s.clone();
+    choose_mode(&mut opponent_count, 0);
+    assert!(opponent_count.choose_target(Target::Player(PlayerId(1))));
+    let mut illegal = opponent_count.clone();
+    illegal.force_permanent_on_battlefield(1, "Crystal Barricade");
+    resolve_top(&mut illegal);
+    assert_eq!(hand(&illegal, 0), [discarded]);
+    assert_eq!(zone_of(&illegal, draws[0]), Some(ZoneType::Library));
+
+    resolve_top(&mut opponent_count);
+    assert_eq!(
+        zone_of(&opponent_count, discarded),
+        Some(ZoneType::Graveyard)
+    );
+    assert_eq!(hand(&opponent_count, 0).len(), 2);
+    assert!(
+        draws
+            .iter()
+            .all(|&id| zone_of(&opponent_count, id) == Some(ZoneType::Hand))
+    );
+
+    s.force_permanent_on_battlefield(0, "Necrodominance");
+    choose_mode(&mut s, 1);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, discarded), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, draws[0]), Some(ZoneType::Hand));
+    assert_eq!(hand(&s, 0).len(), 1);
+}
+
+#[test]
+fn steal_the_show_target_selects_discards_and_draws_only_that_many() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{hand, library},
+        play::{choose, resolve_top, selection_command},
+    };
+
+    let mut s = response_priority_setup(&["Steal the Show", "Necrodominance", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Necrodominance");
+    let spell = move_to_hand(&mut s, "Steal the Show");
+    let discarded = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Hand);
+    let kept = move_from_library(&mut s, 1, "Forest", ZoneType::Hand);
+    let before = library(&s, 1);
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+
+    let mut zero = s.clone();
+    choose(&mut zero, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(library(&zero, 1), before);
+    assert_eq!(hand(&zero, 1).len(), 2);
+
+    let command = selection_command(&s, discarded);
+    s.assert_exact_restore(|s| {
+        s.game_mut().execute_semantic_command(&command).unwrap();
+    });
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(zone_of(&s, discarded), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, kept), Some(ZoneType::Hand));
+    assert_eq!(library(&s, 1), before[..before.len() - 1]);
+    assert_eq!(hand(&s, 1).len(), 2);
+    assert!(hand(&s, 0).is_empty());
+}
+
+#[test]
+fn steal_the_show_both_modes_count_a_spell_discarded_to_your_graveyard() {
+    use crate::support::{
+        game::move_to_hand,
+        play::{choose_mode, resolve_top, select_card},
+    };
+
+    let mut s =
+        response_priority_setup(&["Steal the Show", "Lightning Bolt", "Unsummon", "Hill Giant"]);
+    s.game_mut().skip_trivial = false;
+    let target = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let spell = move_to_hand(&mut s, "Steal the Show");
+    let discarded = move_to_hand(&mut s, "Lightning Bolt");
+    let kept = move_to_hand(&mut s, "Forest");
+    move_from_library(&mut s, 0, "Unsummon", ZoneType::Graveyard);
+    move_from_library(&mut s, 0, "Island", ZoneType::Graveyard);
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert!(s.choose_target(Target::Permanent(target)));
+    resolve_top(&mut s);
+    select_card(&mut s, discarded);
+    crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(zone_of(&s, discarded), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, kept), Some(ZoneType::Hand));
+    assert_eq!(permanent(&s, target).damage, 2);
+}

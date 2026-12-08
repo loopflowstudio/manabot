@@ -31,6 +31,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         embrace_the_paradox(),
         stress_dream(),
         visionarys_dance(),
+        borrowed_knowledge(),
+        steal_the_show(),
         geometers_arthropod(),
         paradox_surveyor(),
         matterbending_mage(),
@@ -3946,6 +3948,90 @@ fn visionarys_dance() -> CardDefinition {
                 )],
                 ..Default::default()
             }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn borrowed_knowledge() -> CardDefinition {
+    let discard = Effect::DiscardHand {
+        who: PlayerSelector::You,
+    };
+    CardDefinition {
+        key: "sos.borrowed_knowledge",
+        scryfall_id: "a3226e14-554d-47c9-b8b6-dfeb53cc41ba",
+        printed: PrintedCharacteristics {
+            name: "Borrowed Knowledge".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}{W}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: "Choose one —\n• Discard your hand, then draw cards equal to the number of cards in target opponent's hand.\n• Discard your hand, then draw cards equal to the number of cards discarded this way.".into(),
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::opponent()),
+                    effects: vec![
+                        discard.clone(),
+                        Effect::draw_cards(EffectValue::player(
+                            PlayerSelector::TargetClause(0),
+                            PlayerQuantity::CardsInHand,
+                        )),
+                    ],
+                }],
+                vec![discard, Effect::draw_cards(ObjectSelector::CardsThisWay.count())],
+            ])],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn steal_the_show() -> CardDefinition {
+    let damage_target = TargetSpec::permanent(CardPredicate {
+        card_types_any: vec![CardType::Creature, CardType::Planeswalker],
+        ..Default::default()
+    });
+    CardDefinition {
+        key: "sos.steal_the_show",
+        scryfall_id: "7ac6649f-980e-4404-9c05-458c30578ecc",
+        printed: PrintedCharacteristics {
+            name: "Steal the Show".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: "Choose one or both —\n• Target player discards any number of cards, then draws that many cards.\n• Steal the Show deals damage equal to the number of instant and sorcery cards in your graveyard to target creature or planeswalker.".into(),
+            spell_effects: vec![Effect::Modal(Modes {
+                min: 1,
+                up_to: Some(2.into()),
+                modes: vec![
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(TargetSpec::player()),
+                        effects: vec![Effect::ForPlayer {
+                            player: PlayerSelector::TargetClause(0),
+                            effects: vec![Effect::select_cards(
+                                ObjectSelector::Zone(ZoneType::Hand),
+                                CardPredicate::default(),
+                                0,
+                                EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand),
+                                vec![
+                                    Effect::Discard {
+                                        what: ObjectSelector::Selected,
+                                        count: ObjectSelector::Selected.count(),
+                                    },
+                                    Effect::draw_cards(ObjectSelector::CardsThisWay.count()),
+                                ],
+                                vec![],
+                            )],
+                        }],
+                    }],
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(damage_target.clone()),
+                        effects: vec![Effect::deal_damage(
+                            ObjectSelector::graveyard(Actor::You, CardPredicate::instant_or_sorcery()).count(),
+                            ObjectSelector::Target(damage_target),
+                        )],
+                    }],
+                ],
+                ..Default::default()
+            })],
             ..Default::default()
         },
         ..Default::default()
