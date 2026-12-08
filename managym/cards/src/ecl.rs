@@ -52,6 +52,16 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         mudbutton_cursetosser(),
         lys_alana_dignitary(),
         soulbright_seeker(),
+        changeling_wayfinder(),
+        chitinous_graspling(),
+        chomping_changeling(),
+        feisty_spikeling(),
+        flock_impostor(),
+        mischievous_sneakling(),
+        rooftop_percher(),
+        firdoch_core(),
+        clachan_festival(),
+        morcants_eyes(),
     ]
 }
 
@@ -1078,6 +1088,233 @@ fn soulbright_seeker() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// A Shapeshifter creature with changeling and the given extra printed parts.
+fn changeling_creature(
+    (key, id, name): (&'static str, &'static str, &str),
+    cost: &str,
+    (power, toughness): (i32, i32),
+    extra_keywords: &[Keyword],
+    abilities: Vec<Ability>,
+    text: &str,
+) -> CardDefinition {
+    let mut keywords = vec![Keyword::Changeling];
+    keywords.extend_from_slice(extra_keywords);
+    CardDefinition {
+        key,
+        scryfall_id: id.into(),
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            mana_cost: Some(ManaCost::parse(cost)),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Shapeshifter".into()],
+            power: Some(power),
+            toughness: Some(toughness),
+            keywords: Keywords::of(&keywords),
+            abilities,
+            text_box: format!("Changeling (This card is every creature type.){text}").into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn changeling_wayfinder() -> CardDefinition {
+    changeling_creature(
+        ("ecl.changeling_wayfinder", "6c6061aa-a4da-4115-85b6-d0aa22f2386c", "Changeling Wayfinder"),
+        "{3}",
+        (1, 2),
+        &[],
+        vec![Ability::enters(vec![Effect::search_library(
+            CardPredicate::basic_land(),
+            1.into(),
+            vec![Effect::return_to_hand(ObjectSelector::Selected)],
+        )])],
+        "\nWhen this creature enters, you may search your library for a basic land card, reveal it, put it into your hand, then shuffle.",
+    )
+}
+
+fn chitinous_graspling() -> CardDefinition {
+    changeling_creature(
+        ("ecl.chitinous_graspling", "a9767360-d536-4902-9d2d-1f3474ce89d6", "Chitinous Graspling"),
+        "{3}{G/U}",
+        (3, 4),
+        &[Keyword::Reach],
+        vec![],
+        "\nReach",
+    )
+}
+
+fn chomping_changeling() -> CardDefinition {
+    let target = TargetSpec::permanent(CardPredicate {
+        card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+        ..Default::default()
+    });
+    changeling_creature(
+        ("ecl.chomping_changeling", "e187dcc6-19ad-4cf6-94b4-daf07f5144e5", "Chomping Changeling"),
+        "{2}{G}",
+        (1, 2),
+        &[],
+        vec![Ability::enters(vec![Effect::TargetClause {
+            requirement: TargetRequirement::up_to(1, target.clone()),
+            effects: vec![Effect::destroy(ObjectSelector::Target(target))],
+        }])],
+        "\nWhen this creature enters, destroy up to one target artifact or enchantment.",
+    )
+}
+
+fn feisty_spikeling() -> CardDefinition {
+    let mut card = changeling_creature(
+        ("ecl.feisty_spikeling", "f69f3a27-ecda-4d27-82fe-612ed57dbb28", "Feisty Spikeling"),
+        "{1}{R/W}",
+        (2, 1),
+        &[],
+        vec![],
+        "\nDuring your turn, this creature has first strike.",
+    );
+    card.printed.statics.push(StaticAbility::continuous(
+        StaticScope::This,
+        Some(Condition::YourTurn),
+        vec![Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike]))],
+    ));
+    card
+}
+
+fn flock_impostor() -> CardDefinition {
+    let target = TargetSpec::creature_you_control();
+    changeling_creature(
+        ("ecl.flock_impostor", "d32d0336-5140-41f9-bc67-f3d743b9231d", "Flock Impostor"),
+        "{2}{W}",
+        (2, 2),
+        &[Keyword::Flash, Keyword::Flying],
+        vec![Ability::enters(vec![Effect::TargetClause {
+            requirement: TargetRequirement {
+                another: true,
+                ..TargetRequirement::up_to(1, target.clone())
+            },
+            effects: vec![Effect::return_to_hand(ObjectSelector::Target(target))],
+        }])],
+        "\nFlash\nFlying\nWhen this creature enters, return up to one other target creature you control to its owner's hand.",
+    )
+}
+
+fn mischievous_sneakling() -> CardDefinition {
+    changeling_creature(
+        ("ecl.mischievous_sneakling", "3b66fa00-2fa6-4060-9e7f-8e3fde6deb73", "Mischievous Sneakling"),
+        "{1}{U/B}",
+        (2, 2),
+        &[Keyword::Flash],
+        vec![],
+        "\nFlash",
+    )
+}
+
+fn rooftop_percher() -> CardDefinition {
+    let cards = TargetSpec::graveyard_card(CardPredicate::default());
+    changeling_creature(
+        ("ecl.rooftop_percher", "2d89595c-1542-41fe-8d23-997522922698", "Rooftop Percher"),
+        "{5}",
+        (3, 3),
+        &[Keyword::Flying],
+        vec![Ability::enters(vec![
+            Effect::TargetClause {
+                requirement: TargetRequirement::up_to(2, cards.clone()),
+                effects: vec![Effect::exile(ObjectSelector::Targets(cards))],
+            },
+            Effect::gain_life(3),
+        ])],
+        "\nFlying\nWhen this creature enters, exile up to two target cards from graveyards. You gain 3 life.",
+    )
+}
+
+fn firdoch_core() -> CardDefinition {
+    let animate = |modification| Effect::until_end_of_turn(ObjectSelector::This, modification);
+    CardDefinition {
+        key: "ecl.firdoch_core",
+        scryfall_id: "8e45cd37-bf97-4742-978d-96f96ed653cd",
+        printed: PrintedCharacteristics {
+            name: "Firdoch Core".into(),
+            mana_cost: Some(ManaCost::parse("{3}")),
+            types: CardTypes::new([CardType::Kindred, CardType::Artifact]),
+            subtypes: vec!["Shapeshifter".into()],
+            keywords: Keywords::of(&[Keyword::Changeling]),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::mana_choice(["W", "U", "B", "R", "G"].map(Mana::parse))],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{4}"),
+                    effects: vec![
+                        animate(Modification::AddTypes(vec![CardType::Creature])),
+                        animate(Modification::base_pt(Some(4), Some(4))),
+                    ],
+                    ..Default::default()
+                },
+            ],
+            text_box: "Changeling (This card is every creature type.)\n{T}: Add one mana of any color.\n{4}: This artifact becomes a 4/4 artifact creature until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn clachan_festival() -> CardDefinition {
+    CardDefinition {
+        key: "ecl.clachan_festival",
+        scryfall_id: "324b5234-ffbf-4801-a475-8f693679ae2f",
+        printed: PrintedCharacteristics {
+            name: "Clachan Festival".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Kindred, CardType::Enchantment]),
+            subtypes: vec!["Kithkin".into()],
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.kithkin_1_1_gw",
+                2,
+            )])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{4}{W}"),
+                effects: vec![Effect::create_tokens("token.kithkin_1_1_gw", 1)],
+                ..Default::default()
+            }],
+            text_box: "When this enchantment enters, create two 1/1 green and white Kithkin creature tokens.\n{4}{W}: Create a 1/1 green and white Kithkin creature token.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn morcants_eyes() -> CardDefinition {
+    CardDefinition {
+        key: "ecl.morcants_eyes",
+        scryfall_id: "a730b254-ff7c-4f89-a559-b44ad7fd6c6c",
+        printed: PrintedCharacteristics {
+            name: "Morcant's Eyes".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Kindred, CardType::Enchantment]),
+            subtypes: vec!["Elf".into()],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                intervening_if: None,
+                program: vec![Effect::surveil(1)].into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{4}{G}{G}"),
+                costs: vec![PaymentCost::source(How::Sacrificed)],
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![Effect::create_tokens(
+                    "token.elf_2_2_bg",
+                    ObjectSelector::graveyard(Actor::You, CardPredicate::subtype("Elf")).count(),
+                )],
+                ..Default::default()
+            }],
+            text_box: "At the beginning of your upkeep, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{4}{G}{G}, Sacrifice this enchantment: Create X 2/2 black and green Elf creature tokens, where X is the number of Elf cards in your graveyard. Activate only as a sorcery.".into(),
             ..Default::default()
         },
         ..Default::default()

@@ -244,3 +244,54 @@ fn austere_command_creature_freed_by_an_earlier_bullet_meets_a_later_one() {
     assert_eq!(zone_of(&s, dragon), Some(ZoneType::Graveyard));
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
+
+/// Nameless Inversion (CR 205.1a, 613.1d): +3/-3 and no creature types, though
+/// the target stays a Changeling card with its keyword.
+#[test]
+fn nameless_inversion_strips_creature_types_but_keeps_changeling() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, resolve_everything, spend_colorless},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+
+    let mut s = five_color_unfunded_setup(&["Nameless Inversion", "Chitinous Graspling"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let graspling = s.force_permanent_on_battlefield(1, "Chitinous Graspling");
+    assert!(s.game().characteristics(graspling).has_subtype("Elf"));
+    let spell = force_new_card_in_hand(&mut s, 0, "Nameless Inversion");
+    s.set_player_mana_pool(0, "BB");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(graspling)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let c = s.game().characteristics(graspling);
+    assert_eq!((c.power, c.toughness), (6, 1));
+    assert!(!c.has_subtype("Elf"), "all creature types are lost");
+    assert!(c.has_all_creature_types() || c.keywords.has(managym::state::card::Keyword::Changeling));
+}
+
+/// Crib Swap exiles the creature and its controller receives the changeling token.
+#[test]
+fn crib_swap_exiles_and_gives_the_controller_a_changeling_token() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, resolve_everything, spend_colorless},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+
+    let mut s = five_color_unfunded_setup(&["Crib Swap", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let spell = force_new_card_in_hand(&mut s, 0, "Crib Swap");
+    s.set_player_mana_pool(0, "WWW");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+    assert!(s.battlefield_permanents_named(0, "Shapeshifter Token").is_empty());
+    let tokens = s.battlefield_permanents_named(1, "Shapeshifter Token");
+    assert_eq!(tokens.len(), 1);
+    assert!(s.game().characteristics(tokens[0]).has_subtype("Elf"));
+}

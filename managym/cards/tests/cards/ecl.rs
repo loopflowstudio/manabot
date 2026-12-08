@@ -858,3 +858,30 @@ fn lys_alana_dignitary_needs_an_elf_card_in_the_graveyard() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, growth), "the GG mana ability is live");
 }
+
+/// Morcant's Eyes counts itself: it is in the graveyard once its cost is paid.
+#[test]
+fn morcants_eyes_counts_itself_among_elf_cards_in_the_graveyard() {
+    let mut s = five_color_unfunded_setup(&["Morcant's Eyes"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let eyes = s.force_permanent_on_battlefield(0, "Morcant's Eyes");
+    s.set_player_mana_pool(0, "GGGGGG");
+    activate(&mut s, eyes, 0);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Elf Token").len(), 1);
+}
+
+/// Firdoch Core becomes a 4/4 artifact creature until end of turn.
+#[test]
+fn firdoch_core_animates_into_a_four_four() {
+    let mut s = five_color_unfunded_setup(&["Firdoch Core"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let core = s.force_permanent_on_battlefield(0, "Firdoch Core");
+    s.set_player_mana_pool(0, "4");
+    activate(&mut s, core, 1);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let c = s.game().characteristics(core);
+    assert_eq!((c.power, c.toughness), (4, 4));
+}
