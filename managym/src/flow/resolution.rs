@@ -3600,17 +3600,17 @@ impl Game {
                 linked,
             } => {
                 let players: Vec<_> = self.selected_players(player, frame).collect();
-                let (mut found, mut passed) = (None, Vec::new());
+                let (mut found, mut exiled) = (None, Vec::new());
                 for player in players {
-                    let (exiled, hit) = self.exile_until(player, |game, top| {
+                    let (cards, hit) = self.exile_until(player, |game, top| {
                         game.object_matches_predicate(top, predicate, Asker::Frame(frame))
                     });
-                    passed.extend(exiled);
+                    exiled.extend(cards);
                     found = hit;
                 }
                 let link_source = linked.then(|| self.linked_ability_source(frame)).flatten();
                 if let Some(source) = link_source {
-                    for object in passed.iter().copied().chain(found) {
+                    for &object in &exiled {
                         self.state
                             .exile_links
                             .push(crate::flow::trigger::ExileLink {
@@ -3621,10 +3621,10 @@ impl Game {
                             });
                     }
                 }
-                if let Some(hit) = found {
-                    passed.retain(|&object| object != hit);
+                if found.is_some() {
+                    exiled.pop();
                 }
-                frame.select_scope(found.into_iter().collect(), passed, None, effects.clone());
+                frame.select_scope(found.into_iter().collect(), exiled, None, effects.clone());
                 None
             }
             Effect::RevealHandDiscardChosen {
@@ -5121,7 +5121,7 @@ impl Game {
     }
 
     /// Exile cards from the top of `player`'s library until one satisfies
-    /// `hit`. Returns every card exiled, in order, and the hit.
+    /// `hit`. The returned list includes the matching card as its last entry.
     fn exile_until(
         &mut self,
         player: PlayerId,

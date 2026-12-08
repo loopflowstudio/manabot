@@ -4087,14 +4087,7 @@ fn great_gilded_boat() -> CardDefinition {
                 intervening_if: None,
                 program: recruit().into(),
             }],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::crew(2)],
-                effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::This,
-                    Modification::BecomeCreature,
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(2)],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -4765,7 +4758,7 @@ fn the_great_goblin() -> CardDefinition {
             abilities: vec![
                 Ability::Triggered {
                     condition: TriggerCondition::PutsCountersOn {
- players: false,
+                        players: false,
                         who: Actor::You,
                         kind: None,
                         subject: TriggerSubject::you_control(goblin_orc_or_army()),

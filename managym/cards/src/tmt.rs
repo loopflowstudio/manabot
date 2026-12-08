@@ -5640,17 +5640,6 @@ fn renet_temporal_apprentice() -> CardDefinition {
     ))
 }
 
-fn crew_ability(power: i32) -> ActivatedAbilityDefinition {
-    ActivatedAbilityDefinition {
-        costs: vec![PaymentCost::crew(power)],
-        effects: vec![Effect::until_end_of_turn(
-            ObjectSelector::This,
-            Modification::BecomeCreature,
-        )],
-        ..Default::default()
-    }
-}
-
 fn turtle_blimp() -> CardDefinition {
     noncreature_card(
         "tmt.turtle_blimp",
@@ -5665,7 +5654,7 @@ fn turtle_blimp() -> CardDefinition {
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::enters(vec![Effect::create_tokens("token.mutant_2_2_r", 1)])],
-            activated_abilities: vec![crew_ability(2)],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(2)],
             ..Default::default()
         },
     )
@@ -5760,7 +5749,7 @@ fn turtle_van() -> CardDefinition {
                 ]
                 .into(),
             }],
-            activated_abilities: vec![crew_ability(1)],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(1)],
             ..Default::default()
         },
     )
@@ -5906,7 +5895,7 @@ fn mikey_and_leo_chaos_and_order() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::OnceEachTurn {
                     condition: Box::new(TriggerCondition::PutsCountersOn {
- players: false,
+                        players: false,
                         who: Actor::You,
                         kind: None,
                         subject: TriggerSubject::you_control(CardPredicate::creature()),

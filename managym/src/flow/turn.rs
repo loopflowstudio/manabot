@@ -964,16 +964,12 @@ impl TurnState {
                 return (phase as usize, step as usize);
             }
         }
-        // Combats added during a combat follow it directly (CR 500.8), so
-        // they run before the main phase the current combat is anchored to.
-        if kind == StepKind::EndOfCombat
-            && self.combat_followed_by_main
-            && !self.additional_combats.last().is_some_and(|c| !c.followed_by_main)
-        {
-            return (PhaseKind::PostcombatMain as usize, 0);
-        }
         let repeats = match kind {
-            StepKind::EndOfCombat => !self.additional_combats.is_empty(),
+            // A combat added during combat runs immediately. A queued
+            // combat/main pair waits for the current pair's main (CR 500.8).
+            StepKind::EndOfCombat => self.additional_combats.last().is_some_and(|next| {
+                !(self.combat_followed_by_main && next.followed_by_main)
+            }),
             StepKind::End => self.additional_end_steps > 0,
             _ => false,
         };
@@ -994,31 +990,28 @@ impl TurnState {
         (self.current_phase, self.current_step) = self.next_step_position();
         let started = self.current_step_kind();
         if matches!(ended, StepKind::Main | StepKind::PostcombatMain) {
-            if started == StepKind::BeginningOfCombat
-                && self
-                    .additional_combats
-                    .last()
-                    .is_some_and(|combat| combat.followed_by_main)
+            if let Some(combat) = self
+                .additional_combats
+                .pop_if(|combat| combat.followed_by_main)
             {
                 let resume = position_after(from.0, from.1);
-                self.extra_main_resume.get_or_insert((resume.0 as u8, resume.1 as u8));
-                let combat = self.additional_combats.pop();
+                self.extra_main_resume
+                    .get_or_insert((resume.0 as u8, resume.1 as u8));
                 self.combat_followed_by_main = true;
-                self.combat_attackers = combat.and_then(|c| c.attackers.map(Box::new));
+                self.combat_attackers = combat.attackers.map(Box::new);
             } else {
                 self.extra_main_resume = None;
             }
-        } else if ended == StepKind::EndOfCombat
-            && self.combat_followed_by_main
-            && !self.additional_combats.last().is_some_and(|c| !c.followed_by_main)
-        {
-            self.combat_followed_by_main = false;
-            self.combat_attackers = None;
         } else if ended == StepKind::EndOfCombat {
-            self.combat_attackers = self
-                .additional_combats
-                .pop()
-                .and_then(|combat| combat.attackers.map(Box::new));
+            if started == StepKind::BeginningOfCombat {
+                self.combat_attackers = self
+                    .additional_combats
+                    .pop()
+                    .and_then(|combat| combat.attackers.map(Box::new));
+            } else {
+                self.combat_followed_by_main = false;
+                self.combat_attackers = None;
+            }
         } else if ended == StepKind::End && started == StepKind::End {
             self.additional_end_steps -= 1;
         }
@@ -1066,24 +1059,18 @@ impl TurnState {
     /// the player after the last ordinary turn (CR 500.7).
     fn next_turn_player(&mut self, skips: &impl Fn(PlayerId) -> bool) -> PlayerId {
         let after_this = PlayerId((self.active_player.0 + 1) % 2);
-        while self
-            .extra_turns
-            .last()
-            .is_some_and(|turn| skips(turn.player))
-        {
-            self.extra_turns.pop();
-        }
-        match self.extra_turns.pop() {
-            Some(turn) => {
-                self.resume_with.get_or_insert(after_this);
-                let player = turn.player;
-                if !turn.during.is_empty() {
-                    self.beginning = Some(Box::new(turn));
-                }
-                player
+        while let Some(turn) = self.extra_turns.pop() {
+            let player = turn.player;
+            if skips(player) {
+                continue;
             }
-            None => self.resume_with.take().unwrap_or(after_this),
+            self.resume_with.get_or_insert(after_this);
+            if !turn.during.is_empty() {
+                self.beginning = Some(Box::new(turn));
+            }
+            return player;
         }
+        self.resume_with.take().unwrap_or(after_this)
     }
 }
 

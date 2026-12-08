@@ -5273,6 +5273,18 @@ fn krang_and_shredder_casts_a_card_it_exiled_free_after_a_departure() {
             2,
             "through the first nonland"
         );
+        let state = &s.game().state;
+        for object in state.zones.zone_objects(ZoneType::Exile, PlayerId(1)).iter() {
+            assert_eq!(
+                state
+                    .exile_links
+                    .iter()
+                    .filter(|link| link.exiled_object == *object)
+                    .count(),
+                1,
+                "one link per exiled card"
+            );
+        }
         if left {
             let object = s.game().state.permanents[land].as_ref().unwrap().object;
             move_card(&mut s, object, ZoneType::Graveyard);

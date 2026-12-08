@@ -1470,6 +1470,18 @@ impl ActivatedAbilityDefinition {
             || self.loyalty_cost().is_some()
     }
 
+    /// Crew N (CR 702.122a).
+    pub fn crew(power: i32) -> Self {
+        Self {
+            costs: vec![PaymentCost::crew(power)],
+            effects: vec![Effect::until_end_of_turn(
+                ObjectSelector::This,
+                crate::effect::Modification::BecomeCreature,
+            )],
+            ..Default::default()
+        }
+    }
+
     /// Equip attaches the Equipment to a creature its controller controls (CR 702.6).
     pub fn equip(mana_cost: ManaCost) -> Self {
         Self {

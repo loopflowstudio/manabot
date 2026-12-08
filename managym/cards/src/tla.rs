@@ -2809,7 +2809,7 @@ fn earth_kingdom_general() -> CardDefinition {
                 }]),
                 Ability::Triggered {
                     condition: TriggerCondition::PutsCountersOn {
- players: false,
+                        players: false,
                         who: Actor::You,
                         kind: Some(CounterKind::PlusOnePlusOne),
                         subject: TriggerSubject::any(CardPredicate::creature()),
@@ -3762,14 +3762,7 @@ fn fire_nation_warship() -> CardDefinition {
                 condition: TriggerCondition::dies(TriggerSubject::This),
                 program: vec![Effect::create_tokens("token.clue", 1)].into(),
             }],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::crew(2)],
-                effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::This,
-                    Modification::BecomeCreature,
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(2)],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -6930,14 +6923,7 @@ fn phoenix_fleet_airship() -> CardDefinition {
                     8,
                 )),
             })],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::crew(1)],
-                effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::This,
-                    Modification::BecomeCreature,
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(1)],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8864,14 +8850,7 @@ fn the_fire_nation_drill() -> CardDefinition {
                     )],
                     ..Default::default()
                 },
-                ActivatedAbilityDefinition {
-                    costs: vec![PaymentCost::crew(2)],
-                    effects: vec![Effect::until_end_of_turn(
-                        ObjectSelector::This,
-                        Modification::BecomeCreature,
-                    )],
-                    ..Default::default()
-                },
+                ActivatedAbilityDefinition::crew(2),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -9822,14 +9801,7 @@ fn tundra_tank() -> CardDefinition {
                     Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
                 )]),
             ],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::crew(1)],
-                effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::This,
-                    Modification::BecomeCreature,
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(1)],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -10307,14 +10279,7 @@ fn war_balloon() -> CardDefinition {
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Flying]),
             activated_abilities: vec![
-                ActivatedAbilityDefinition {
-                    costs: vec![PaymentCost::crew(3)],
-                    effects: vec![Effect::until_end_of_turn(
-                        ObjectSelector::This,
-                        Modification::BecomeCreature,
-                    )],
-                    ..Default::default()
-                },
+                ActivatedAbilityDefinition::crew(3),
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{1}"),
                     effects: vec![Effect::put_counters(

@@ -489,7 +489,7 @@ fn dependable_quinjet() -> CardDefinition {
                     effects: vec![Effect::any_color_mana()],
                     ..Default::default()
                 },
-                crew_ability(4),
+                ActivatedAbilityDefinition::crew(4),
             ],
             text_box: "Flying\n{T}: Add one mana of any color.\nCrew 4 (Tap any number of creatures you control with total power 4 or more: This Vehicle becomes an artifact creature until end of turn.)".into(),
             ..Default::default()
@@ -514,21 +514,10 @@ fn shield_helicarrier() -> CardDefinition {
                 "token.soldier_1_1_w",
                 2,
             )])],
-            activated_abilities: vec![crew_ability(6)],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(6)],
             text_box: "Flying\nWhen this Vehicle enters, create two 1/1 white Soldier creature tokens.\nCrew 6 (Tap any number of creatures you control with total power 6 or more: This Vehicle becomes an artifact creature until end of turn.)".into(),
             ..Default::default()
         },
-        ..Default::default()
-    }
-}
-
-fn crew_ability(power: i32) -> ActivatedAbilityDefinition {
-    ActivatedAbilityDefinition {
-        costs: vec![PaymentCost::crew(power)],
-        effects: vec![Effect::until_end_of_turn(
-            ObjectSelector::This,
-            Modification::BecomeCreature,
-        )],
         ..Default::default()
     }
 }
@@ -4170,7 +4159,7 @@ fn invisible_woman_sue_storm() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Lifelink]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::PutsCountersOn {
- players: false,
+                    players: false,
                     who: Actor::You,
                     kind: Some(CounterKind::PlusOnePlusOne),
                     subject: TriggerSubject::another_you_control(hero()),
@@ -5308,7 +5297,7 @@ fn ant_man_colony_commander() -> CardDefinition {
                 trigger(
                     TriggerCondition::OnceEachTurn {
                         condition: Box::new(TriggerCondition::PutsCountersOn {
- players: false,
+                            players: false,
                             who: Actor::You,
                             kind: Some(CounterKind::PlusOnePlusOne),
                             subject: TriggerSubject::any(CardPredicate::creature()),
@@ -6345,7 +6334,7 @@ fn knight_of_wundagore() -> CardDefinition {
             abilities: vec![trigger(
                 TriggerCondition::OnceEachTurn {
                     condition: Box::new(TriggerCondition::PutsCountersOn {
- players: false,
+                        players: false,
                         who: Actor::You,
                         kind: Some(CounterKind::PlusOnePlusOne),
                         subject: TriggerSubject::another(CardPredicate::creature()),
@@ -7584,7 +7573,7 @@ fn shield_flying_car() -> CardDefinition {
                     ),
                 ],
             }])],
-            activated_abilities: vec![crew_ability(1)],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(1)],
             text_box: "Flash\nFlying\nWhen this Vehicle enters, exile up to one target creature you control. Return that card to the battlefield under its owner's control at the beginning of the next end step.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)".into(),
             ..Default::default()
         },

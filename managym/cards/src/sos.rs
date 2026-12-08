@@ -2026,7 +2026,7 @@ fn berta_wise_extrapolator() -> CardDefinition {
                 increment(),
                 Ability::Triggered {
                     condition: TriggerCondition::PutsCountersOn {
- players: false,
+                        players: false,
                         who: Actor::AnyPlayer,
                         kind: Some(CounterKind::PlusOnePlusOne),
                         subject: TriggerSubject::This,
@@ -2156,7 +2156,7 @@ fn pensive_professor() -> CardDefinition {
                 increment(),
                 Ability::Triggered {
                     condition: TriggerCondition::PutsCountersOn {
- players: false,
+                        players: false,
                         who: Actor::AnyPlayer,
                         kind: Some(CounterKind::PlusOnePlusOne),
                         subject: TriggerSubject::This,
