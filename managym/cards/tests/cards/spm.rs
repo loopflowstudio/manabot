@@ -3216,3 +3216,33 @@ fn chameleon_mayhem_casts_after_discard() {
         .expect("discarded Chameleon");
     assert!(castable(&mut s, cham), "mayhem {{2}}{{U}}");
 }
+
+/// Origin of Spider-Man chapter II: the creature gets a +1/+1 counter and
+/// becomes a legendary Spider Hero in addition to its other types.
+#[test]
+fn origin_of_spider_man_chapter_two_makes_a_legendary_spider_hero() {
+    use crate::support::{
+        inspect::counters_of,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::{
+        flow::turn::StepKind, state::game_object::Target, state::permanent::CounterKind,
+    };
+    let mut s = five_color_unfunded_setup(&["Origin of Spider-Man", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Origin of Spider-Man");
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    let c = s.game().characteristics(ogre);
+    assert_eq!((c.power, c.toughness), (3, 3));
+    assert!(c.is_legendary);
+    assert!(c.creature_types.contains("Spider"));
+    assert!(c.creature_types.contains("Hero"));
+}
