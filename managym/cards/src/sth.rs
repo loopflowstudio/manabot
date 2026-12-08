@@ -22,6 +22,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         wall_of_tears(),
         fling(),
         mulch(),
+        shock(),
     ]
 }
 
@@ -150,6 +151,25 @@ fn mulch() -> CardDefinition {
                 Effect::move_to(revealed(CardPredicate::nonland()), ZoneType::Graveyard),
             ],
             text_box: "Reveal the top four cards of your library. Put all land cards revealed this way into your hand and the rest into your graveyard.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn shock() -> CardDefinition {
+    CardDefinition {
+        key: "sth.shock",
+        scryfall_id: "f9b2ff2a-6dfe-4635-8da2-22d525e82b94",
+        printed: PrintedCharacteristics {
+            name: "Shock".into(),
+            mana_cost: Some(ManaCost::parse("{R}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::deal_damage(
+                2,
+                ObjectSelector::Target(TargetSpec::any_target()),
+            )],
+            text_box: "Shock deals 2 damage to any target.".into(),
             ..Default::default()
         },
         ..Default::default()

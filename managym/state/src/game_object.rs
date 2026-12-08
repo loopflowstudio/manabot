@@ -336,6 +336,10 @@ pub struct BattlefieldFacts {
     pub attacking: bool,
     pub in_combat: bool,
     pub tapped: bool,
+    /// It was modified (CR 700.9) immediately before it left, so leaves-the-
+    /// battlefield triggers can look back at its counters and attachments.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub modified: bool,
     /// The exact object's battlefield entry turn, zero for a preexisting object.
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub entry_turn: u32,

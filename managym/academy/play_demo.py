@@ -9,8 +9,6 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 
-from managym._managym import _decision_digest
-
 if TYPE_CHECKING:
     from .server import GameSession
 
@@ -50,7 +48,7 @@ def replay_checked_prefix(
     session: "GameSession", frame: dict[str, Any], demo: PlayDemo, name: str
 ) -> None:
     for ordinal, step in enumerate(demo.prefix):
-        if _decision_digest(session.env) != step.before_digest:
+        if session.env.state_digest() != step.before_digest:
             raise ValueError(f"{name} demo state diverged before Command {ordinal}")
         offer = next(o for o in frame["offers"] if o["id"] == step.offer_id)
         if offer["label"] != step.label:
@@ -69,7 +67,7 @@ def replay_checked_prefix(
             raise ValueError(f"{name} demo Command {ordinal} rejected")
         frame = result["update"]["frame"]
     if (
-        _decision_digest(session.env) != demo.decision_digest
+        session.env.state_digest() != demo.decision_digest
         or frame["revision"] != demo.decision_revision
         or frame["action_space"] != demo.decision_kind
     ):

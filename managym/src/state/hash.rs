@@ -12,8 +12,13 @@ use rand::RngCore;
 use serde::Serialize;
 
 use crate::{
+    agent::action::ActionSpace,
     cards::content_pack::{default_content_pack, ContentPack},
-    flow::{combat::CombatState, game::GameState, turn::TurnState},
+    flow::{
+        combat::CombatState,
+        game::{Game, GameState, PendingChoice},
+        turn::TurnState,
+    },
     state::{
         ability::{AbilityKey, AbilitySet},
         card::CardDefId,
@@ -32,10 +37,6 @@ pub(crate) use card_keys::CardKeys;
 /// digest algorithm. Adding or removing state can keep the version when the
 /// encoding is byte-identical for states that do not use that state.
 pub const MATCH_STATE_HASH_VERSION: u32 = 52;
-
-// Recordings and snapshot replays verify the numeric decision-surface
-// digest under their pinned whole-world identity.
-pub(crate) const NUMERIC_STATE_HASH_VERSION: u32 = 51;
 
 /// A versioned BLAKE3 digest of canonical mutable match state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -128,6 +129,9 @@ struct CanonicalTurn<'a> {
     entered_this_turn: &'a [(ObjectId, PlayerId)],
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
+    discarded_this_turn: Vec<ObjectId>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(serialize_with = "crate::state::game_object::exact")]
     ability_triggers_this_turn: Vec<(ObjectId, (CardDefId, usize), u32)>,
     #[serde(serialize_with = "crate::state::game_object::exact")]
     ability_resolutions_this_turn: Vec<(ObjectId, (CardDefId, usize), u32)>,
@@ -192,6 +196,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             history: turn.history,
             graveyard_arrivals: turn.graveyard_arrivals.clone(),
             entered_this_turn: &turn.entered_this_turn,
+            discarded_this_turn: turn.discarded_this_turn.clone(),
             ability_triggers_this_turn,
             ability_resolutions_this_turn,
             acquired_ability_triggers,
@@ -282,8 +287,6 @@ struct CanonicalMatchState<'a> {
     disclosure: crate::state::player::DecklistDisclosure,
     hash_contract_version: u32,
     content_schema_version: u32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    content_digest: Option<String>,
     #[serde(rename = "cards")]
     objects: Vec<CanonicalCard>,
     permanents: &'a PermanentVec<Option<crate::state::permanent::Permanent>>,
@@ -334,12 +337,7 @@ struct CanonicalMatchState<'a> {
 }
 
 impl<'a> CanonicalMatchState<'a> {
-    fn new(
-        state: &'a GameState,
-        content: &ContentPack,
-        hash_contract_version: u32,
-        content_digest: Option<String>,
-    ) -> Self {
+    fn new(state: &'a GameState, content: &ContentPack) -> Self {
         // Keep this exhaustive: adding a mutable GameState field must break the
         // build until its canonical representation is deliberately chosen.
         let GameState {
@@ -415,9 +413,8 @@ impl<'a> CanonicalMatchState<'a> {
         Self {
             procedure,
             disclosure: *disclosure,
-            hash_contract_version,
+            hash_contract_version: MATCH_STATE_HASH_VERSION,
             content_schema_version: content.schema_version,
-            content_digest,
             objects,
             permanents,
             object_to_permanent,
@@ -457,17 +454,10 @@ impl<'a> CanonicalMatchState<'a> {
 }
 
 impl GameState {
-    /// Canonical logical JSON used by higher-level state contracts that add
-    /// authority outside `GameState` (for example, the current legal offer).
+    /// Canonical logical JSON with numeric definition IDs for in-process comparisons.
     pub(crate) fn deterministic_hash_value(&self) -> serde_json::Value {
-        let content = default_content_pack();
-        serde_json::to_value(CanonicalMatchState::new(
-            self,
-            content,
-            NUMERIC_STATE_HASH_VERSION,
-            Some(content.content_digest()),
-        ))
-        .expect("canonical match state contains only serializable values")
+        serde_json::to_value(CanonicalMatchState::new(self, default_content_pack()))
+            .expect("canonical match state contains only serializable values")
     }
 
     /// Hash mutable match facts and the definitions they reference.
@@ -481,7 +471,7 @@ impl GameState {
 
     /// Resolve this state's runtime definition IDs through `content`.
     pub fn deterministic_hash_over(&self, content: &ContentPack) -> MatchStateHash {
-        let canonical = CanonicalMatchState::new(self, content, MATCH_STATE_HASH_VERSION, None);
+        let canonical = CanonicalMatchState::new(self, content);
         let digest = CardKeys::new(content)
             .digest(&canonical)
             .expect("canonical match state contains only serializable values");
@@ -492,23 +482,40 @@ impl GameState {
     }
 }
 
-#[cfg(feature = "python")]
-impl crate::flow::game::Game {
-    /// Fixture identity for a match and its current decision surface.
-    pub(crate) fn decision_digest(&self) -> Result<String, serde_json::Error> {
-        let content = default_content_pack();
-        let surface = (
-            CanonicalMatchState::new(&self.state, content, MATCH_STATE_HASH_VERSION, None),
+impl Game {
+    pub(crate) fn state_digest_over(&self, content: &ContentPack) -> String {
+        state_digest(
+            &self.state,
+            content,
             self.action_space(),
-            &self.pending_choice,
+            self.pending_choice.as_ref(),
             self.skip_trivial,
             self.skip_trivial_count,
-        );
-        Ok(CardKeys::new(content)
-            .digest(&surface)?
-            .to_hex()
-            .to_string())
+        )
     }
+}
+
+/// Stable-key identity for a match and its current decision surface.
+pub(crate) fn state_digest(
+    state: &GameState,
+    content: &ContentPack,
+    actions: Option<&ActionSpace>,
+    pending: Option<&PendingChoice>,
+    skip_trivial: bool,
+    skipped: usize,
+) -> String {
+    let surface = (
+        CanonicalMatchState::new(state, content),
+        actions,
+        pending,
+        skip_trivial,
+        skipped,
+    );
+    CardKeys::new(content)
+        .digest(&surface)
+        .expect("canonical decision surface contains only serializable values")
+        .to_hex()
+        .to_string()
 }
 
 /// Turn-history counts above this compare alike in a loop fingerprint: no

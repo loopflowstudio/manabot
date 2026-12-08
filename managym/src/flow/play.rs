@@ -56,6 +56,10 @@ fn single_mode_pending(rule: &Modes, chosen: &[usize]) -> bool {
     chosen.is_empty() && rule.up_to.is_none() && rule.when_kicked.is_none()
 }
 
+fn permits_alternative_cost(cast: CastChoices, permission: Option<&PlayPermission<'_>>) -> bool {
+    !cast.free && !permission.is_some_and(|p| p.terms.cost.is_alternative())
+}
+
 /// The parts of one offered cast that an unlimited permission can change.
 /// Include any non-mana part of a new `PlayCost` variant in this signature.
 #[derive(PartialEq, Eq)]
@@ -152,6 +156,10 @@ impl CastChoices {
             None => Self {
                 free: pay,
                 x: 0,
+                ..self
+            },
+            Some(CastOption::WebSlinging(_)) => Self {
+                web_slinging: Some(pay),
                 ..self
             },
             Some(CastOption::FlashSurcharge(_)) => Self {
@@ -593,16 +601,13 @@ impl Game {
         };
         permitted_face
             && (profile != SpellProfile::Cleaved || !terms.cost.is_alternative())
-            && if face.types.is_land() {
-                terms.play_lands
-            } else {
-                terms.predicate.is_default()
-                    || (CastChoices {
-                        profile,
-                        ..CastChoices::default()
-                    })
-                    .matches_spell(self, object, &terms.predicate, asker)
-            }
+            && (!face.types.is_land() || terms.play_lands)
+            && (terms.predicate.is_default()
+                || (CastChoices {
+                    profile,
+                    ..CastChoices::default()
+                })
+                .matches_spell(self, object, &terms.predicate, asker))
     }
 
     fn permission_permits_spell(
@@ -834,10 +839,16 @@ impl Game {
             Some(cost.clone())
         } else if let (true, Some((cost, _))) = (cast.kicked, spell.alternative_mana()) {
             Some(cost.clone())
-        } else if let Some(permission) = permission {
-            permission.mana_cost(spell)
         } else {
-            spell.mana_cost.clone()
+            if cast.web_slinging == Some(true) {
+                if let Some(cost) = self.web_slinging_cost(object, cast) {
+                    return Some(cost);
+                }
+            }
+            match permission {
+                Some(permission) => permission.mana_cost(spell),
+                None => spell.mana_cost.clone(),
+            }
         }
     }
 
@@ -1484,7 +1495,8 @@ impl Game {
         let sacrifice = extra
             .iter()
             .find_map(|part| match part {
-                CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => Some(cost),
+                CostComponent::Sacrifice(cost, _) => Some(cost),
+                CostComponent::ReturnToHand(cost, _) if !cost.predicate.tapped => Some(cost),
                 _ => None,
             })
             .or(bargain.as_ref());
@@ -1686,6 +1698,7 @@ impl Game {
         {
             return Some(cast);
         }
+        let cast = self.settle_web_slinging(player, object, cast)?;
         // A free-cast grant is the one alternative cost offered to a spell
         // with no cost choice of its own.
         if self.free_cast_offered(player, object, cast) {
@@ -1705,7 +1718,9 @@ impl Game {
         };
         // CR 118.9a: a free cast cannot also take an alternative cost.
         let card = cast.spell(&self.state[object]);
-        let alternative = self.alternative_cost_available(player, object, cast);
+        let permission = self.cast_play_permission(object, cast);
+        let alternative =
+            self.other_alternative_available(player, object, cast, permission.as_ref());
         let optional = card.has_optional_cost()
             || card.bargain()
             || card.gift().is_some()
@@ -1735,6 +1750,44 @@ impl Game {
         }
     }
 
+    /// Who casts `object` under `cast`: the holder of the play grant it is
+    /// cast through (possibly an opponent), else its owner casting from hand.
+    pub(crate) fn caster_of(&self, object: ObjectId, cast: CastChoices) -> PlayerId {
+        if let Some(PlayRoute::Grant(key)) = cast.route {
+            if let Some(caster) = self
+                .grant_by_key(object, key)
+                .and_then(|grant| self.grant_player(grant))
+            {
+                return caster;
+            }
+        }
+        self.state[object].owner
+    }
+
+    /// The web-slinging cost the pending cost choice asks about: absent once
+    /// web-slinging is decided, so the next choice is the optional cost.
+    fn pending_web_slinging(&self, object: ObjectId, cast: CastChoices) -> Option<ManaCost> {
+        if cast.web_slinging.is_some() {
+            return None;
+        }
+        self.web_slinging_cost(object, cast)
+    }
+
+    pub(crate) fn describe_cast_option<T>(
+        &self,
+        object: ObjectId,
+        cast: CastChoices,
+        describe: impl FnOnce(Option<CastOption<'_>>) -> T,
+    ) -> T {
+        let web_slinging = self.pending_web_slinging(object, cast);
+        describe(
+            web_slinging
+                .as_ref()
+                .map(CastOption::WebSlinging)
+                .or_else(|| cast.spell(&self.state[object]).cast_option()),
+        )
+    }
+
     /// The free-cast grants on `player` that cover this spell.
     fn matching_free_cast_grants(
         &self,
@@ -1762,29 +1815,112 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> bool {
-        if cast.free || cast.resolving || cast.spell(&self.state[object]).cast_option().is_some() {
+        if cast.free
+            || cast.resolving
+            || cast.web_slinging == Some(true)
+            || self
+                .matching_free_cast_grants(player, object, cast)
+                .next()
+                .is_none()
+            || cast.spell(&self.state[object]).cast_option().is_some()
+        {
             return false;
         }
         let permission = self.cast_play_permission(object, cast);
-        !permission.is_some_and(|permission| permission.terms.cost.is_alternative())
-            && self
-                .matching_free_cast_grants(player, object, cast)
-                .next()
-                .is_some()
+        permits_alternative_cost(cast, permission.as_ref())
+            && !self.web_slinging_offered(player, object, cast, permission.as_ref())
     }
 
-    /// Whether `object` has an alternative cost `player` may choose now: an
-    /// exile alternative, or alternative mana whose condition holds.
-    pub(crate) fn alternative_cost_available(
+    /// Whether `player` may choose to web-sling `object` now: it has a
+    /// web-slinging cost, no free or alternative-cost permission supplies
+    /// the price, and a creature can be returned.
+    pub(super) fn web_slinging_offered(
         &self,
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
+        permission: Option<&PlayPermission<'_>>,
     ) -> bool {
-        let permission = self.cast_play_permission(object, cast);
-        self.alternative_cost_available_with_permission(player, object, cast, permission.as_ref())
+        permits_alternative_cost(cast, permission)
+            && self.web_slinging_cost(object, cast).is_some()
+            && self.has_tapped_creature(player)
     }
 
+    /// Decide web-slinging when only one answer is possible, else leave the
+    /// choice open (None). Without an offer it is declined.
+    fn settle_web_slinging(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Option<CastChoices> {
+        if self.pending_web_slinging(object, cast).is_none() {
+            return Some(cast);
+        }
+        let with = |pay| CastChoices {
+            web_slinging: Some(pay),
+            ..cast
+        };
+        let permission = self.cast_play_permission(object, cast);
+        if !permits_alternative_cost(cast, permission.as_ref()) || !self.has_tapped_creature(player)
+        {
+            return Some(with(false));
+        }
+        let possible = |cast| {
+            self.can_pay_cast(player, object, cast)
+                && !matches!(
+                    self.spell_mode_selection(player, object, cast, &[]),
+                    ModeSelection::Impossible
+                )
+        };
+        match (possible(with(true)), possible(with(false))) {
+            (true, true) => None,
+            (true, false) => Some(with(true)),
+            _ => Some(with(false)),
+        }
+    }
+
+    /// The web-slinging cost `object` is cast for (CR 702.188a): the spell's
+    /// own, else one granted to it by `SpellsHave` ("each legendary spell you
+    /// cast has web-slinging {G}{W}{U}", CR 702.188b). A grant never replaces
+    /// an alternative cost (CR 118.9a); it composes with additional costs.
+    fn web_slinging_cost(&self, object: ObjectId, cast: CastChoices) -> Option<ManaCost> {
+        let spell = cast.spell(&self.state[object]);
+        let has_costs = !spell.additional_costs.is_empty();
+        if has_costs {
+            if let Some(cost) = spell.web_slinging() {
+                return Some(cost.clone());
+            }
+        }
+        if !self.with_layer_board(|board| board.static_kinds.spells_have)
+            || (has_costs
+                && (spell.exile_alternative().is_some()
+                    || spell.alternative_mana().is_some()
+                    || spell.sneak_cost().is_some()
+                    || spell.flash_surcharge().is_some()))
+        {
+            return None;
+        }
+        let caster = self.caster_of(object, cast);
+        let mut granted = None;
+        self.for_each_functioning_static(Some(caster), |source, ability| {
+            if let StaticAbility::SpellsHave {
+                predicate,
+                cost: AdditionalCost::WebSlinging(cost),
+            } = ability
+            {
+                if granted.is_none()
+                    && cast.matches_spell(self, object, predicate, Asker::Source(source.object))
+                {
+                    granted = Some(cost.clone());
+                }
+            }
+        });
+        granted
+    }
+
+    /// Whether `object` has an alternative cost `player` may choose now:
+    /// web-slinging, an exile alternative, or conditional alternative mana.
     fn alternative_cost_available_with_permission(
         &self,
         player: PlayerId,
@@ -1792,11 +1928,26 @@ impl Game {
         cast: CastChoices,
         permission: Option<&PlayPermission<'_>>,
     ) -> bool {
-        if cast.free || permission.is_some_and(|permission| permission.terms.cost.is_alternative())
-        {
+        self.web_slinging_offered(player, object, cast, permission)
+            || self.other_alternative_available(player, object, cast, permission)
+    }
+
+    /// An exile alternative, or alternative mana whose condition holds,
+    /// which the kicked flag answers.
+    pub(super) fn other_alternative_available(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        permission: Option<&PlayPermission<'_>>,
+    ) -> bool {
+        if !permits_alternative_cost(cast, permission) {
             return false;
         }
         let card = cast.spell(&self.state[object]);
+        if card.additional_costs.is_empty() {
+            return false;
+        }
         card.exile_alternative().is_some()
             || card
                 .alternative_mana()
@@ -1852,8 +2003,13 @@ impl Game {
             return Err(AgentError("wrong player for kicker choice".to_string()));
         }
         self.pending_choice = None;
-        let option = cast.spell(&self.state[object]).cast_option();
-        if option.is_none() && !pay && self.cast_needs_x_announcement(object, cast) {
+        let (is_free_choice, answered) = self.describe_cast_option(object, cast, |option| {
+            (option.is_none(), cast.with_optional_cost(option, pay))
+        });
+        if answered.web_slinging != cast.web_slinging {
+            return self.begin_kicker_choice(player, object, answered);
+        }
+        if is_free_choice && !pay && self.cast_needs_x_announcement(object, cast) {
             self.pending_choice = Some(PendingChoice::AnnounceX {
                 player,
                 object,
@@ -1861,8 +2017,7 @@ impl Game {
             });
             return Ok(());
         }
-        let cast = cast.with_optional_cost(option, pay);
-        self.begin_mode_selection(player, object, cast)
+        self.begin_mode_selection(player, object, answered)
     }
 
     /// The generic part of `card`'s total cost that `cast` lets `player`
@@ -1999,7 +2154,7 @@ impl Game {
                             additional_cost: Some(*index),
                             ..cast
                         },
-                    )
+                    );
                 }
                 _ => {
                     self.pending_choice = Some(PendingChoice::AdditionalCost {
@@ -2058,7 +2213,7 @@ impl Game {
                             object,
                             cast,
                             chosen_modes,
-                        ))
+                        ));
                     }
                     ModeSelection::Choose(_) => true,
                     ModeSelection::Impossible => false,
@@ -2429,6 +2584,9 @@ impl Game {
         if self.state.effects.awaits_spell(player) {
             self.state.effects.bind_next_spell(player, object);
         }
+        let keyword = self
+            .cast_play_permission(object, cast)
+            .and_then(|permission| permission.keyword);
         if let Some(kind) = self
             .cast_play_permission(object, cast)
             .and_then(|permission| permission.terms.enters_with)
@@ -2446,9 +2604,13 @@ impl Game {
         }
         // CR 601.2i — the spell, on the stack since 601.2a, becomes cast.
         let spell = self.announced_spell_mut(object)?;
-        let paid = u32::from(payment.receipt.total());
+        let mut receipt = payment.receipt;
+        if let Some(keyword) = keyword {
+            receipt.cast_with(keyword);
+        }
+        let paid = u32::from(receipt.total());
         let targets = spell.targets.clone();
-        spell.spent = payment.receipt;
+        spell.spent = receipt;
         let total = &mut self.state.turn_history_mut(player).mana_spent_casting;
         let spend_before = *total;
         *total = total.saturating_add(paid);

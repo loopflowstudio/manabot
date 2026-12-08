@@ -198,3 +198,13 @@ fn youthful_knight_attacks_with_first_strike() {
         &[managym::state::card::Keyword::FirstStrike],
     );
 }
+
+#[test]
+fn shock_deals_two_damage_to_any_target() {
+    let mut s = five_color_setup(&["Shock"]);
+    cast(&mut s, "Shock");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 18);
+}

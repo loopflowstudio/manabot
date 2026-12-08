@@ -12,7 +12,7 @@ use crate::{
         game::{GameState, PendingChoice, TrackedState},
         turn::PhaseKind,
     },
-    state::{card::CardDefId, game_object::ObjectId},
+    state::{card::CardDefId, game_object::ObjectId, hash::state_digest},
 };
 use std::{collections::BTreeSet, sync::OnceLock};
 
@@ -322,8 +322,9 @@ impl GameSnapshot {
         self.digest.get_or_init(|| {
             state_digest(
                 &self.state,
+                default_content_pack(),
                 self.action_space(),
-                &self.pending_choice,
+                self.pending_choice.as_ref(),
                 self.skip_trivial,
                 self.skipped,
             )
@@ -390,24 +391,6 @@ impl SnapshotMetadata {
             active_card_defs: definitions.into_iter().collect(),
         }
     }
-}
-
-pub(super) fn state_digest(
-    state: &GameState,
-    actions: Option<&ActionSpace>,
-    pending: &Option<PendingChoice>,
-    skip_trivial: bool,
-    skipped: usize,
-) -> String {
-    let surface = (
-        state.deterministic_hash_value(),
-        actions,
-        pending,
-        skip_trivial,
-        skipped,
-    );
-    let canonical = serde_json::to_vec(&surface).expect("semantic differential surface serializes");
-    blake3::hash(&canonical).to_hex().to_string()
 }
 
 #[cfg(test)]

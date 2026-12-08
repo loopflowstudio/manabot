@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from enum import IntEnum
 import os
 from typing import (
@@ -243,6 +243,8 @@ def decision_memory_names() -> list[tuple[str, int]]:
 
 def card_definitions_json() -> str:
     """Every catalog definition as the JSON its catalog tokens serialize."""
+
+def definitions_digest(names: Iterable[str]) -> str: ...
 
 def catalog_token_value(name: str) -> int:
     """The catalog's stable token value for a Rust or printed name."""

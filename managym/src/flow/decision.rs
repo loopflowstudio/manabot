@@ -2382,6 +2382,7 @@ impl Game {
                                     payment: self.state[object]
                                         .is_card()
                                         .then(|| frame.spent.clone()),
+                                    cast_from,
                                 };
                                 (
                                     ZoneType::Battlefield,
@@ -2884,7 +2885,7 @@ impl Game {
                     }
                     Some(
                         CostComponent::Sacrifice(..)
-                        | CostComponent::ReturnToHand(_)
+                        | CostComponent::ReturnToHand(..)
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }
@@ -3838,7 +3839,7 @@ impl Game {
                 payment.current(),
                 Some(
                     CostComponent::Sacrifice(..)
-                        | CostComponent::ReturnToHand(_)
+                        | CostComponent::ReturnToHand(..)
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }

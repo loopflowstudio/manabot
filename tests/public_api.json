@@ -4550,6 +4550,10 @@
         "kind": "function",
         "signature": "()"
       },
+      "definitions_digest": {
+        "kind": "function",
+        "signature": "(names)"
+      },
       "encode_observation_batch": {
         "kind": "function",
         "signature": "(envs, layout, action_overflow=...)"

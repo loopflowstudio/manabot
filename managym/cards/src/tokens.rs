@@ -97,6 +97,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         vampire_2_3_b_flying_lifelink(),
         dragon_illusion_x_r_flying_haste(),
         human_1_1_r(),
+        human_citizen_1_1_gw(),
         dog_1_1_w(),
         beast_3_3_g(),
         beast_4_4_g(),
@@ -195,6 +196,19 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
                 1,
                 [Color::Green],
             ),
+        ),
+        token(
+            "token.spider_2_1_g_reach",
+            "4a40f6e1-3545-4503-af3e-f0acfb735e3a",
+            PrintedCharacteristics {
+                keywords: Keywords::of(&[Keyword::Reach]),
+                ..creature(
+                    face([CardType::Creature], &["Spider"], "Reach"),
+                    2,
+                    1,
+                    [Color::Green],
+                )
+            },
         ),
         token(
             "token.merfolk_1_1_u",
@@ -1184,6 +1198,19 @@ fn human_1_1_r() -> TokenDefinition {
             1,
             1,
             [Color::Red],
+        ),
+    )
+}
+
+fn human_citizen_1_1_gw() -> TokenDefinition {
+    token(
+        "token.human_citizen_1_1_gw",
+        "398fbcd8-fac7-4396-9c69-5c72695121a9",
+        creature(
+            face([CardType::Creature], &["Human", "Citizen"], ""),
+            1,
+            1,
+            [Color::Green, Color::White],
         ),
     )
 }

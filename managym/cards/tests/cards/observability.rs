@@ -604,6 +604,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         casts,
         history,
         graveyard_arrivals: _,
+        discarded_this_turn: _,
         entered_this_turn: _,
         ability_triggers_this_turn: _,
         attacks_this_turn: _,
@@ -795,6 +796,10 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         (
             "history.life_lost",
             Seen::Via("player_turn_state column 0"),
+        ),
+        (
+            "discarded_this_turn",
+            Seen::Via("cast permission: legal actions offer the mayhem cast only for the discarded card (play route codes 7 and 9)"),
         ),
         (
             "entered_this_turn",
@@ -1852,6 +1857,8 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CastFrom { .. } => "Condition::CastFrom",
         Condition::Not(_) => "Condition::Not",
         Condition::Kicked => "Condition::Kicked",
+        Condition::PaidToward(_) => "Condition::PaidToward",
+        Condition::CastWithKeyword(_) => "Condition::CastWithKeyword",
         Condition::AllTargetsLegal => "Condition::AllTargetsLegal",
         Condition::TargetMatches(_) => "Condition::TargetMatches",
         Condition::TargetIsSource => "Condition::TargetIsSource",
@@ -1941,6 +1948,8 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::not(Condition::YourTurn),
         Condition::Kicked,
+        Condition::PaidToward(managym::state::payment::Toward::WebSlinging),
+        Condition::CastWithKeyword(managym::state::permission::PlayKeyword::Mayhem),
         Condition::AllTargetsLegal,
         Condition::TargetMatches(CardPredicate::creature()),
         Condition::TargetIsSource,
@@ -1952,7 +1961,10 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::SourceTapped,
         Condition::SourceAttackingAlone,
         Condition::SourceSaddled,
-        Condition::SourceMatches(CardPredicate::subtype("Scout")),
+        Condition::SourceMatches(CardPredicate {
+            modified: true,
+            ..CardPredicate::subtype("Scout")
+        }),
         Condition::AttachedMatches(CardPredicate::creature()),
         Condition::AttachedToYours {
             attachment: CardPredicate::subtype("Equipment"),
@@ -2134,6 +2146,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Rockalanche",
             "tla",
             "rockalanche_earthbends_by_forests_you_control_and_flashes_back",
+        ),
+        StaticAbility::Mayhem(_) => witnessed(
+            "StaticAbility::Mayhem",
+            Seen::Actions("the graveyard card is offered as a cast only after it was discarded this turn"),
+            "Spider-Islanders",
+            "spm",
+            "mayhem_casts_only_the_card_discarded_this_turn",
         ),
         StaticAbility::Disturb(_) => witnessed(
             "StaticAbility::Disturb",
@@ -2420,6 +2439,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "Blasphemous Edict",
             "fdn",
             "blasphemous_edict_costs_one_black_at_thirteen_creatures",
+        ),
+        AdditionalCost::WebSlinging(_) => witnessed(
+            "AdditionalCost::WebSlinging",
+            Seen::Actions("web-slinging is a cast choice while a tapped creature can be returned; the returned creature is an action"),
+            "Spider-Man, Web-Slinger",
+            "spm",
+            "web_slinging_returns_a_tapped_creature_for_the_alternative_cost",
         ),
         AdditionalCost::Cleave(_) => witnessed(
             "AdditionalCost::Cleave",
