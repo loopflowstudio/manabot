@@ -2092,6 +2092,10 @@ fn technodrome() -> CardDefinition {
     ))
 }
 
+fn landcycling(subtype: &str) -> ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition::typecycling(ManaCost::parse("{2}"), CardPredicate::subtype(subtype))
+}
+
 fn rocksteady_crash_courser() -> CardDefinition {
     let one_blocker = |scope| {
         StaticAbility::Restriction(StaticRestriction {
@@ -2113,10 +2117,7 @@ fn rocksteady_crash_courser() -> CardDefinition {
                 one_blocker(StaticScope::This),
                 one_blocker(StaticScope::you_control(CardPredicate::subtype("Boar"))),
             ],
-            activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
-                ManaCost::parse("{2}"),
-                CardPredicate::subtype("Forest"),
-            )],
+            activated_abilities: vec![landcycling("Forest")],
             ..Default::default()
         },
     ))
@@ -2315,10 +2316,7 @@ fn jennika_bad_apple_big_sister() -> CardDefinition {
         "When Jennika enters, create a 2/2 red Mutant creature token.\nPlainscycling {2} ({2}, Discard this card: Search your library for a Plains card, reveal it, put it into your hand, then shuffle.)",
         PrintedCharacteristics {
             abilities: vec![Ability::enters(vec![Effect::create_tokens("token.mutant_2_2_r", 1)])],
-            activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
-                ManaCost::parse("{2}"),
-                CardPredicate::subtype("Plains"),
-            )],
+            activated_abilities: vec![landcycling("Plains")],
             ..Default::default()
         },
     ))
@@ -2339,10 +2337,7 @@ fn stockman_mad_fly_entist() -> CardDefinition {
                 Effect::draw_cards(1.into()),
                 Effect::discard(),
             ])],
-            activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
-                ManaCost::parse("{2}"),
-                CardPredicate::subtype("Island"),
-            )],
+            activated_abilities: vec![landcycling("Island")],
             ..Default::default()
         },
     ))
@@ -2364,10 +2359,7 @@ fn bebop_warthog_warrior() -> CardDefinition {
                 condition: None,
                 keywords: Keywords::of(&[Keyword::Menace]),
             })],
-            activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
-                ManaCost::parse("{2}"),
-                CardPredicate::subtype("Swamp"),
-            )],
+            activated_abilities: vec![landcycling("Swamp")],
             ..Default::default()
         },
     ))
@@ -2392,10 +2384,7 @@ fn zog_triceraton_castaway() -> CardDefinition {
                     Modification::Restriction(Restriction::CantBlock),
                 )],
             }])],
-            activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
-                ManaCost::parse("{2}"),
-                CardPredicate::subtype("Mountain"),
-            )],
+            activated_abilities: vec![landcycling("Mountain")],
             ..Default::default()
         },
     ))

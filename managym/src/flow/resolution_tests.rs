@@ -5804,7 +5804,9 @@ fn hidden_hand_slotted_selection_rereads_candidates_in_a_resampled_hand() {
     let player = PlayerId(0);
     let viewer = PlayerId(1);
     let (mut root, _, _) = fixture(player);
-    let slots = vec![CardPredicate::creature(), CardPredicate::land()];
+    // A land matches only the ninth slot.
+    let mut slots = vec![CardPredicate::creature(); 8];
+    slots.push(CardPredicate::land());
     root.run_frame(EffectFrame::new(
         player,
         vec![Effect::SelectCards {
@@ -5841,7 +5843,7 @@ fn hidden_hand_slotted_selection_rereads_candidates_in_a_resampled_hand() {
             let fills = slots
                 .iter()
                 .any(|slot| branch.object_matches_predicate(object, slot, Asker::SourceNotKept))
-                && branch.selection_mana_value(object) <= 2;
+                && branch.object_mana_value(object) <= 2;
             assert_eq!(candidates.contains(&object), fills);
             offered |= fills;
         }

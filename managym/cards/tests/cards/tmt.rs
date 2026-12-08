@@ -2258,29 +2258,6 @@ fn raphael_ninja_destroyer_adds_that_much_red_until_end_of_turn() {
     );
 }
 
-/// Rocksteady's Forestcycling fetches a Forest from the library.
-#[test]
-fn rocksteady_forestcycles_for_a_forest() {
-    let mut s = five_color_setup(&["Rocksteady, Crash Courser", "Forest"]);
-    let rocksteady = force_new_card_in_hand(&mut s, 0, "Rocksteady, Crash Courser");
-    s.set_player_mana_pool(0, "2");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    let before = s.zone_size(0, ZoneType::Hand);
-    choose(
-        &mut s,
-        |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == rocksteady),
-    );
-    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
-    settle(&mut s);
-    assert_eq!(
-        s.zone_size(0, ZoneType::Hand),
-        before,
-        "discarded one, fetched one"
-    );
-    assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 0);
-}
-
 /// Madame Null: paying life equal to the entering creature's power puts that
 /// many counters on it; declining changes nothing.
 #[test]
@@ -2649,15 +2626,14 @@ fn bespoke_bo_returns_another_nonland_permanent() {
     assert!(keywords(&s, ogre).has(Keyword::Vigilance));
 }
 
-/// The four landcycling creatures fetch their land type and leave a mana
-/// ability only through the discard cost.
 #[test]
-fn remaining_basic_landcyclers_fetch_their_type() {
+fn landcyclers_discard_to_fetch_their_land_type() {
     for (card, land) in [
         ("Jennika, Bad Apple Big Sister", "Plains"),
         ("Stockman, Mad Fly-entist", "Island"),
         ("Bebop, Warthog Warrior", "Swamp"),
         ("Zog, Triceraton Castaway", "Mountain"),
+        ("Rocksteady, Crash Courser", "Forest"),
     ] {
         let mut s = five_color_setup(&[card, land]);
         let cyclist = force_new_card_in_hand(&mut s, 0, card);
@@ -2668,8 +2644,19 @@ fn remaining_basic_landcyclers_fetch_their_type() {
             |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == cyclist),
         );
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        let lands = crate::support::inspect::offered_cards(&s);
+        assert!(
+            lands.iter().all(|id| s.game().state[id].name == land),
+            "{card}"
+        );
+        let fetched = lands[0];
+        choose(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == fetched),
+        );
         settle(&mut s);
+        assert_eq!(zone_of(&s, fetched), Some(ZoneType::Hand), "{card}");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 1, "{card}");
         assert_eq!(zone_of(&s, cyclist), Some(ZoneType::Graveyard), "{card}");
     }
 }

@@ -1223,7 +1223,7 @@ pub enum Decision {
         #[serde(skip_serializing_if = "Option::is_none")]
         max_total_mana_value: Option<u8>,
         /// One predicate per slot of a "creature card and/or a land card"
-        /// selection (at most 8); each pick fills a distinct slot it matches.
+        /// selection; each pick fills a distinct slot it matches.
         #[serde(skip_serializing_if = "Option::is_none")]
         slots: Option<std::sync::Arc<[CardPredicate]>>,
         min: usize,
@@ -1781,12 +1781,15 @@ impl Game {
             .or_default() += 1;
     }
 
-    /// The power a total-power limit counts for `object` (zero off the battlefield).
-    /// Off-stack mana value, so `{X}` counts as 0 (CR 202.3e).
-    pub(crate) fn selection_mana_value(&self, object: ObjectId) -> i32 {
-        i32::from(self.object_mana_value(object))
+    pub(crate) fn remaining_selection_mana_value(&self, limit: u8, selected: &[ObjectId]) -> i32 {
+        i32::from(limit)
+            - selected
+                .iter()
+                .map(|&id| i32::from(self.object_mana_value(id)))
+                .sum::<i32>()
     }
 
+    /// The power a total-power limit counts for `object` (zero off the battlefield).
     fn selection_power(&self, object: ObjectId) -> i32 {
         self.state
             .permanent_of(object)
@@ -4921,36 +4924,29 @@ impl Game {
             || (origin == SelectionOrigin::OutsideGame && self.state.zones.is_latest(object))
     }
 
-    /// Whether `selected` plus `extra` can each fill a distinct slot, so a
-    /// dual-type card fills either slot but never both. Predicates are read
-    /// against the current objects, so a resampled hidden zone needs no
-    /// cached matches.
-    fn slots_admit(&self, slots: &[CardPredicate], selected: &[ObjectId], extra: ObjectId) -> bool {
-        const MAX_SLOTS: usize = 8;
-        assert!(slots.len() <= MAX_SLOTS, "selection slots fit one byte");
-        if selected.len() >= slots.len() {
-            return false;
-        }
-        let mut masks = [0u8; MAX_SLOTS];
-        let picks = selected.iter().copied().chain([extra]);
-        let mut count = 0;
-        for (mask, object) in masks.iter_mut().zip(picks) {
-            *mask = slots.iter().enumerate().fold(0u8, |mask, (j, slot)| {
-                if self.object_matches_predicate(object, slot, Asker::SourceNotKept) {
-                    mask | 1 << j
-                } else {
-                    mask
-                }
-            });
-            count += 1;
-        }
-        fn assign(masks: &[u8], taken: u8) -> bool {
-            let Some((&first, rest)) = masks.split_first() else {
-                return true;
-            };
-            (0..8).any(|slot| first & !taken & (1 << slot) != 0 && assign(rest, taken | 1 << slot))
-        }
-        assign(&masks[..count], 0)
+    /// Maximum number of cards that can each fill a distinct matching slot.
+    pub(super) fn filled_selection_slots<'s>(
+        &self,
+        slots: impl Iterator<Item = &'s CardPredicate> + Clone,
+        cards: impl Iterator<Item = ObjectId>,
+        asker: Asker<'_>,
+    ) -> usize {
+        let count = slots.clone().count();
+        let matches = |object| {
+            slots.clone().enumerate().filter_map(move |(i, slot)| {
+                self.object_matches_predicate(object, slot, asker)
+                    .then_some(i)
+            })
+        };
+        let mut assigned = vec![None; count];
+        let mut seen = vec![false; count];
+        cards
+            .filter(|&object| {
+                seen.fill(false);
+                super::matching::augment(object, &matches, &mut assigned, &mut seen)
+            })
+            .take(count)
+            .count()
     }
 
     fn available_selections<'a>(
@@ -4970,13 +4966,25 @@ impl Game {
         else {
             unreachable!("pending card selection")
         };
-        let mv_left = max_total_mana_value.map(|limit| {
-            i32::from(limit)
-                - selected
-                    .iter()
-                    .map(|&object| self.selection_mana_value(object))
-                    .sum::<i32>()
+        // A candidate can take any slot the existing picks can leave open.
+        let open_slots = slots.as_ref().map(|slots| {
+            slots
+                .iter()
+                .enumerate()
+                .filter_map(|(i, slot)| {
+                    let others = slots[..i].iter().chain(&slots[i + 1..]);
+                    (selected.is_empty()
+                        || self.filled_selection_slots(
+                            others,
+                            selected.iter().copied(),
+                            Asker::SourceNotKept,
+                        ) == selected.len())
+                    .then_some(slot)
+                })
+                .collect::<Vec<_>>()
         });
+        let mv_left =
+            max_total_mana_value.map(|limit| self.remaining_selection_mana_value(limit, selected));
         let power_left = walk
             .as_ref()
             .and_then(|walk| walk.max_total_power)
@@ -4999,10 +5007,12 @@ impl Game {
                 && (!*distinct_names
                     || !names.contains(self.state.entry_object(object).name.as_str()))
                 && power_left.is_none_or(|left| self.selection_power(object) <= left)
-                && mv_left.is_none_or(|left| self.selection_mana_value(object) <= left)
-                && slots
-                    .as_ref()
-                    .is_none_or(|slots| self.slots_admit(slots, selected, object))
+                && mv_left.is_none_or(|left| i32::from(self.object_mana_value(object)) <= left)
+                && open_slots.as_ref().is_none_or(|open| {
+                    open.iter().any(|slot| {
+                        self.object_matches_predicate(object, slot, Asker::SourceNotKept)
+                    })
+                })
         })
     }
 

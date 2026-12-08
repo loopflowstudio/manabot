@@ -2130,11 +2130,10 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
         } => {
             if let Some(limit) = max_total_mana_value {
                 out.field("maximum total mana value", limit);
-                let spent: i32 = selected
-                    .iter()
-                    .map(|&object| game.selection_mana_value(object))
-                    .sum();
-                out.field("remaining total mana value", &(i32::from(*limit) - spent));
+                out.field(
+                    "remaining total mana value",
+                    &game.remaining_selection_mana_value(*limit, selected),
+                );
             }
             if let Some(slots) = slots {
                 out.field("one card per slot, slots", &slots.as_ref());

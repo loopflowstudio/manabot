@@ -1323,11 +1323,7 @@ impl<'game> Projection<'game> {
                         program(&ask)?
                     } else {
                         let budget = max_total_mana_value.map(|limit| {
-                            let spent: i32 = selected
-                                .iter()
-                                .map(|&object| game.selection_mana_value(object))
-                                .sum();
-                            (i32::from(limit) - spent).max(0)
+                            game.remaining_selection_mana_value(limit, selected).max(0)
                         });
                         program(&(ask, budget, slots.as_deref()))?
                     };

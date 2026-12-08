@@ -1623,9 +1623,8 @@ impl Game {
                                 ),
                             };
                             matches
-                                && max_total_mana_value.is_none_or(|limit| {
-                                    self.selection_mana_value(object) <= i32::from(limit)
-                                })
+                                && max_total_mana_value
+                                    .is_none_or(|limit| self.object_mana_value(object) <= limit)
                         })
                         .collect()
                 };
