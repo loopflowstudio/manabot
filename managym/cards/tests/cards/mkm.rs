@@ -229,3 +229,13 @@ fn escape_tunnel_unblockable_checks_power_on_resolution() {
         assert_eq!(blockable, pump, "pumped {pump}");
     }
 }
+
+#[test]
+fn undercity_sewers_enters_tapped_surveils_and_taps_for_blue_or_black() {
+    use crate::support::{inspect::tapped, play::play_and_settle};
+    let mut s = five_color_setup(&["Undercity Sewers"]);
+    play_and_settle(&mut s, "Undercity Sewers");
+    let sewers = crate::support::inspect::permanent_named(&s, "Undercity Sewers");
+    assert!(tapped(&s, sewers), "This land enters tapped");
+    crate::assert_surveil_one(&mut s);
+}

@@ -62,6 +62,7 @@ fn player_counters(player: PlayerId, delta: i32) -> ProposedEvent {
         player,
         kind: CounterKind::Poison,
         delta,
+        by: None,
     }
 }
 

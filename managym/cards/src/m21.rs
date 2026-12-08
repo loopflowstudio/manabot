@@ -338,6 +338,7 @@ fn wildwood_scourge() -> CardDefinition {
             }],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::PutsCountersOn {
+                    players: false,
                     who: Actor::AnyPlayer,
                     kind: Some(CounterKind::PlusOnePlusOne),
                     subject: TriggerSubject::another_you_control(

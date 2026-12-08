@@ -158,10 +158,9 @@ pub(super) fn player_programs(
         scheduled_programs(
             programs,
             TextTerm::AdditionalCombat,
-            turn.additional_combats
-                .iter()
-                .rev()
-                .map(|combat| combat.attackers.as_ref().map(|_| combat)),
+            turn.additional_combats.iter().rev().map(|combat| {
+                (combat.attackers.is_some() || combat.followed_by_main).then_some(combat)
+            }),
         )?;
         if turn.additional_end_steps > 0 {
             programs.push(fact(
