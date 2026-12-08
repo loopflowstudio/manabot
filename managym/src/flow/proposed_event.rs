@@ -719,6 +719,16 @@ impl ReplacementCandidate {
         self.identity.source
     }
 
+    fn prevents_all_damage(&self) -> bool {
+        matches!(
+            self.effect,
+            ReplacementEffect::ModifyDamage {
+                transform: DamageTransform::PreventAll,
+                ..
+            }
+        )
+    }
+
     pub(crate) fn description(&self) -> String {
         match &self.effect {
             ReplacementEffect::GraveyardInstead {
@@ -1550,7 +1560,14 @@ impl Game {
             if !inspect(pending, &candidates) {
                 return None;
             }
-            candidates.retain(|c| !pending.applied.contains(&c.identity));
+            // Any PreventAll reduces the damage to zero and ends replacement.
+            let mut has_prevent_all = false;
+            candidates.retain(|candidate| {
+                if pending.applied.contains(&candidate.identity) {
+                    return false;
+                }
+                !candidate.prevents_all_damage() || !std::mem::replace(&mut has_prevent_all, true)
+            });
             let mut copy_choices = self.entry_copy_choices(pending, &candidates);
             if let [(candidate, models)] = copy_choices.as_mut_slice() {
                 if let Some(models) = models.take() {
@@ -5315,6 +5332,201 @@ mod tests {
         assert_eq!(game.live_permanent(ogre).damage, 2);
         game.end_turn_modifiers();
         assert!(!game.state.effects.has_replacement());
+    }
+
+    fn damage_test_game(cards: &[&str]) -> Game {
+        let mut deck: BTreeMap<_, _> = cards.iter().map(|&name| (name.into(), 2)).collect();
+        deck.insert("Plains".into(), 40 - 2 * cards.len());
+        Game::new(
+            vec![
+                PlayerConfig::new("p0", deck.clone()),
+                PlayerConfig::new("p1", deck),
+            ],
+            614_903,
+            false,
+        )
+    }
+
+    fn assert_prevent_all_applies_once(game: &mut Game, event: ProposedEvent) {
+        let candidates = game.collect_replacements(&event, None);
+        assert_eq!(candidates.len(), 2);
+        assert!(candidates
+            .iter()
+            .all(super::ReplacementCandidate::prevents_all_damage));
+        let mut batch = game.event_batch(EventBinding::None, [event]);
+        assert!(matches!(
+            game.advance_event_batch(&mut batch, None),
+            super::BatchProgress::Complete { .. }
+        ));
+        assert_eq!(batch.events[0].applied, [candidates[0].identity]);
+        assert!(matches!(
+            batch.events[0].event,
+            ProposedEvent::Damage { amount: 0, .. }
+        ));
+    }
+
+    #[test]
+    fn prevent_all_folds_object_protection_and_printed_prevention() {
+        for (defender, attacker) in [
+            ("Gray Ogre", "Bloodtithe Harvester"),
+            ("Chameleon Colossus", "Diregraf Ghoul"),
+            ("Fog Bank", "Diregraf Ghoul"),
+        ] {
+            let mut game = damage_test_game(&["Akroma's Memorial", defender, attacker]);
+            game.scenario_force_battlefield(PlayerId(0), "Akroma's Memorial", true)
+                .unwrap();
+            let defender = game
+                .scenario_force_battlefield(PlayerId(0), defender, true)
+                .unwrap();
+            let attacker = game
+                .scenario_force_battlefield(PlayerId(1), attacker, true)
+                .unwrap();
+            let event = ProposedEvent::Damage {
+                source: game.permanent_object(attacker),
+                target: ProposedDamageTarget::Object(game.permanent_object(defender).unwrap()),
+                combat: true,
+                amount: 2,
+            };
+            assert_prevent_all_applies_once(&mut game, event);
+            assert_eq!(game.live_permanent(defender).damage, 0);
+        }
+    }
+
+    #[test]
+    fn prevent_all_folds_printed_prevention_at_both_damage_endpoints() {
+        let mut game = damage_test_game(&["Fog Bank"]);
+        let recipient = game
+            .scenario_force_battlefield(PlayerId(0), "Fog Bank", true)
+            .unwrap();
+        let dealer = game
+            .scenario_force_battlefield(PlayerId(1), "Fog Bank", true)
+            .unwrap();
+        let event = ProposedEvent::Damage {
+            source: game.permanent_object(dealer),
+            target: ProposedDamageTarget::Object(game.permanent_object(recipient).unwrap()),
+            combat: true,
+            amount: 1,
+        };
+        assert_prevent_all_applies_once(&mut game, event);
+        assert_eq!(game.live_permanent(recipient).damage, 0);
+    }
+
+    #[test]
+    fn prevent_all_folds_overlapping_player_protections() {
+        use crate::state::effect::{Affected, EffectDuration, Modification};
+
+        for (record_count, has_static) in [(2, false), (1, true)] {
+            let mut game = damage_test_game(&["Absolute Virtue", "Gray Ogre"]);
+            let defender = PlayerId(0);
+            for _ in 0..record_count {
+                game.apply_continuous(
+                    None,
+                    defender,
+                    [Affected::Player(defender)],
+                    Modification::ProtectionFromEverything,
+                    EffectDuration::UntilYourNextTurn,
+                );
+            }
+            if has_static {
+                game.scenario_force_battlefield(defender, "Absolute Virtue", true)
+                    .unwrap();
+            }
+            let dealer = game
+                .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+                .unwrap();
+            let event = ProposedEvent::Damage {
+                source: game.permanent_object(dealer),
+                target: ProposedDamageTarget::Player(defender),
+                combat: false,
+                amount: 2,
+            };
+            assert_prevent_all_applies_once(&mut game, event);
+            assert_eq!(game.state.players[defender.0].life, 20);
+        }
+    }
+
+    #[test]
+    fn prevent_all_fold_keeps_shield_and_doubling_choices() {
+        use super::{BatchProgress, Decision};
+
+        let mut base = damage_test_game(&[
+            "Akroma's Memorial",
+            "Gray Ogre",
+            "Bloodtithe Harvester",
+            "Twinflame Tyrant",
+        ]);
+        let defender = PlayerId(0);
+        let attacker = PlayerId(1);
+        base.scenario_force_battlefield(defender, "Akroma's Memorial", true)
+            .unwrap();
+        let ogre = base
+            .scenario_force_battlefield(defender, "Gray Ogre", true)
+            .unwrap();
+        let harvester = base
+            .scenario_force_battlefield(attacker, "Bloodtithe Harvester", true)
+            .unwrap();
+        let event = ProposedEvent::Damage {
+            source: base.permanent_object(harvester),
+            target: ProposedDamageTarget::Object(base.permanent_object(ogre).unwrap()),
+            combat: true,
+            amount: 2,
+        };
+        for shield in [true, false] {
+            let mut game = base.clone();
+            if shield {
+                game.state.permanents[ogre]
+                    .as_mut()
+                    .unwrap()
+                    .change_counters(CounterKind::Shield, 1);
+            } else {
+                game.scenario_force_battlefield(attacker, "Twinflame Tyrant", true)
+                    .unwrap();
+            }
+            let raw = game.collect_replacements(&event, None);
+            assert_eq!(raw.len(), 3);
+            let mut batch = game.event_batch(EventBinding::None, [event.clone()]);
+            let BatchProgress::Decision(decision) = game.advance_event_batch(&mut batch, None)
+            else {
+                panic!("expected a choice between protection and the other replacement");
+            };
+            let Decision::OrderReplacement { player, candidates } = *decision else {
+                panic!("expected replacement order");
+            };
+            assert_eq!(player, defender);
+            let prevention = raw
+                .iter()
+                .find(|candidate| candidate.prevents_all_damage())
+                .unwrap()
+                .identity;
+            assert_eq!(candidates.len(), 2);
+            assert_eq!(candidates[usize::from(!shield)].identity, prevention);
+            assert!(!candidates[usize::from(shield)].prevents_all_damage());
+            for candidate in &candidates {
+                let mut branch = game.clone();
+                let mut batch = batch.clone();
+                branch.choose_replacement(&mut batch, candidate);
+                let chose_doubling = !shield && !candidate.prevents_all_damage();
+                let amount = if chose_doubling { 4 } else { 0 };
+                assert!(
+                    matches!(batch.events[0].event, ProposedEvent::Damage { amount: actual, .. } if actual == amount)
+                );
+                assert!(matches!(
+                    branch.advance_event_batch(&mut batch, None),
+                    BatchProgress::Complete { .. }
+                ));
+                let mut applied = vec![candidate.identity];
+                if chose_doubling {
+                    applied.push(prevention);
+                }
+                assert_eq!(batch.events[0].applied, applied);
+                let ogre = branch.live_permanent(ogre);
+                assert_eq!(ogre.damage, 0);
+                assert_eq!(
+                    ogre.counter_count(CounterKind::Shield),
+                    i32::from(shield && candidate.prevents_all_damage())
+                );
+            }
+        }
     }
 
     #[test]
