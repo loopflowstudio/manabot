@@ -427,6 +427,12 @@ impl Game {
         !(0..2).any(|seat| self.player_has(PlayerId(seat), &Modification::DamageCantBePrevented))
     }
 
+    /// Whether spells and abilities can be countered: no effect says they
+    /// can't (CR 101.2).
+    pub(crate) fn counters_can_happen(&self) -> bool {
+        !(0..2).any(|seat| self.player_has(PlayerId(seat), &Modification::NothingCanBeCountered))
+    }
+
     /// Whether `player` may play their next creature card with flash timing.
     pub(crate) fn has_next_creature_cast_flash(&self, player: PlayerId) -> bool {
         self.player_effects(player)

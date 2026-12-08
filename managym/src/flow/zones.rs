@@ -845,6 +845,39 @@ impl Game {
         );
     }
 
+    /// CR 701.60a, 701.60c: a suspected permanent has menace and can't block,
+    /// both as Layer 6 effects from when it became suspected. Suspecting one
+    /// already suspected does nothing (CR 701.60b).
+    pub(super) fn suspect(&mut self, id: PermanentId) {
+        let permanent = self.live_permanent(id);
+        let (source, controller) = (permanent.object, permanent.controller);
+        let suspected = self
+            .state
+            .effects
+            .on(source)
+            .any(|effect| effect.modification == Modification::Suspected);
+        if suspected {
+            return;
+        }
+        let cant_block = crate::state::card::StaticAbility::restriction(
+            crate::state::card::StaticScope::This,
+            crate::state::card::Restriction::CantBlock,
+        );
+        for modification in [
+            Modification::Suspected,
+            Modification::AddKeywords(crate::state::card::Keywords::of(&[crate::state::card::Keyword::Menace])),
+            Modification::GrantStatic(Box::new(cant_block)),
+        ] {
+            self.apply_continuous(
+                None,
+                controller,
+                [Affected::Object(source)],
+                modification,
+                EffectDuration::Indefinite,
+            );
+        }
+    }
+
     pub(super) fn remove_prepared_copy(&mut self, source: ObjectId) {
         if let Some(copy) = self
             .prepared_copy(source)

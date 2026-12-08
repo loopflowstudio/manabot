@@ -2040,6 +2040,7 @@ fn choice_verb(effect: &Effect) -> &'static str {
         Effect::Prepare { .. } => "Prepare",
         Effect::Unprepare { .. } => "Unprepare",
         Effect::Harness { .. } => "Harness",
+        Effect::Suspect { .. } => "Suspect",
         Effect::Connive { .. } => "Connive",
         Effect::Tap { .. } => "Tap",
         Effect::Untap { .. } => "Untap",

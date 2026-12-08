@@ -1276,6 +1276,9 @@ impl Game {
     /// Counter an activated or triggered ability: it is removed from the
     /// stack and does nothing (CR 701.6b).
     pub(crate) fn counter_ability(&mut self, id: PublicId, by: Option<ObjectId>) {
+        if !self.counters_can_happen() {
+            return;
+        }
         let Some(ability) = self.remove_stack_ability(id) else {
             return;
         };
@@ -1316,6 +1319,9 @@ impl Game {
         let Some(spell) = self.spell_on_stack(object) else {
             return false;
         };
+        if !self.counters_can_happen() {
+            return false;
+        }
         if self
             .functioning_object_statics(object)
             .any(|ability| matches!(ability, StaticAbility::CantBeCountered))
@@ -2579,6 +2585,12 @@ impl Game {
                     } else {
                         self.unprepare(self.live_permanent(id).object);
                     }
+                }
+                None
+            }
+            Effect::Suspect { what } => {
+                for id in self.selected_permanents(what, frame) {
+                    self.suspect(id);
                 }
                 None
             }

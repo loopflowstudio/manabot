@@ -3141,6 +3141,11 @@ pub enum Effect {
     Harness {
         what: ObjectSelector,
     },
+    /// Suspect each permanent `what` names (CR 701.60a): it gains menace and
+    /// can't block; one already suspected stays so.
+    Suspect {
+        what: ObjectSelector,
+    },
     /// Untap each permanent `what` names.
     Untap {
         what: ObjectSelector,
@@ -5140,6 +5145,7 @@ impl Effect {
             | Effect::Prepare { what: selector }
             | Effect::Unprepare { what: selector }
             | Effect::Harness { what: selector }
+            | Effect::Suspect { what: selector }
             | Effect::Tap { what: selector }
             | Effect::Untap { what: selector }
             | Effect::Unattach { what: selector }
@@ -5369,6 +5375,7 @@ impl Effect {
             | Effect::Prepare { .. }
             | Effect::Unprepare { .. }
             | Effect::Harness { .. }
+            | Effect::Suspect { .. }
             | Effect::Untap { .. }
             | Effect::Unattach { .. }
             | Effect::RemoveCounters { .. }

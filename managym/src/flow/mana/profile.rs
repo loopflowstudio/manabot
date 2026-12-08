@@ -214,8 +214,10 @@ impl BoardArithmeticProfile {
             | Saddled
             | Prepared
             | Harnessed
+            | Suspected
             | KeepUnspentMana(_)
             | MaxHandSize(_)
+            | NothingCanBeCountered
             | AdditionalLandPlay
             | LoyaltyAtInstantSpeed(_)
             | NextCreatureCastFlash

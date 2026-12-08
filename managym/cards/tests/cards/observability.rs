@@ -409,6 +409,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
             Modification::replacement(ReplacementEffect::MultiplyTokens { multiplier: 2 }),
         ),
         (true, Modification::DamageCantBePrevented),
+        (true, Modification::NothingCanBeCountered),
         permanent(Modification::replacement(
             ReplacementEffect::EntersWithCounters {
                 on: EntryScope::This,
