@@ -1865,7 +1865,7 @@ impl Game {
         // Each trigger's controller is the prevented permanent's controller
         // as its counters come off, read before this batch's deaths.
         let mut removed_this_way: Vec<(&PreventedCounterRemoval, PlayerId, i32)> = Vec::new();
-        let mut reflexive: Vec<&ReflexiveTrigger> = Vec::new();
+        let mut reflexive: Vec<ReflexiveTrigger> = Vec::new();
         let mut life_gains: Vec<(PlayerId, i32)> = Vec::new();
         let mut discards: [Vec<ObjectId>; 2] = Default::default();
         // Sacrifice is committed with this batch, after all replacement
@@ -2115,15 +2115,26 @@ impl Game {
                 {
                     entering_blocks.extend(entry.blocked_attacker.zip(result.arrivals().next()));
                 }
-                // "When you do" fires only if the replaced move happened; an
-                // entry copy's trigger fires once the entry commits.
-                if let Some(trigger) = pending.reflexive.as_deref().filter(|trigger| {
-                    trigger.context.is_some()
-                        || result
-                            .arrivals()
-                            .any(|object| self.state.zones.zone_of(object) == Some(ZoneType::Exile))
-                }) {
-                    reflexive.push(trigger);
+                // "When you do" fires only if the replaced move happened. An
+                // entry copy's trigger belongs to the permanent that arrived
+                // on the battlefield, not the spell it replaced.
+                if let Some(trigger) = pending.reflexive.as_deref() {
+                    if trigger.context.is_some() {
+                        let arrived = result.arrivals().find(|&object| {
+                            self.state.zones.zone_of(object) == Some(ZoneType::Battlefield)
+                        });
+                        if let Some(object) = arrived {
+                            reflexive.push(ReflexiveTrigger {
+                                source: object,
+                                ..trigger.clone()
+                            });
+                        }
+                    } else if result
+                        .arrivals()
+                        .any(|object| self.state.zones.zone_of(object) == Some(ZoneType::Exile))
+                    {
+                        reflexive.push(trigger.clone());
+                    }
                 }
                 if let Some(link) = pending.exile_link.as_ref() {
                     for object in result.arrivals() {

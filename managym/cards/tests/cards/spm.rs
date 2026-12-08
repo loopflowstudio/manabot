@@ -5795,6 +5795,42 @@ fn superior_spider_man_copies_an_opponents_graveyard_creature_and_exiles_it() {
     assert_eq!(zone_of(&s, wurm), Some(ZoneType::Exile));
 }
 
+/// The reflexive exile belongs to the permanent that arrived, and the 4/4
+/// exception replaces a copied `*/*` characteristic-defining ability
+/// (CR 707.9d), so Cultivator Colossus's land count does not size the copy.
+#[test]
+fn superior_spider_man_reflexive_trigger_is_the_arrived_permanent_with_a_fixed_4_4() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        play::{cast, resolve_top},
+    };
+    use managym::state::{game_object::Target, stack_object::StackObject};
+    let mut s = five_color_setup(&["Superior Spider-Man", "Cultivator Colossus", "Forest"]);
+    let colossus = plant_in_graveyard(&mut s, 1, "Cultivator Colossus");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Forest");
+    }
+    s.set_player_mana_pool(0, "4UB");
+    cast(&mut s, "Superior Spider-Man");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::GraveyardCard(colossus)));
+    // Colossus's copied enter trigger and Mind Swap both trigger; order them.
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    let spider = s.battlefield_permanents_named(0, "Superior Spider-Man")[0];
+    let spider_object = s.game().permanent_object(spider).unwrap();
+    assert!(
+        s.game().state.stack_objects.iter().any(|object| matches!(
+            object,
+            StackObject::TriggeredAbility(t) if t.source_identity.object() == spider_object
+        )),
+        "the trigger's source is the permanent, not the spell"
+    );
+    let c = s.game().characteristics(spider);
+    assert_eq!((c.power, c.toughness), (4, 4), "three lands, still 4/4");
+}
+
 /// Declining the copy leaves the printed 4/4 and every graveyard untouched.
 #[test]
 fn superior_spider_man_declines_the_copy() {
