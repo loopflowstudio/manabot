@@ -415,3 +415,35 @@ fn two_rhythms_of_the_wild_offer_two_riot_choices() {
         assert_eq!(keywords(&s, ogre).has(Keyword::Haste), expected < 2);
     }
 }
+
+/// Riot's counter or haste is permanent once chosen: it survives the end of
+/// the turn and Rhythm of the Wild leaving the battlefield.
+#[test]
+fn rhythm_of_the_wild_riot_results_persist_after_riot_is_lost() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, counters, keywords, permanent_named},
+        play::{cast, choose_entry_value, settle},
+    };
+    use managym::state::{card::Keyword, player::ManaPayment, zone::ZoneType};
+
+    for (choice, expect_counter) in [("1", true), ("0", false)] {
+        let mut s = five_color_setup(&["Rhythm of the Wild", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let rhythm = s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
+        cast(&mut s, "Gray Ogre");
+        s.pass_priority();
+        s.pass_priority();
+        choose_entry_value(&mut s, choice);
+        settle(&mut s);
+        let ogre = permanent_named(&s, "Gray Ogre");
+
+        let rhythm_card = card_of(&s, rhythm);
+        move_card(&mut s, rhythm_card, ZoneType::Graveyard);
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+
+        assert_eq!(counters(&s, ogre), i32::from(expect_counter));
+        assert_eq!(keywords(&s, ogre).has(Keyword::Haste), !expect_counter);
+    }
+}
