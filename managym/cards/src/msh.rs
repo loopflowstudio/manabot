@@ -5727,6 +5727,7 @@ fn black_widow_super_spy() -> CardDefinition {
                             }],
                         },
                     ],
+                    linked: false,
                 }]
                 .into(),
             }],

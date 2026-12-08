@@ -4,7 +4,7 @@ use std::sync::Arc;
 use managym_cards_shared::{food_ability, gain_land};
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
+        Ability, Actor, Aggregate, CastFrom, CastWindow, AttackSize, AttackedKind, CompareOp, Condition, DamageKind, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
         LibraryEnd, LinkedExile, Modes, ObjectClause, TargetRelation, TriggerProgram, ObjectProperty, ObjectSelector, PaymentCost,
         Per, PlayerQuantity, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
         TriggerSubject, TurnStep, Whose,
@@ -31,6 +31,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         michelangelo_game_master(),
         turtle_blimp(),
         turtle_van(),
+        krang_and_shredder(),
         april_reporter_of_the_weird(),
         super_shredder(),
         savanti_romero_times_exile(),
@@ -5513,6 +5514,46 @@ fn turtle_blimp() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn krang_and_shredder() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.krang_and_shredder",
+        "9b5437e2-e3f4-4c19-a2aa-a75f65a001bb",
+        "Krang & Shredder",
+        "{4}{U/B}{U/B}",
+        &["Utrom", "Human", "Ninja"],
+        (6, 7),
+        "Whenever Krang & Shredder enter or attack, each opponent exiles cards from the top of their library until they exile a nonland card.\nDisappear — At the beginning of your end step, if a permanent left the battlefield under your control this turn, you may cast a card exiled with Krang & Shredder without paying its mana cost.",
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::AnyOf(vec![
+                        TriggerCondition::EntersTheBattlefield {
+                            subject: TriggerSubject::This,
+                            per: Per::Object,
+                        },
+                        TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    ]),
+                    intervening_if: None,
+                    program: vec![Effect::ExileUntil {
+                        player: PlayerSelector::EachOpponent,
+                        predicate: CardPredicate::nonland(),
+                        effects: Vec::new(),
+                        linked: true,
+                    }]
+                    .into(),
+                },
+                disappear_end_step(vec![Effect::MayCast(
+                    CastWindow::new(CastFrom::ExiledWithSource {
+                        owner: Actor::AnyPlayer,
+                    })
+                    .free(),
+                )]),
+            ],
+            ..Default::default()
+        },
+    ))
 }
 
 fn turtle_van() -> CardDefinition {

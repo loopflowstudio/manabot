@@ -3548,10 +3548,14 @@ pub enum Effect {
     /// then `effects` run with the matching card bound as `Selected` and the
     /// cards exiled before it as `Unselected`. The cards are in exile; with
     /// no match, the whole library is exiled and `Selected` is empty.
+    /// With `linked`, every card exiled stays "exiled with" the source
+    /// (CR 607.2a), found later by `CastFrom::ExiledWithSource`.
     ExileUntil {
         player: PlayerSelector,
         predicate: CardPredicate,
         effects: Vec<Effect>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        linked: bool,
     },
     /// The target player reveals their hand (it becomes public knowledge);
     /// the effect's controller chooses a matching card and that player

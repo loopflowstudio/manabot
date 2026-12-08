@@ -3243,7 +3243,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             predicate_description(predicate, "card"),
             effects_description_in(triggering, effects)
         ),
-        ExileUntil { player, predicate, effects } => format!(
+        ExileUntil { player, predicate, effects, .. } => format!(
             "{} exiles cards from the top of their library until they exile a {} card: {}",
             player_description(triggering, player),
             predicate_description(predicate, "card"),

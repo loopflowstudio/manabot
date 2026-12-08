@@ -3561,6 +3561,7 @@ impl Game {
                 player,
                 predicate,
                 effects,
+                linked,
             } => {
                 let players: Vec<_> = self.selected_players(player, frame).collect();
                 let (mut found, mut passed) = (None, Vec::new());
@@ -3570,6 +3571,17 @@ impl Game {
                     });
                     passed.extend(exiled);
                     found = hit;
+                }
+                let link_source = linked.then(|| self.linked_ability_source(frame)).flatten();
+                if let Some(source) = link_source {
+                    for object in passed.iter().copied().chain(found) {
+                        self.state.exile_links.push(crate::flow::trigger::ExileLink {
+                            source: source.creator,
+                            ability_set: source.set,
+                            exiled_object: object,
+                            return_to: None,
+                        });
+                    }
                 }
                 if let Some(hit) = found {
                     passed.retain(|&object| object != hit);

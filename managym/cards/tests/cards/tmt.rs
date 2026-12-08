@@ -5024,3 +5024,36 @@ fn turtle_van_counters_only_a_creature_that_crewed_it_and_doubles_for_turtles() 
         assert_eq!(counters(&s, bystander), 0, "the other creature did not crew");
     }
 }
+
+/// Krang & Shredder's attack exiles from the top of the opponent's library
+/// through the first nonland card, all linked to it; its Disappear end-step
+/// trigger then casts one of those cards free, and only after a departure.
+#[test]
+fn krang_and_shredder_casts_a_card_it_exiled_free_after_a_departure() {
+    for left in [false, true] {
+        let mut s = five_color_setup(&["Krang & Shredder", "Gray Ogre", "Mountain"]);
+        let krang = s.force_permanent_on_battlefield(0, "Krang & Shredder");
+        let land = s.force_permanent_on_battlefield(0, "Mountain");
+        clear_summoning_sickness(&mut s, krang);
+        crate::support::game::pin_library_top(&mut s, 1, &["Mountain", "Gray Ogre"]);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, krang);
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 2, "through the first nonland");
+        if left {
+            let object = s.game().state.permanents[land].as_ref().unwrap().object;
+            move_card(&mut s, object, ZoneType::Graveyard);
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        s.pass_priority();
+        s.pass_priority();
+        if left {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+            s.step_action(0);
+        }
+        settle(&mut s);
+        let cast = s.battlefield_permanents_named(0, "Gray Ogre").len()
+            + s.game().state.stack_objects.len();
+        assert_eq!(cast > 0, left, "left {left}: Disappear gates the free cast");
+    }
+}
