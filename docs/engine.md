@@ -1594,13 +1594,14 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     variants. Morbid checks whether `TurnCount::CreaturesDied` summed over
     `EachPlayer` this turn is at least 1.
   - **Arithmetic and clamping.** `EffectValue::Arithmetic { op, left, right }`
-    (`ArithmeticOp::{Add, Sub, Mul, DivDown, DivUp, Min, Max}`) builds through
+    (`ArithmeticOp::{Add, Sub, Mul, DivDown, DivUp, Min, Max, Pow}`) builds through
     `.plus`, `.minus`, `.times`, `.negated()`, `.div_down`, `.div_up`,
-    `.floor_at`, `.non_negative()` and `.at_most` (each taking
+    `.floor_at`, `.non_negative()`, `.at_most` and `.pow` (each taking
     `impl Into<EffectValue>`, so integer literals work directly). Evaluation
     uses 64-bit signed arithmetic clamped to `i32`; `DivDown` floors toward
     negative infinity (CR 107.1a), `DivUp` rounds up, and both return `0` when
-    the divisor is zero or negative. Negative intermediate values stay signed
+    the divisor is zero or negative. `Pow` returns `0` for a negative exponent
+    and saturates on overflow. Negative intermediate values stay signed
     through arithmetic and comparisons (CR 107.1b); clamp explicitly with
     `.non_negative()` where the card or rule floors at zero.
   - **Evaluation contexts.** One evaluator (`managym/src/flow/value.rs`) serves

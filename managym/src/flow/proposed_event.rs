@@ -1201,10 +1201,10 @@ pub(crate) enum EventBinding {
     /// Milled cards can be followed only into a public zone (CR 701.17c).
     Milled,
     /// One draw of a draw instruction, followed by the draws it still owes
-    /// in order; `start` is each seat's cards drawn this turn when the
-    /// instruction began ("the number of cards drawn this way").
+    /// in player order as (player, remaining count) runs. `start` is each
+    /// seat's draw count when the instruction began ("cards drawn this way").
     Draw {
-        owed: VecDeque<PlayerId>,
+        owed: VecDeque<(PlayerId, usize)>,
         start: [u32; 2],
     },
     /// One creature's connive: the event's replacement instructions run
@@ -3229,6 +3229,24 @@ impl Game {
         }
     }
 
+    pub(super) fn draw_replacements(
+        &self,
+        player: PlayerId,
+    ) -> impl Iterator<Item = ReplacementCandidate> + '_ {
+        // "Except the first one you draw in each of your draw steps."
+        let first_in_draw_step = player == self.active_player()
+            && self.state.turn.current_step_kind() == super::turn::StepKind::Draw
+            && !self.state.turn.active_drew_this_step;
+        self.matching_replacements(None, move |_, controller, effect| {
+            matches!(effect, ReplacementEffect::DrawInstead {
+                who,
+                except_first_in_draw_step,
+                ..
+            } if who.includes(controller, player)
+                && !(*except_first_in_draw_step && first_in_draw_step))
+        })
+    }
+
     fn collect_replacements(
         &self,
         event: &ProposedEvent,
@@ -3316,21 +3334,7 @@ impl Game {
                 )
                 .collect()
             }
-            ProposedEvent::Draw { player, .. } => {
-                // "Except the first one you draw in each of your draw steps."
-                let first_in_draw_step = *player == self.active_player()
-                    && self.state.turn.current_step_kind() == super::turn::StepKind::Draw
-                    && !self.state.turn.active_drew_this_step;
-                self.matching_replacements(None, |_, controller, effect| {
-                    matches!(effect, ReplacementEffect::DrawInstead {
-                        who,
-                        except_first_in_draw_step,
-                        ..
-                    } if who.includes(controller, *player)
-                        && !(*except_first_in_draw_step && first_in_draw_step))
-                })
-                .collect()
-            }
+            ProposedEvent::Draw { player, .. } => self.draw_replacements(*player).collect(),
             ProposedEvent::Connive {
                 conniver,
                 controller,

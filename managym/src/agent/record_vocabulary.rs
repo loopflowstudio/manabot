@@ -637,7 +637,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             }),
         },
         Milled,
-        Draw { owed: [player].into(), start: [0, 1] },
+        Draw { owed: [(player, 1)].into(), start: [0, 1] },
         // Projection writes these bindings as labels and visible joins.
         ; omit Moved, Exploit,
     );

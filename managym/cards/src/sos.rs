@@ -29,6 +29,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         geometers_arthropod(),
         paradox_surveyor(),
         matterbending_mage(),
+        mathemagics(),
         biblioplex_tomekeeper(),
         harmonized_trio(),
         joined_researchers(),
@@ -3525,6 +3526,25 @@ fn matterbending_mage() -> CardDefinition {
                     )].into(),
                 },
             ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn mathemagics() -> CardDefinition {
+    CardDefinition {
+        key: "sos.mathemagics",
+        scryfall_id: "cd3cc172-5609-4bc8-9d84-50680fed6df9",
+        printed: PrintedCharacteristics {
+            name: "Mathemagics".into(),
+            mana_cost: Some(ManaCost::parse("{X}{X}{U}{U}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: "Target player draws 2ˣ cards. (2⁰ = 1, 2¹ = 2, 2² = 4, 2³ = 8, 2⁴ = 16, 2⁵ = 32, and so on.)".into(),
+            spell_effects: vec![Effect::DrawCards {
+                who: PlayerSelector::Target(Box::new(TargetSpec::player())),
+                count: EffectValue::Fixed(2).pow(EffectValue::X),
+            }],
             ..Default::default()
         },
         ..Default::default()

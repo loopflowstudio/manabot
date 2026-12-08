@@ -4292,6 +4292,34 @@ fn replaced_draws_finish_in_player_order_and_count_toward_the_same_instruction()
     assert_eq!(game.state.players[other.0].life, life + 6);
 }
 
+#[test]
+fn empty_draw_run_keeps_the_other_players_draws_owed() {
+    use crate::{flow::decision::EffectFrame, state::ability::PlayerSelector};
+
+    let (mut game, _, _) = fixture(PlayerId(0));
+    let active = game.active_player();
+    let other = PlayerId(1 - active.0);
+    for object in game
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, active)
+        .to_vec()
+    {
+        game.move_object(object, ZoneType::Graveyard);
+    }
+    let before = game.state.turn.history[other.0].cards_drawn;
+    game.run_frame(EffectFrame::new(
+        active,
+        vec![Effect::DrawCards {
+            who: PlayerSelector::EachPlayer,
+            count: 2.into(),
+        }],
+    ));
+    assert!(game.state.players[active.0].drew_when_empty);
+    assert!(!game.state.players[other.0].drew_when_empty);
+    assert_eq!(game.state.turn.history[other.0].cards_drawn, before + 2);
+}
+
 fn counter_replacement_drivers(game: &mut Game, player: PlayerId) {
     use crate::state::card::ReplacementEffect;
     for (multiplier, additional) in [(1, 1), (2, 0)] {

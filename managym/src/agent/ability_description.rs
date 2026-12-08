@@ -2271,6 +2271,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ArithmeticOp::Sub if **left == EffectValue::Fixed(0) => format!("minus {r}"),
                 ArithmeticOp::Sub => format!("{l} minus {r}"),
                 ArithmeticOp::Mul => format!("{l} times {r}"),
+                ArithmeticOp::Pow => format!("{l} to the power of {r}"),
                 ArithmeticOp::DivDown if **right == EffectValue::Fixed(2) => {
                     format!("half of {l}, rounded down")
                 }

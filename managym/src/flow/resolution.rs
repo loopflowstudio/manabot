@@ -4252,7 +4252,7 @@ impl Game {
                 let count = self.effect_value(count, frame).max(0) as usize;
                 let owed = self
                     .selected_players(who, frame)
-                    .flat_map(|player| std::iter::repeat_n(player, count))
+                    .map(|player| (player, count))
                     .collect();
                 frame.cards_drawn = 0;
                 let start = self.cards_drawn_by_seat();

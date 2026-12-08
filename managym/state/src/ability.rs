@@ -2085,6 +2085,7 @@ pub enum ArithmeticOp {
     DivUp,
     Min,
     Max,
+    Pow,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -6356,6 +6357,10 @@ impl EffectValue {
 
     pub fn times(self, right: impl Into<Self>) -> Self {
         self.arithmetic(ArithmeticOp::Mul, right)
+    }
+
+    pub fn pow(self, exponent: impl Into<Self>) -> Self {
+        self.arithmetic(ArithmeticOp::Pow, exponent)
     }
 
     pub fn div_down(self, divisor: impl Into<Self>) -> Self {

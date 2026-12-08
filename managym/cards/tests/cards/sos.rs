@@ -5280,3 +5280,87 @@ fn geometers_arthropod_reads_x_once_for_a_double_x_prepared_spell() {
     expected.sort();
     assert_eq!(offered, expected);
 }
+
+fn cast_mathemagics(s: &mut Scenario, x: usize, target: PlayerId) {
+    use crate::support::{
+        game::move_to_hand,
+        play::{choose_mode, spend_colorless},
+    };
+    use managym::state::stack_object::StackObject;
+
+    s.set_player_mana_pool(0, &format!("{}UU", 2 * x));
+    let spell = move_to_hand(s, "Mathemagics");
+    cast_card(s, spell);
+    if x != 0 {
+        choose_mode(s, x);
+    }
+    assert!(s.choose_target(Target::Player(target)));
+    spend_colorless(s);
+    let Some(StackObject::Spell(spell)) = s.game().state.stack_objects.last() else {
+        panic!("Mathemagics should be on the stack after payment");
+    };
+    assert_eq!(usize::from(spell.x), x);
+    assert_eq!(usize::from(spell.spent.total()), 2 * x + 2);
+}
+
+fn limit_mathemagics_library(s: &mut Scenario, player: usize, keep: usize) {
+    let library = crate::support::inspect::library(s, player);
+    for &object in &library[keep..] {
+        s.game_mut().move_object(object, ZoneType::Graveyard);
+    }
+}
+
+#[test]
+fn mathemagics_draws_two_to_the_announced_x_for_its_target() {
+    for (x, count) in [(0, 1), (2, 4), (3, 8)] {
+        let mut s = response_priority_setup(&["Mathemagics"]);
+        let before = s.zone_size(1, ZoneType::Hand);
+        cast_mathemagics(&mut s, x, PlayerId(1));
+        crate::support::play::resolve_top(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Hand) - before, count);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+    }
+}
+
+#[test]
+fn mathemagics_large_x_draws_the_library_then_loses_to_state_based_actions() {
+    use managym::flow::game::{GameOutcome, GameProcedure};
+
+    let mut s = response_priority_setup(&["Mathemagics"]);
+    limit_mathemagics_library(&mut s, 1, 5);
+    let before = s.zone_size(1, ZoneType::Hand);
+    cast_mathemagics(&mut s, 20, PlayerId(1));
+    crate::support::play::resolve_top(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Library), 0);
+    assert_eq!(s.zone_size(1, ZoneType::Hand) - before, 5);
+    assert!(matches!(
+        s.game().state.procedure,
+        GameProcedure::Finished(GameOutcome::Losses { losses })
+            if !losses[0].any() && losses[1].deck_empty
+    ));
+    assert_eq!(s.game().winner_index(), Some(0));
+}
+
+#[test]
+fn mathemagics_offers_each_draw_to_replacements_even_when_the_library_is_empty() {
+    use managym::state::{
+        ability::{Actor, Effect},
+        card::ReplacementEffect,
+    };
+
+    let mut s = response_priority_setup(&["Mathemagics", "Gray Ogre"]);
+    let id = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let object = s.game().state.permanents[id].as_ref().unwrap().object;
+    s.game_mut().state[object].replacement_effects = vec![ReplacementEffect::DrawInstead {
+        who: Actor::You,
+        except_first_in_draw_step: false,
+        effects: vec![Effect::gain_life(1)],
+    }];
+    // Isolate replacement on an empty library and count every invocation.
+    limit_mathemagics_library(&mut s, 1, 0);
+    cast_mathemagics(&mut s, 2, PlayerId(1));
+    crate::support::play::resolve_top(&mut s);
+    s.assert_life(1, 24);
+    assert!(!s.game().state.players[1].drew_when_empty);
+    assert!(!s.game().is_game_over());
+}
