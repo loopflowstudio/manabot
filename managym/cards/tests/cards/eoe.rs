@@ -2028,3 +2028,77 @@ fn void_trajectory_checks_history_on_resolution() {
         }
     }
 }
+
+#[test]
+fn void_temporal_intervention_price_order() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::top_spell,
+        play::{cast_card, castable, pay_rest, tap_for_mana, target_opponent},
+    };
+
+    for depart_before_lock in [false, true] {
+        let mut s =
+            five_color_unfunded_setup(&["Temporal Intervention", "Thalia, Guardian of Thraben"]);
+        s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+        let treasure = s
+            .game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        let intervention = force_new_card_in_hand(&mut s, 0, "Temporal Intervention");
+
+        if depart_before_lock {
+            let object = card_of(&s, treasure);
+            move_card(&mut s, object, ZoneType::Graveyard);
+            s.set_player_mana_pool(0, "B");
+            assert!(!castable(&mut s, intervention), "Thalia still adds one");
+            s.set_player_mana_pool(0, "1B");
+        } else {
+            // The Treasure can fund the last generic pip, but its sacrifice
+            // during mana activation is too late for Void (CR 601.2f–g).
+            s.set_player_mana_pool(0, "2B");
+        }
+        assert!(castable(&mut s, intervention));
+        cast_card(&mut s, intervention);
+        target_opponent(&mut s);
+        if !depart_before_lock {
+            tap_for_mana(&mut s, treasure);
+        }
+        pay_rest(&mut s);
+
+        let spell = top_spell(&s);
+        assert_eq!(
+            spell.spent.mana().len(),
+            if depart_before_lock { 2 } else { 4 }
+        );
+        assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 3);
+    }
+}
+
+#[test]
+fn void_temporal_intervention_reveals_hand_and_discards_only_nonlands() {
+    use crate::support::{
+        game::{five_color_setup, move_from_library},
+        inspect::zone_of,
+        play::{cast, spend_colorless, target_opponent},
+    };
+
+    crate::assert_revealed_discard(
+        "Temporal Intervention",
+        &["Gray Ogre", "Lightning Bolt", "Giant Growth"],
+    );
+
+    let mut s = five_color_setup(&["Temporal Intervention"]);
+    let land = move_from_library(&mut s, 1, "Forest", ZoneType::Hand);
+    cast(&mut s, "Temporal Intervention");
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Hand));
+    assert_eq!(
+        s.game().state.players[1]
+            .known_hand
+            .get(&s.game().state[land].definition_id),
+        Some(&1),
+    );
+}

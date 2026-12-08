@@ -31,6 +31,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         decode_transmissions(),
         insatiable_skittermaw(),
         tragic_trajectory(),
+        temporal_intervention(),
         voidforged_titan(),
         bygone_colossus(),
         timeline_culler(),
@@ -913,6 +914,29 @@ fn tragic_trajectory() -> CardDefinition {
                 otherwise: vec![pump(-2)],
             }],
             text_box: "Target creature gets -2/-2 until end of turn.\nVoid — That creature gets -10/-10 until end of turn instead if a nonland permanent left the battlefield this turn or a spell was warped this turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn temporal_intervention() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.temporal_intervention",
+        scryfall_id: "79f9525a-4cb7-411e-b7b5-2113e93bcbc3",
+        printed: PrintedCharacteristics {
+            name: "Temporal Intervention".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            statics: vec![CostModification::reduce(CostSubject::This, 2)
+                .when(void_condition())
+                .into()],
+            spell_effects: vec![Effect::RevealHandDiscardChosen {
+                target: TargetSpec::opponent(),
+                predicate: CardPredicate::nonland(),
+                optional: false,
+            }],
+            text_box: "Void — This spell costs {2} less to cast if a nonland permanent left the battlefield this turn or a spell was warped this turn.\nTarget opponent reveals their hand. You choose a nonland card from it. That player discards that card.".into(),
             ..Default::default()
         },
         ..Default::default()
