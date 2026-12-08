@@ -3586,9 +3586,10 @@ All runtime programs and standing `Answers` edges follow three rules:
     `DealtCombatDamageTo` `Answers` edges from live attackers.
   - *Per-object history* gates `DealtCombatDamage`, `DealtDamageThisTurn`,
     `AttackedThisTurn`, and standing `Answers` edges (`Damaged`, `Crewed`,
-    `DealtCombatDamageTo`) on the same mask, so Scene never splits permanents
-    the engine folds together. (`EnteredThisTurn` and `CounterPutThisTurn`
-    remain emitted unconditionally for 0.3.x checkpoint continuity.)
+    `DealtCombatDamageTo`) on the same mask used for interchangeability.
+    Combat damage can also be read by the source's effective abilities.
+    `EnteredThisTurn` and `CounterPutThisTurn` remain emitted unconditionally
+    for 0.3.x checkpoint continuity.
 - **Unconditional current state and ability usage:**
   - *Player nodes* carry floating mana classes, player counters, enduring story
     status, previous-turn ownership (`WasActiveLastTurn`), and scheduled extra
@@ -3621,12 +3622,11 @@ inventory covers those four records, not `CardData` or `StackObjectData`):
 
 Because both column layouts stay fixed, 0.3.x Scene checkpoints continue to
 load via `rebind_embeddings` with zero-initialized embeddings for newly added
-words. On positions where no new fact fires (including matches whose card pool
-reads no turn history) or where only new 1-token flags fire, a 0.3.x checkpoint
-reproduces exact logits and values because a zero embedding adds nothing to the
-summed text stream; a newly emitted multi-token fact carrying an integer or
-known card words, or a new `Answers` edge, changes a 0.3.x checkpoint's output
-because those tokens and edges carry trained weights.
+words. When the only new input is a one-token flag such as
+`WasActiveLastTurn`, its zero embedding adds nothing to the summed text
+stream, preserving logits and values. A new count such as last turn's
+noncombat damage or a new `Answers` edge can change those scores through
+existing numeric projections, embeddings, or edge weights.
 
 ## Resolution contracts
 

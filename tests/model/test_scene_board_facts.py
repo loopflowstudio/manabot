@@ -1,5 +1,12 @@
 """Read public board facts at priority, before they shape later offers."""
 
+import torch
+
+from manabot.backends.torch.arrays import on_device
+from manabot.backends.torch.checkpoint import BACKEND
+from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.scene.input import PreparedScene
+from manabot.scene.rows import SceneRows
 from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root, reset_to_first_main
 import managym
@@ -312,6 +319,46 @@ def test_exhaust_and_earthbending_follow_the_effective_board() -> None:
         other = observe(branch)
         (enchantment,) = battlefield(branch, other, work)
         assert columns(other, enchantment)["exhausted_abilities"] == expected
+
+
+@torch.no_grad()
+@BACKEND.runtime.scoped(1, "float32", "cpu")
+def test_scene_binds_entry_controller_after_control_changes() -> None:
+    env = priority_root(("Act of Treason",), ("Mountain",) * 3, opponent=("Gray Ogre",))
+    assert not any(answer(edge, "entry_controller") for edge in observe(env).edges)
+    choose(env, "(Act of Treason)")
+    choose(env, "(Gray Ogre)")
+    resolve(env)
+
+    for card_frames, width in ((False, 20), (True, 47)):
+        scene = observe(env, card_frames=card_frames)
+        (ogre,) = battlefield(env, scene, "Gray Ogre")
+        fields = columns(scene, ogre)
+        assert len(fields) == width
+        assert fields["viewer_controls"] == 1
+        (entry,) = [edge for edge in scene.edges if answer(edge, "entry_controller")]
+        assert entry.source == ogre
+        assert not columns(scene, entry.target)["is_viewer"]
+
+        policy = ScenePolicy(16, 2, depth=1, card_frames=card_frames).eval()
+        rows = SceneRows.from_scene(
+            scene, policy.observation_space.settings.max_actions
+        )
+        prepared = on_device(policy.prepare(rows), "cpu")
+        assert isinstance(prepared, PreparedScene)
+        entry_label = policy.vocabulary.catalog.words[word("field", "entry_controller")]
+        table = prepared.programs
+        labels = prepared.graph.edge_label
+        label_tokens = table.pool_tokens[table.pool_offsets[labels]]
+        (bound,) = (
+            ((labels != 0) & (table.words[label_tokens] == entry_label))
+            .nonzero()
+            .flatten()
+        )
+        assert prepared.graph.edge_source[bound] == ogre
+        assert prepared.graph.edge_target[bound] == entry.target
+        logits, value = policy.forward_distribution(prepared)
+        assert logits[prepared.legal].isfinite().all() and value.isfinite().all()
 
 
 def test_epiphany_distinguishes_a_token_from_its_printing_on_the_board() -> None:
