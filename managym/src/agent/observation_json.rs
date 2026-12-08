@@ -1023,6 +1023,8 @@ pub(super) struct WirePermanentData {
     /// Exhaust abilities this object has activated at least once.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub exhausted_abilities: i32,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub power_up_activations: u32,
     /// "Once each turn" abilities this object has used this turn: activated
     /// abilities, once-each-turn triggers that fired and "do this only once
     /// each turn" options taken.
@@ -1236,6 +1238,7 @@ impl From<WirePermanentData> for PermanentData {
             dealt_combat_damage: w.dealt_combat_damage,
             attacking: w.attacking,
             exhausted_abilities: w.exhausted_abilities,
+            power_up_activations: w.power_up_activations,
             once_each_turn_used: w.once_each_turn_used,
             loyalty_activated_this_turn: w.loyalty_activated_this_turn,
             granted_firebending: w.granted_firebending,
@@ -1325,6 +1328,7 @@ impl Serialize for PermanentData {
             dealt_combat_damage: self.dealt_combat_damage,
             attacking: self.attacking,
             exhausted_abilities: self.exhausted_abilities,
+            power_up_activations: self.power_up_activations,
             once_each_turn_used: self.once_each_turn_used,
             loyalty_activated_this_turn: self.loyalty_activated_this_turn,
             granted_firebending: self.granted_firebending,

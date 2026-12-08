@@ -1,5 +1,10 @@
 use super::super::{nodes, packed::SceneTable, project_with_offer_limit, vocabulary_words};
 use super::*;
+use crate::state::{
+    ability::DayNight,
+    effect::{Affected, EffectDuration, Modification},
+    game_object::PlayerId,
+};
 use crate::{cards::tokens::TokenKind, Game, PlayerConfig};
 use std::collections::BTreeMap;
 
@@ -277,7 +282,7 @@ fn packed_scene_errors_are_reported_before_writing() {
 }
 
 #[test]
-fn prepares_projected_game_in_both_card_layouts() {
+fn prepares_projected_runtime_effects_in_both_card_layouts() {
     let deck = BTreeMap::from([("Island".to_owned(), 24)]);
     let mut game = Game::new(
         ["first", "second"]
@@ -287,8 +292,32 @@ fn prepares_projected_game_in_both_card_layouts() {
         false,
     );
     game.keep_opening_hands();
+    let actor = game.action_space().unwrap().player.unwrap();
+    let creature = game
+        .scenario_force_battlefield(actor, "Island", true)
+        .unwrap();
+    let object = game.permanent_object(creature).unwrap();
+    game.apply_continuous(
+        None,
+        actor,
+        [Affected::Object(object)],
+        Modification::Harnessed,
+        EffectDuration::Indefinite,
+    );
+    game.apply_continuous(
+        None,
+        PlayerId(1 - actor.0),
+        [Affected::Player(actor)],
+        Modification::NextCreatureCastFlash,
+        EffectDuration::EndOfTurn,
+    );
+    game.set_day_night(DayNight::Day);
+    game.scenario_refresh_priority().unwrap();
     for card_frames in [false, true] {
-        let scene = project_with_offer_limit(&game, usize::MAX, card_frames).unwrap();
+        let scene = project_with_offer_limit(&game, usize::MAX, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap();
         let packed = PackedScenes::from_scenes([&scene]);
         let mut words = vocabulary_words();
         words.extend(packed.tokens.iter().filter_map(|&[kind, value]| {

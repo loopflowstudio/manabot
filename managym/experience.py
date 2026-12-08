@@ -541,11 +541,13 @@ class PermanentRestriction(str, Enum):
     CANT_ATTACK_ALONE = "cant_attack_alone"
     CANT_ATTACK = "cant_attack"
     CANT_BECOME_UNTAPPED = "cant_become_untapped"
+    MIN_BLOCKERS = "min_blockers"
 
 
 class RestrictionView(ProtocolModel):
     kind: PermanentRestriction
     source: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    amount: UInt32 | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class LegacyPermanentView(ProtocolModel):
@@ -580,6 +582,7 @@ class LegacyPermanentView(ProtocolModel):
         default=None, exclude_if=lambda value: value is None
     )
     exhausted_abilities: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    power_up_activations: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     loyalty_activated_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )

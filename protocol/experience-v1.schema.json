@@ -1714,6 +1714,12 @@
         "power": {
           "$ref": "#/$defs/RequiredNullable5"
         },
+        "power_up_activations": {
+          "description": "Power-up activations this object has used.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "printed_loyalty": {
           "type": [
             "integer",
@@ -2320,7 +2326,8 @@
         "must_attack",
         "cant_attack_alone",
         "cant_attack",
-        "cant_become_untapped"
+        "cant_become_untapped",
+        "min_blockers"
       ]
     },
     "PlayerControlView": {
@@ -3617,6 +3624,14 @@
     "RestrictionView": {
       "type": "object",
       "properties": {
+        "amount": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
         "kind": {
           "$ref": "#/$defs/PermanentRestriction"
         },
