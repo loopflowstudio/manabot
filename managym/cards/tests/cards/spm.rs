@@ -2621,7 +2621,7 @@ fn anti_venom_prevention_counters_double_under_doubling_season() {
 /// host, not just this Aura: two copies on one creature give each +4/+4.
 #[test]
 fn with_great_power_counts_every_attachment_on_the_host() {
-    use crate::support::{game::five_color_setup, inspect::permanent};
+    use crate::support::game::five_color_setup;
     use managym::state::game_object::AttachmentTarget;
     let mut s = five_color_setup(&["With Great Power . . .", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
