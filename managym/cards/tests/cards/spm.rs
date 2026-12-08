@@ -7098,7 +7098,7 @@ fn kravens_last_hunt_chapters_two_and_three_pump_then_return() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     let c = s.game().characteristics(ogre);
-    assert_eq!((c.power, c.toughness), (5, 5));
+    assert_eq!((c.power, c.toughness), (4, 4));
 
     let mut s = five_color_setup(&["Kraven's Last Hunt", "Gray Ogre"]);
     let saga = s.force_permanent_on_battlefield(0, "Kraven's Last Hunt");
