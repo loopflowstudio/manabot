@@ -40,7 +40,9 @@ PARITY_USD = Decimal("6.20")
 PROBE_USD = Decimal("7.20")
 SCREEN_USD = Decimal("23.40")
 SCORING_USD_PER_STAGE = Decimal("2.50")
-SCREEN_EVAL_RESOURCES = DEFAULT_EVAL_RESOURCES.model_copy(update={"vcpus": 12})
+SCREEN_EVAL_RESOURCES = DEFAULT_EVAL_RESOURCES.model_copy(
+    update={"vcpus": 12, "exclusive": True}
+)
 
 
 PROBE_ANCHOR = SceneConfig(
@@ -327,6 +329,7 @@ def evaluation(
     files: str,
     *,
     resources: Resources = DEFAULT_EVAL_RESOURCES,
+    max_usd: Decimal = SCORING_USD_PER_STAGE / 2,
 ) -> EvalJob:
     from experiments.fdn_vs_fdn_tla import play_batch
 
@@ -353,7 +356,7 @@ def evaluation(
         # Keep each tournament in its own job so the worker can receive its schedule.
         environment=(Variable(name="MANABOT_SCENE_SCORING_SLOT", value=name),),
         resources=resources,
-        max_usd=SCORING_USD_PER_STAGE / 2,
+        max_usd=max_usd,
         max_attempts=1,
     )
 
@@ -384,15 +387,36 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         )
         if seats:
             jobs.append(evaluation(f"{population}-probe", population, seats, files))
-    # Each schedule fits Etude's machine reply limit on a separate L40S.
-    for name, pairs in (
-        ("tla-screen", [(arm, NATIVE) for arm in screen]),
-        ("tla-screen-head-to-head", [(arm, CONTROL) for arm in SCREEN_ARMS]),
+    program_arms = [
+        name
+        for name, config in SCREEN_ARMS.items()
+        if (config.width, config.depth) == (PROBE_ANCHOR.width, PROBE_ANCHOR.depth)
+    ]
+    # The worker reply repeats both checkpoint references in neural head-to-heads.
+    for name, pairs, max_usd in (
+        ("tla-screen", [(arm, NATIVE) for arm in screen], SCORING_USD_PER_STAGE / 2),
+        (
+            "tla-screen-head-to-head",
+            [(arm, CONTROL) for arm in program_arms],
+            SCORING_USD_PER_STAGE / 4,
+        ),
+        (
+            "tla-screen-board-head-to-head",
+            [(arm, CONTROL) for arm in SCREEN_ARMS if arm not in program_arms],
+            SCORING_USD_PER_STAGE / 4,
+        ),
     ):
         seats = score_panels("tla", panels, pairs, deals=64)
         if seats:
             jobs.append(
-                evaluation(name, "tla", seats, files, resources=SCREEN_EVAL_RESOURCES)
+                evaluation(
+                    name,
+                    "tla",
+                    seats,
+                    files,
+                    resources=SCREEN_EVAL_RESOURCES,
+                    max_usd=max_usd,
+                )
             )
 
     selected = os.environ.get(FINALISTS, "")
@@ -408,16 +432,21 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         jobs.append(
             evaluation("tla-finalists", "tla", seats, files, resources=SCREEN_EVAL_RESOURCES)
         )
-        seats = score_panels(
-            "fdn",
-            panels,
-            [(arm, NATIVE) for arm in (*top, CONTROL)]
-            + [(arm, CONTROL) for arm in top],
-            deals=64,
-        )
-        jobs.append(
-            evaluation("fdn-screen", "fdn", seats, files, resources=SCREEN_EVAL_RESOURCES)
-        )
+        for name, pairs in (
+            ("fdn-screen", [(arm, NATIVE) for arm in (*top, CONTROL)]),
+            ("fdn-screen-head-to-head", [(arm, CONTROL) for arm in top]),
+        ):
+            seats = score_panels("fdn", panels, pairs, deals=64)
+            jobs.append(
+                evaluation(
+                    name,
+                    "fdn",
+                    seats,
+                    files,
+                    resources=SCREEN_EVAL_RESOURCES,
+                    max_usd=SCORING_USD_PER_STAGE / 4,
+                )
+            )
     return jobs
 
 

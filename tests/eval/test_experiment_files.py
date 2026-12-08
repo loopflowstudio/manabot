@@ -884,23 +884,33 @@ def test_scene_stabilized_seats_matched_updates_and_active_time(
         )
     prior = replace(runs[0], line=f"{finalists[0]}@40902", seed=40902, state="failed")
     state = ExperimentState(experiment="tla_scene_stabilized", runs=(prior, *runs))
-    tla, head_to_head = asked(stabilized.eval_jobs, state)
+    tla, program_head_to_head, board_head_to_head = asked(stabilized.eval_jobs, state)
     assert tla.tournament.name == "scene-stabilized-tla-screen-agents-v1"
     assert (
-        head_to_head.tournament.name
+        program_head_to_head.tournament.name
         == "scene-stabilized-tla-screen-head-to-head-agents-v1"
     )
-    assert tla.tournament.environment == head_to_head.tournament.environment
+    assert (
+        board_head_to_head.tournament.name
+        == "scene-stabilized-tla-screen-board-head-to-head-agents-v1"
+    )
+    assert (
+        tla.tournament.environment
+        == program_head_to_head.tournament.environment
+        == board_head_to_head.tournament.environment
+    )
     monkeypatch.setenv(stabilized.FINALISTS, ",".join(finalists))
-    _, _, duels, fdn = asked(stabilized.eval_jobs, state)
+    _, _, _, duels, fdn, fdn_head_to_head = asked(stabilized.eval_jobs, state)
 
     for job, population, pairs_per_panel, shared_pairs in (
         (tla, "tla", 6, 1),
-        (head_to_head, "tla", 5, 0),
+        (program_head_to_head, "tla", 3, 0),
+        (board_head_to_head, "tla", 2, 0),
         (duels, "tla", 3, 0),
-        (fdn, "fdn", 7, 1),
+        (fdn, "fdn", 4, 1),
+        (fdn_head_to_head, "fdn", 3, 0),
     ):
-        assert job.resources.vcpus == 12
+        assert job.resources.exclusive and job.resources.vcpus == 12
         seats = job.tournament.seatings
         if endpoint == 475:
             shared_pairs = pairs_per_panel
@@ -944,16 +954,16 @@ def test_scene_stabilized_seats_matched_updates_and_active_time(
         len(
             [
                 s
-                for s in fdn.tournament.seatings
+                for s in fdn_head_to_head.tournament.seatings
                 if "fdn-updates-v11-w384l8-control" in s.tags
             ]
         )
         == 3 * 64
     )
-    assert all(job.max_hours is None for job in (tla, head_to_head, duels, fdn))
+    assert all(job.max_hours is None for job in asked(stabilized.eval_jobs, state))
     assert duels.environment != fdn.environment
-    assert tla.max_usd + head_to_head.max_usd == Decimal("2.50")
-    assert duels.max_usd + fdn.max_usd == Decimal("2.50")
+    assert tla.max_usd + program_head_to_head.max_usd + board_head_to_head.max_usd == Decimal("2.50")
+    assert duels.max_usd + fdn.max_usd + fdn_head_to_head.max_usd == Decimal("2.50")
 
 
 def test_scene_stabilized_probe_uses_only_endpoint_on_both_sets(tmp_path: Path) -> None:
