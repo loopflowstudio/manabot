@@ -3584,10 +3584,12 @@ All runtime programs and standing `Answers` edges follow three rules:
     `CombatDamageSource` summaries (legendary status, types, colors, and
     creature types, keeping face-down attackers anonymous) paired with
     `DealtCombatDamageTo` `Answers` edges from live attackers.
-  - *Per-object history* gates `DealtCombatDamage`, `DealtDamageThisTurn`,
-    `AttackedThisTurn`, and standing `Answers` edges (`Damaged`, `Crewed`,
-    `DealtCombatDamageTo`) on the same mask used for interchangeability.
-    Combat damage can also be read by the source's effective abilities.
+  - *Per-object history* uses the same gates as interchangeability for
+    `DealtCombatDamage`, `DealtDamageThisTurn` (damage taken),
+    `HasDealtDamageThisTurn` (damage dealt), `TappedThisTurn` (even after
+    untapping), `AttackedThisTurn`, and standing `Answers` edges (`Damaged`,
+    `Crewed`, `DealtCombatDamageTo`). Combat damage can also be read by the
+    source's effective abilities.
     `EnteredThisTurn` and `CounterPutThisTurn` remain emitted unconditionally
     for 0.3.x checkpoint continuity.
 - **Unconditional current state and ability usage:**
@@ -3622,11 +3624,12 @@ inventory covers those four records, not `CardData` or `StackObjectData`):
 
 Because both column layouts stay fixed, 0.3.x Scene checkpoints continue to
 load via `rebind_embeddings` with zero-initialized embeddings for newly added
-words. When the only new input is a one-token flag such as
-`WasActiveLastTurn`, its zero embedding adds nothing to the summed text
-stream, preserving logits and values. A new count such as last turn's
-noncombat damage or a new `Answers` edge can change those scores through
-existing numeric projections, embeddings, or edge weights.
+words. When the only new input is a one-token flag with a newly added word,
+such as `WasActiveLastTurn`, its zero embedding adds nothing to the summed
+text stream, preserving logits and values. A fact that reuses a learned word,
+a count such as last turn's noncombat damage, or a new `Answers` edge can
+change those scores through existing embeddings, numeric projections, or edge
+weights.
 
 ## Resolution contracts
 

@@ -2686,45 +2686,73 @@ fn scene_links_a_stacked_sneak_spell_to_the_planeswalker_it_will_attack() {
 }
 
 #[test]
-fn scene_folds_attack_history_when_the_roster_cannot_read_it() {
-    let player = PlayerId(0);
-    for (names, reads_attacks) in [
-        (vec!["Gray Ogre", "Gray Ogre"], false),
+fn scene_folds_permanent_history_when_the_roster_cannot_read_it() {
+    let cases: [(&str, TextTerm, fn(&mut Game, PermanentId)); 3] = [
         (
-            vec!["Gray Ogre", "Gray Ogre", "Varragoth, Bloodsky Sire"],
-            true,
+            "Varragoth, Bloodsky Sire",
+            TextTerm::AttackedThisTurn,
+            |game, ogre| {
+                let object = game.permanent_object(ogre).unwrap();
+                game.state.turn.record_attack(object);
+            },
         ),
-    ] {
-        let mut game = priority_fixture_with_decklists(&names, DecklistMode::Open);
-        let ogre = game
-            .scenario_force_battlefield(player, "Gray Ogre", true)
-            .unwrap();
-        game.scenario_force_battlefield(player, "Gray Ogre", true)
-            .unwrap();
-        let object = game.permanent_object(ogre).unwrap();
-        game.state.turn.record_attack(object);
-        game.scenario_refresh_priority().unwrap();
-        for card_frames in [false, true] {
-            let scene = project_with_offer_limit(&game, usize::MAX, card_frames)
-                .unwrap()
-                .admit()
+        (
+            "Red Guardian, Super-Soldier",
+            TextTerm::HasDealtDamageThisTurn,
+            |game, ogre| game.state.record_damage_dealt(ogre),
+        ),
+        (
+            "Captain America, Living Legend",
+            TextTerm::TappedThisTurn,
+            |game, ogre| {
+                assert!(game.state.tap(ogre));
+                assert!(game.state.untap(ogre));
+            },
+        ),
+    ];
+    let player = PlayerId(0);
+    let definition = default_content_pack().definition_id("Gray Ogre").unwrap();
+    for (reader, term, record) in cases {
+        for reads_history in [false, true] {
+            let mut names = vec!["Gray Ogre", "Gray Ogre"];
+            if reads_history {
+                names.push(reader);
+            }
+            let mut game = priority_fixture_with_decklists(&names, DecklistMode::Open);
+            let ogre = game
+                .scenario_force_battlefield(player, "Gray Ogre", true)
                 .unwrap();
-            let definition = default_content_pack().definition_id("Gray Ogre").unwrap();
-            let ogres: Vec<_> = scene.nodes.iter().filter(|node| {
-                node.definition == Some(definition.0)
-                    && matches!(&node.data, NodeData::Object(object) if object.zone == ZoneType::Battlefield as i32 + 1)
-            }).collect();
-            assert_eq!(ogres.len(), if reads_attacks { 2 } else { 1 });
-            assert_eq!(ogres.iter().map(|node| node.count).sum::<f32>(), 2.);
-            assert_eq!(
-                ogres
-                    .iter()
-                    .filter(|node| node
-                        .programs
-                        .contains(&vec![TextTerm::AttackedThisTurn.word()]))
-                    .count(),
-                usize::from(reads_attacks),
-            );
+            game.scenario_force_battlefield(player, "Gray Ogre", true)
+                .unwrap();
+            record(&mut game, ogre);
+            game.scenario_refresh_priority().unwrap();
+            for card_frames in [false, true] {
+                let scene = project_with_offer_limit(&game, usize::MAX, card_frames)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+                let ogres: Vec<_> = scene.nodes.iter().filter(|node| {
+                    node.definition == Some(definition.0)
+                        && matches!(&node.data, NodeData::Object(object) if object.zone == ZoneType::Battlefield as i32 + 1)
+                }).collect();
+                assert_eq!(
+                    ogres.len(),
+                    if reads_history { 2 } else { 1 },
+                    "{term:?}, reader present: {reads_history}"
+                );
+                assert_eq!(ogres.iter().map(|node| node.count).sum::<f32>(), 2.);
+                assert_eq!(
+                    ogres
+                        .iter()
+                        .filter(|node| node
+                            .programs
+                            .iter()
+                            .any(|program| program.as_slice() == [term.word()]))
+                        .count(),
+                    usize::from(reads_history),
+                    "{term:?}, reader present: {reads_history}",
+                );
+            }
         }
     }
 }

@@ -52,9 +52,7 @@ use crate::{
             AttachmentTarget, CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId,
             Target,
         },
-        permanent::{
-            EntryChoice, Permanent, PermanentDamageHistory, PermanentHistoryFlag, SpellEntry,
-        },
+        permanent::{EntryChoice, Permanent, PermanentDamageHistory, SpellEntry},
         player::Player,
         stack_object::{
             ActivatedAbilityOnStack, SpellOnStack, StackObject, TriggeredAbilityOnStack,
@@ -2171,14 +2169,9 @@ fn distinguishes_damage_history(
     right: PermanentDamageHistory,
 ) -> bool {
     left != right
-        && left.differences(right).any(|flag| {
-            reads.reads(match flag {
-                PermanentHistoryFlag::TakenThisTurn => HistoryReads::DAMAGE_TAKEN,
-                PermanentHistoryFlag::DealtCombat => HistoryReads::SOURCE_COMBAT_DAMAGE,
-                PermanentHistoryFlag::DealtThisTurn => HistoryReads::DAMAGE_DEALT,
-                PermanentHistoryFlag::TappedThisTurn => HistoryReads::FIRST_TAP,
-            })
-        })
+        && left
+            .differences(right)
+            .any(|flag| reads.reads_permanent(flag))
 }
 
 fn can_become_creature(view: &Characteristics) -> bool {

@@ -15,7 +15,7 @@ use crate::{
         ability::{AbilitySet, HistoryTurn, TurnCount},
         card::{CardDefId, CardType},
         game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
-        permanent::ActivationLimits,
+        permanent::{ActivationLimits, PermanentHistoryFlag},
     },
     Game,
 };
@@ -393,37 +393,39 @@ pub(super) fn permanent_programs(
             number(permanent.transforms as i32),
         ));
     }
-    for (enabled, term) in [
-        (
-            game.state
-                .combat
-                .as_ref()
-                .is_some_and(|combat| combat.first_strikers.contains(&id)),
-            TextTerm::FirstStrikeParticipant,
-        ),
-        (
-            permanent.loyalty_activated_this_turn,
-            TextTerm::LoyaltyActivatedThisTurn,
-        ),
-        (
-            reads.reads(HistoryReads::DAMAGE_TAKEN) && permanent.damage_history.taken_this_turn(),
-            TextTerm::DealtDamageThisTurn,
-        ),
-        (
-            (reads.reads(HistoryReads::SOURCE_COMBAT_DAMAGE)
-                || view
-                    .source_history_reads
-                    .reads(HistoryReads::SOURCE_COMBAT_DAMAGE))
-                && permanent.damage_history.dealt_combat(),
-            TextTerm::DealtCombatDamage,
-        ),
-        (
-            reads.reads(HistoryReads::ATTACKS) && turn.attack_count(permanent.object) > 0,
-            TextTerm::AttackedThisTurn,
-        ),
-    ] {
-        flag(programs, enabled, term);
+    flag(
+        programs,
+        game.state
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.first_strikers.contains(&id)),
+        TextTerm::FirstStrikeParticipant,
+    );
+    flag(
+        programs,
+        permanent.loyalty_activated_this_turn,
+        TextTerm::LoyaltyActivatedThisTurn,
+    );
+    let damage_history = permanent.damage_history;
+    if damage_history != Default::default() {
+        for history in damage_history.differences(Default::default()) {
+            if reads.reads_permanent(history) || view.source_history_reads.reads_permanent(history)
+            {
+                let term = match history {
+                    PermanentHistoryFlag::TakenThisTurn => TextTerm::DealtDamageThisTurn,
+                    PermanentHistoryFlag::DealtCombat => TextTerm::DealtCombatDamage,
+                    PermanentHistoryFlag::DealtThisTurn => TextTerm::HasDealtDamageThisTurn,
+                    PermanentHistoryFlag::TappedThisTurn => TextTerm::TappedThisTurn,
+                };
+                programs.push(vec![term.word()]);
+            }
+        }
     }
+    flag(
+        programs,
+        reads.reads(HistoryReads::ATTACKS) && turn.attack_count(permanent.object) > 0,
+        TextTerm::AttackedThisTurn,
+    );
     for &(spender, kind) in spent_types {
         let mut text = fact(TextTerm::SpentGraveyardType, program(&kind)?);
         if spender != permanent.controller {

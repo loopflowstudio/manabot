@@ -10,7 +10,8 @@ use crate::{
     flow::statics::Characteristics,
     state::{
         ability::{HistoryTurn, TurnCount},
-        card::CardDefId,
+        card::{CardDefId, Keyword},
+        permanent::PermanentHistoryFlag,
         predicate::CardPredicate,
     },
 };
@@ -110,9 +111,9 @@ impl PlayerHistoryFact {
 pub(crate) struct HistoryReads(u128);
 
 impl HistoryReads {
-    pub(super) const FIRST_TAP: u128 = 1 << 0;
-    pub(crate) const DAMAGE_TAKEN: u128 = 1 << 1;
-    pub(super) const DAMAGE_DEALT: u128 = 1 << 2;
+    const FIRST_TAP: u128 = 1 << 0;
+    const DAMAGE_TAKEN: u128 = 1 << 1;
+    const DAMAGE_DEALT: u128 = 1 << 2;
     pub(super) const COUNTERS_PUT: u128 = 1 << 3;
     pub(crate) const ATTACKS: u128 = 1 << 4;
     pub(super) const ENTRY: u128 = 1 << 5;
@@ -120,7 +121,7 @@ impl HistoryReads {
     pub(crate) const COMBAT_HITS: u128 = 1 << 7;
     pub(crate) const CREWED: u128 = 1 << 8;
     pub(super) const GRAVEYARD_ARRIVAL: u128 = 1 << 9;
-    pub(crate) const SOURCE_COMBAT_DAMAGE: u128 = 1 << 10;
+    const SOURCE_COMBAT_DAMAGE: u128 = 1 << 10;
     pub(super) const SOURCE_COUNTERS_PUT: u128 = 1 << 11;
     pub(super) const ENTERED_PERMANENTS: u128 = 1 << 12;
     pub(super) const DISCARDED: u128 = 1 << 13;
@@ -130,6 +131,15 @@ impl HistoryReads {
     #[inline]
     pub(crate) fn reads(self, facts: u128) -> bool {
         self.0 & facts != 0
+    }
+
+    pub(crate) fn reads_permanent(self, flag: PermanentHistoryFlag) -> bool {
+        self.reads(match flag {
+            PermanentHistoryFlag::TakenThisTurn => Self::DAMAGE_TAKEN,
+            PermanentHistoryFlag::DealtCombat => Self::SOURCE_COMBAT_DAMAGE,
+            PermanentHistoryFlag::DealtThisTurn => Self::DAMAGE_DEALT,
+            PermanentHistoryFlag::TappedThisTurn => Self::FIRST_TAP,
+        })
     }
 
     #[cfg(any(feature = "python", test))]
@@ -305,6 +315,8 @@ impl HistoryReads {
                 }
             }
             Value::String(variant) => {
+                const DAYBOUND: &str = Keyword::Daybound.name();
+                const NIGHTBOUND: &str = Keyword::Nightbound.name();
                 self.0 |= match variant.as_str() {
                     "CreatureDamagedByThis" => Self::DAMAGE_PAIRS,
                     "DamagedBySourceInCombat" => Self::COMBAT_HITS,
@@ -313,7 +325,7 @@ impl HistoryReads {
                     "BentAllFourThisTurn" => Player::Bent.bit(ThisTurn),
                     "FirstCoinFlipWins" => Player::FlippedCoin.bit(ThisTurn),
                     "ReuseExhaustOnceEachTurn" => Player::ExhaustActivations.bit(ThisTurn),
-                    "Daybound" | "Nightbound" => Player::SpellsCast.bit(LastTurn),
+                    DAYBOUND | NIGHTBOUND => Player::SpellsCast.bit(LastTurn),
                     _ => 0,
                 };
             }
@@ -364,6 +376,9 @@ mod tests {
 
     #[test]
     fn catalog_history_readers() {
+        use HistoryTurn::{LastTurn, ThisTurn};
+        use PlayerHistoryFact as Player;
+
         // A new reader variant needs a catalog witness for the fact it reads.
         let cases = [
             (HistoryReads::FIRST_TAP, "msh.captain_america_living_legend"),
@@ -400,6 +415,69 @@ mod tests {
             let reads = HistoryReads::definition(id);
             assert_ne!(reads, HistoryReads::ALL, "{key} fell back to all reads");
             assert!(reads.reads(fact), "{key} is missing history bit {fact:#x}");
+        }
+
+        // Scan the printed definition too, so a linked definition cannot
+        // supply a bit when this card's own reader stops being recognized.
+        let player_cases = [
+            // TurnHistory
+            ("Whiplash Wordsmith", Player::NoncombatDamageTaken, ThisTurn),
+            ("Command the Stage", Player::NoncombatDamageTaken, LastTurn),
+            // Draws, Casts and GainsLife with an ordinal
+            ("Astrologian's Planisphere", Player::CardsDrawn, ThisTurn),
+            ("Emeritus of Conflict", Player::SpellsCast, ThisTurn),
+            ("Vanguard Seraph", Player::LifeGains, ThisTurn),
+            // Expend and CastThisTurn
+            ("Bakersbane Duo", Player::ManaSpentCasting, ThisTurn),
+            ("Radagast of Rhosgobel", Player::SpellsCast, ThisTurn),
+            // WarpedThisTurn and both branches of PermanentLeftThisTurn
+            ("Plasma Bolt", Player::Warped, ThisTurn),
+            ("Plasma Bolt", Player::NonlandPermanentsLeft, ThisTurn),
+            ("Fatal Push", Player::PermanentsLeft, ThisTurn),
+            // PerformedThisTurn has no printed Search, Proliferate, Discard
+            // or bending reader. Performs triggers read the current event.
+            ("Surveillance Phantasm", Player::Scried, ThisTurn),
+            ("Surveillance Phantasm", Player::Surveilled, ThisTurn),
+            // FirstOfTurn
+            ("Genji Glove", Player::CombatPhases, ThisTurn),
+            ("Y'shtola Rhul", Player::EndSteps, ThisTurn),
+            // SetDayNight, Daybound and Nightbound
+            ("Into the Night", Player::SpellsCast, LastTurn),
+            ("Fearful Villager", Player::SpellsCast, LastTurn),
+            ("Fearsome Werewolf", Player::SpellsCast, LastTurn),
+            // BentAllFourThisTurn, FirstCoinFlipWins and ReuseExhaustOnceEachTurn
+            ("Avatar Aang", Player::Bent, ThisTurn),
+            ("Edgar, King of Figaro", Player::FlippedCoin, ThisTurn),
+            ("Elvish Refueler", Player::ExhaustActivations, ThisTurn),
+            // Unfiltered AttackedThisTurn, land PermanentEnteredThisTurn,
+            // and an ordinal Attacks with TotalPowerAtLeast
+            ("Storm Fleet Spy", Player::Attacked, ThisTurn),
+            ("Earth Rumble Wrestlers", Player::LandEntered, ThisTurn),
+            ("Desert Were-Worm", Player::MaxAttackBatchPower, ThisTurn),
+        ];
+        for (name, fact, turn) in player_cases {
+            let id = pack
+                .definition_id(name)
+                .unwrap_or_else(|| panic!("missing catalog witness {name}"));
+            let other_turn = match turn {
+                ThisTurn => LastTurn,
+                LastTurn => ThisTurn,
+            };
+            for reads in [
+                HistoryReads::program(pack.definition(id).unwrap()),
+                HistoryReads::definition(id),
+            ] {
+                assert!(
+                    reads.reads_player(fact, turn),
+                    "{name} is missing history bit {:#x}",
+                    fact.bit(turn)
+                );
+                assert!(
+                    !reads.reads_player(fact, other_turn),
+                    "{name} also reads history bit {:#x}",
+                    fact.bit(other_turn),
+                );
+            }
         }
         let forest = pack.definition_id("Forest").unwrap();
         assert_eq!(HistoryReads::definition(forest), HistoryReads::default());
