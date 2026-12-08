@@ -23,7 +23,7 @@ use crate::{
         statics::Asker,
     },
     state::{
-        ability::{Effect, ObjectSelector, PaymentCost},
+        ability::{Effect, ObjectProperty, ObjectSelector, PaymentCost, PropertyValue},
         card::{ActivatedAbilityDefinition, CardType, SacrificeCost, TapCost},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost, SpendingContext},
@@ -131,7 +131,7 @@ pub enum CostComponent {
     /// cost the sacrifice pays.
     Sacrifice(SacrificeCost, Toward),
     /// "Return a [predicate] you control to its owner's hand" (CR 118.3).
-    ReturnToHand(SacrificeCost),
+    ReturnToHand(SacrificeCost, Toward),
     /// Forage (CR 701.61a): sacrifice a Food, or exile
     /// three cards from the payer's graveyard, `exiled` of them chosen so
     /// far. The first card chosen commits to that branch; the chosen cards
@@ -148,6 +148,17 @@ pub enum CostComponent {
     ExileFromGraveyard {
         predicate: CardPredicate,
         remaining: u8,
+    },
+    /// Choose any number of `predicate` cards from the payer's graveyard,
+    /// one at a time, until the chosen cards hold `min_symbols` of `color`'s
+    /// mana symbols (`symbols` so far); then the payer may finish or add
+    /// more. Each choice is reserved on the receipt and all are exiled
+    /// together with the other chosen costs.
+    ExileFromGraveyardSymbols {
+        predicate: CardPredicate,
+        color: Color,
+        min_symbols: u16,
+        symbols: u16,
     },
     /// The mana still owed, and how its payer may pay part of it without
     /// mana. Each such payment is a contribution and reduces `cost`.
@@ -176,6 +187,12 @@ pub enum CostComponent {
     /// "Pay N life" (CR 119.4): an ability's life cost, or a spell's life
     /// paid rather than its other cost.
     Life(u32),
+    /// Two life for a pip under a static payment permission.
+    LifeForMana(CostPip),
+    /// "Get N [kind] counters" (CR 122.1): the paying player gets them,
+    /// through counter replacements, as the payment is accepted. Resolving
+    /// payments only (ward).
+    GetCounters(CounterKind, u16),
     #[serde(rename = "RemoveCounters")]
     RemoveSourceCounters(CounterKind, i32),
     /// "Put N [kind] counters on this" (CR 118.3): always payable while the
@@ -193,7 +210,9 @@ pub enum CostComponent {
 
 impl CostComponent {
     pub(crate) fn label(&self) -> String {
-        use crate::agent::ability_description::{cost_description, predicate_description};
+        use crate::agent::ability_description::{
+            cost_description, counter_description, predicate_description,
+        };
         match self {
             Self::Mana { cost, .. } => format!("Pay {}", cost_description(cost)),
             Self::Behold(predicate) => {
@@ -202,16 +221,19 @@ impl CostComponent {
             Self::Reveal(_) => "Reveal a card".into(),
             Self::Discard | Self::DiscardMatching(_) => "Discard a card".into(),
             Self::Life(life) => format!("Pay {life} life"),
+            Self::GetCounters(kind, count) => {
+                format!("Get {count} {} counters", counter_description(*kind))
+            }
             Self::Sacrifice(cost, _) if cost.count == 1 => format!(
                 "Sacrifice {}",
                 predicate_description(&cost.predicate, "a permanent")
             ),
             Self::Sacrifice(cost, _) => format!("Sacrifice {} permanents", cost.count),
-            Self::ReturnToHand(cost) if cost.count == 1 => format!(
+            Self::ReturnToHand(cost, _) if cost.count == 1 => format!(
                 "Return {} to its owner's hand",
                 predicate_description(&cost.predicate, "a permanent")
             ),
-            Self::ReturnToHand(cost) => {
+            Self::ReturnToHand(cost, _) => {
                 format!("Return {} permanents to their owner's hand", cost.count)
             }
             Self::Forage { .. } => "Forage".into(),
@@ -220,6 +242,9 @@ impl CostComponent {
             Self::ExileFromGraveyard { remaining, .. } => {
                 format!("Exile {remaining} cards from your graveyard")
             }
+            Self::ExileFromGraveyardSymbols {
+                color, min_symbols, ..
+            } => format!("Exile cards from your graveyard with {min_symbols} {color:?} symbols"),
             _ => "Pay cost".into(),
         }
     }
@@ -282,6 +307,7 @@ impl CostComponent {
             }],
             // Read into `Life` when the resolving ability starts paying.
             PaymentCost::LifeValue(_) => Vec::new(),
+            PaymentCost::GetCounters { kind, count } => vec![Self::GetCounters(*kind, *count)],
             PaymentCost::Discard => vec![Self::Discard],
             PaymentCost::DiscardMatching(predicate) => {
                 vec![Self::DiscardMatching(predicate.clone())]
@@ -294,12 +320,22 @@ impl CostComponent {
                 }]
             }
             PaymentCost::ExileFromGraveyard { .. } => Vec::new(),
+            PaymentCost::ExileFromGraveyardSymbols {
+                predicate,
+                color,
+                min_symbols,
+            } => vec![Self::ExileFromGraveyardSymbols {
+                predicate: predicate.clone(),
+                color: *color,
+                min_symbols: *min_symbols,
+                symbols: 0,
+            }],
             PaymentCost::AnyOf(parts) => {
                 vec![Self::AnyOf(parts.iter().map(Self::resolving).collect())]
             }
             PaymentCost::Sacrifice(cost) => vec![Self::Sacrifice(cost.clone(), Toward::Printed)],
             PaymentCost::ReturnToHand(cost) => {
-                vec![Self::ReturnToHand(cost.clone())]
+                vec![Self::ReturnToHand(cost.clone(), Toward::Printed)]
             }
             PaymentCost::Exile { what } => vec![Self::Exile { what: what.clone() }],
             PaymentCost::RemoveCounters { from, kind, count } if *count > 0 => {
@@ -310,7 +346,7 @@ impl CostComponent {
                     choosing_from: None,
                 }]
             }
-            PaymentCost::RemoveCounters { .. } => Vec::new(),
+            PaymentCost::RemoveCounters { .. } | PaymentCost::RemoveCountersX { .. } => Vec::new(),
             PaymentCost::Reveal(predicate) => vec![Self::Reveal(Box::new(predicate.clone()))],
             PaymentCost::Behold(predicate) => vec![Self::Behold(predicate.clone())],
             PaymentCost::Life(life) => vec![Self::Life(*life)],
@@ -465,29 +501,201 @@ impl CostPermissionContext {
 pub struct TapPayment {
     pub toward: Toward,
     #[serde(flatten)]
-    pub pip: TapPip,
+    pub pip: CostPip,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(untagged)]
-pub enum TapPip {
+pub enum CostPip {
     Fixed { color: Color },
     Hybrid { hybrid: [Color; 2] },
+    Phyrexian { phyrexian: Color },
+    PhyrexianAny {},
+}
+
+impl CostPip {
+    pub(crate) fn remaining(self, cost: &ManaCost) -> ManaCost {
+        match self {
+            Self::Fixed { color } => cost.less_pip(color),
+            Self::Hybrid { hybrid } => cost.less_hybrid_pip(hybrid),
+            Self::Phyrexian { phyrexian } => cost.less_phyrexian_pip(Some(phyrexian)),
+            Self::PhyrexianAny { .. } => cost.less_phyrexian_pip(None),
+        }
+    }
+
+    fn hybrid_mode([a, b]: [Color; 2]) -> usize {
+        let (a, b) = (a.min(b) as usize, a.max(b) as usize);
+        b * (b + 1) / 2 + a
+    }
+
+    fn life_permission(self) -> u8 {
+        match self {
+            Self::Fixed { color } => color.bit(),
+            Self::Hybrid { hybrid } => hybrid[0].bit() | hybrid[1].bit(),
+            Self::Phyrexian { .. } | Self::PhyrexianAny {} => 0,
+        }
+    }
+
+    pub(crate) fn symbol(self) -> String {
+        match self {
+            Self::Fixed {
+                color: Color::Generic,
+            } => "{1}".into(),
+            Self::Fixed { color } => format!("{{{}}}", color.symbol()),
+            Self::Hybrid { hybrid: [a, b] } => format!("{{{}/{}}}", a.symbol(), b.symbol()),
+            Self::Phyrexian { phyrexian } => format!("{{{}/P}}", phyrexian.symbol()),
+            Self::PhyrexianAny { .. } => "{P}".into(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct LifePayment {
+    pub pip: CostPip,
+}
+
+impl LifePayment {
+    pub const LIFE: u32 = 2;
+
+    pub(super) fn candidates(cost: &ManaCost, colors: u8) -> impl Iterator<Item = Self> + '_ {
+        let printed = Color::COLORS
+            .into_iter()
+            .filter(|&color| cost.phyrexian[color as usize] != 0)
+            .map(|phyrexian| CostPip::Phyrexian { phyrexian });
+        let fixed = Color::COLORS
+            .into_iter()
+            .filter(move |&color| colors & color.bit() != 0 && cost.cost[color as usize] != 0)
+            .map(|color| CostPip::Fixed { color });
+        let mut seen = 0u64;
+        let hybrids = cost
+            .hybrid
+            .iter()
+            .copied()
+            .filter(move |&pair| {
+                if colors & (pair[0].bit() | pair[1].bit()) == 0 {
+                    return false;
+                }
+                let bit = 1u64 << CostPip::hybrid_mode(pair);
+                let first = seen & bit == 0;
+                seen |= bit;
+                first
+            })
+            .map(|hybrid| CostPip::Hybrid { hybrid });
+        printed
+            .chain((cost.phyrexian_any != 0).then_some(CostPip::PhyrexianAny {}))
+            .chain(fixed)
+            .chain(hybrids)
+            .map(|pip| Self { pip })
+    }
+
+    pub(crate) fn for_mode(cost: &ManaCost, mode: usize) -> Option<Self> {
+        Self::candidates(cost, 0b1_1111).find(|payment| payment.mode() == mode)
+    }
+
+    pub(crate) fn available(cost: &ManaCost, colors: u8) -> bool {
+        cost.has_phyrexian() || colors != 0 && Self::candidates(cost, colors).next().is_some()
+    }
+
+    pub(crate) fn mode(self) -> usize {
+        match self.pip {
+            CostPip::Phyrexian { phyrexian } => phyrexian as usize,
+            CostPip::PhyrexianAny { .. } => 5,
+            CostPip::Fixed { color } => 6 + color as usize,
+            CostPip::Hybrid { hybrid } => 13 + CostPip::hybrid_mode(hybrid),
+        }
+    }
+
+    pub(crate) fn action(self, player: PlayerId) -> Action {
+        Action::ChooseMode {
+            player,
+            mode: self.mode(),
+        }
+    }
+
+    pub(super) fn apply(self, owed: &mut Vec<CostComponent>) {
+        let CostComponent::Mana { cost, .. } = &mut owed[0] else {
+            unreachable!("life substitution requires an owed mana cost");
+        };
+        *cost = self.pip.remaining(cost);
+        owed.push(if self.pip.life_permission() == 0 {
+            CostComponent::Life(Self::LIFE)
+        } else {
+            CostComponent::LifeForMana(self.pip)
+        });
+    }
+}
+
+/// Deferred life and the alternative colors that can authorize each substitution.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
+pub(crate) struct LifeCost {
+    #[serde(rename = "life_cost")]
+    pub(crate) amount: u32,
+    /// Bit N requires at least one color in the WUBRG mask N.
+    #[serde(
+        rename = "life_permissions",
+        skip_serializing_if = "crate::state::is_zero"
+    )]
+    permissions: u32,
+}
+
+impl From<u32> for LifeCost {
+    fn from(amount: u32) -> Self {
+        Self {
+            amount,
+            permissions: 0,
+        }
+    }
+}
+
+impl LifeCost {
+    pub(super) fn permits(self, colors: u8) -> bool {
+        let mut pending = self.permissions;
+        while pending != 0 {
+            let accepted = pending.trailing_zeros() as u8;
+            if accepted & colors == 0 {
+                return false;
+            }
+            pending &= pending - 1;
+        }
+        true
+    }
+
+    pub(super) fn substitute(self, payment: LifePayment) -> Self {
+        let colors = payment.pip.life_permission();
+        Self {
+            amount: self.amount.saturating_add(LifePayment::LIFE),
+            permissions: self.permissions | if colors == 0 { 0 } else { 1 << colors },
+        }
+    }
+
+    pub(super) fn plus(self, other: Self) -> Self {
+        Self {
+            amount: self.amount.saturating_add(other.amount),
+            permissions: self.permissions | other.permissions,
+        }
+    }
+
+    fn owed(components: impl Iterator<Item = impl Borrow<CostComponent>>) -> Self {
+        components.fold(Self::default(), |life, component| {
+            match *component.borrow() {
+                CostComponent::Life(amount) => life.plus(amount.into()),
+                CostComponent::LifeForMana(pip) => life.substitute(LifePayment { pip }),
+                _ => life,
+            }
+        })
+    }
 }
 
 impl TapPayment {
     pub(crate) fn fixed(toward: Toward, color: Color) -> Self {
         Self {
             toward,
-            pip: TapPip::Fixed { color },
+            pip: CostPip::Fixed { color },
         }
     }
 
     pub(crate) fn remaining(self, cost: &ManaCost) -> ManaCost {
-        match self.pip {
-            TapPip::Fixed { color } => cost.less_pip(color),
-            TapPip::Hybrid { hybrid } => cost.less_hybrid_pip(hybrid),
-        }
+        self.pip.remaining(cost)
     }
 
     /// The `ChooseMode` code naming this payment in a tap-pays choice, the
@@ -497,11 +705,10 @@ impl TapPayment {
     /// Only feasible payments are offered, so a choice's modes are sparse.
     pub fn mode(self) -> usize {
         let color = match self.pip {
-            TapPip::Fixed { color } => color,
-            TapPip::Hybrid { hybrid: [a, b] } => {
-                let (a, b) = (a.min(b) as usize, a.max(b) as usize);
-                return 8 + b * (b + 1) / 2 + a;
-            }
+            CostPip::Fixed { color } => color,
+            CostPip::Hybrid { hybrid } => return 8 + CostPip::hybrid_mode(hybrid),
+            CostPip::Phyrexian { phyrexian } => return 29 + phyrexian as usize,
+            CostPip::PhyrexianAny { .. } => return 34,
         };
         match (self.toward, color) {
             (Toward::Convoke, Color::Generic) => 5,
@@ -584,6 +791,8 @@ static NO_MANA: ManaCost = ManaCost {
     hybrid: Vec::new(),
     monocolored_hybrid: None,
     x: 0,
+    phyrexian: [0; 5],
+    phyrexian_any: 0,
 };
 
 impl<A> Payment<A> {
@@ -613,13 +822,11 @@ impl<A> Payment<A> {
 
     /// The life this payment takes as it completes.
     pub fn life(&self) -> u32 {
-        self.owed
-            .iter()
-            .map(|component| match component {
-                CostComponent::Life(life) => *life,
-                _ => 0,
-            })
-            .sum()
+        self.life_cost().amount
+    }
+
+    pub(super) fn life_cost(&self) -> LifeCost {
+        LifeCost::owed(self.owed.iter())
     }
 
     /// Whether completing this payment pays `source_cost` (a `Source`
@@ -685,7 +892,7 @@ impl<A> Payment<A> {
     pub(crate) fn reserved_remaining(&self) -> Option<(How, usize)> {
         let (how, toward, count) = match self.owed.first()? {
             CostComponent::Sacrifice(cost, toward) => (How::Sacrificed, *toward, cost.count),
-            CostComponent::ReturnToHand(cost) => (How::Returned, Toward::Printed, cost.count),
+            CostComponent::ReturnToHand(cost, toward) => (How::Returned, *toward, cost.count),
             _ => return None,
         };
         (count + self.receipt.contributed(how, toward).count() > 1).then_some((how, count))
@@ -794,13 +1001,11 @@ impl PaymentProgress {
     }
 
     pub(super) fn tail_life(&self) -> u32 {
-        self.owed
-            .iter()
-            .skip(1)
-            .fold(0u32, |life, component| match component {
-                CostComponent::Life(amount) => life.saturating_add(*amount),
-                _ => life,
-            })
+        self.tail_life_cost().amount
+    }
+
+    pub(super) fn tail_life_cost(&self) -> LifeCost {
+        LifeCost::owed(self.owed.iter().skip(1))
     }
 
     pub(crate) fn decision(self) -> Decision {
@@ -884,26 +1089,29 @@ impl Game {
         receipt: &PaymentReceipt,
     ) -> Vec<ObjectId> {
         match component {
-            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => self
-                .sacrifice_candidates(player, &cost.predicate, Asker::Frame(frame))
-                .into_iter()
-                .filter_map(|id| self.permanent_object(id))
-                .filter(|&object| {
-                    !(cost.another && Some(object) == source)
-                        && (!cost.attached_to_source || self.attached_to_source(object, source))
-                        && !receipt
-                            .paid_as(How::Sacrificed)
-                            .chain(receipt.paid_as(How::Returned))
-                            .any(|other| other == object)
-                })
-                .collect(),
+            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
+                let sneak = self.is_sneak_return(Some(component), source);
+                self.sacrifice_candidates(player, &cost.predicate, Asker::Frame(frame))
+                    .filter(|&id| !sneak || self.is_unblocked_attacker(id))
+                    .filter_map(|id| self.permanent_object(id))
+                    .filter(|&object| {
+                        !(cost.another && Some(object) == source)
+                            && (!cost.attached_to_source || self.attached_to_source(object, source))
+                            && !receipt
+                                .paid_as(How::Sacrificed)
+                                .chain(receipt.paid_as(How::Returned))
+                                .any(|other| other == object)
+                    })
+                    .collect()
+            }
             CostComponent::RemoveCounters { from, kind, .. } => self
                 .select(from, frame)
                 .into_iter()
                 .filter(|&object| self.removable_kinds(object, *kind).next().is_some())
                 .collect(),
             CostComponent::Exile { what } => self.select(what, frame),
-            CostComponent::ExileFromGraveyard { predicate, .. } => self
+            CostComponent::ExileFromGraveyard { predicate, .. }
+            | CostComponent::ExileFromGraveyardSymbols { predicate, .. } => self
                 .graveyard_exile_matches(player, source, None, predicate)
                 .collect(),
             CostComponent::Behold(predicate) => self.behold_candidates(player, source, predicate),
@@ -1010,8 +1218,8 @@ impl Game {
                 cost.count -= 1;
                 cost.count == 0
             }
-            CostComponent::ReturnToHand(cost) => {
-                receipt.contribute(object, How::Returned, Toward::Printed);
+            CostComponent::ReturnToHand(cost, toward) => {
+                receipt.contribute(object, How::Returned, *toward);
                 cost.count -= 1;
                 cost.count == 0
             }
@@ -1094,6 +1302,11 @@ impl Game {
                 CostPermissionContext::from_help(*help),
             ),
             CostComponent::Life(life) => self.can_pay_life(player, *life),
+            CostComponent::LifeForMana(pip) => {
+                self.can_pay_life(player, LifePayment::LIFE)
+                    && self.life_payment_colors(player) & pip.life_permission() != 0
+            }
+            CostComponent::GetCounters(..) => true,
             CostComponent::AnyOf(branches) => branches.iter().any(|branch| {
                 branch
                     .iter()
@@ -1102,7 +1315,7 @@ impl Game {
             CostComponent::Behold(predicate) => {
                 !self.behold_candidates(player, source, predicate).is_empty()
             }
-            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => {
+            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
                 self.cost_objects(player, source, frame, component, receipt)
                     .len()
                     >= cost.count
@@ -1124,6 +1337,19 @@ impl Game {
                 self.cost_objects(player, source, frame, component, receipt)
                     .len()
                     >= usize::from(*remaining)
+            }
+            CostComponent::ExileFromGraveyardSymbols {
+                color,
+                min_symbols,
+                symbols,
+                ..
+            } => {
+                let available: u32 = self
+                    .cost_objects(player, source, frame, component, receipt)
+                    .into_iter()
+                    .map(|object| self.graveyard_symbols(object, *color))
+                    .sum();
+                available + u32::from(*symbols) >= u32::from(*min_symbols)
             }
             CostComponent::Discard
             | CostComponent::DiscardMatching(_)
@@ -1172,6 +1398,21 @@ impl Game {
         (matches!(payment.current(), Some(CostComponent::Mana { .. }))
             || self.can_pay_life(payment.player, payment.tail_life()))
             && (discards == 0 || self.discard_candidates(payment.player, None).count() >= discards)
+    }
+
+    /// The untapped permanent a resolving "tap this" payment taps. It is not
+    /// a {T} cost, so summoning sickness does not bar it (CR 302.6).
+    pub(crate) fn resolving_tap_source(
+        &self,
+        payment: &PaymentProgress,
+        resolving: &EffectFrame,
+    ) -> Option<PermanentId> {
+        let source = payment.entry.or_else(|| resolving.source_ref())?;
+        let permanent = self.state.permanent_of(source)?;
+        self.state.permanents[permanent]
+            .as_ref()
+            .is_some_and(|permanent| !permanent.tapped)
+            .then_some(permanent)
     }
 
     /// The source and frame a resolution payment pays from: an entry payment
@@ -1236,8 +1477,10 @@ impl Game {
         payment.owed.remove(0);
         payment.committed = true;
         while !payment.can_decline() {
-            let Some(&CostComponent::Life(life)) = payment.owed.first() else {
-                break;
+            let life = match payment.owed.first() {
+                Some(CostComponent::Life(life)) => *life,
+                Some(CostComponent::LifeForMana(_)) => LifePayment::LIFE,
+                _ => break,
             };
             payment.owed.remove(0);
             self.pay_life_cost(payment.player, life, &mut payment.receipt);
@@ -1301,6 +1544,7 @@ impl Game {
             .filter_map(|object| self.state.permanent_of(object))
             .collect();
         let source = self.payment_source_object(&payment.operation);
+        let sneak = self.is_sneak_return(payment.owed.first(), source);
         let excluded = match payment.operation {
             Operation::Activation {
                 source: ActivationSource::Permanent(id),
@@ -1310,6 +1554,24 @@ impl Game {
         };
         self.sacrifice_candidates(player, &cost.predicate, Asker::if_present(source))
             .filter(move |id| Some(*id) != excluded && !chosen.contains(id))
+            .filter(move |&id| !sneak || self.is_unblocked_attacker(id))
+    }
+
+    fn is_sneak_return(&self, component: Option<&CostComponent>, source: Option<ObjectId>) -> bool {
+        matches!(
+            component,
+            Some(CostComponent::ReturnToHand(_, Toward::Printed))
+        ) && source.is_some_and(|spell| self.is_sneak_cast(spell))
+    }
+
+    /// Whether the spell on the stack was cast with its sneak cost, not
+    /// merely a spell that has sneak (CR 702.190a).
+    fn is_sneak_cast(&self, spell: ObjectId) -> bool {
+        self.spell_on_stack(spell).is_some_and(|on_stack| {
+            on_stack.kicked
+                && crate::cards::content_pack::spell_face(&self.state[spell], on_stack.profile)
+                    .is_some_and(|face| face.sneak_cost().is_some())
+        })
     }
 
     pub(super) fn exile_payment_objects(
@@ -1459,20 +1721,21 @@ impl Game {
         player: PlayerId,
         payment: &Payment,
     ) -> Vec<ObjectId> {
-        let CostComponent::ExileFromGraveyard {
-            predicate,
-            remaining,
-        } = &payment.owed[0]
-        else {
-            return Vec::new();
+        let (predicate, remaining) = match &payment.owed[0] {
+            CostComponent::ExileFromGraveyard {
+                predicate,
+                remaining,
+            } => (predicate, *remaining),
+            CostComponent::ExileFromGraveyardSymbols { predicate, .. } => (predicate, 0),
+            _ => return Vec::new(),
         };
-        let cost = self.graveyard_exile_cost(&payment.operation, predicate, *remaining);
+        let cost = self.graveyard_exile_cost(&payment.operation, predicate, remaining);
         let reserved = reserved_graveyard_exiles(&payment.receipt).collect::<Vec<_>>();
         let matches = self
             .graveyard_exile_matches(player, cost.source, cost.excluded, &cost.predicate)
             .filter(|card| !reserved.contains(card))
             .collect();
-        self.graveyard_choices(matches, *remaining)
+        self.graveyard_choices(matches, remaining)
     }
 
     /// Cards available for delve or forage, in graveyard order (CR 111.8).
@@ -1640,6 +1903,17 @@ impl Game {
         if cast.kicked && card.bargain() {
             owed.push(CostComponent::Sacrifice(bargain_cost(), Toward::Bargain));
         }
+        if cast.kicked && card.sneak_cost().is_some() {
+            owed.push(CostComponent::ReturnToHand(
+                SacrificeCost {
+                    count: 1,
+                    predicate: CardPredicate::creature(),
+                    another: false,
+                    attached_to_source: false,
+                },
+                Toward::Printed,
+            ));
+        }
         if let Some(power) = card.teamwork().filter(|_| cast.kicked) {
             owed.push(CostComponent::TapPower {
                 power: i64::from(power),
@@ -1656,15 +1930,26 @@ impl Game {
             .partition(|component| {
                 matches!(
                     component,
-                    CostComponent::Life(_) | CostComponent::ExileFromGraveyard { .. }
+                    CostComponent::Life(_)
+                        | CostComponent::ExileFromGraveyard { .. }
+                        | CostComponent::ExileFromGraveyardSymbols { .. }
                 )
             });
         owed.extend(chosen);
+        // Web-slinging returns a creature tapped by now, possibly for this
+        // spell's own mana (CR 702.188a, 601.2h).
+        let web_slung = cast.web_slinging == Some(true);
         let cost = self
             .effective_spell_cost(player, object, cast, Some(targets))
             .unwrap_or_default();
         let help = self.spell_help(player, object, cast, &cost);
         owed.push(CostComponent::Mana { cost, help });
+        if web_slung {
+            owed.push(CostComponent::ReturnToHand(
+                web_slinging_return(),
+                Toward::WebSlinging,
+            ));
+        }
         owed.extend(after_mana);
         owed
     }
@@ -1727,7 +2012,10 @@ impl Game {
                 {
                     match component {
                         CostComponent::Mana { cost: extra, .. } => cost = cost.plus(&extra),
-                        CostComponent::ExileFromGraveyard { .. } => after_mana.push(component),
+                        CostComponent::ExileFromGraveyard { .. }
+                        | CostComponent::ExileFromGraveyardSymbols { .. } => {
+                            after_mana.push(component)
+                        }
                         component => owed.push(component),
                     }
                 }
@@ -1756,6 +2044,9 @@ impl Game {
                 };
                 if let Some((kind, count)) = ability.remove_counters().filter(separate) {
                     owed.push(CostComponent::RemoveSourceCounters(kind, i32::from(count)));
+                }
+                if let Some(kind) = ability.remove_counters_x().filter(|_| *x > 0) {
+                    owed.push(CostComponent::RemoveSourceCounters(kind, *x));
                 }
                 if let Some((kind, count)) = ability.add_counters().filter(separate) {
                     owed.push(CostComponent::AddCounters(kind, count));
@@ -1836,12 +2127,17 @@ impl Game {
         self.clear_staged_announced_actions();
         // The one router after the mana: with it spent, graveyard exiles are
         // chosen next, now that mana abilities are done (CR 601.2g), so they
-        // can take cards a mana ability put there (CR 601.2h); with nothing
+        // can take cards a mana ability put there (CR 601.2h), and web-slinging
+        // returns a creature the mana tapped; with nothing
         // left to choose, the payment completes.
         if !payment.owes_mana()
             && !matches!(
                 payment.owed.first(),
-                Some(CostComponent::ExileFromGraveyard { .. })
+                Some(
+                    CostComponent::ExileFromGraveyard { .. }
+                        | CostComponent::ExileFromGraveyardSymbols { .. }
+                        | CostComponent::ReturnToHand(_, Toward::WebSlinging)
+                )
             )
         {
             self.pending_choice = None;
@@ -1862,10 +2158,13 @@ impl Game {
             }
         }
         let paying = payment.paying_mana();
-        let paid = paying && payment.mana().0.mana_value == 0;
+        let awaiting = paying && self.awaiting_tapped_return(player, &payment);
+        let paid = paying && payment.mana().0.mana_value == 0 && !awaiting;
         let chooses = !paying || payment.waterbends();
         let waterbent = paying
+            && !awaiting
             && payment.waterbends()
+            && !self.offers_life_for_mana(player, payment.mana().0)
             && !payment.help().keyworded()
             && payment.mana().1 == 0
             && !self.offers_extra_payment_taps(player)
@@ -2090,7 +2389,7 @@ impl Game {
                 payment.owed.remove(0);
             }
             component @ (CostComponent::Sacrifice(..)
-            | CostComponent::ReturnToHand(_)
+            | CostComponent::ReturnToHand(..)
             | CostComponent::RemoveCounters {
                 choosing_from: None,
                 ..
@@ -2105,6 +2404,18 @@ impl Game {
                     return Err(AgentError("object cannot pay this cost".into()));
                 }
                 self.pending_choice = None;
+                // CR 702.190b: the returned attacker's defender is the one
+                // the sneak spell enters attacking; it leaves combat on return.
+                let source = self.payment_source_object(&payment.operation);
+                if let Some(spell) =
+                    source.filter(|_| self.is_sneak_return(Some(&component), source))
+                {
+                    let defender = self
+                        .state
+                        .permanent_of(object)
+                        .and_then(|id| self.state.combat.as_ref()?.defender(id));
+                    self.announced_spell_mut(spell)?.sneak_defender = defender;
+                }
                 if self.pay_cost_object(player, &mut payment.owed[0], &mut payment.receipt, object)
                 {
                     payment.owed.remove(0);
@@ -2180,6 +2491,32 @@ impl Game {
                     payment.owed.remove(0);
                 }
             }
+            CostComponent::ExileFromGraveyardSymbols {
+                predicate,
+                color,
+                min_symbols,
+                symbols,
+            } => {
+                if !self
+                    .graveyard_exile_objects(player, &payment)
+                    .contains(&object)
+                {
+                    return Err(AgentError(
+                        "not a graveyard card this cost can exile".into(),
+                    ));
+                }
+                payment
+                    .receipt
+                    .contribute(object, How::Exiled, Toward::GraveyardExile);
+                let gained =
+                    u16::try_from(self.graveyard_symbols(object, color)).unwrap_or(u16::MAX);
+                payment.owed[0] = CostComponent::ExileFromGraveyardSymbols {
+                    predicate,
+                    color,
+                    min_symbols,
+                    symbols: symbols.saturating_add(gained),
+                };
+            }
             CostComponent::RemoveCounters { .. } => {
                 return Err(AgentError("choose which counter to remove".into()));
             }
@@ -2206,8 +2543,10 @@ impl Game {
                 return Err(AgentError("choose what the tapped permanent pays".into()));
             }
             CostComponent::Life(_)
+            | CostComponent::LifeForMana(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
+            | CostComponent::GetCounters(..)
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::ExileGrantor(_)
@@ -2274,7 +2613,28 @@ impl Game {
                 self.finish_tap_power(&mut payment);
                 self.advance_payment(player, payment)
             }
+            CostComponent::ExileFromGraveyardSymbols {
+                min_symbols,
+                symbols,
+                ..
+            } => {
+                if symbols < min_symbols {
+                    return Err(AgentError("more mana symbols are owed".into()));
+                }
+                let mut payment = payment.clone();
+                payment.owed.remove(0);
+                self.advance_payment(player, payment)
+            }
             _ => Err(AgentError("the current cost cannot be completed".into())),
+        }
+    }
+
+    /// `color` mana symbols in the mana cost of the graveyard card `object`
+    /// (CR 107.4e: hybrid symbols count for each of their colors).
+    fn graveyard_symbols(&self, object: ObjectId, color: Color) -> u32 {
+        match self.card_property(object, ObjectProperty::ManaSymbols(color)) {
+            Some(PropertyValue::Number(symbols)) => u32::try_from(symbols).unwrap_or(0),
+            _ => 0,
         }
     }
 
@@ -2296,16 +2656,21 @@ impl Game {
     }
 
     pub(super) fn commit_cost_taps(&mut self, tapped: Vec<PermanentId>, toward: Option<Toward>) {
+        let firsts: Vec<bool> = tapped
+            .iter()
+            .map(|&permanent| !self.state.tapped_this_turn(permanent))
+            .collect();
         for &permanent in &tapped {
             assert!(self.state.tap(permanent), "selected tap payer is untapped");
         }
         self.break_simultaneous_batch();
         // Every tap has happened before any observer sees the event.
-        for permanent in tapped {
+        for (permanent, first_this_turn) in tapped.into_iter().zip(firsts) {
             self.emit(GameEvent::PermanentTapped {
                 permanent,
                 for_mana: false,
                 toward,
+                first_this_turn,
             });
         }
     }
@@ -2738,7 +3103,8 @@ impl Game {
         payment: &Payment,
         component: &CostComponent,
     ) -> Vec<ObjectId> {
-        if let CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) = component {
+        if let CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) = component
+        {
             return self
                 .sacrifice_payment_choices(player, payment, cost, None)
                 .filter_map(|permanent| self.permanent_object(permanent))
@@ -2997,6 +3363,20 @@ pub(super) fn forage_food_cost() -> SacrificeCost {
         count: 1,
         predicate: CardPredicate {
             subtype: Some("Food".into()),
+            ..Default::default()
+        },
+        another: false,
+        attached_to_source: false,
+    }
+}
+
+/// What web-slinging returns: a tapped creature (CR 702.188a).
+pub(super) fn web_slinging_return() -> SacrificeCost {
+    SacrificeCost {
+        count: 1,
+        predicate: CardPredicate {
+            card_types_any: vec![CardType::Creature],
+            tapped: true,
             ..Default::default()
         },
         another: false,

@@ -7,6 +7,7 @@ use managym::{
     cards::content_pack::{default_content_pack, ContentPack},
     flow::turn::RecordedCast,
     state::{
+        ability::AbilityKey,
         card::{
             CardDefId, CardDefinition, Keyword, Keywords, PrintedCharacteristics, SpellProfile,
         },
@@ -148,6 +149,57 @@ fn clone_and_allocation_addresses_do_not_change_the_hash() {
 }
 
 #[test]
+fn entry_history_preserves_appearances_and_controllers_across_forks() {
+    let mut root = make_game(17);
+    let land = |game: &Game, player| {
+        *game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, player)
+            .iter()
+            .find(|&&id| game.state[id].name == "Mountain")
+            .unwrap()
+    };
+    let first = root.move_object(land(&root, PlayerId(0)), ZoneType::Battlefield);
+    let in_hand = root.move_object(first, ZoneType::Hand);
+    let root_hash = root.state.deterministic_hash();
+    let mut writer = root.clone();
+    let mut rollover = root.clone();
+    let second = writer.move_object(land(&writer, PlayerId(1)), ZoneType::Battlefield);
+    let returned = writer.move_object(in_hand, ZoneType::Battlefield);
+    let entries = &writer.state.turn.entered_this_turn;
+    assert_eq!(
+        entries.as_slice(),
+        &[
+            (first, PlayerId(0)),
+            (second, PlayerId(1)),
+            (returned, PlayerId(0))
+        ]
+    );
+    assert_eq!(writer.object_lki(first).unwrap().controller, PlayerId(0));
+    let writer_hash = writer.state.deterministic_hash();
+
+    // The returned land shares a slot with the departed one. Only the
+    // incarnation in the first record changes in this hash comparison.
+    let mut wrong_history = writer.clone();
+    wrong_history.state.turn.entered_this_turn.make_mut()[0].0 = returned;
+    assert_ne!(writer_hash, wrong_history.state.deterministic_hash());
+
+    assert_eq!(rollover.state.deterministic_hash(), root_hash);
+    let turn = rollover.state.turn.turn_number;
+    while rollover.state.turn.turn_number == turn {
+        rollover.state.turn.advance_step();
+    }
+    assert!(rollover.state.turn.entered_this_turn.is_empty());
+    assert_eq!(
+        root.state.turn.entered_this_turn.as_slice(),
+        &[(first, PlayerId(0))]
+    );
+    assert_eq!(root.state.deterministic_hash(), root_hash);
+    assert_eq!(writer.state.deterministic_hash(), writer_hash);
+}
+
+#[test]
 fn hashing_does_not_advance_rng() {
     let game = make_game(13);
     let mut expected_rng = game.state.rng.clone();
@@ -217,7 +269,7 @@ fn meaningful_mutable_facts_change_the_hash() {
 }
 
 #[test]
-fn content_schema_and_content_change_the_hash() {
+fn content_schema_and_referenced_definitions_change_the_hash() {
     let game = make_game(19);
     let baseline = game.state.deterministic_hash();
 
@@ -225,15 +277,74 @@ fn content_schema_and_content_change_the_hash() {
     schema_pack.schema_version += 1;
     assert_ne!(baseline, game.state.deterministic_hash_over(&schema_pack));
 
-    let mut content_pack = default_content_pack().clone();
-    content_pack.register_card(CardDefinition {
+    let unrelated = CardDefinition {
         printed: PrintedCharacteristics {
             name: "State Hash Test Definition".to_string(),
             ..Default::default()
         },
         ..Default::default()
-    });
-    assert_ne!(baseline, game.state.deterministic_hash_over(&content_pack));
+    };
+    let mut extended = default_content_pack().clone();
+    extended.register_card(unrelated.clone());
+    assert_eq!(baseline, game.state.deterministic_hash_over(&extended));
+
+    let referenced = CardDefinition {
+        key: "fixture.reference",
+        printed: PrintedCharacteristics {
+            name: "State Hash Reference".to_string(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut original = default_content_pack().clone();
+    original.register_card(referenced.clone());
+    extended.register_card(referenced.clone());
+    let original_id = original.definition_id(&referenced.name).unwrap();
+    let shifted_id = extended.definition_id(&referenced.name).unwrap();
+    assert_ne!(original_id, shifted_id);
+
+    let object = game.state.zones.latest().next().unwrap();
+    let mut state = game.state.clone();
+    state[object].definition_id = original_id;
+    let reference_hash = state.deterministic_hash_over(&original);
+    state[object].definition_id = shifted_id;
+    assert_eq!(reference_hash, state.deterministic_hash_over(&extended));
+
+    let mut changed = default_content_pack().clone();
+    changed.register_card(unrelated);
+    let mut revised = referenced;
+    revised.printed.power = Some(3);
+    changed.register_card(revised);
+    assert_ne!(reference_hash, state.deterministic_hash_over(&changed));
+
+    // Check references that occur only in a map key or in an exact-id tuple.
+    let mut original_state = game.state.clone();
+    let mut shifted_state = game.state.clone();
+    original_state.players[0].known_hand.insert(original_id, 1);
+    shifted_state.players[0].known_hand.insert(shifted_id, 1);
+    let hand_hash = original_state.deterministic_hash_over(&original);
+    assert_eq!(hand_hash, shifted_state.deterministic_hash_over(&extended));
+    assert_ne!(hand_hash, shifted_state.deterministic_hash_over(&changed));
+
+    original_state.players[0].known_hand.remove(&original_id);
+    shifted_state.players[0].known_hand.remove(&shifted_id);
+    original_state
+        .turn
+        .ability_triggers_this_turn
+        .insert(AbilityKey::printed(object, original_id, 0), 1);
+    shifted_state
+        .turn
+        .ability_triggers_this_turn
+        .insert(AbilityKey::printed(object, shifted_id, 0), 1);
+    let trigger_hash = original_state.deterministic_hash_over(&original);
+    assert_eq!(
+        trigger_hash,
+        shifted_state.deterministic_hash_over(&extended)
+    );
+    assert_ne!(
+        trigger_hash,
+        shifted_state.deterministic_hash_over(&changed)
+    );
 }
 
 #[test]
@@ -268,6 +379,7 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
         spent: Default::default(),
         extra_entry_counters: None,
         chosen_modes: Vec::new(),
+        sneak_defender: None,
     };
     let stack_object = StackObject::Spell(spell.clone());
 

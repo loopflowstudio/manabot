@@ -5,8 +5,8 @@ use managym_state::ability::{
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition, CardType,
-    CardTypes, Keyword, Keywords, PrintedCharacteristics, SacrificeCost, StaticAbility,
-    StaticScope,
+    CardTypes, Keyword, Keywords, PrintedCharacteristics, Restriction, SacrificeCost,
+    StaticAbility, StaticScope,
 };
 use managym_state::effect::{EffectDuration, Modification};
 use managym_state::mana::ManaCost;
@@ -70,7 +70,7 @@ fn koma_cosmos_serpent() -> CardDefinition {
                     },
                     Effect::ApplyContinuous {
                         affected: ObjectSelector::Target(target),
-                        modification: Modification::CantActivateAbilities,
+                        modification: Modification::Restriction(Restriction::CantActivateAbilities),
                         duration: EffectDuration::EndOfTurn,
                     },
                 ]),
@@ -109,6 +109,7 @@ fn immersturm_predator() -> CardDefinition {
                     subject: TriggerSubject::This,
                     toward: None,
                     per: managym_state::ability::Per::Object,
+                    first_this_turn: false,
                 },
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::up_to(1, card.clone()),
@@ -360,12 +361,12 @@ fn rune_of_flight() -> CardDefinition {
             statics: vec![
                 StaticAbility::continuous(
                     StaticScope::Attached,
-                    Some(Condition::AttachedMatches(CardPredicate::creature())),
+                    Some(Condition::attached_matches(CardPredicate::creature())),
                     vec![add_flying],
                 ),
                 StaticAbility::continuous(
                     StaticScope::Attached,
-                    Some(Condition::AttachedMatches(CardPredicate::subtype(
+                    Some(Condition::attached_matches(CardPredicate::subtype(
                         "Equipment",
                     ))),
                     vec![Modification::GrantStatic(Box::new(equipped_has_flying))],

@@ -252,6 +252,8 @@ fn wildborn_preserver() -> CardDefinition {
                     CardPredicate::creature().and_not(CardPredicate::subtype("Human")),
                 ),
                 vec![Effect::OptionalManaPaymentX {
+                    min: 0,
+                    max: None,
                     if_paid: vec![Effect::WhenYouDo {
                         x: None,
                         program: vec![Effect::put_counters(
@@ -376,7 +378,10 @@ fn scorching_dragonfire() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::deal_damage(3, target()),
-                Effect::until_end_of_turn(target(), Modification::ExileIfWouldDie),
+                Effect::until_end_of_turn(
+                    target(),
+                    Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
+                ),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -441,6 +446,7 @@ fn charming_prince() -> CardDefinition {
             abilities: vec![Ability::enters(TriggerProgram::Modes(Modes {
                 min: 0,
                 unchosen: false,
+                unchosen_this_turn: false,
                 when_kicked: None,
                 costs: Vec::new(),
                 up_to: None,

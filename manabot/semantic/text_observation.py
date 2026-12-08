@@ -469,6 +469,8 @@ def _mana(cost: ManaCost | managym.ManaCost, *, include_x: bool = True) -> str:
             - sum(cost.cost)
             - len(cost.hybrid)
             - 2 * len(cost.monocolored_hybrid)
+            - sum(cost.phyrexian)
+            - cost.phyrexian_any
         )
     )
     if generic < 0:
@@ -506,6 +508,13 @@ def _mana(cost: ManaCost | managym.ManaCost, *, include_x: bool = True) -> str:
             )
             + "}"
         )
+    symbols += (
+        "".join(
+            f"{{{symbol}/P}}" * count
+            for symbol, count in zip("WUBRG", cost.phyrexian, strict=True)
+        )
+        + "{P}" * cost.phyrexian_any
+    )
     return (symbols or "{0}") + (
         " (restricted spending)" if getattr(cost, "spend_on_lesson", False) else ""
     )
@@ -540,9 +549,18 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "BecomeCreature": "is also a creature",
         "AllCreatureTypes": "has all creature types",
         "Nonlegendary": "isn't legendary",
+        "Legendary": "is legendary",
         "LoseAllAbilities": "loses all abilities",
         "Firebending": f"firebending {effect.amount}",
         "CantBeBlocked": "can't be blocked",
+        "CantBeBlockedByMoreThanOne": "can't be blocked by more than one creature",
+        "MinBlockers": f"can't be blocked except by {effect.amount} or more creatures",
+        "CantBeAttackedByMoreThanOne": "can't be attacked by more than one creature",
+        "CantAttackOrBlock": "can't attack or block",
+        "CantAttack": "can't attack",
+        "CantAttackAlone": "can't attack alone",
+        "AttacksEachCombat": "attacks each combat if able",
+        "BlocksEachCombat": "blocks each combat if able",
         "CantBeCountered": "can't be countered",
         "CantBlock": "can't block",
         "CantBecomeUntapped": "can't become untapped",
@@ -551,6 +569,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "Prepared": "prepared",
         "Harnessed": "harnessed",
         "CantActivateAbilities": "its activated abilities can't be activated",
+        "CantActivateNonmanaAbilities": "its nonmana abilities can't be activated",
         "MustBeBlocked": "must be blocked if able",
         "MustBeBlockedByAllAble": "all creatures able to block it do so",
         "ExileIfWouldDie": "exiled instead if it would die",
@@ -560,8 +579,12 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "KeepUnspentMana": f"keeps unspent {(effect.color or '').lower()} mana",
         "NoMaximumHandSize": "no maximum hand size",
         "NextCreatureCastFlash": (
-            "the next creature card cast can be cast as though it had flash"
+            "the next creature card played can be played as though it had flash"
         ),
+        "NextSpellFree": "the next matching spell it casts can be cast without paying its mana cost",
+        "CombatRule": "creatures it controls follow a combat exception",
+        "CantBeBlockedBy": "can't be blocked except by creatures that match",
+        "SpellCost": "spells it casts cost a different amount",
         "SkipsCombatPhasesNextTurn": "skips all combat phases of their next turn",
         "LifeTotalCantChange": "life total can't change",
         "CantActivatePowerUp": "can't activate power-up abilities",
@@ -924,8 +947,15 @@ class _Renderer:
                 + _mana(
                     ManaCost(
                         cost=list(relation.cost),
-                        mana_value=sum(relation.cost) + len(relation.hybrid),
+                        mana_value=(
+                            sum(relation.cost)
+                            + len(relation.hybrid)
+                            + sum(relation.phyrexian)
+                            + relation.phyrexian_any
+                        ),
                         hybrid=[list(pair) for pair in relation.hybrid],
+                        phyrexian=list(relation.phyrexian),
+                        phyrexian_any=relation.phyrexian_any,
                         spend_on_lesson=relation.lesson,
                     )
                 )
@@ -1265,6 +1295,10 @@ class _Renderer:
                 optional += f"; temporary subtypes {', '.join(permanent.temp_subtypes)}"
             if permanent.exhausted_abilities:
                 optional += f"; exhaust abilities used {permanent.exhausted_abilities}"
+            if permanent.power_up_activations:
+                optional += (
+                    f"; power-up abilities activated {permanent.power_up_activations}"
+                )
             if permanent.counters_put_this_turn:
                 kinds = ", ".join(
                     kind.replace("_", " ") for kind in permanent.counters_put_this_turn

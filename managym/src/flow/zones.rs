@@ -169,6 +169,17 @@ impl Game {
         }
     }
 
+    /// Whether `player` controls a creature that is tapped, or can be tapped
+    /// for mana, by the time web-slinging returns it (CR 702.188a, 601.2h).
+    pub(crate) fn has_tapped_creature(&self, player: PlayerId) -> bool {
+        let creatures = || {
+            self.iter_battlefield_permanents(player)
+                .filter(|id| self.permanent_is_battlefield_creature(*id))
+        };
+        creatures().any(|id| self.state.permanents[id].as_ref().is_some_and(|p| p.tapped))
+            || self.has_creature_tap_action(player)
+    }
+
     /// Tapped creatures the opponent of `player` controls.
     pub(crate) fn tapped_opponent_creatures(&self, player: PlayerId) -> Vec<PermanentId> {
         self.iter_battlefield_permanents(PlayerId(1 - player.0))
@@ -599,6 +610,7 @@ impl Game {
     /// Tap a permanent as part of the open simultaneous batch: a declaration or
     /// one multi-permanent instruction taps everything at once (CR 603.2c).
     pub(crate) fn tap_in_batch(&mut self, permanent_id: PermanentId, for_mana: bool) -> bool {
+        let first_this_turn = !self.state.tapped_this_turn(permanent_id);
         if !self.state.tap(permanent_id) {
             return false;
         }
@@ -606,6 +618,7 @@ impl Game {
             permanent: permanent_id,
             for_mana,
             toward: None,
+            first_this_turn,
         });
         true
     }
@@ -758,6 +771,16 @@ impl Game {
     /// Allocate a newly created token or spell copy outside every zone.
     /// All companion stores grow here, in the same creation order.
     pub(super) fn add_object(&mut self, object: Object) -> ObjectId {
+        if self.state.disclosure.is_open() {
+            let (definition, printed) = object.retained_definition();
+            use super::history_reads::HistoryReads;
+            let reads = if definition == CardDefId::ANONYMOUS {
+                HistoryReads::program(printed)
+            } else {
+                HistoryReads::definition(definition)
+            };
+            self.pool_history_reads.include(reads);
+        }
         self.state.objects.push(object);
         self.state.object_to_permanent.push(None);
         self.state.zones.allocate()
@@ -1040,6 +1063,7 @@ impl Game {
             chosen_modes: Vec::new(),
             spent: Default::default(),
             extra_entry_counters: None,
+            sneak_defender: None,
         }));
         Some(arrival)
     }
@@ -1436,6 +1460,9 @@ impl Game {
                     payment: self.state[spell.object]
                         .is_card()
                         .then(|| lki.spent.clone()),
+                    cast_from: self.state[spell.object]
+                        .is_card()
+                        .then_some(spell.cast_from),
                 });
                 let object = spell.object;
                 self.retain_departed_spell(spell);
@@ -1511,6 +1538,9 @@ impl Game {
             self.state
                 .turn
                 .record_graveyard_arrival(object_id, old_zone == Some(ZoneType::Battlefield));
+            if entry.discard.is_some() {
+                self.state.turn.discarded_this_turn.push(object_id);
+            }
         }
         if to_zone == ZoneType::Exile && entry_face_down {
             self.state
@@ -1573,6 +1603,7 @@ impl Game {
                     }
                 }));
             }
+            self.state.record_entered(object_id, holder);
             if is_land {
                 self.state.turn_history_mut(holder).land_entered = true;
             }
@@ -1918,7 +1949,7 @@ impl Game {
         // linked exiled cards return under their owners' control.
         let (ended, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.state.exile_links)
             .into_iter()
-            .partition(|link| link.source == departing_object && link.returns);
+            .partition(|link| link.source == departing_object && link.return_to.is_some());
         self.state.exile_links = kept;
         for link in ended {
             let Ok(exiled_object) = self.state.object(link.exiled_object) else {
@@ -1926,12 +1957,11 @@ impl Game {
             };
             let owner = exiled_object.owner;
             let exiled = link.exiled_object;
-            if self.state.zones.contains(exiled, ZoneType::Exile, owner) {
-                followups.push(self.zone_move_proposal(
-                    exiled,
-                    ZoneType::Battlefield,
-                    ZoneEntry::default(),
-                ));
+            if let Some(zone) = link
+                .return_to
+                .filter(|_| self.state.zones.contains(exiled, ZoneType::Exile, owner))
+            {
+                followups.push(self.zone_move_proposal(exiled, zone, ZoneEntry::default()));
             }
         }
     }
@@ -2028,6 +2058,7 @@ impl Game {
             mana_value: object.mana_value_with_x(spell.x),
             spent: spell.spent.clone(),
             colors: object.colors(),
+            targets: spell.targets.clone(),
         }
     }
 

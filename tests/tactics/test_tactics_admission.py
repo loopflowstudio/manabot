@@ -1,6 +1,7 @@
 from collections import Counter
 import json
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -24,6 +25,7 @@ from manabot.tactics.position import (
 from manabot.tactics.proof import prove
 from manabot.tactics.run import score_suites
 from manabot.tactics.validation import Validation, review, validate
+import managym
 
 LETHAL = SUITE_ROOT / "positions/lethal/burn_the_blocker.json"
 
@@ -273,6 +275,61 @@ def test_checked_in_admissions_bind_current_positions_and_replay_wins() -> None:
         assert entry.admission.digest == position_digest(entry.position)
 
 
+def test_admission_identity_uses_referenced_definitions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    position = Position.model_validate(
+        {
+            "name": "definition_references",
+            "category": "lethal",
+            "note": "Exercise references in the position digest.",
+            "decks": {"hero": {"Mountain": 40}, "villain": {"Island": 40}},
+            "setup": {
+                "hero": {"tokens": [{"key": "token.food"}]},
+                "villain": {"tokens": [{"key": "token.treasure"}]},
+            },
+            "prelude": [{"kind": "cast", "card": "Iroh's Demonstration"}],
+            "win": [{"kind": "activate", "card": "Food Token"}],
+            "allow_prefixes": [
+                [{"kind": "block", "card": "First-Time Flyer", "attacker": "Gray Ogre"}]
+            ],
+            "traps": [[{"kind": "activate", "card": "Treasure Token"}]],
+            "win_by": 1,
+        }
+    )
+    changed_definitions = managym.definitions_digest([])
+    definitions_digest = Mock(wraps=managym.definitions_digest)
+    monkeypatch.setattr(managym, "definitions_digest", definitions_digest)
+
+    original = position_digest(position)
+    definitions_digest.assert_called_once_with(
+        {
+            "Mountain",
+            "Island",
+            "token.food",
+            "token.treasure",
+            "Iroh's Demonstration",
+            "Food Token",
+            "First-Time Flyer",
+            "Gray Ogre",
+            "Treasure Token",
+        }
+    )
+    definitions_digest.return_value = changed_definitions
+    assert position_digest(position) != original
+
+
+def test_admission_digest_rejects_an_unknown_definition() -> None:
+    position = read_position(LETHAL)
+    unknown_card = position.model_copy(
+        update={
+            "win": (CardChoice(kind="cast", card="Undefined card"), *position.win[1:])
+        }
+    )
+    with pytest.raises(ValueError, match="unknown card definition: Undefined card"):
+        position_digest(unknown_card)
+
+
 @pytest.mark.parametrize(
     "key",
     sorted(read_index(SUITE_ROOT / INDEX_NAME).positions),
@@ -282,7 +339,7 @@ def test_checked_in_admissions_reprove_win_prefixes_and_traps(key: str) -> None:
     admission = read_index(SUITE_ROOT / INDEX_NAME).positions[key]
     proof = prove(position, admission.seed)
     assert proof.failures == ()
-    assert proof.nodes == admission.nodes
+    assert proof.nodes <= admission.nodes
 
 
 def test_tla_scope_keeps_the_launch_roster_as_admissions_grow(tmp_path: Path) -> None:

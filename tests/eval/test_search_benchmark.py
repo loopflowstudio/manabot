@@ -9,7 +9,13 @@ import sys
 from time import perf_counter
 
 from etude.errors import EtudeError
-from etude.eval.records import CheckpointPlayer, Code, Environment, TournamentRun
+from etude.eval.records import (
+    CheckpointPlayer,
+    Code,
+    Environment,
+    TournamentRun,
+    Version,
+)
 from etude.eval.result import Result
 from etude.jobs import ExperimentState
 from etude.reconciler.declarations import asked, read_experiment
@@ -18,7 +24,7 @@ import numpy as np
 import pytest
 import torch
 
-from experiments import search_ladder
+from experiments import search_ladder, search_u1868_meta
 from experiments.eval_throughput import checkpoint_ref
 from manabot.env.match import Match as EngineMatch
 from manabot.eval import search_benchmark as search
@@ -26,6 +32,7 @@ from manabot.eval.agents import resident_policies
 from manabot.eval.pairing import PARTICIPANTS, pairing_legs
 from manabot.policy.game_input import require_search_space
 from manabot.sim.matchup import DeckMatchup
+from manabot.verify.text_observation import priority_root
 import managym
 from managym.decision import DecisionFrame
 from managym.recording import read_record
@@ -250,15 +257,16 @@ def test_hidden_state_cannot_reach_chooser_and_skips_draw_no_worlds(
 
     monkeypatch.setattr(search, "physical_search_worlds", same_world)
     deadline = perf_counter() + 10
+    bucket = search.classify_decision(env.observation_for_player(frame.actor))
     skip = np.zeros_like(prior)
     skip[0] = 1.0
     skipped = search.decision_context(
-        env, frame, resident.active, layout, skip, seed, deadline
+        env, frame, resident.active, layout, skip, seed, deadline, bucket=bucket
     )
     assert search.flat_mirror_choice(skipped, FLAT).reason == "floor-skip"
     assert not calls
     original = search.decision_context(
-        env, frame, resident.active, layout, prior, seed, deadline
+        env, frame, resident.active, layout, prior, seed, deadline, bucket=bucket
     )
     other = search.decision_context(
         altered,
@@ -268,6 +276,7 @@ def test_hidden_state_cannot_reach_chooser_and_skips_draw_no_worlds(
         projected,
         seed,
         deadline,
+        bucket=search.classify_decision(altered.observation_for_player(frame.actor)),
     )
     assert original.offers == other.offers and original.actor == other.actor
     assert not any(isinstance(value, managym.Env) for value in vars(original).values())
@@ -289,7 +298,9 @@ def test_filtering_and_ladder_keep_the_same_seeded_flat_choice(
     assert len(prior) == len(frame.offers)
     filtering = search_filtering.CONTROL.model_copy(update={"budget": 4, "depth": 2})
     ladder = search.SearchArm(
-        algorithm="flat_mirror", budget=4, params={"depth": 2, "beta": 1.0}
+        algorithm="flat_mirror",
+        budget=4,
+        params={"depth": 2, "beta": 1.0, "gate": "all", "rollout_mana_payment": None},
     )
 
     def compare(weights: np.ndarray, seed: int) -> search.SearchChoice:
@@ -351,7 +362,14 @@ def test_builtin_choosers_default_to_beta_002_and_frozen_carries_params(
     resident, space, env, frame, prior, _ = _root_state(checkpoint, "beta-test")
     uniform = np.full_like(prior, 1 / len(prior))
     ctx = search.decision_context(
-        env, frame, resident.active, space.layout, uniform, 37, perf_counter() + 10
+        env,
+        frame,
+        resident.active,
+        space.layout,
+        uniform,
+        37,
+        perf_counter() + 10,
+        bucket=search.classify_decision(env.observation_for_player(frame.actor)),
     )
 
     seen_flat: list[float] = []
@@ -820,6 +838,303 @@ def stored_result(
             ],
         },
         execution={"inference": inference, "search": execution or {}},
+    )
+
+
+def test_u1868_readers_pool_greedy_deals_without_split_world_evidence(tmp_path: Path):
+    from etude.eval.tournament import evaluating
+
+    for population, wins in (("tla", 3), ("fdn", 1)):
+        job = search_u1868_meta.jobs_for(
+            population,
+            "beta",
+            search.SearchDeployment(
+                population, search_u1868_meta.U1868_CHECKPOINT, "float32", "cpu"
+            ),
+            positions=search_u1868_meta.SCREEN[population][:1],
+        )[-1]
+        result = stored_result(
+            0.03, execution={"placement": "local", "threads": 1}, wins=wins
+        )
+        for row in result.tables["search_decisions"]:
+            row.update(
+                offer_id="fixture",
+                revision=row["seat"],
+                turn_phase="early",
+                decision_kind="main_sequencing",
+                turn_number=1,
+                retained_offers=2,
+                skipped=False,
+                action=0,
+                raw_action=1,
+                greedy_action=0,
+                seed="1",
+            )
+        with evaluating(
+            job.tournament,
+            experiment=search_u1868_meta.EXPERIMENT,
+            directory=tmp_path,
+            run=population,
+        ) as held:
+            held.store(held.matches[0], result)
+
+    records = search_u1868_meta.read_runs(tmp_path, ("tla", "fdn"), evidence=True)
+    for record in records:
+        wins = 3 if record.population == "tla" else 1
+        assert len(record.legs) == 4
+        for (_, game), leg in record.legs.items():
+            assert leg.score == float(game < wins)
+            assert [row["seat"] for row in leg.decisions] == [0, 1]
+            assert all(row["evidence"] is None for row in leg.decisions)
+    summary = search_u1868_meta.summarize(records)
+    assert "| TLA + FDN | beta-greedy | raw | 50.0%" in summary
+    assert "2/2 deals preliminary" in summary
+
+
+def test_u1868_allocation_summary_pairs_turn_cutoffs_with_fixed_depth(monkeypatch):
+    monkeypatch.setenv("MANABOT_SEARCH_BETA", "0.05")
+    arms = {
+        comparison.label: comparison.arm
+        for comparison in search_u1868_meta.comparisons("allocation")
+    }
+    assert arms["end-of-turn"].params == {
+        "beta": 0.05,
+        "worlds": 32,
+        "depth": 48,
+        "turns": 1,
+    }
+    assert arms["full-turn-cycle"].params == {
+        "beta": 0.05,
+        "worlds": 32,
+        "depth": 64,
+        "turns": 2,
+    }
+    environment = Environment(name="allocation", files="0" * 64)
+
+    def record(label, score, seconds):
+        return search_u1868_meta.SearchEvidence(
+            "fdn",
+            search.SearchRun(
+                name=label,
+                pass_id=f"allocation-{label}",
+                candidate=arms[label],
+                opponent=search.RAW,
+                checkpoint=search_u1868_meta.U1868_CHECKPOINT,
+                environment=environment,
+                deals=(search.DealResult(seed=1, score=score, times=(seconds, ())),),
+            ),
+        )
+
+    summary = search_u1868_meta.summarize(
+        [
+            record("end-of-turn", 0.75, (0.1, 0.3)),
+            record("worlds32", 0.5, (0.2, 0.6)),
+            record("depth24", 1, (0.3,)),
+        ]
+    )
+    row = next(
+        line for line in summary.splitlines() if "| allocation-end-of-turn |" in line
+    )
+    assert " | 75.0%" in row
+    assert " | +25.0%" in row
+    assert " | -25.0%" in row
+    assert row.endswith(" | 0.2000 / 0.2900 | 0.50× / 0.50× |")
+
+
+def test_u1868_gate_summary_uses_matching_strength_and_verified_timing(monkeypatch):
+    monkeypatch.delenv("MANABOT_SEARCH_WINNER", raising=False)
+    environment = Environment(name="blackwell", files="0" * 64)
+    reference_arm = next(
+        arm.arm
+        for arm in search_u1868_meta.comparisons("confirm")
+        if arm.label == "winner"
+    )
+    gate_arm = next(
+        arm.arm
+        for arm in search_u1868_meta.comparisons("gates")
+        if arm.label == "no-mana-payment"
+    )
+    assert reference_arm is search.END_OF_TURN_SEARCH
+    assert reference_arm.params["gate"] == "all"
+    assert reference_arm.params["rollout_mana_payment"] == "manual"
+    assert gate_arm.params == {**reference_arm.params, "gate": "no_mana_payment"}
+
+    def deal(seed, score, seconds, timing_issue=None):
+        return search.DealResult(
+            seed=seed, score=score, times=((seconds,), ()), timing_issue=timing_issue
+        )
+
+    def record(label, arm, *deals):
+        return search_u1868_meta.SearchEvidence(
+            "fdn",
+            search.SearchRun(
+                name=label,
+                pass_id=label,
+                candidate=arm,
+                opponent=search.RAW,
+                checkpoint=search_u1868_meta.U1868_CHECKPOINT,
+                environment=environment,
+                deals=deals,
+            ),
+        )
+
+    gate = record(
+        "gates-no-mana-payment", gate_arm, deal(1, 0.75, 0.1), deal(2, 0.25, 0.2)
+    )
+    reference = record(
+        "confirm-winner",
+        reference_arm,
+        deal(1, 0.5, 0.2),
+        deal(2, 0.5, 0.8, "unverified timing"),
+        deal(3, 1.0, 1.0),
+    )
+    l40s = replace(
+        reference,
+        run=replace(
+            reference.run, environment=Environment(name="l40s", files="0" * 64)
+        ),
+    )
+    fixed_depth = replace(
+        reference,
+        run=replace(reference.run, candidate=search_u1868_meta.flat(0.05)),
+    )
+    summary = search_u1868_meta.summarize((gate, reference, l40s, fixed_depth))
+    row = next(
+        line for line in summary.splitlines() if "| gates-no-mana-payment |" in line
+    )
+    assert " | +0.0% [-25.0%, +25.0%], 2/2 deals preliminary | " in row
+    assert row.endswith(" | 0.50× / 0.50× |")
+    assert "matched all-search arm" in summary
+
+
+def test_u1868_pairs_heuristic_anchors_by_code_digest_across_declaration_commits():
+    raw = search_u1868_meta.SearchEvidence(
+        "tla",
+        search.SearchRun(
+            name="sampled",
+            pass_id="confirm-raw",
+            candidate=search.RAW,
+            opponent=Code(
+                name="heuristic", version=Version(commit="a" * 40, source="b" * 64)
+            ),
+            checkpoint=search_u1868_meta.U1868_CHECKPOINT,
+            environment=Environment(name="confirm", files="c" * 64),
+            deals=(),
+        ),
+    )
+    opponent = raw.run.opponent
+    assert isinstance(opponent, Code)
+    version = opponent.version.model_copy(update={"commit": "d" * 40})
+    greedy = replace(
+        raw,
+        run=replace(
+            raw.run,
+            candidate=search_u1868_meta.RAW_GREEDY,
+            opponent=opponent.model_copy(update={"version": version}),
+        ),
+    )
+    assert search_u1868_meta.paired_control(greedy, [raw, greedy]) is raw
+    changed_opponent = opponent.model_copy(
+        update={"version": version.model_copy(update={"source": "e" * 64})}
+    )
+    different = replace(greedy, run=replace(greedy.run, opponent=changed_opponent))
+    assert search_u1868_meta.paired_control(different, [raw, different]) is None
+
+
+def test_u1868_retry_fills_missing_deals_from_its_own_delivery():
+    complete = search.DealResult(seed=1, run="first", score=0.75)
+    missing = search.DealResult(seed=2, run="first", missing="no delivery")
+    first = search_u1868_meta.SearchEvidence(
+        "tla",
+        search.SearchRun(
+            name="confirm",
+            pass_id="confirm",
+            candidate=FLAT,
+            opponent=search.RAW,
+            checkpoint=search_u1868_meta.U1868_CHECKPOINT,
+            environment=Environment(name="confirm", files="a" * 64),
+            deals=(complete, missing),
+        ),
+        {(1, 0): search_u1868_meta.LegEvidence(1.0, [{"action": 1}])},
+    )
+    delivered = search.DealResult(seed=2, run="retry", score=0.5)
+    retry = replace(
+        first,
+        run=replace(first.run, deals=(delivered,)),
+        legs={(2, 0): search_u1868_meta.LegEvidence(0.0, [{"action": 2}])},
+    )
+
+    (merged,) = search_u1868_meta.merge_retries((first, retry))
+    assert merged.run.deals == (
+        complete,
+        replace(delivered, original_failure="no delivery"),
+    )
+    assert merged.legs == first.legs | retry.legs
+
+
+def test_u1868_horizons_play_both_fixed_depths_and_report_the_duel(
+    tmp_path, monkeypatch
+):
+    from etude.eval.tournament import evaluating
+
+    monkeypatch.setenv("MANABOT_SEARCH_BETA", "0.05")
+    run_ids = []
+    for population in search_u1868_meta.POPULATIONS:
+        jobs = search_u1868_meta.jobs_for(
+            population,
+            "horizons",
+            search.SearchDeployment(
+                population, search_u1868_meta.U1868_CHECKPOINT, "float32", "cpu"
+            ),
+            positions=search_u1868_meta.SCREEN[population][:1],
+        )
+        duels = set()
+        for job in jobs:
+            run = job.tournament.name
+            run_ids.append(run)
+            with evaluating(
+                job.tournament,
+                experiment=search_u1868_meta.EXPERIMENT,
+                directory=tmp_path,
+                run=run,
+            ) as held:
+                (match,) = held.matches
+                horizon, fixed = (
+                    search.SearchArm.model_validate(player.config)
+                    for player in match.players
+                )
+                assert fixed.algorithm == horizon.algorithm == "flat_mirror"
+                assert fixed.params == {
+                    "beta": 0.05,
+                    "worlds": 32,
+                    "depth": fixed.params["depth"],
+                }
+                assert horizon.params["worlds"] == 32
+                assert horizon.params["beta"] == 0.05
+                assert (
+                    horizon.params["depth"] == {1: 48, 2: 64}[horizon.params["turns"]]
+                )
+                duels.add((horizon.params["turns"], fixed.params["depth"]))
+                held.store(
+                    match,
+                    stored_result(
+                        0.2, execution={"placement": "local", "threads": 1}, wins=3
+                    ),
+                )
+        assert len(jobs) == 4
+        assert duels == {(1, 12), (1, 24), (2, 12), (2, 24)}
+
+    assert len(set(run_ids)) == 8
+    summary = search_u1868_meta.summarize(
+        search_u1868_meta.read_runs(tmp_path, run_ids, evidence=False)
+    )
+    assert (
+        "| TLA + FDN | horizons-end-of-turn-vs-depth12 | flat mirror depth 12 | 75.0%"
+        in summary
+    )
+    assert (
+        "| TLA + FDN | horizons-full-turn-cycle-vs-depth24 | flat mirror depth 24 | 75.0%"
+        in summary
     )
 
 
@@ -1298,6 +1613,75 @@ def test_probe_and_reserve_have_explicit_deal_indices() -> None:
             )
 
 
+def test_flat_mirror_auto_mana_changes_the_first_rollout_frontier(
+    checkpoint: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    policy = resident_policies("cpu").forward(
+        checkpoint_ref(checkpoint, "fixture"), "float32"
+    )
+    # The extra land gives the manual payer a real choice of sources.
+    env = priority_root(
+        ("Gray Ogre", "Mountain"), ("Mountain", "Plains", "Island", "Forest")
+    )
+    root = env.snapshot()
+    frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
+    obs = env.observation_for_player(frame.actor)
+    cast = next(
+        index
+        for index, action in enumerate(obs.action_space.actions)
+        if action.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL
+    )
+    alternative = next(
+        index
+        for index, action in enumerate(obs.action_space.actions)
+        if action.action_type == managym.ActionEnum.PRIORITY_PASS_PRIORITY
+    )
+    prior = np.zeros(len(frame.offers))
+    prior[[cast, alternative]] = 0.5
+    ctx = search.decision_context(
+        env,
+        frame,
+        policy.active,
+        managym.ObservationLayout(),
+        prior,
+        37,
+        perf_counter() + 10,
+        "error",
+        bucket=search.classify_decision(obs),
+    )
+    world = PhysicalSearchWorld(root, 1, list(range(len(prior))))
+    ctx = replace(ctx, draw_worlds=lambda count: [world] * count)
+    rows: list[list[int]] = []
+
+    def forward(
+        self: search.DecisionContext, batch: managym.ObservationBatch
+    ) -> tuple[np.ndarray, np.ndarray]:
+        rows.append(batch.action_counts)
+        return np.zeros((batch.batch_size, max(batch.action_counts))), np.zeros(
+            batch.batch_size
+        )
+
+    monkeypatch.setattr(search.DecisionContext, "forward", forward)
+    for payment in (
+        {"rollout_mana_payment": "manual"},
+        {"rollout_mana_payment": "auto"},
+        {},
+    ):
+        choice = search.flat_mirror_choice(
+            ctx,
+            search.SearchArm(
+                algorithm="flat_mirror",
+                params={"worlds": 1, "depth": 1, **payment},
+            ),
+        )
+        assert choice.commands == 2 and choice.truncated_decisions == 0
+    manual, auto, default = rows
+    assert manual[0] > auto[0] == 1
+    assert manual[1:] == auto[1:]
+    assert default == auto
+    assert env.state_digest() == root.state_digest
+
+
 def test_search_retains_same_native_prefix_in_root_and_simulation(
     checkpoint: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1331,6 +1715,7 @@ def test_search_retains_same_native_prefix_in_root_and_simulation(
         37,
         perf_counter() + 10,
         "first-legal",
+        bucket=search.classify_decision(obs),
     )
     assert ctx.offers == frame.offers[:cap]
     assert prior.shape == (cap,)

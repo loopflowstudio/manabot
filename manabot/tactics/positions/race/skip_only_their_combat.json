@@ -21,6 +21,7 @@
   "win": [
     {"kind": "play_land", "card": "Plains"},
     {"kind": "cast", "card": "Empty City Ruse"},
+    {"kind": "pay"},
     {"kind": "attack", "card": "Rabaroo Troop"},
     {"kind": "pass"}, {"kind": "pass"},
     {"kind": "play_land", "card": "Plains"},

@@ -90,9 +90,11 @@ fn walk_values(
                     {
                         Needs::SOURCE
                     }
-                    (_, "FlashIf")
-                    | ("AlternativeMana" | "Prohibit", "condition")
-                    | ("Modes", "up_to") => Needs::default(),
+                    (_, "FlashIf") | ("AlternativeMana" | "Prohibit", "condition") => {
+                        Needs::default()
+                    }
+                    // "Choose up to X": a trigger placed with its X reads the frame.
+                    ("Modes", "up_to") => Needs::RESOLUTION,
                     // An exact-object grant, or a static permission, keeps its
                     // source to ask about it; other play permissions ask the
                     // player alone.
@@ -100,7 +102,7 @@ fn walk_values(
                     (_, "terms") => Needs::default(),
                     ("Restriction", "unless")
                     | (
-                        "ControllerHas" | "CastSpellsAsThoughFlash" | "TriggersAdditionalTime",
+                        "PlayerHas" | "CastSpellsAsThoughFlash" | "TriggersAdditionalTime",
                         "condition",
                     ) => Needs::SOURCE,
                     (
@@ -619,7 +621,7 @@ impl TargetAudit {
                     self.modification_grants(modification, &format!("{path}/modifications/{i}"));
                 }
             }
-            StaticAbility::ControllerHas { modification, .. } => {
+            StaticAbility::PlayerHas { modification, .. } => {
                 self.modification_grants(modification, path)
             }
             _ => {}
@@ -851,7 +853,7 @@ impl TargetAudit {
                 Effect::MayCast(CastWindow { if_none_cast, .. }) => {
                     children("if_none_cast", if_none_cast)
                 }
-                Effect::OptionalManaPaymentX { if_paid } => children("if_paid", if_paid),
+                Effect::OptionalManaPaymentX { if_paid, .. } => children("if_paid", if_paid),
                 Effect::Repeat { effect, .. } | Effect::OnNthResolutionThisTurn { effect, .. } => {
                     children("effect", std::slice::from_ref(effect));
                 }
@@ -957,7 +959,6 @@ impl TargetAudit {
                     | "TargetOwner"
                     | "TargetMatches"
                     | "TargetCardExiled"
-                    | "TargetControlledByYou"
                     | "TargetDivision"
             )
         {
@@ -1083,7 +1084,7 @@ fn rejects_invalid_target_provenance() {
         ),
         (
             vec![Effect::If {
-                condition: Condition::TargetMatches(CardPredicate::creature()),
+                condition: Condition::target_matches(CardPredicate::creature()),
                 then: vec![damage(ObjectSelector::AllTargets)],
                 otherwise: vec![Effect::gain_life(EffectValue::TargetDivision)],
             }],
@@ -1196,7 +1197,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
         spell_effects: vec![Effect::If {
             condition: Condition::AnyOf(vec![
                 Condition::Kicked,
-                Condition::TargetMatches(CardPredicate::creature()),
+                Condition::target_matches(CardPredicate::creature()),
                 compares_x.clone(),
             ]),
             then: vec![Effect::discard()],
@@ -1210,7 +1211,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
         name: "Witness".into(),
         abilities: vec![Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-            intervening_if: Some(Condition::TargetControlledByYou),
+            intervening_if: Some(Condition::target_controlled_by(Actor::You)),
             program: vec![Effect::discard()].into(),
         }],
         ..Default::default()

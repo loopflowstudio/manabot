@@ -2,12 +2,17 @@
 
 use crate::support::{
     game::{five_color_setup, move_to_hand, Scenario},
-    inspect::can_cast,
+    inspect::{can_cast, can_play_land},
     play::{cast_card, cast_owned, settle},
 };
 use managym::{
+    agent::action::Action,
     flow::turn::StepKind,
-    state::{game_object::PlayerId, zone::ZoneType},
+    state::{
+        card::SpellProfile,
+        game_object::{ObjectId, PlayerId},
+        zone::ZoneType,
+    },
 };
 
 fn on_opponents_upkeep(s: &mut Scenario) {
@@ -45,9 +50,7 @@ fn scout_s_warning_grants_flash_to_exactly_the_next_creature_card() {
     until_my_priority(&mut s);
     assert!(can_cast(&s, first) && can_cast(&s, second));
     assert!(!can_cast(&s, ring), "only creature cards gain flash");
-    assert!(!s.action_space().actions.iter().any(|action| matches!(
-        action, managym::agent::action::Action::PlayLand { object, .. } if *object == arbor
-    )));
+    assert!(!can_play_land(&s, arbor));
 
     cast_card(&mut s, first);
     settle(&mut s);
@@ -88,7 +91,7 @@ fn scout_s_warning_ends_with_the_turn() {
 fn rites_of_flourishing_draws_for_each_player_and_grants_a_land_play() {
     use crate::support::{
         inspect::has_action,
-        play::{play_land, resolve_everything},
+        play::{play_land, play_land_as, resolve_everything},
     };
     use managym::agent::action::Action;
     let mut s = five_color_setup(&["Rites of Flourishing"]);
@@ -107,6 +110,9 @@ fn rites_of_flourishing_draws_for_each_player_and_grants_a_land_play() {
     assert_eq!(s.game().state.stack_objects.len(), 1);
     resolve_everything(&mut s);
     s.assert_zone_size(1, ZoneType::Hand, hand + 1);
+    s.advance_to_active_step(1, StepKind::Main);
+    play_land_as(&mut s, 1, "Forest");
+    play_land_as(&mut s, 1, "Island");
 }
 
 #[test]
@@ -401,7 +407,7 @@ fn akroma_s_memorial_prevents_damage_and_blocks_from_black_and_red_sources() {
 fn cr_113_12_petroglyphs_counts_abilities_and_not_continuous_effects() {
     use crate::support::{game::until_end_of_turn, inspect::card_of};
     use managym::state::{
-        card::{Keyword, Keywords},
+        card::{Keyword, Keywords, Restriction, StaticAbility, StaticScope},
         effect::Modification,
         mana::Color,
     };
@@ -418,18 +424,18 @@ fn cr_113_12_petroglyphs_counts_abilities_and_not_continuous_effects() {
             (2, 2),
         ),
         (Modification::SetColors([Color::Red].into()), (4, 4)),
-        (Modification::CantBeBlocked, (4, 4)),
+        (
+            Modification::Restriction(Restriction::CantBeBlocked),
+            (4, 4),
+        ),
     ] {
         let mut branch = s.clone();
         let aura = move_to_hand(&mut branch, "Pacifism");
         let definition = &mut branch.game_mut().state[aura];
-        use managym::state::card::{Restriction, StaticAbility, StaticRestriction, StaticScope};
         definition.statics = vec![match modification {
-            Modification::CantBeBlocked => StaticAbility::Restriction(StaticRestriction {
-                scope: StaticScope::Attached,
-                kind: Restriction::CantBeBlocked,
-                unless: None,
-            }),
+            Modification::Restriction(rule) => {
+                StaticAbility::restriction(StaticScope::Attached, rule)
+            }
             modification => {
                 StaticAbility::continuous(StaticScope::Attached, None, vec![modification])
             }
@@ -483,7 +489,7 @@ fn cr_205_3c_dryad_arbor_has_distinct_land_and_creature_subtypes() {
     assert_eq!(view.creature_types.listed(), ["Dryad"]);
     assert_eq!(view.colors, [Color::Green].into());
     assert!(s.game().state.stack_objects.is_empty());
-    assert!(!s.game().can_play_land(PlayerId(0)));
+    assert_eq!(s.game().state.turn.lands_played, 1);
     assert!(!can_activate(&s, arbor));
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Main);
@@ -517,47 +523,115 @@ fn zhao_changes_dryad_arbors_land_subtype_without_changing_its_creature_type_or_
     assert_eq!(s.game().characteristics(arbor).colors, [Color::Blue].into());
 }
 
+fn assert_land_play_rejected(s: &Scenario, object: ObjectId) {
+    use managym::search_state::witness;
+
+    assert!(!can_play_land(s, object));
+    let mut game = s.game().clone();
+    let actions = &mut game.action_space_mut().unwrap().actions;
+    let index = actions.len();
+    actions.push(Action::PlayLand {
+        player: PlayerId(0),
+        object,
+        profile: SpellProfile::Front,
+        route: None,
+    });
+    let before = witness(&game);
+    assert_eq!(game.step(index).unwrap_err().0, "cannot play land now");
+    assert_eq!(witness(&game), before);
+}
+
 #[test]
-#[ignore = "ef64bb: the next-creature flash permission applies only to casting spells"]
 fn scout_s_warning_allows_dryad_arbor_outside_main_with_a_land_play_remaining() {
-    use crate::support::play::{cast, play_land};
-    use managym::agent::action::Action;
+    use crate::support::play::{cast, command, play_land};
+    use managym::search_state::witness;
 
     for (active_player, already_played) in [(1, false), (0, true), (0, false)] {
-        let mut s = five_color_setup(&["Dryad Arbor", "Scout's Warning"]);
+        let mut s = five_color_setup(&["Dryad Arbor", "Scout's Warning", "Gray Ogre"]);
         if already_played {
-            play_land(&mut s, "Forest");
+            play_land(&mut s, "Island");
         }
         let arbor = move_to_hand(&mut s, "Dryad Arbor");
-        let offers_arbor = |s: &Scenario| {
-            s.action_space()
-                .actions
-                .iter()
-                .any(|action| matches!(action, Action::PlayLand { object, .. } if *object == arbor))
-        };
+        let forest = move_to_hand(&mut s, "Forest");
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
         s.advance_to_active_step(active_player, StepKind::End);
         until_my_priority(&mut s);
-        assert!(!offers_arbor(&s));
-        s.set_player_mana_pool(0, "W");
+        assert!(!can_play_land(&s, arbor));
+        s.set_player_mana_pool(0, "2WR");
         cast(&mut s, "Scout's Warning");
         settle(&mut s);
         until_my_priority(&mut s);
-        assert_eq!(offers_arbor(&s), active_player == 0 && !already_played);
-        if active_player == 0 && !already_played {
-            let index = s
-                .action_space()
-                .actions
-                .iter()
-                .position(
-                    |action| matches!(action, Action::PlayLand { object, .. } if *object == arbor),
-                )
-                .unwrap();
-            s.step_action(index);
-            assert_eq!(s.battlefield_permanents_named(0, "Dryad Arbor").len(), 1);
-            assert!(s.game().state.stack_objects.is_empty());
-            assert!(!s.game().can_play_land(PlayerId(0)));
+        assert!(can_cast(&s, ogre), "Scout's Warning granted flash");
+        assert_land_play_rejected(&s, forest);
+        if active_player != 0 || already_played {
+            assert_land_play_rejected(&s, arbor);
+            continue;
         }
+
+        let root = s.snapshot();
+        let (_, land_command) = command(
+            &mut s,
+            |action| matches!(action, Action::PlayLand { object, .. } if *object == arbor),
+        );
+        let mut restored = root.restore(Default::default()).unwrap();
+        restored.step_semantic_command(&land_command).unwrap();
+        assert_eq!(witness(restored.fixture_game_mut()), witness(s.game()));
+        assert_eq!(s.battlefield_permanents_named(0, "Dryad Arbor").len(), 1);
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(s.game().state.turn.lands_played, 1);
+        assert!(!can_cast(&s, ogre), "playing Dryad Arbor spent the grant");
     }
+}
+
+#[test]
+fn scout_s_warning_allows_dryad_arbor_with_a_spell_on_the_stack() {
+    use crate::support::play::{play_land, spend_colorless};
+
+    let mut s = five_color_setup(&["Dryad Arbor", "Scout's Warning", "Sol Ring", "Gray Ogre"]);
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    cast_owned(&mut s, "Scout's Warning");
+    settle(&mut s);
+    cast_owned(&mut s, "Sol Ring");
+    spend_colorless(&mut s);
+    let stack = s.game().state.stack_objects.clone();
+    assert_eq!(stack.len(), 1);
+    assert!(can_cast(&s, ogre));
+
+    play_land(&mut s, "Dryad Arbor");
+    assert_eq!(s.game().state.stack_objects, stack);
+    assert_eq!(s.game().state.turn.lands_played, 1);
+    assert!(!can_cast(&s, ogre));
+}
+
+#[test]
+fn scout_s_warning_is_consumed_by_a_creature_land_at_sorcery_timing() {
+    use crate::support::play::play_land;
+
+    let mut s = five_color_setup(&["Dryad Arbor", "Scout's Warning", "Gray Ogre"]);
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    cast_owned(&mut s, "Scout's Warning");
+    settle(&mut s);
+    play_land(&mut s, "Dryad Arbor");
+    s.advance_to_active_step(0, StepKind::End);
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, ogre));
+}
+
+#[test]
+fn high_fae_trickster_grants_flash_timing_only_to_spells() {
+    let mut s = five_color_setup(&["High Fae Trickster", "Dryad Arbor", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "High Fae Trickster");
+    let arbor = move_to_hand(&mut s, "Dryad Arbor");
+    let forest = move_to_hand(&mut s, "Forest");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::End);
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    assert!(can_cast(&s, ogre), "High Fae Trickster grants spell timing");
+    assert_land_play_rejected(&s, arbor);
+    assert_land_play_rejected(&s, forest);
 }
 
 /// Vanilla creatures on both sides and vanilla tokens get the bonus (XMage

@@ -78,6 +78,48 @@ def test_every_native_continuation_stage_is_admitted() -> None:
     assert native <= _STAGES, sorted(native - _STAGES)
 
 
+def test_printed_minimum_blockers_reaches_text_and_academy() -> None:
+    env = priority_root((), ("Relentless X-ATM092",))
+    decision = capture_text_decision(env)
+    assert (
+        "Rules: This creature can't be blocked except by three or more creatures."
+        in decision.text
+    )
+    actor = env.current_agent_index()
+    [robot] = decision_surface_view(env, actor)["agent"]["battlefield"]
+    assert robot["restrictions"] == [{"kind": "min_blockers", "amount": 3}]
+
+
+def test_power_up_activations_reach_text_and_academy_before_limit_is_spent() -> None:
+    quicksilver = "Quicksilver, Brash Blur"
+    env = priority_root(
+        (), (quicksilver, "Wonder Man, Hollywood Hero") + ("Mountain",) * 10
+    )
+    actor = env.current_agent_index()
+    for count in range(3):
+        decision = capture_text_decision(env)
+        [line] = [
+            line
+            for line in decision.text.splitlines()
+            if line.startswith("P") and f"({quicksilver}) [" in line
+        ]
+        if count:
+            assert f"power-up abilities activated {count};" in line
+        else:
+            assert "power-up abilities activated" not in line
+        assert ("used-up abilities" in line) == (count == 2)
+        [permanent] = [
+            p
+            for p in decision_surface_view(env, actor)["agent"]["battlefield"]
+            if p["name"] == quicksilver
+        ]
+        assert permanent.get("power_up_activations") == (count or None)
+        if count < 2:
+            _choose(env, f"({quicksilver}); ability 1")
+            _choose(env, "Pass priority")
+            _choose(env, "Pass priority")
+
+
 def test_prepared_designation_reaches_text() -> None:
     """The prepared record carries no description, so the text agent
     renders it by name; an unknown name would fail every later decision."""
@@ -634,6 +676,46 @@ def test_matching_printed_costs_appear_once_on_the_definition() -> None:
 def _viewer_observation(decision: TextDecision) -> managym.Observation:
     source = DecisionInput.model_validate_json(decision.capture_json)
     return managym.Observation.from_json(json.dumps(source.observation.viewer_state))
+
+
+def test_phyrexian_cost_reaches_observation_text_and_remaining_payment() -> None:
+    name = "K'rrik, Son of Yawgmoth"
+    printed = "{4}{B/P}{B/P}{B/P}"
+    env = priority_root((name,), ("Plains",) * 4)
+    priority = capture_text_decision(env)
+    assert f"cost {printed}" in priority.text
+    card = next(
+        card
+        for card in _viewer_observation(priority).agent_cards
+        if card.characteristics.name == name
+    )
+    assert card.characteristics.mana_cost.phyrexian == [0, 0, 3, 0, 0]
+    assert card.characteristics.mana_cost.mana_value == 7
+
+    _choose(env, "Cast ")
+    payment = capture_text_decision(env)
+    assert f"remaining cost {printed}" in payment.text
+    assert any(
+        "Pay 2 life for {B/P}" in action.description for action in payment.actions
+    )
+    context = decision_surface_view(env, env.current_agent_index())["decision_context"]
+    assert context["mana_progress"]["remaining"] == printed
+    rows = observation_arrays(ObservationSpace(), env.decision_observation())[
+        "relations"
+    ]
+    announcement = rows[rows[:, column("relations", "frame_kind")] == 4]
+    row_kind = announcement[:, column("relations", "kind")]
+    assert announcement[
+        row_kind == 1, column("relations", "mana_remaining")
+    ].tolist() == [7]
+    assert (
+        announcement[row_kind == 5, column("relations", "hybrid_first")].tolist()
+        == [3] * 3
+    )
+    assert (
+        announcement[row_kind == 5, column("relations", "hybrid_second")].tolist()
+        == [0] * 3
+    )
 
 
 def test_foretold_card_and_its_permission_reach_only_its_owner() -> None:
@@ -1420,6 +1502,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "blocked": "blocked",
         "first_strike_participant": "participated in the first-strike damage step",
         "exhausted_abilities": "exhaust abilities used",
+        "power_up_activations": "power-up abilities activated",
         "once_each_turn_used": "once-each-turn abilities used this turn",
         "granted_firebending": "firebending",
         "blocking": "blocking",
@@ -2084,13 +2167,19 @@ def test_continuous_effect_records_are_stated_in_order_with_duration(
             "duration": "Indefinite",
             "timestamp": 93,
         },
+        {
+            "modification": "MinBlockers",
+            "amount": 4,
+            "duration": "EndOfTurn",
+            "timestamp": 94,
+        },
     ]
     state["agent"]["effects"] = [
         {
             "modification": "KeepUnspentMana",
             "color": "Red",
             "duration": "EndOfTurn",
-            "timestamp": 94,
+            "timestamp": 95,
         }
     ]
     if historical:
@@ -2126,7 +2215,7 @@ def test_continuous_effect_records_are_stated_in_order_with_duration(
                             "object_id": state["agent"]["id"],
                             "incarnation": None,
                         },
-                        "order": 4,
+                        "order": len(ogre["effects"]),
                     }
                 ],
             }
@@ -2138,9 +2227,12 @@ def test_continuous_effect_records_are_stated_in_order_with_duration(
             "+2/+0",
             "flying, first strike",
             "is also a creature",
+            "can't be blocked except by 4 or more creatures",
             "keeps unspent red mana",
         ]
-        positions = [text.index(f"Effect {index}: ") for index in range(1, 6)]
+        positions = [
+            text.index(f"Effect {index}: ") for index in range(1, len(phrases) + 1)
+        ]
         assert positions == sorted(positions)
         for position, phrase in zip(positions, phrases, strict=True):
             assert phrase in text[position:].splitlines()[0]
@@ -2150,7 +2242,9 @@ def test_continuous_effect_records_are_stated_in_order_with_duration(
         "; effect until end of turn: loses all abilities"
         "; effect until end of turn: +2/+0"
         "; effect until end of turn: flying, first strike"
-        "; effect is also a creature;" in text
+        "; effect is also a creature"
+        "; effect until end of turn: can't be blocked except by 4 or more creatures;"
+        in text
     )
     assert "Effect: until end of turn: keeps unspent red mana." in text
     for absent in (

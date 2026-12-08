@@ -13,7 +13,7 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
         EntryScope, InsetSpell, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
-        ReplacementEffect, StaticAbility, StaticContinuous, StaticScope,
+        ReplacementEffect, Restriction, StaticAbility, StaticContinuous, StaticScope,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
@@ -802,6 +802,7 @@ fn abigale_poet_laureate() -> CardDefinition {
                     predicate: CardPredicate::creature(),
                     targets: managym_state::ability::SpellTargetFilter::Any,
                     nth: None,
+                    cast_from: None,
                 },
                 intervening_if: None,
                 program: vec![Effect::Prepare {
@@ -898,6 +899,7 @@ fn emeritus_of_conflict() -> CardDefinition {
                     predicate: Default::default(),
                     targets: managym_state::ability::SpellTargetFilter::Any,
                     nth: Some(3),
+                    cast_from: None,
                 },
                 intervening_if: None,
                 program: vec![Effect::Prepare {
@@ -1062,6 +1064,7 @@ fn biblioplex_tomekeeper() -> CardDefinition {
                 min: 0,
                 up_to: Some(1.into()),
                 unchosen: false,
+                unchosen_this_turn: false,
                 when_kicked: None,
                 costs: Vec::new(),
                 modes: vec![
@@ -2187,6 +2190,8 @@ fn tester_of_the_tangential() -> CardDefinition {
                     condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                     intervening_if: None,
                     program: vec![Effect::OptionalManaPaymentX {
+                        min: 0,
+                        max: None,
                         if_paid: vec![Effect::WhenYouDo {
                             x: None,
                             program: vec![Effect::another_target(
@@ -2862,6 +2867,8 @@ fn tenured_concocter() -> CardDefinition {
                     subject: TriggerSubject::This,
                     by: Actor::Opponent,
                     spell: None,
+                    players: false,
+                    abilities_only: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::choose_one(vec![
@@ -3016,6 +3023,7 @@ fn repartee(program: Vec<Effect>) -> Ability {
                 )),
             },
             owner: Default::default(),
+            cast_from: None,
         },
         intervening_if: None,
         program: program.into(),
@@ -3317,7 +3325,7 @@ Whenever this creature deals combat damage to a player, you draw a card and lose
             abilities: vec![
                 repartee(vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
-                    Modification::CantBeBlocked,
+                    Modification::Restriction(Restriction::CantBeBlocked),
                 )]),
                 Ability::Triggered {
                     condition: TriggerCondition::DealsCombatDamage {

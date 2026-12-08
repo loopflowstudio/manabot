@@ -277,6 +277,12 @@ impl Serialize for ManaCostJson<'_> {
                 .collect();
             map.serialize_entry("monocolored_hybrid", &colors)?;
         }
+        if value.phyrexian != [0; 5] {
+            map.serialize_entry("phyrexian", &value.phyrexian)?;
+        }
+        if value.phyrexian_any != 0 {
+            map.serialize_entry("phyrexian_any", &value.phyrexian_any)?;
+        }
         map.serialize_entry("mana_value", &i32::from(value.mana_value))?;
         map.end()
     }
@@ -554,6 +560,10 @@ struct CardMana {
     hybrid: Vec<[u8; 2]>,
     #[serde(default)]
     monocolored_hybrid: Vec<u8>,
+    #[serde(default)]
+    phyrexian: [u8; 5],
+    #[serde(default)]
+    phyrexian_any: u8,
 }
 pub fn mana_cost<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ManaCost, D::Error> {
     let raw = CardMana::deserialize(deserializer)?;
@@ -561,7 +571,13 @@ pub fn mana_cost<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ManaCost,
     cost[..6].copy_from_slice(&raw.cost);
     let colored = raw.cost.iter().map(|v| *v as usize).sum::<usize>()
         + raw.hybrid.len()
-        + 2 * raw.monocolored_hybrid.len();
+        + 2 * raw.monocolored_hybrid.len()
+        + raw
+            .phyrexian
+            .iter()
+            .map(|&count| usize::from(count))
+            .sum::<usize>()
+        + usize::from(raw.phyrexian_any);
     cost[6] = usize::from(raw.mana_value)
         .checked_sub(colored)
         .ok_or_else(|| serde::de::Error::custom("invalid mana value"))? as u8;
@@ -598,6 +614,8 @@ pub fn mana_cost<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ManaCost,
         hybrid,
         purpose: Default::default(),
         x: 0,
+        phyrexian: raw.phyrexian,
+        phyrexian_any: raw.phyrexian_any,
     })
 }
 pub fn optional_mana_cost<'de, D: Deserializer<'de>>(
@@ -725,6 +743,31 @@ fn upgrade_historical(mut observation: Observation) -> Result<Observation, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn phyrexian_cost_json_preserves_pips_and_historical_omissions() {
+        let mut cost = ManaCost::parse("{2}{W/U}{B/P}{R/P}{R/P}");
+        cost.phyrexian_any = 1;
+        cost.mana_value += 1;
+        let wire = serde_json::to_value(ManaCostJson(&cost)).unwrap();
+        assert_eq!(wire["phyrexian"], serde_json::json!([0, 0, 1, 2, 0]));
+        assert_eq!(wire["phyrexian_any"], 1);
+        assert_eq!(mana_cost(wire).unwrap(), cost);
+
+        let historical = serde_json::json!({"cost": [0, 0, 1, 0, 0, 0], "mana_value": 3});
+        let decoded = mana_cost(historical.clone()).unwrap();
+        assert_eq!(decoded, ManaCost::parse("{2}{B}"));
+        assert_eq!(
+            serde_json::to_value(ManaCostJson(&decoded)).unwrap(),
+            historical
+        );
+        assert!(mana_cost(serde_json::json!({
+            "cost": [0, 0, 0, 0, 0, 0],
+            "phyrexian": [0, 0, 2, 0, 0],
+            "mana_value": 1
+        }))
+        .is_err());
+    }
 
     #[test]
     fn historical_captures_move_battlefield_and_spell_rows_onto_their_records() {
@@ -980,6 +1023,8 @@ pub(super) struct WirePermanentData {
     /// Exhaust abilities this object has activated at least once.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub exhausted_abilities: i32,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub power_up_activations: u32,
     /// "Once each turn" abilities this object has used this turn: activated
     /// abilities, once-each-turn triggers that fired and "do this only once
     /// each turn" options taken.
@@ -1193,6 +1238,7 @@ impl From<WirePermanentData> for PermanentData {
             dealt_combat_damage: w.dealt_combat_damage,
             attacking: w.attacking,
             exhausted_abilities: w.exhausted_abilities,
+            power_up_activations: w.power_up_activations,
             once_each_turn_used: w.once_each_turn_used,
             loyalty_activated_this_turn: w.loyalty_activated_this_turn,
             granted_firebending: w.granted_firebending,
@@ -1282,6 +1328,7 @@ impl Serialize for PermanentData {
             dealt_combat_damage: self.dealt_combat_damage,
             attacking: self.attacking,
             exhausted_abilities: self.exhausted_abilities,
+            power_up_activations: self.power_up_activations,
             once_each_turn_used: self.once_each_turn_used,
             loyalty_activated_this_turn: self.loyalty_activated_this_turn,
             granted_firebending: self.granted_firebending,

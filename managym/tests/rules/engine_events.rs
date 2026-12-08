@@ -22,7 +22,7 @@ use managym::{
             Ability, DamageKind, DamageRecipientFilter, Effect, EffectValue, ObjectSelector, Per,
             TriggerCondition, TriggerSubject,
         },
-        card::{BlockRestriction, CardType, StaticAbility},
+        card::{BlockRestriction, CardType, Restriction, StaticAbility},
         effect::Modification,
         game_object::PlayerId,
         permanent::CounterKind,
@@ -322,6 +322,7 @@ fn becomes_tapped_fires_when_attacker_taps() {
                 subject: TriggerSubject::This,
                 toward: None,
                 per: managym::state::ability::Per::Object,
+                first_this_turn: false,
             },
             program: vec![Effect::gain_life(1)].into(),
         },
@@ -358,6 +359,7 @@ fn vigilance_attacker_does_not_become_tapped() {
                 subject: TriggerSubject::This,
                 toward: None,
                 per: managym::state::ability::Per::Object,
+                first_this_turn: false,
             },
             program: vec![Effect::gain_life(1)].into(),
         },
@@ -561,7 +563,11 @@ fn cant_be_blocked_this_turn_blocks_all_blocks() {
         .as_mut()
         .unwrap()
         .summoning_sick = false;
-    until_end_of_turn(&mut s, attacker, Modification::CantBeBlocked);
+    until_end_of_turn(
+        &mut s,
+        attacker,
+        Modification::Restriction(Restriction::CantBeBlocked),
+    );
     s.force_permanent_on_battlefield(1, "Gray Ogre");
 
     s.advance_to_active_step(0, StepKind::DeclareAttackers);

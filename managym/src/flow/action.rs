@@ -18,14 +18,14 @@ use crate::{
         decision::Decision,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
         mana::{fixed_output, scale_mana_choices},
-        payment::{CostComponent, Operation, Payment, TapPayment, TapPip},
+        payment::{CostComponent, LifePayment, Operation, Payment, TapPayment},
         statics::{CastProhibition, LayerBoard, PlayerPlayRules},
     },
     state::{
         ability::{Effect, EffectValue},
         card::{ActivationZone, CastOption, PrintedCharacteristics, SpellProfile},
         game_object::{CardId, Object, ObjectId, PermanentId, PlayerId, PublicId, Target},
-        mana::{Color, ManaCost},
+        mana::ManaCost,
         payment::Toward,
         player::ManaFloats,
         zone::ZoneType,
@@ -146,6 +146,12 @@ impl Game {
                         let permission = self.resolve_play_permission(*object, route)?;
                         match (route, permission.scope, permission.keyword) {
                             (_, _, Some(PlayKeyword::Flashback)) => "with printed flashback".into(),
+                            (_, _, Some(PlayKeyword::Mayhem)) => match &permission.terms.cost {
+                                PlayCost::Mana(cost) => {
+                                    format!("with mayhem for {}", cost_description(cost))
+                                }
+                                _ => "with mayhem".into(),
+                            },
                             (_, _, Some(PlayKeyword::Disturb)) => match &permission.terms.cost {
                                 PlayCost::Mana(cost) => {
                                     format!("with disturb for {}", cost_description(cost))
@@ -352,31 +358,44 @@ impl Game {
             } => Some(format!("Foretell {}", self.state[*object_id].name)),
             Action::ChooseMode { mode, .. } => self.mode_description(*mode),
             Action::PayCost { .. } => match &self.pending_choice {
-                Some(PendingChoice::KickerChoice { object, cast, .. }) => {
-                    match cast.spell(&self.state[*object]).cast_option()? {
-                        CastOption::ExileFromHand => Some(
-                            "Exile a card from your hand instead of paying the mana cost".into(),
-                        ),
-                        CastOption::AlternativeMana(cost) => Some(format!(
-                            "Pay {} instead of the mana cost",
-                            cost_description(cost)
-                        )),
-                        CastOption::Bargain => {
-                            Some("Bargain: sacrifice an artifact, enchantment or token".into())
+                Some(PendingChoice::KickerChoice { object, cast, .. }) => self
+                    .describe_cast_option(*object, *cast, |option| {
+                        let Some(option) = option else {
+                            return Some("Cast without paying its mana cost".into());
+                        };
+                        match option {
+                            CastOption::ExileFromHand => Some(
+                                "Exile a card from your hand instead of paying the mana cost"
+                                    .into(),
+                            ),
+                            CastOption::WebSlinging(cost) => Some(format!(
+                                "Web-slinging: pay {} and return a tapped creature to hand",
+                                cost_description(cost)
+                            )),
+                            CastOption::AlternativeMana(cost) => Some(format!(
+                                "Pay {} instead of the mana cost",
+                                cost_description(cost)
+                            )),
+                            CastOption::Bargain => {
+                                Some("Bargain: sacrifice an artifact, enchantment or token".into())
+                            }
+                            CastOption::Gift(gift) => {
+                                Some(format!("Promise an opponent a gift: {}", gift.name()))
+                            }
+                            CastOption::FlashSurcharge(cost) => Some(format!(
+                                "Pay {} more to cast as though it had flash",
+                                cost_description(cost)
+                            )),
+                            CastOption::Teamwork(power) => Some(format!(
+                                "Teamwork {power}: tap creatures with total power {power} or more"
+                            )),
+                            CastOption::Sneak(cost) => Some(format!(
+                                "Sneak {}: return an unblocked attacker you control",
+                                cost_description(cost)
+                            )),
+                            CastOption::Kicker => None,
                         }
-                        CastOption::Gift(gift) => {
-                            Some(format!("Promise an opponent a gift: {}", gift.name()))
-                        }
-                        CastOption::FlashSurcharge(cost) => Some(format!(
-                            "Pay {} more to cast as though it had flash",
-                            cost_description(cost)
-                        )),
-                        CastOption::Teamwork(power) => Some(format!(
-                            "Teamwork {power}: tap creatures with total power {power} or more"
-                        )),
-                        CastOption::Kicker => None,
-                    }
-                }
+                    }),
                 Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
                     CostComponent::TapPower { toward, .. } => Some(
                         match toward {
@@ -386,6 +405,9 @@ impl Game {
                         }
                         .into(),
                     ),
+                    CostComponent::ExileFromGraveyardSymbols { .. } => {
+                        Some("Finish exiling cards".into())
+                    }
                     _ => None,
                 },
                 _ => None,
@@ -418,8 +440,9 @@ impl Game {
                         Some(format!("Sacrifice {name} (bargain)"))
                     }
                     CostComponent::Sacrifice(..) => Some(format!("Sacrifice {name}")),
-                    CostComponent::ReturnToHand(_) => Some(format!("Return {name} to hand")),
-                    CostComponent::ExileFromGraveyard { .. } => {
+                    CostComponent::ReturnToHand(..) => Some(format!("Return {name} to hand")),
+                    CostComponent::ExileFromGraveyard { .. }
+                    | CostComponent::ExileFromGraveyardSymbols { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
                     CostComponent::Forage { .. } => {
@@ -448,8 +471,10 @@ impl Game {
                     | CostComponent::Mana { .. }
                     | CostComponent::TapPays { .. }
                     | CostComponent::Life(_)
+                    | CostComponent::LifeForMana(_)
                     | CostComponent::RemoveSourceCounters(..)
                     | CostComponent::AddCounters(..)
+                    | CostComponent::GetCounters(..)
                     | CostComponent::Loyalty(_)
                     | CostComponent::Source(_)
                     | CostComponent::ExileGrantor(_)
@@ -462,7 +487,7 @@ impl Game {
                 {
                     match progress.current() {
                         Some(CostComponent::Sacrifice(..)) => Some(format!("Sacrifice {name}")),
-                        Some(CostComponent::ReturnToHand(_)) => {
+                        Some(CostComponent::ReturnToHand(..)) => {
                             Some(format!("Return {name} to hand"))
                         }
                         Some(CostComponent::RemoveCounters {
@@ -472,7 +497,9 @@ impl Game {
                             counter_description(*kind)
                         )),
                         Some(
-                            CostComponent::Exile { .. } | CostComponent::ExileFromGraveyard { .. },
+                            CostComponent::Exile { .. }
+                            | CostComponent::ExileFromGraveyard { .. }
+                            | CostComponent::ExileFromGraveyardSymbols { .. },
                         ) => Some(format!("Exile {name} to pay")),
                         Some(CostComponent::Behold(_)) => Some(self.behold_label(*object_id)),
                         _ => None,
@@ -589,6 +616,22 @@ impl Game {
     }
 
     fn mode_description(&self, mode: usize) -> Option<String> {
+        let current = match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
+            Some(Decision::ManaUpfront { activation, .. }) => Some(&activation.mana_cost),
+            Some(Decision::Payment(payment)) => match payment.current() {
+                Some(CostComponent::Mana { cost, .. }) => Some(cost),
+                _ => None,
+            },
+            None => match self.paying() {
+                Some((_, _, CostComponent::Mana { cost, .. })) => Some(cost),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some(cost) = current {
+            return LifePayment::for_mode(cost, mode)
+                .map(|payment| format!("Pay 2 life for {}", payment.pip.symbol()));
+        }
         match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
             Some(Decision::AssignCombatDamage {
                 attacker,
@@ -1078,9 +1121,11 @@ impl Game {
             let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
                 continue;
             };
-            if manifest_turn_up_cost(&self.state[permanent.object])
-                .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
-            {
+            if manifest_turn_up_cost(&self.state[permanent.object]).is_some_and(|cost| {
+                self.can_pay_mana_cost(player, cost)
+                    || self.offers_life_for_mana(player, cost)
+                        && self.can_pay_with_mana_abilities(player, cost, None)
+            }) {
                 actions.push(Action::TurnFaceUp {
                     player,
                     object: permanent.object,
@@ -1227,7 +1272,7 @@ impl Game {
                 let spell = cast.spell(&self.state[object]);
                 let types = &spell.types;
                 if types.is_land() {
-                    if self.can_play_land(player) {
+                    if self.can_play_land(player, object, cast) {
                         offer(
                             Action::PlayLand {
                                 profile,
@@ -1282,7 +1327,8 @@ impl Game {
                 .ok()?;
         }
 
-        if let Some(rule) = cast.spell(&self.state[object]).spell_modes() {
+        let spell = cast.spell(&self.state[object]);
+        if let Some(rule) = spell.spell_modes() {
             // For a choose-one tier, the first targetable, payable bullet
             // proves both mode legality and price. If pricing moves the spell,
             // preserve the separate mode check on its original board.
@@ -1306,7 +1352,22 @@ impl Game {
         if let Some(cost) = self.payable_spell_cost(player, object, cast, None) {
             return Some(cost.mana_value);
         }
-        (self.alternative_cost_available(player, object, cast)
+        if cast.free {
+            return None;
+        }
+        if self.free_cast_offered(player, object, cast)
+            && self.can_pay_cast(player, object, CastChoices { free: true, ..cast })
+        {
+            return Some(0);
+        }
+        if spell.additional_costs.is_empty()
+            && !self.with_layer_board(|board| board.static_kinds.spells_have)
+        {
+            return None;
+        }
+        let permission = self.cast_play_permission(object, cast);
+        let permission = permission.as_ref();
+        ((self.other_alternative_available(player, object, cast, permission)
             && self.can_pay_cast(
                 player,
                 object,
@@ -1315,6 +1376,15 @@ impl Game {
                     ..cast
                 },
             ))
+            || (self.web_slinging_offered(player, object, cast, permission)
+                && self.can_pay_cast(
+                    player,
+                    object,
+                    CastChoices {
+                        web_slinging: Some(true),
+                        ..cast
+                    },
+                )))
         .then_some(0)
     }
 
@@ -1556,12 +1626,23 @@ impl Game {
                 select(self.graveyard_exile_objects(player, payment)),
                 Vec::new(),
             ),
+            CostComponent::ExileFromGraveyardSymbols {
+                min_symbols,
+                symbols,
+                ..
+            } => {
+                let mut actions = select(self.graveyard_exile_objects(player, payment));
+                if *symbols >= *min_symbols {
+                    actions.push(Action::PayCost { player });
+                }
+                (ActionSpaceKind::LookAndSelect, actions, Vec::new())
+            }
             CostComponent::Forage { .. } => (
                 ActionSpaceKind::LookAndSelect,
                 select(self.forage_objects(player, payment)),
                 Vec::new(),
             ),
-            component @ (CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(_)) => (
+            component @ (CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(..)) => (
                 ActionSpaceKind::LookAndSelect,
                 select(self.announced_cost_objects(player, payment, component)),
                 Vec::new(),
@@ -1604,8 +1685,10 @@ impl Game {
                 vec![self.state[*tapped].id],
             ),
             CostComponent::Life(_)
+            | CostComponent::LifeForMana(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
+            | CostComponent::GetCounters(..)
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::ExileGrantor(_)
@@ -1772,6 +1855,12 @@ impl Game {
             }
             Action::ChooseMode { player, mode }
                 if self.state.suspended_decision.is_none()
+                    && matches!(self.paying(), Some((_, _, CostComponent::Mana { .. }))) =>
+            {
+                self.announced_life_payment_action(*player, *mode)
+            }
+            Action::ChooseMode { player, mode }
+                if self.state.suspended_decision.is_none()
                     && matches!(self.paying(), Some((_, _, CostComponent::TapPays { .. }))) =>
             {
                 self.tap_pays_action(*player, *mode)
@@ -1922,18 +2011,7 @@ fn tap_payments_text(options: &[TapPayment]) -> String {
         if index > 0 {
             text.push_str(" or ");
         }
-        match paid.pip {
-            TapPip::Fixed { color } => {
-                let symbol = match color {
-                    Color::Generic => "1",
-                    color => color.symbol(),
-                };
-                text.push_str(&format!("{{{symbol}}}"));
-            }
-            TapPip::Hybrid { hybrid: [a, b] } => {
-                text.push_str(&format!("{{{}/{}}}", a.symbol(), b.symbol()));
-            }
-        }
+        text.push_str(&paid.pip.symbol());
         if options
             .get(index + 1)
             .is_none_or(|next| next.toward != paid.toward)
@@ -2162,6 +2240,80 @@ mod identity_tests {
         game.pending_choice = None;
         assert_eq!(witness(&game), before);
         assert!(game.execute_action(&play).is_ok());
+    }
+
+    #[test]
+    fn play_land_at_instant_timing_with_printed_or_granted_flash() {
+        use crate::{
+            flow::cast_permission::PlayGrant,
+            state::{
+                card::Keyword,
+                permission::{PlayDuration, PlayTerms},
+            },
+        };
+
+        let deck = BTreeMap::from([("Mountain".into(), 40)]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("p0", deck.clone()),
+                PlayerConfig::new("p1", deck),
+            ],
+            7028,
+            false,
+        );
+        game.keep_opening_hands();
+        let player = game.active_player();
+        game.state.turn.current_phase = crate::flow::turn::PhaseKind::Ending as usize;
+        game.state.turn.current_step = 0;
+        let hand = game.state.zones.zone_objects(ZoneType::Hand, player);
+        let (printed, granted, plain) = (hand[0], hand[1], hand[2]);
+        game.state[printed].keywords.insert(Keyword::Flash);
+        let granted = game.move_object(granted, ZoneType::Exile);
+        game.state.cast_permissions.grant(PlayGrant::new(
+            granted,
+            player,
+            PlayDuration::ThisTurn,
+            PlayTerms {
+                play_lands: true,
+                flash: true,
+                ..Default::default()
+            },
+        ));
+        let play = |object| Action::PlayLand {
+            player,
+            object,
+            profile: SpellProfile::Front,
+            route: None,
+        };
+
+        let actions = game.compute_player_actions(player);
+        assert!(!actions.contains(&play(plain)));
+        assert_eq!(
+            game.execute_action(&play(plain)).unwrap_err().0,
+            "cannot play land now"
+        );
+        for land in [printed, granted] {
+            assert!(actions.contains(&play(land)));
+            let mut branch = game.clone();
+            let card = branch.state.card_of(land).unwrap();
+            branch.execute_action(&play(land)).unwrap();
+            assert_eq!(
+                branch.state.zones.zone_of(branch.state.object_of(card)),
+                Some(ZoneType::Battlefield)
+            );
+            assert!(branch.stack_is_empty());
+            assert_eq!(branch.state.turn.lands_played, 1);
+        }
+
+        game.state.turn.active_player = PlayerId(1 - player.0);
+        let actions = game.compute_player_actions(player);
+        for land in [printed, granted] {
+            assert!(!actions.contains(&play(land)));
+            assert_eq!(
+                game.execute_action(&play(land)).unwrap_err().0,
+                "cannot play land now"
+            );
+        }
     }
 
     /// Airbend's grant is "you may cast" (CR 701.65a), and a land can't be

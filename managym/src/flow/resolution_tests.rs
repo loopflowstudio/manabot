@@ -4519,6 +4519,7 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
             subject: crate::state::ability::TriggerSubject::This,
             toward: None,
             per: managym_state::ability::Per::Object,
+            first_this_turn: false,
         },
         program: vec![Effect::gain_life(9)].into(),
         intervening_if: None,
@@ -4530,7 +4531,7 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
         source: source_ref,
         ability_set: crate::state::ability::AbilitySet::Printed(source_def),
         exiled_object: returned_ref,
-        returns: true,
+        return_to: Some(crate::state::zone::ZoneType::Battlefield),
     });
     game.state.players[player.0].mana_pool = Mana::parse("R").into();
     game.state.suspended_decision = Some(SuspendedResolution {
@@ -4739,7 +4740,7 @@ fn retained_batch_state_based_departure_retains_linked_entry_and_lki() {
         source: source_ref,
         ability_set: crate::state::ability::AbilitySet::Printed(source_def),
         exiled_object: returned_ref,
-        returns: true,
+        return_to: Some(crate::state::zone::ZoneType::Battlefield),
     });
     game.state.permanents[source].as_mut().unwrap().damage = 2;
     assert_eq!(game.perform_state_based_actions(), SbaProgress::Pending);
@@ -5173,7 +5174,7 @@ fn hidden_selection_merchant_bottoms_source_before_linked_return_and_shuffles_af
         source: source_ref,
         ability_set: crate::state::ability::AbilitySet::Printed(source_def),
         exiled_object: returned_ref,
-        returns: true,
+        return_to: Some(crate::state::zone::ZoneType::Battlefield),
     });
     let Ability::Triggered {
         program: TriggerProgram::Effects(effects),

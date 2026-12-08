@@ -49,7 +49,7 @@ fn heartfire_immolator_deals_its_power_at_sacrifice_after_returning() {
 fn sanguine_indulgence_costs_three_less_after_three_life_gained_this_turn() {
     use crate::support::{
         game::{force_new_card_in_hand, plant_in_graveyard},
-        inspect::{now, top_spell},
+        inspect::top_spell,
         play::{cast_card, select_card},
     };
     use managym::state::{
@@ -117,8 +117,7 @@ fn sanguine_indulgence_costs_three_less_after_three_life_gained_this_turn() {
             s.set_player_mana_pool(0, "B");
         }
         cast_card(&mut s, spell);
-        for creature in &creatures {
-            let card = now(&s, *creature);
+        for card in creatures {
             assert!(s.choose_target(Target::GraveyardCard(card)));
         }
         if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
@@ -133,9 +132,14 @@ fn sanguine_indulgence_costs_three_less_after_three_life_gained_this_turn() {
             s.game().state[casting.object].mana_value_with_x(casting.x),
             4
         );
+        let targets = casting.targets.clone();
+        assert_eq!(targets.len(), returned);
         settle(&mut s);
-        for creature in creatures {
-            assert_eq!(zone_of(&s, now(&s, creature)), Some(ZoneType::Hand));
+        for target in targets {
+            let Target::GraveyardCard(card) = target else {
+                panic!("expected a graveyard target");
+            };
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
         }
     }
 }

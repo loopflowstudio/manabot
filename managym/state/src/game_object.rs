@@ -336,6 +336,10 @@ pub struct BattlefieldFacts {
     pub attacking: bool,
     pub in_combat: bool,
     pub tapped: bool,
+    /// It was modified (CR 700.9) immediately before it left, so leaves-the-
+    /// battlefield triggers can look back at its counters and attachments.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub modified: bool,
     /// The exact object's battlefield entry turn, zero for a preexisting object.
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub entry_turn: u32,
@@ -1272,4 +1276,11 @@ impl std::fmt::Display for Object {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{{name: {}}}", self.name)
     }
+}
+
+/// CR 508.1b. A permanent defender is bound to its battlefield appearance.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, serde::Serialize)]
+pub enum AttackTarget {
+    Player(PlayerId),
+    Permanent(#[serde(serialize_with = "exact")] ObjectId),
 }

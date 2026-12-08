@@ -21,7 +21,7 @@ INDEX_NAME = "admitted.json"
 
 
 class Admission(StrictModel):
-    """One position's accepted evidence: proof nodes on its deal and the ladder."""
+    """One position's accepted evidence, including its proof node budget."""
 
     digest: Annotated[str, Field(pattern=SHA256_PATTERN)]
     band: Band
@@ -82,7 +82,7 @@ def require_position_path(root: Path, path: Path, position: Position) -> None:
 
 
 def position_digest(position: Position) -> str:
-    """Hash the position file's content, omitting default-valued additive fields."""
+    """Bind the position to both decks and the extra definitions it names."""
     record = position.model_dump(mode="json")
     if position.villain_hidden_cards is None:
         del record["villain_hidden_cards"]
@@ -98,12 +98,27 @@ def position_digest(position: Position) -> str:
                 del perm["controller"]
             if perm["attached_to"] is None:
                 del perm["attached_to"]
-    return canonical_sha256(
-        {
-            "position": record,
-            "card_digest": managym.world_identity()["card_digest"],
-        }
+    references = set(position.decks.hero) | set(position.decks.villain)
+    references.update(
+        token.key
+        for seat in (position.setup.hero, position.setup.villain)
+        for token in seat.tokens
     )
+    lines = (
+        record["prelude"],
+        record["win"],
+        *record["allow_prefixes"],
+        *record["traps"],
+    )
+    references.update(
+        choice[field]
+        for line in lines
+        for choice in line
+        for field in ("card", "attacker")
+        if choice.get(field) is not None
+    )
+    definitions = managym.definitions_digest(references)
+    return canonical_sha256({"position": record, "definitions": definitions})
 
 
 def read_index(path: Path) -> AdmissionIndex:

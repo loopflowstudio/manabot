@@ -161,7 +161,19 @@ impl Game {
             }
         }
 
+        use super::history_reads::HistoryReads;
+        let pool_history_reads = if disclosure.is_open() {
+            let mut reads = HistoryReads::default();
+            for card in &cards {
+                reads.include(HistoryReads::definition(card.definition));
+            }
+            reads
+        } else {
+            HistoryReads::ALL
+        };
+
         Self {
+            pool_history_reads,
             derived: Default::default(),
             payment_cache: Default::default(),
             staged_announced: Default::default(),
@@ -216,6 +228,8 @@ impl Game {
             skip_trivial_count: 0,
             skipped_priority_passes: 0,
             card_capture: None,
+            #[cfg(any(test, feature = "python"))]
+            external_trigger_batch: None,
             committed_choices: None,
             statistics: None,
             ability_coverage: None,

@@ -349,6 +349,7 @@ fn aang_at_the_crossroads() -> CardDefinition {
                     intervening_if: None,
                     condition: TriggerCondition::LeavesTheBattlefield {
                         subject: TriggerSubject::another_you_control(CardPredicate::creature()),
+                        to: None,
                     },
                     program: vec![Effect::CreateDelayedTrigger {
                         intervening_if: None,
@@ -953,6 +954,7 @@ fn appa_loyal_sky_bison() -> CardDefinition {
             min: 0,
             up_to: None,
             unchosen: false,
+            unchosen_this_turn: false,
             when_kicked: None,
             costs: Vec::new(),
             modes: vec![
@@ -1298,6 +1300,7 @@ fn azula_always_lies() -> CardDefinition {
                 min: 1,
                 up_to: Some(2.into()),
                 unchosen: false,
+                unchosen_this_turn: false,
                 when_kicked: None,
                 costs: Vec::new(),
                 modes: vec![
@@ -1867,7 +1870,7 @@ fn boomerang_basics() -> CardDefinition {
                     CardPredicate::nonland(),
                 ))),
                 Effect::if_you_do(vec![Effect::If {
-                    condition: Condition::TargetControlledByYou,
+                    condition: Condition::target_controlled_by(Actor::You),
                     then: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     otherwise: vec![],
                 }]),
@@ -1934,6 +1937,7 @@ fn bumi_king_of_three_trials() -> CardDefinition {
                 min: 0,
                 up_to: Some(lessons_in_your_graveyard()),
                 unchosen: false,
+                unchosen_this_turn: false,
                 when_kicked: None,
                 costs: Vec::new(),
                 modes: vec![
@@ -2239,7 +2243,7 @@ fn combustion_technique() -> CardDefinition {
                 ),
                 Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature()),
-                    Modification::ExileIfWouldDie,
+                    Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
                 ),
             ],
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
@@ -2269,6 +2273,7 @@ fn compassionate_healer() -> CardDefinition {
                     subject: TriggerSubject::This,
                     toward: None,
                     per: managym_state::ability::Per::Object,
+                    first_this_turn: false,
                 },
                 program: vec![Effect::gain_life(1), Effect::Scry { count: 1 }].into(),
             }],
@@ -2363,7 +2368,7 @@ fn cruel_administrator() -> CardDefinition {
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
                 on: EntryScope::This,
                 count: 1.into(),
-                condition: Some(Condition::AttackedThisTurn),
+                condition: Some(Condition::attacked_this_turn()),
                 kind: CounterKind::PlusOnePlusOne,
             }],
             abilities: vec![Ability::Triggered {
@@ -2652,7 +2657,7 @@ fn deserter_s_disciple() -> CardDefinition {
                     requirement: TargetRequirement::another(target.clone()),
                     effects: vec![Effect::until_end_of_turn(
                         ObjectSelector::Target(target),
-                        Modification::CantBeBlocked,
+                        Modification::Restriction(Restriction::CantBeBlocked),
                     )],
                 }],
                 ..Default::default()
@@ -2678,6 +2683,7 @@ fn destined_confrontation() -> CardDefinition {
                 from: ObjectSelector::each(ObjectClause::creature()),
                 own: true,
                 starting_with_you: false,
+                chooser: None,
                 per_chooser: false,
                 min: 0.into(),
                 max: None,
@@ -3015,7 +3021,7 @@ fn earth_rumble_wrestlers() -> CardDefinition {
                 .count(),
                 1,
             ),
-            Condition::LandEnteredThisTurn,
+            Condition::PermanentEnteredThisTurn(CardPredicate::land()),
         ]))
     };
 
@@ -3641,7 +3647,7 @@ fn fire_nation_engineer() -> CardDefinition {
             // condition still holds as the ability resolves (CR 603.4).
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::another(TargetSpec::permanent_you_control(
                         creature_or_vehicle.clone(),
@@ -3683,7 +3689,7 @@ fn fire_nation_raider() -> CardDefinition {
                     subject: TriggerSubject::This,
                     per: managym_state::ability::Per::Object,
                 },
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![Effect::create_tokens("token.clue", 1)].into(),
             }],
             text_box: text_box.into(),
@@ -4340,7 +4346,7 @@ fn giant_koi() -> CardDefinition {
                     waterbend: true,
                     effects: vec![Effect::until_end_of_turn(
                         ObjectSelector::This,
-                        Modification::CantBeBlocked,
+                        Modification::Restriction(Restriction::CantBeBlocked),
                     )],
                     ..Default::default()
                 },
@@ -4440,6 +4446,7 @@ fn gran_gran() -> CardDefinition {
                     subject: TriggerSubject::This,
                     toward: None,
                     per: managym_state::ability::Per::Object,
+                    first_this_turn: false,
                 },
                 program: vec![Effect::draw_cards(EffectValue::Fixed(1)), Effect::discard()].into(),
             }],
@@ -4742,6 +4749,7 @@ fn hei_bai_spirit_of_balance() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::LeavesTheBattlefield {
                         subject: TriggerSubject::This,
+                        to: None,
                     },
                     intervening_if: None,
                     program: vec![Effect::PutCountersFrom {
@@ -5389,7 +5397,7 @@ fn jet_s_brainwashing() -> CardDefinition {
             spell_effects: vec![
                 Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature()),
-                    Modification::CantBlock,
+                    Modification::Restriction(Restriction::CantBlock),
                 ),
                 Effect::If {
                     condition: Condition::Kicked,
@@ -6090,6 +6098,7 @@ fn master_pakku() -> CardDefinition {
                         subject: TriggerSubject::This,
                         toward: None,
                         per: managym_state::ability::Per::Object,
+                        first_this_turn: false,
                     },
                     program: vec![Effect::MillCards {
                         count: lessons_in_your_graveyard(),
@@ -6362,12 +6371,14 @@ fn momo_playful_pet() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::LeavesTheBattlefield {
                     subject: TriggerSubject::This,
+                    to: None,
                 },
                 intervening_if: None,
                 program: TriggerProgram::Modes(Modes {
                     min: 0,
                     up_to: None,
                     unchosen: false,
+                    unchosen_this_turn: false,
                     when_kicked: None,
                     costs: Vec::new(),
                     modes: vec![
@@ -6760,7 +6771,10 @@ fn otter_penguin() -> CardDefinition {
                 },
                 program: vec![
                     Effect::until_end_of_turn(ObjectSelector::This, Modification::pump(1, 2)),
-                    Effect::until_end_of_turn(ObjectSelector::This, Modification::CantBeBlocked),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::Restriction(Restriction::CantBeBlocked),
+                    ),
                 ]
                 .into(),
             }],
@@ -7480,7 +7494,7 @@ fn redirect_lightning() -> CardDefinition {
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![Effect::ChangeTarget {
                 may_keep: false,
-                target: TargetSpec::spell_or_ability_with_single_target(),
+                what: ObjectSelector::Target(TargetSpec::spell_or_ability_with_single_target()),
             }],
             additional_costs: vec![AdditionalCost::Pay(PaymentCost::AnyOf(vec![
                 PaymentCost::Life(5),
@@ -7864,7 +7878,7 @@ fn secret_tunnel() -> CardDefinition {
                     effects: vec![Effect::ForEachTarget {
                         effects: vec![Effect::until_end_of_turn(
                             ObjectSelector::Target(TargetSpec::creature_you_control()),
-                            Modification::CantBeBlocked,
+                            Modification::Restriction(Restriction::CantBeBlocked),
                         )],
                     }],
                 }],
@@ -8055,7 +8069,7 @@ fn sold_out() -> CardDefinition {
             spell_effects: vec![
                 Effect::exile(ObjectSelector::Target(TargetSpec::creature())),
                 Effect::If {
-                    condition: Condition::TargetMatches(CardPredicate {
+                    condition: Condition::target_matches(CardPredicate {
                         dealt_damage_this_turn: true,
                         ..Default::default()
                     }),
@@ -8424,6 +8438,7 @@ fn suki_courageous_rescuer() -> CardDefinition {
                         active_if: Condition::YourTurn,
                         condition: Box::new(TriggerCondition::LeavesTheBattlefield {
                             subject: TriggerSubject::another_you_control(CardPredicate::default()),
+                            to: None,
                         }),
                     }),
                 },
@@ -9097,6 +9112,7 @@ fn the_legend_of_yangchen() -> CardDefinition {
                         )),
                         own: false,
                         starting_with_you: true,
+                        chooser: None,
                         per_chooser: false,
                         min: 0.into(),
                         max: Some(1.into()),
@@ -9143,6 +9159,7 @@ fn the_legend_of_yangchen() -> CardDefinition {
                     predicate: CardPredicate::default(),
                     nth: Some(2),
                     targets: SpellTargetFilter::Any,
+                    cast_from: None,
                 },
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
@@ -9311,6 +9328,8 @@ fn the_rise_of_sozin() -> CardDefinition {
                         per: Per::Object,
                     },
                     program: vec![Effect::OptionalManaPaymentX {
+                        min: 0,
+                        max: None,
                         if_paid: vec![Effect::WhenYouDo {
                             x: None,
                             program: vec![Effect::TargetClause {
@@ -9898,7 +9917,7 @@ fn ty_lee_artful_acrobat() -> CardDefinition {
                             x: None,
                             program: vec![Effect::until_end_of_turn(
                                 ObjectSelector::Target(TargetSpec::creature()),
-                                Modification::CantBlock,
+                                Modification::Restriction(Restriction::CantBlock),
                             )]
                             .into(),
                         }],
@@ -9937,7 +9956,7 @@ fn ty_lee_chi_blocker() -> CardDefinition {
                         Effect::tap(ObjectSelector::Target(TargetSpec::creature())),
                         Effect::ApplyContinuous {
                             affected: ObjectSelector::Target(TargetSpec::creature()),
-                            modification: Modification::DoesntUntap,
+                            modification: Modification::Restriction(Restriction::DoesntUntap),
                             duration: EffectDuration::WhileYouControlSource,
                         },
                     ],
@@ -10453,7 +10472,7 @@ fn waterbender_ascension() -> CardDefinition {
                 waterbend: true,
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature()),
-                    Modification::CantBeBlocked,
+                    Modification::Restriction(Restriction::CantBeBlocked),
                 )],
                 ..Default::default()
             }],
@@ -10713,7 +10732,7 @@ fn yip_yip() -> CardDefinition {
                     Modification::pump(2, 2),
                 ),
                 Effect::If {
-                    condition: Condition::TargetMatches(CardPredicate {
+                    condition: Condition::target_matches(CardPredicate {
                         subtype: Some("Ally".into()),
                         ..Default::default()
                     }),
@@ -10912,6 +10931,7 @@ fn zuko_conflicted() -> CardDefinition {
                     min: 0,
                     up_to: None,
                     unchosen: true,
+                    unchosen_this_turn: false,
                     when_kicked: None,
                     costs: Vec::new(),
                     modes: vec![

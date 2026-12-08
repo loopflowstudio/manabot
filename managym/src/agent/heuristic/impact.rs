@@ -1167,6 +1167,7 @@ fn observed_predicate_atoms(
         entered_this_turn,
         from_battlefield_this_turn,
         put_into_graveyard_this_turn,
+        discarded_this_turn,
         subtypes_any,
         colors_any,
         no_abilities,
@@ -1181,7 +1182,10 @@ fn observed_predicate_atoms(
         toughness_greater_than_power,
         attacked_this_turn,
         dealt_damage_this_turn,
+        has_dealt_damage_this_turn,
+        counter_put_by_you_this_turn,
         equipped,
+        modified,
         card_type: _,
         card_types_any: _,
         subtype,
@@ -1191,6 +1195,7 @@ fn observed_predicate_atoms(
     } = rule;
     // Whether an Equipment is attached needs the other permanents' rows.
     let unknown = *equipped
+        || *modified
         || *attacking_alone
         || source_relation.is_some()
         || subtype.is_some()
@@ -1221,6 +1226,8 @@ fn observed_predicate_atoms(
             && !attacking
             && !attacked_this_turn
             && !dealt_damage_this_turn
+            && !has_dealt_damage_this_turn
+            && counter_put_by_you_this_turn.is_none()
             && !tapped
             && !entered_this_turn
             && !from_battlefield_this_turn
@@ -1259,6 +1266,7 @@ fn observed_predicate_atoms(
         || (*token && !p.is_token)
         || *from_battlefield_this_turn
         || *put_into_graveyard_this_turn
+        || *discarded_this_turn
         || !rule.accepts_name(&p.characteristics.name)
     {
         return Some(false);

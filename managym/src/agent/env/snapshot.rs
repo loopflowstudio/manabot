@@ -12,7 +12,7 @@ use crate::{
         game::{GameState, PendingChoice, TrackedState},
         turn::PhaseKind,
     },
-    state::{card::CardDefId, game_object::ObjectId},
+    state::{card::CardDefId, game_object::ObjectId, hash::state_digest},
 };
 use std::{collections::BTreeSet, sync::OnceLock};
 
@@ -23,6 +23,7 @@ mod replay;
 pub struct GameSnapshot {
     digest: OnceLock<String>,
     state: GameState,
+    pool_history_reads: crate::flow::history_reads::HistoryReads,
     hypothesized_for: crate::known_decklist::HypothesisSeat,
     seen: Option<Arc<[crate::known_decklist::SeenLedger; 2]>>,
     decision_memory: [DecisionLog; 2],
@@ -66,6 +67,7 @@ pub struct RestoreOptions {
     pub forced_first_action: Option<usize>,
     pub game_state_edits: Option<Arc<[GameStateEdit]>>,
     pub external_choosers: bool,
+    pub mana_payment: Option<[ManaPayment; 2]>,
 }
 
 impl RestoreOptions {
@@ -76,6 +78,7 @@ impl RestoreOptions {
             forced_first_action: None,
             game_state_edits: None,
             external_choosers: false,
+            mana_payment: None,
         }
     }
 }
@@ -120,6 +123,7 @@ impl Env {
         Ok(GameSnapshot {
             digest: OnceLock::new(),
             state: GameState::clone(&game.state),
+            pool_history_reads: game.pool_history_reads,
             hypothesized_for: game.hypothesized_for,
             seen: game.seen.clone(),
             decision_memory: game.decision_memory.clone(),
@@ -187,6 +191,13 @@ impl GameSnapshot {
         if options.external_choosers {
             env = env.with_player_policies([PlayerPolicy::Agent; 2]);
         }
+        if let (Some(mana_payment), Some(game)) = (options.mana_payment, env.game.as_mut()) {
+            // Keep the published root offers. Only subsequent ticks use the new payment mode.
+            game.mana_payment = mana_payment;
+            game.clear_staged_announced_actions();
+            // Scalar provenance replays the live setup's payment mode.
+            env.forget_provenance();
+        }
         if let Some(edits) = edits {
             env.apply_intervention(Intervention::GameStateEdits { edits })?;
         }
@@ -232,6 +243,7 @@ impl GameSnapshot {
     fn live_env(&self) -> Env {
         let game = Game {
             state: TrackedState::new(self.state.clone()),
+            pool_history_reads: self.pool_history_reads,
             hypothesized_for: self.hypothesized_for,
             seen: self.seen.clone(),
             decision_memory: self
@@ -259,6 +271,8 @@ impl GameSnapshot {
             presentation: None,
             public_facts: None,
             card_capture: None,
+            #[cfg(any(test, feature = "python"))]
+            external_trigger_batch: None,
             committed_choices: None,
             capture_originals: Default::default(),
             capture_drawing: None,
@@ -311,8 +325,9 @@ impl GameSnapshot {
         self.digest.get_or_init(|| {
             state_digest(
                 &self.state,
+                default_content_pack(),
                 self.action_space(),
-                &self.pending_choice,
+                self.pending_choice.as_ref(),
                 self.skip_trivial,
                 self.skipped,
             )
@@ -381,26 +396,10 @@ impl SnapshotMetadata {
     }
 }
 
-pub(super) fn state_digest(
-    state: &GameState,
-    actions: Option<&ActionSpace>,
-    pending: &Option<PendingChoice>,
-    skip_trivial: bool,
-    skipped: usize,
-) -> String {
-    let surface = (
-        state.deterministic_hash_value(),
-        actions,
-        pending,
-        skip_trivial,
-        skipped,
-    );
-    let canonical = serde_json::to_vec(&surface).expect("semantic differential surface serializes");
-    blake3::hash(&canonical).to_hex().to_string()
-}
-
 #[cfg(test)]
 mod resolving_ability_tests;
+#[cfg(test)]
+mod rollout_mana_tests;
 
 #[cfg(test)]
 mod tests {

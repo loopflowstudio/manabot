@@ -66,6 +66,12 @@ impl Game {
         controller: PlayerId,
         wanted: CombatRule,
     ) -> bool {
+        if self.player_has(
+            controller,
+            &crate::state::effect::Modification::CombatRule(wanted),
+        ) {
+            return true;
+        }
         if !self.layer_board().static_kinds.combat_rules {
             return false;
         }
@@ -141,27 +147,13 @@ impl Game {
         }
     }
 
-    /// Prohibitions that apply regardless of the attacker, with their
-    /// imposing permanent. The target itself represents an own restriction
-    /// or a resolved effect ("can't block this turn").
-    fn block_prohibition_sources<'a>(
-        &'a self,
-        board: &'a LayerBoard,
-        id: PermanentId,
-    ) -> impl Iterator<Item = PermanentId> + 'a {
-        self.cant_block(id)
-            .then_some(id)
-            .into_iter()
-            .chain(self.restriction_sources(board, id, Restriction::CantBlock))
-    }
-
     /// Distinct sources that keep `id` from blocking, in first-seen order: a
     /// creature with its own "can't block" and a "can't block this turn" effect
     /// reports itself once.
     pub(crate) fn unconditional_block_prohibitions(&self, id: PermanentId) -> Vec<PermanentId> {
         self.with_layer_board(|board| {
             let mut sources = Vec::new();
-            for source in self.block_prohibition_sources(board, id) {
+            for source in self.restriction_sources(board, id, Restriction::CantBlock) {
                 if !sources.contains(&source) {
                     sources.push(source);
                 }
@@ -268,7 +260,12 @@ impl Game {
                 }
             }
         }
-        if self.must_attack(attacker) && self.untaxed_attack_exists() {
+        if !self
+            .declaration_targets(self.active_player())
+            .any(|target| self.attack_permitted(attacker, target))
+        {
+            AttackObligation::CantAttack
+        } else if self.must_attack(attacker) && self.untaxed_attack_exists() {
             AttackObligation::MustAttack
         } else {
             AttackObligation::Free
@@ -335,11 +332,28 @@ impl Game {
             .reduce(|total, cost| total.plus(&cost))
     }
 
+    /// Whether no "can't attack you" effect bars `attacker` from `target`
+    /// (CR 508.1c). Only the player is barred; a planeswalker or battle that
+    /// player controls stays attackable (CR 506.3).
+    fn attack_permitted(&self, attacker: PermanentId, target: AttackTarget) -> bool {
+        let AttackTarget::Player(defender) = target else {
+            return true;
+        };
+        let board = self.layer_board();
+        let barred = self
+            .restriction_sources(&board, attacker, Restriction::CantAttackYou)
+            .any(|source| self.live_permanent(source).controller == defender);
+        !barred
+    }
+
     /// Whether the active player could still pay every attack tax if
     /// `attacker` also attacked `target` (CR 508.1h). A creature without
     /// vigilance taps as it attacks (CR 508.1f), before costs are paid, so it
     /// can't tap for mana toward the declaration's taxes.
     pub(crate) fn attack_affordable(&self, attacker: PermanentId, target: AttackTarget) -> bool {
+        if !self.attack_permitted(attacker, target) {
+            return false;
+        }
         if !self.layer_board().static_kinds.attack_tax {
             return true;
         }
@@ -955,7 +969,7 @@ impl Game {
         !permanent.tapped
             && view.is_creature()
             && !self.cant_attack_or_block(id, view, permanent.controller)
-            && self.block_prohibition_sources(board, id).next().is_none()
+            && !self.has_restriction_on(board, id, Restriction::CantBlock)
     }
 
     pub(super) fn blocker_can_block_attacker(
@@ -1000,6 +1014,15 @@ impl Game {
                 _ => ability.protects_from(|quality| blocker_source.matches(quality)),
             })
         {
+            return false;
+        }
+        if self
+            .restriction_sources(board, blocker_id, Restriction::CantBlockYourCreatures)
+            .any(|source| self.live_permanent(source).controller == attacker.controller)
+        {
+            return false;
+        }
+        if self.effect_forbids_block(attacker_id, blocker_id) {
             return false;
         }
         if self.cant_be_blocked_unconditionally(attacker_id, attacker_view, attacker.controller) {

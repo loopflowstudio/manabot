@@ -737,7 +737,7 @@ def test_scout_s_warning_record_and_minus_counters_reach_text_and_facts() -> Non
     ]
     decision = capture_text_decision(env)
     assert (
-        "the next creature card cast can be cast as though it had flash"
+        "the next creature card played can be played as though it had flash"
         in decision.text
     )
     space = ObservationSpace()

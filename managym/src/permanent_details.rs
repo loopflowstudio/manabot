@@ -26,6 +26,12 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
         PaymentCost::Mana(cost) => cost_description(cost),
         PaymentCost::Life(n) => format!("Pay {n} life"),
         PaymentCost::LifeValue(_) => "Pay life".into(),
+        PaymentCost::GetCounters { kind, count } => {
+            format!(
+                "Get {count} {} counters",
+                crate::agent::ability_description::counter_description(*kind)
+            )
+        }
         PaymentCost::Reveal(_) => "Reveal a card".into(),
         PaymentCost::Discard | PaymentCost::DiscardMatching(_) => "Discard a card".into(),
         PaymentCost::Waterbend { .. } => {
@@ -34,6 +40,9 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
         PaymentCost::Forage => "Forage".into(),
         PaymentCost::ExileFromGraveyard { count, .. } => {
             format!("Exile {count} cards from your graveyard")
+        }
+        PaymentCost::ExileFromGraveyardSymbols { min_symbols, .. } => {
+            format!("Exile cards from your graveyard with {min_symbols} symbols")
         }
         PaymentCost::All(parts) | PaymentCost::AnyOf(parts) => parts
             .iter()
@@ -50,6 +59,10 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
             "Remove {count} {} counters",
             kind.map(crate::agent::ability_description::counter_description)
                 .unwrap_or("any kind of")
+        ),
+        PaymentCost::RemoveCountersX { kind } => format!(
+            "Remove any number of {} counters",
+            crate::agent::ability_description::counter_description(*kind)
         ),
         PaymentCost::Exile { .. } => "Exile a card".into(),
         PaymentCost::Object { what, how } => format!(
@@ -130,6 +143,8 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
                 subject: TriggerSubject::This,
                 by: crate::state::ability::Actor::Opponent,
                 spell: None,
+                players: false,
+                abilities_only: false,
             }
         ) =>
         {
@@ -195,7 +210,7 @@ impl Game {
                     })
                     .collect();
                 let mut block_prohibitions = self.unconditional_block_prohibitions(id);
-                let restrictions = [
+                let mut restrictions: Vec<_> = [
                     (
                         PermanentRestriction::CantBeBlocked,
                         Restriction::CantBeBlocked,
@@ -249,9 +264,20 @@ impl Game {
                     own.chain(sources).map(move |source| RestrictionView {
                         kind,
                         source: (source != id).then(|| self.characteristics(source).name.clone()),
+                        amount: None,
                     })
                 })
                 .collect();
+                for (source, count) in self.min_blocker_sources(id) {
+                    let rule = RestrictionView {
+                        kind: PermanentRestriction::MinBlockers,
+                        source: (source != id).then(|| self.characteristics(source).name.clone()),
+                        amount: Some(u32::from(count)),
+                    };
+                    if !restrictions.contains(&rule) {
+                        restrictions.push(rule);
+                    }
+                }
                 (
                     permanent.id.0,
                     PermanentDetails {

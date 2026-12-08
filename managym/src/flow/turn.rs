@@ -1,5 +1,7 @@
 use std::{collections::BTreeMap, sync::Arc};
 
+use ecow::EcoVec;
+
 use crate::state::{
     ability::{
         AbilityKey, Actor, DayNight, Effect, HistoryTurn, KeywordAction, PlayerControlDuration,
@@ -273,6 +275,7 @@ impl PlayerTurnHistory {
             TurnCount::PlusOneCountersPutOnCreatures => self.plus_one_counters_put_on_creatures,
             TurnCount::DamageTaken => self.combat_damage_taken + self.noncombat_damage_taken,
             TurnCount::CombatDamageTaken => self.combat_damage_taken,
+            TurnCount::NoncombatDamageTaken => self.noncombat_damage_taken,
         })
     }
 
@@ -463,6 +466,21 @@ pub struct TurnState {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub graveyard_arrivals: Vec<(ObjectId, bool)>,
+    /// Each permanent that entered the battlefield this turn, as the exact
+    /// appearance and the controller it entered under (CR 400.7). Its
+    /// characteristics are read through the live object or its LKI
+    /// (CR 603.10a), so a creature that died since still counts.
+    #[serde(
+        skip_serializing_if = "EcoVec::is_empty",
+        serialize_with = "crate::state::game_object::exact::<[_], _>"
+    )]
+    pub entered_this_turn: EcoVec<(ObjectId, PlayerId)>,
+
+    /// Graveyard objects their owner discarded this turn (a subset of
+    /// `graveyard_arrivals`), for "if you discarded it this turn" (CR 702.187a).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub discarded_this_turn: Vec<ObjectId>,
 
     /// Positive damage one permanent dealt another this turn; combat damage
     /// to players is `combat_hit_sources`.
@@ -759,6 +777,8 @@ impl TurnState {
             combat_hit_sources: Vec::new(),
             history: Default::default(),
             graveyard_arrivals: Vec::new(),
+            discarded_this_turn: Vec::new(),
+            entered_this_turn: EcoVec::new(),
             ability_resolutions_this_turn: BTreeMap::new(),
             ability_triggers_this_turn: BTreeMap::new(),
             extra_turns: Vec::new(),
@@ -781,16 +801,18 @@ impl TurnState {
         self.graveyard_arrivals.push((object, from_battlefield));
     }
 
-    pub fn in_graveyard_this_turn(&self, object: ObjectId) -> bool {
-        self.graveyard_arrivals
-            .iter()
-            .any(|(arrival, _)| *arrival == object)
+    pub fn discarded_into_graveyard(&self, object: ObjectId) -> bool {
+        self.discarded_this_turn.contains(&object)
     }
 
-    pub fn in_graveyard_from_battlefield(&self, object: ObjectId) -> bool {
+    /// Whether this graveyard appearance arrived from the battlefield, if it arrived this turn.
+    pub(crate) fn graveyard_arrival_from_battlefield(&self, object: ObjectId) -> Option<bool> {
         self.graveyard_arrivals
             .iter()
-            .any(|(arrival, from_battlefield)| *arrival == object && *from_battlefield)
+            .filter_map(|&(arrival, from_battlefield)| {
+                (arrival == object).then_some(from_battlefield)
+            })
+            .max()
     }
 
     pub fn current_phase_kind(&self) -> PhaseKind {
@@ -974,6 +996,8 @@ impl TurnState {
         self.counters_put_this_turn.clear();
         let history = std::mem::take(&mut self.history);
         self.graveyard_arrivals.clear();
+        self.discarded_this_turn.clear();
+        self.entered_this_turn.clear();
         let active_player = self.active_player;
         let casts = self.casts_mut();
         let previous = CompletedTurn {

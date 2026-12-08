@@ -1,0 +1,7 @@
+m10.act_of_treason	9d08af23-9f4a-4097-9abc-3b17475ab744	a25 ddn dpa gtc jmp ktk m11 m12 m14 m19 m20 ori plst ps11 rna rvr	a25 gtc jmp ktk m10 m11 m12 m14 m19 m20 ori rna rvr
+m10.divination	273b339c-964b-4a18-8eb5-ceb8abcdfd9e	bng cn2 dka dom m12 m13 m14 m15 m19 plst ps11 xana	bng cn2 dka dom m10 m12 m13 m14 m15 m19
+m10.elvish_archdruid	6e2c2423-d854-4478-99e6-64f29851f026	c14 cma ddu fdn gn3 hoc j25 jmp khc ltc m11 m12 m13 pfdn plst	jmp m10 m11 m12 m13
+m10.essence_scatter	46665089-aa3d-44c3-964d-6638dfbb5782	akh akr ddt dmu dpa fdn iko m13 m14 m19 pio plst ps11 sos	akh akr dmu iko m10 m13 m14 m19
+m10.honor_of_the_pure	eb4188bb-62df-4309-bde1-f66318fe2f05	m11 m12 md1 pm10 prm ps11	m10 m11 m12
+m10.mold_adder	2091eb7e-2357-4ef8-b15e-1e6f82176340	fdn	m10
+m10.runeclaw_bear	ec49dfcf-d16d-4621-af4b-4a6f09043221	dpa j21 m11 m12 m15 plst ps11	j21 m10 m11 m12 m15

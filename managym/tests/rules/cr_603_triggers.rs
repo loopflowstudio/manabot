@@ -411,6 +411,7 @@ fn trigger_mode_needs_as_many_legal_targets_as_its_clause_minimum() {
             min: 0,
             up_to: None,
             unchosen: false,
+            unchosen_this_turn: false,
             when_kicked: None,
             costs: Vec::new(),
         }),
@@ -454,6 +455,7 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
             min: 0,
             up_to: None,
             unchosen: false,
+            unchosen_this_turn: false,
             when_kicked: None,
             costs: Vec::new(),
         }),
@@ -644,6 +646,7 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
             min: 0,
             up_to: None,
             unchosen: false,
+            unchosen_this_turn: false,
             when_kicked: None,
             costs: Vec::new(),
         })),
@@ -891,7 +894,7 @@ fn attack_trigger_with_no_chosen_target_does_not_fall_back_to_attacker() {
                 requirement: TargetRequirement::up_to(1, spec.clone()),
                 effects: vec![
                     Effect::If {
-                        condition: Condition::TargetMatches(CardPredicate::creature()),
+                        condition: Condition::target_matches(CardPredicate::creature()),
                         then: vec![Effect::gain_life(4)],
                         otherwise: vec![],
                     },

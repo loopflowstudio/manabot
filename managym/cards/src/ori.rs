@@ -8,7 +8,7 @@ use managym_state::ability::{
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
-    Keywords, PrintedCharacteristics, StaticAbility, StaticScope,
+    Keywords, PrintedCharacteristics, Restriction, StaticAbility, StaticScope,
 };
 use managym_state::effect::Modification;
 use managym_state::mana::{Color, Mana, ManaCost, SpendEffect};
@@ -162,6 +162,7 @@ fn demonic_pact() -> CardDefinition {
                     min: 0,
                     up_to: None,
                     unchosen: true,
+                    unchosen_this_turn: false,
                     when_kicked: None,
                     costs: Vec::new(),
                     modes: vec![
@@ -280,7 +281,7 @@ fn joraga_invocation() -> CardDefinition {
                 ),
                 Effect::until_end_of_turn(
                     ObjectSelector::each_you_control(CardPredicate::creature()),
-                    Modification::MustBeBlocked,
+                    Modification::Restriction(Restriction::MustBeBlocked),
                 ),
             ],
             text_box: text_box.into(),

@@ -155,6 +155,7 @@ fn void_winnower() -> CardDefinition {
     use managym_state::{
         ability::Actor,
         card::{Restriction, StaticAbility, StaticRestriction, StaticScope},
+        effect::Modification,
     };
     let even = CardPredicate {
         even_mana_value: true,
@@ -172,9 +173,9 @@ fn void_winnower() -> CardDefinition {
             power: Some(11),
             toughness: Some(9),
             statics: vec![
-                StaticAbility::CantCast {
+                StaticAbility::PlayerHas {
                     who: Actor::Opponent,
-                    spells: even.clone(),
+                    modification: Box::new(Modification::CantCast(Box::new(even.clone()))),
                     condition: None,
                 },
                 StaticAbility::Restriction(StaticRestriction {

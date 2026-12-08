@@ -3,6 +3,7 @@
 //! Tests that exercise one mechanic or contract across many cards follow at the
 //! end.
 
+use crate::support::cards::cant_block_sources;
 use crate::support::game::move_card;
 use crate::support::inspect::{
     current_object, now, object_public_id, offer_labels, permanent_of, tap_pays_choice,
@@ -14163,6 +14164,32 @@ fn earth_rumble_wrestlers_grow_with_a_land_creature_or_a_land_entry_this_turn() 
     assert!(!observed_keywords(&s, wrestlers).has(Keyword::Trample));
 }
 
+#[test]
+fn earth_rumble_wrestlers_read_the_type_as_the_permanent_entered() {
+    for (name, new_type, expected_power) in [
+        ("Forest", CardType::Artifact, 4),
+        ("Gray Ogre", CardType::Land, 3),
+    ] {
+        let mut s = five_color_setup(&["Earth Rumble Wrestlers", name]);
+        let wrestlers = s.force_permanent_on_battlefield(0, "Earth Rumble Wrestlers");
+        let entrant = enter_and_settle(&mut s, name);
+        let entrant = s.game().lookup_current_permanent(entrant).unwrap();
+        until_end_of_turn(
+            &mut s,
+            entrant,
+            Modification::SetTypes {
+                types: vec![new_type],
+                subtypes: Vec::new(),
+            },
+        );
+        assert_eq!(
+            s.game().characteristics(wrestlers).pt(),
+            (expected_power, 4),
+            "{name}"
+        );
+    }
+}
+
 /// Attack with player 0's `attackers`, let player 1 decline to block, and
 /// settle combat damage and its triggers with default choices.
 fn hit_and_settle(s: &mut Scenario, attackers: &[PermanentId]) {
@@ -15009,7 +15036,7 @@ fn ty_lee_artful_acrobat_pays_one_so_a_creature_cant_block() {
         if !pay {
             choose(&mut s, |a| matches!(a, Action::Decline { .. }));
             settle(&mut s);
-            assert!(!s.game().cant_block(blocker));
+            assert!(cant_block_sources(&s, blocker).is_empty());
             continue;
         }
         assert!(s.take_action_by_type(ActionType::PayCost));
@@ -15027,7 +15054,7 @@ fn ty_lee_artful_acrobat_pays_one_so_a_creature_cant_block() {
         assert!(text.starts_with("Ty Lee, Artful Acrobat — "), "{text}");
         assert!(!text.contains("delayed ability"), "{text}");
         settle(&mut s);
-        assert!(s.game().cant_block(blocker));
+        assert_eq!(cant_block_sources(&s, blocker), [None]);
         s.advance_to_active_step(0, StepKind::DeclareBlockers);
         assert!(!has_action(&s, |a| matches!(a,
             Action::DeclareBlocker { blocker: b, attacker: Some(_), .. } if *b == blocker)));
@@ -16197,7 +16224,7 @@ fn jet_s_brainwashing_stops_a_blocker_and_kicked_steals_it_for_the_turn() {
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
-    assert!(s.game().cant_block(ogre));
+    assert_eq!(cant_block_sources(&s, ogre), [None]);
     assert_eq!(permanent(&s, ogre).controller, PlayerId(1));
     assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
 
@@ -21078,7 +21105,8 @@ fn permanent_details_follow_public_board_and_layer_six_grants() {
         details(&s, tiger).restrictions,
         [RestrictionView {
             kind: PermanentRestriction::CantAttackOrBlock,
-            source: None
+            source: None,
+            amount: None,
         }]
     );
     let hunters = s.force_permanent_on_battlefield(0, "Foggy Swamp Hunters");
@@ -21164,7 +21192,8 @@ fn permanent_details_follow_public_board_and_layer_six_grants() {
         details(&s, vanilla).restrictions,
         [RestrictionView {
             kind: PermanentRestriction::DoesntUntap,
-            source: Some("Watery Grasp".into())
+            source: Some("Watery Grasp".into()),
+            amount: None,
         }]
     );
 }

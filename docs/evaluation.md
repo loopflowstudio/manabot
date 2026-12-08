@@ -319,11 +319,11 @@ A caller can supply its own cache to run the entire wave on a chosen device.
 Every maintained evaluation callback runs through `play_deals` (which delegates
 to `manabot.eval.vector.play_pairings` over one `RecordedVectorEnv` per worker).
 `admit_pairing` admits any pair of `(CheckpointPlayer | Code, CheckpointPlayer | Code)`
-— checkpoints (including `local_update` search and `blank_decision_memory` flat
-in `Player.config`) and code anchors (`heuristic` with `version="native-v4"`,
-`scripted_greedy`, `random`), with no `PlayerRegistration` blob in
-`Player.config`. Code-only matches build their seats without initializing a
-device.
+— checkpoints (including `local_update` search, `blank_decision_memory`, and
+per-seat `mana_payment` overrides flat in `Player.config`) and code anchors
+(`heuristic` with `version="native-v4"`, `scripted_greedy`, `random`), with no
+`PlayerRegistration` blob in `Player.config`. Code-only matches build their
+seats without initializing a device.
 
 Each worker runs one vector at a time with a configurable slot ceiling
 (default 64). It sizes each vector from the remaining legs and backfills
@@ -347,7 +347,19 @@ cleanly (a failed load is never held). A deal encodes at the larger row budget f
 limit across its seated checkpoints. For example, a 512-fact control plays a
 2,048-fact candidate at 2,048. Deals can share a vector when their resulting
 layout, action overflow and decision-memory capture settings match. Each seat
-keeps its own mana settings. [Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
+keeps its trained mana settings by default. To compare live payment modes,
+seat the same checkpoint twice with different `CheckpointPlayer.config`
+values. Etude keys the participants by checkpoint bytes and config. Each
+replay records the payment mode of each seat.
+
+```python
+from etude.eval.records import CheckpointPlayer
+
+auto_seat = CheckpointPlayer(checkpoint=u1868_ref, config={"mana_payment": "auto"})
+manual_seat = CheckpointPlayer(checkpoint=u1868_ref, config={"mana_payment": "manual"})
+```
+
+[Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
 
 When a leg finishes, the slot writes one `LegContext`
 (`manabot.sim.card_evidence.LegContext`) to `record.context["evaluation"]` and
@@ -723,12 +735,20 @@ game processes to replace that upstream behavior.
 ## Search evaluation
 
 Matched-wall-time search evaluation compares search algorithms on the same
-frozen checkpoint, hardware, and open-deck TLA trophy deals without writing a
-custom Etude runner. The shared internal harness lives in
+frozen checkpoint, hardware, and open-deck deals (TLA trophy deals by default,
+or another open-deck population such as FDN via parameterized `search_eval_jobs`
+and `play_search_match(..., pairing=...)`) without writing a custom Etude
+runner. The shared internal harness lives in
 [`manabot/eval/search_benchmark.py`](../manabot/eval/search_benchmark.py) (off
 the published API, no `__all__`, and no backend/Torch/MLX imports);
 [`experiments/search_ladder.py`](../experiments/search_ladder.py) holds the
-pinned checkpoints, deal panels, CLI, and standing leaderboard schedule.
+pinned deployments, deal panels, CLI, and standing leaderboard schedule,
+[`experiments/search_u1868_meta.py`](../experiments/search_u1868_meta.py) runs
+strong-policy meta-parameter sweeps and per-bucket lift attribution across TLA
+and FDN, and
+[`experiments/search_auto_mana.py`](../experiments/search_auto_mana.py)
+benchmarks rollout-only automatic mana payment on live manual games alongside
+closed-deck live `auto` vs `manual` parity.
 
 ### Writing and seating a chooser
 
@@ -936,29 +956,95 @@ against the same opponent. Work diagnostics include depth, leaf ply, root
 branches, Commands, skips, offer cutoffs, observed job throughput, peak memory,
 and the execution actually reported by the worker.
 
+### Decision-bucket attribution and selective search
+
+Use `END_OF_TURN_SEARCH` from `manabot.eval.search_benchmark` for the u1868
+reference. It searches 32 worlds per retained offer at β = 0.05. Each branch
+stops at game end, at the first decision after the native turn advances, or
+at 48 plies. At a nonterminal cutoff the critic supplies the value from the
+root viewer's perspective.
+
+Each root records its decision kind and turn phase. Phase uses the full-turn
+number `(turn_number + 1) // 2`, with mulligan at zero, early at T1–3, mid at
+T4–6, and late at T7+. Decision kinds are `combat`, `stack_response`,
+`main_sequencing`, `targeting_modes`, `mana_payment`, and `mulligan_other`.
+Set `SearchArm.params["gate"]` to `all` (default), `combat_and_stack`,
+`t4_plus`, `contested_or_wide`, `no_mana_payment`, or `main_sequencing_only`.
+The chooser checks the bucket before drawing worlds. Outside the gate it
+samples the raw prior with the decision seed and records `gate-skip`.
+Give each scheduled variant a distinct `pass_id` to keep tournament and
+shard names unique.
+
+Flat search records the full prior, retained action indices, mean Q on even
+and odd worlds, terminal fraction, and mean native turn at live leaves.
+Skipped decisions have an empty evidence cell. The `attribute` reader uses
+that evidence and the decision seed to replay each β. Its columns measure
+
+- **Override** against the raw draw and against the prior argmax.
+- **Held-out Q lift** of the even-world choice over the raw draw, both scored
+  on odd worlds. The root count includes only draws with both Q estimates.
+- **Agreement** between the even- and odd-world choices under the same draw.
+- **Horizon** in elapsed full turns at nonterminal leaves, alongside terminal
+  fraction and mean leaf plies by starting phase.
+- **Win flips** grouped by the first differing action on paired native-v4
+  legs. The overlapping selective gates measure the effect of actually
+  switching search off outside each gate.
+
+For CPU fixture commands and held-run examples, see the
+[experiment guide](../experiments/README.md#strong-policy-search-meta-sweep-and-attribution).
+
+### Rollout-only automatic mana payment
+
+The `flat_mirror` benchmark chooser defaults to
+`rollout_mana_payment="auto"` and `gate="no_mana_payment"`. The policy
+samples a root action at committed payment prompts, including tapping,
+waterbending, upfront mana, spending, and choosing a mana output during
+payment. Optional costs such as Ward and Kicker remain searchable. After a
+rollout chooses to pay, the automatic payer completes the payment.
+
+Set `SearchArm.params["rollout_mana_payment"]` to `"manual"` to force
+manual payment on both rollout seats, or to `None` to inherit the snapshot's
+settings. The live game keeps its own payment modes and root offer order.
+Both rollout modes hold the root's decision memory fixed. In live games,
+automatic payment can shorten the history of a policy trained to include
+its own decisions.
+
+[Benchmark commands and deal panels](../experiments/README.md#automatic-mana-payment-in-search-rollouts-and-live-evals) · [Measured strength and rollout cost](../experiments/reports/search_auto_mana.md)
+
 ### Contract, calibration, and deal panels
 
 - **Chooser boundary and determinism.** `DecisionContext` exposes the resident
   `Evaluator` (`prepare`, `forward`), `layout`, acting seat `actor`, root
   viewer `prior`, retained native `offers` in order, checkpoint
   `action_overflow`, decision `seed`, `deadline`,
-  `check_deadline()`, `threads`, `rollout_values(roots, depth=...)`, and lazy
+  `check_deadline()`, `threads`, `rollout_values(roots, depth=...)`, lazy
   `draw_worlds(n)` backed by seeded
-  clone-and-determinize (`physical_search_worlds`). The harness owns the
-  per-decision clock, the seeded action convention, the live `Env` step, and
-  Command replay. Two live games that differ only in hidden information present
-  equivalent `DecisionContext` inputs and produce the same choice for a fixed
-  seed and world draw. The ladder checkpoints use the first 64 native offers
-  at the root and at every simulated ply. Live Commands keep the native offer
-  IDs. Search work records how many root and simulated decisions hit that cap.
+  clone-and-determinize (`physical_search_worlds`), and optional
+  `bucket: DecisionBucket | None` (populated during live legs with turn phase,
+  decision kind, stack size, retained offer count, and `max_prior`). The harness
+  owns the per-decision clock, the seeded action convention, the live `Env`
+  step, and Command replay. Two live games that differ only in hidden
+  information present equivalent `DecisionContext` inputs and produce the same
+  choice for a fixed seed and world draw. The ladder checkpoints use the first
+  64 native offers at the root and at every simulated ply. Live Commands keep
+  the native offer IDs. Search work records how many root and simulated
+  decisions hit that cap.
 - **Built-in choosers and strength anchors.** `BUILT_IN_CHOOSERS` provides
-  `raw` (samples the base policy prior), `flat_mirror` (extracted incumbent
-  from `flat_choice`: 1% root probability gate, skip choice, shared world
-  prefix, signed outcomes, and mirror update defaulting to `beta = 0.02`,
-  overridable via `params={"beta": ...}`), and `mirror_tree`
+  `raw` (samples the base policy prior, or picks `argmax(prior)` when
+  `params={"greedy": True}`), `flat_mirror` (extracted incumbent from
+  `flat_choice`: decision-bucket `params={"gate": ...}` defaulting to
+  `"no_mana_payment"`, rollout payment override
+  `params={"rollout_mana_payment": "auto" | "manual" | None}` defaulting to
+  `"auto"`, 1% root probability gate, skip choice, shared
+  world prefix, signed outcomes, either total rollouts via `budget` or per-offer
+  world count via `params={"worlds": ...}` — mutually exclusive — and mirror
+  update defaulting to `beta = 0.02`, overridable via `params={"beta": ...}`),
+  and `mirror_tree`
   ([`manabot/sim/search/mirror_tree.py`](../manabot/sim/search/mirror_tree.py),
   defaulting to `beta = 0.02`, which expands every root sibling per world even
-  past its nominal Command budget). The standard ladder seats each search
+  past its nominal Command budget). When `params["gate"]` is not `"all"`,
+  `flat_mirror` requires a populated `ctx.bucket` and raises `ValueError` if it
+  is absent. The standard ladder seats each search
   candidate against both raw and native-v4, and seats `raw` against native-v4
   without a redundant `raw vs raw` shard. The anchor table reports win rates
   (draws count as half a win) and 95% intervals on the intersection of complete
@@ -992,29 +1078,39 @@ and the execution actually reported by the worker.
 - **Deal panels and reuse.** All deals use `decklists="open"` explicitly with
   all four crossed legs, disjoint from the standing TLA control's scheduled
   indices `0..191`:
-  - **Screen:** `192..207` (16 deals, budget calibration; MTG-739 used
+  - **TLA Screen:** `192..207` (16 deals, budget calibration; MTG-739 used
     `200..203` for a 4-deal screen).
-  - **Confirm:** `208..271` (64 deals, frozen scoring panel; a 48-deal subset
+  - **TLA Confirm:** `208..271` (64 deals, frozen scoring panel; a 48-deal subset
     is labeled preliminary; MTG-739 confirmed on `240..271`, leaving `208..239`
     unexposed).
-  - **Reserve:** `380..435` (56 contiguous unexposed deals for later promotion
-    panels). MTG-794 exposed 84 deals across `280..291`, `300..331`, and
-    `340..379` on the same checkpoints and `native-v4`, leaving three 8-deal
+  - **TLA Reserve:** `380..435` (56 contiguous unexposed deals for later
+    promotion panels; `search_u1868_meta` splits this into `380..403` screen and
+    `404..435` confirm). MTG-794 exposed 84 deals across `280..291`, `300..331`,
+    and `340..379` on the same checkpoints and `native-v4`, leaving three 8-deal
     unexposed gaps (`272..279`, `292..299`, `332..339`). `search_eval_jobs`
-    keeps `208..435` eligible on `panel="confirm"`.
+    keeps `208..435` eligible on `panel="confirm"` for TLA.
+  - **FDN open-deck panels (`search_u1868_meta`):** `200..223` screen and
+    `224..255` confirm (disjoint from `fdn_vs_fdn_tla` `0..159`). Pass custom
+    `deal`, `corpus`, `eligible` panel bounds, and a matching
+    `search_environment` to `search_eval_jobs`, alongside a population-aware
+    `pairing` callback to `play_search_match`, to run non-TLA populations on
+    the same harness.
   A later challenger designed after reading leaderboard outcomes may reuse
   `208..271` for comparison with published arms, and uses a fresh panel from
   `380..435` for promotion.
-- **Records, pairing, and uncertainty.** Decision latency rows, four terminal
-  play receipts, and Command records live under one Etude match. `summarize`
-  reads the held schedule and its own deliveries in the recorded environment,
-  lists every missing or partial deal with its reason, and excludes any
-  incomplete four-leg block from estimates. Arms pair by common deal key, and
-  95% confidence intervals use a paired whole-deal bootstrap (2,000 resamples,
-  seed `738`, shared resample indices across arms) over per-deal duel scores or
-  per-deal differences against a common opponent. Failed deals retry under the
-  same keys; deliberate remeasurements distinguish themselves with `pass_id` in
-  the tournament/seating key (never in deal seeds).
+- **Records, pairing, and uncertainty.** Decision latency rows (including
+  `DecisionBucket` fields, decision `seed`, and encoded `RootEvidence` on
+  searched roots), four terminal play receipts, and Command records live under
+  one Etude match. `delivery_rows` remains backward-compatible when reading
+  historical DuckDB tables that lack the bucket and evidence columns.
+  `summarize` reads the held schedule and its own deliveries in the recorded
+  environment, lists every missing or partial deal with its reason, and excludes
+  any incomplete four-leg block from estimates. Arms pair by common deal key,
+  and 95% confidence intervals use a paired whole-deal bootstrap (2,000
+  resamples, seed `738`, shared resample indices across arms) over per-deal duel
+  scores or per-deal differences against a common opponent. Failed deals retry
+  under the same keys; deliberate remeasurements distinguish themselves with
+  `pass_id` in the tournament/seating key (never in deal seeds).
 - **Deployment curves.** The standing ladder in
   [`experiments/search_ladder.py`](../experiments/search_ladder.py) tracks two
   separate deployment curves (`raw → ~0.1 s → ~0.5 s → ~2.0 s/decision`):
@@ -1454,6 +1550,8 @@ from an iterative authoring loop. Both modes run the same validation checks.
 Add `--admit` to save accepted positions from their suite paths. The command
 writes their digests, proved deal seed and node count, solver counts, and
 derived bands to `manabot/tactics/admitted.json`.
+The checked-in proof checks use the recorded node count as a ceiling, so a
+proof that searches fewer nodes keeps its admission.
 The command exits non-zero if any position receives `modify` or `abandon`.
 
 A complete position JSON records the category, decks, setup, reference winning
@@ -1672,13 +1770,16 @@ and its refuting action line.
   `ambiguous_choice`, `win_failed`, `ladder_failed`, or any failure at
   `attempt >= max_attempts`). Trap, cook, and distinguishability reasons
   include the deal seed and native action line (and the relevant villain hand
-  on `playing_around`). The suite's identity hashes every canonical position
-  file with `managym.world_identity()["card_digest"]`; `villain_hidden_cards` is
-  omitted when unset, so single-world admissions and the `tla-launch`
-  identity keep their digests unchanged. The proof quantifies over all legal
-  villain replies, but the recorded ladder and the scoring villain's fallback
-  use the native heuristic, so a heuristic change calls for re-running
-  `validate --admit`.
+  on `playing_around`). Each position's digest hashes its canonical position
+  file with `managym.definitions_digest` over only the definitions referenced
+  by that position — both decks, setup token keys, and cards/attackers named in
+  `prelude`, `win`, `allow_prefixes`, and `traps` (so adding unrelated cards
+  leaves `admitted.json` and the suite identity unchanged, editing a referenced
+  card invalidates only the affected positions, and an unknown card or token
+  reference raises `ValueError`); `villain_hidden_cards` is omitted when unset. The proof
+  quantifies over all legal villain replies, but the recorded ladder and the
+  scoring villain's fallback use the native heuristic, so a heuristic change
+  calls for re-running `validate --admit`.
 
 ### Calibrate against held-out tournaments
 
@@ -1795,10 +1896,13 @@ drivers, is in [llm.md at 055dddab1](https://github.com/loopflowstudio/manabot/b
 Use headless Forge 2.0.16 as an external opponent for `native-v4` or a local
 checkpoint. Forge referees the game. At each supported prompt it sends the
 choosing seat's visible position and legal options over authenticated loopback
-TCP. Managym rebuilds the position, steps through targeting and payment, and
-returns a play or a complete combat declaration. Each new prompt starts from
-Forge's current position. The [Foundations pilot](../experiments/reports/forge_external_eval_pilot.md)
-reports scores, fallback rates and reconstruction losses on held-out decks.
+TCP. Managym rebuilds the position, steps through priority casts (including
+multi-group targeting, kicker, X, modes and payment), simultaneous trigger
+placement, combat declarations or resolution-time selections, and returns the
+completed choice. Each new prompt starts from Forge's current position. The
+[Foundations pilot](../experiments/reports/forge_external_eval_pilot.md)
+reports the initial pilot scores, fallback rates and reconstruction losses on
+held-out decks.
 
 ### Run a match
 
@@ -1847,6 +1951,13 @@ An unmatched choice counts as a disagreement. A failed projection is outside
 that denominator. Both use the live policy to continue and appear in
 `decisions.live_only`.
 
+For every rebuilt non-spell stack item resolved to a native ability, the
+control arm checks its resolved `ability_index` against the live stack object
+and reports `rebuilt_stack_ability_agreement` alongside the raw counts
+(`stack_abilities_resolved`, `stack_abilities_matched`,
+`stack_abilities_mismatched` and `stack_abilities_opaque`) under `decisions`.
+Any mismatch indicates a wrong ability match rather than an opaque stub.
+
 ### Fidelity metrics and limits
 
 - **Score.** A win scores one point and a terminal draw scores half a point.
@@ -1855,22 +1966,57 @@ that denominator. Both use the live policy to continue and appear in
   shuffles and AI choices. It checks opening hands, library order and starting
   player locally across swapped seats. A paired bootstrap interval requires
   verified mirrored deals and terminal outcomes for every leg.
-- **Fallbacks.** Forge's AI acts for Manabot on unsupported prompts, including
-  ambiguous targets, modes and combat-damage splits. Each fallback records
-  the method, card, phase and reason. `fallback_rate` divides fallbacks by
-  accepted decisions plus fallbacks. Read `fallbacks_per_game` and
-  `zero_fallback_win_rate` alongside the score. Empty priority windows
-  (`auto_pass_no_options`) and Forge paying a manual checkpoint's mana costs
-  (`delegated_payments`) are counted separately.
+- **Fallbacks.** Priority plays bridge multi-target-group spells, kicker, X
+  values, modal casts, multi-ability permanents, printed Crew and alternate
+  cast zones such as Flashback. Native trigger placement drives simultaneous
+  ordering and targeting, including printed trigger modes offered separately.
+  At the start of resolution, matching optional triggers can ask the policy
+  whether to pay a mana cost or search its own library. Forge handles the
+  resulting payment or library card selection. Surveil bridges card selection
+  and top-of-library ordering. Forge's AI handles granted exile plays,
+  resolution-time color choices, nontrivial combat damage assignments and
+  other prompts without a viewer-safe native match, including opponent-library
+  searches, unmatched pending triggers or targets, `allowRepeat` multi-mode
+  choices and copy retargeting. Each fallback records the method, card, phase
+  and reason.
+  `fallback_rate` divides fallbacks by accepted decisions plus fallbacks. Read
+  `fallbacks_per_game` and `zero_fallback_win_rate` alongside the score. Empty
+  priority windows (`auto_pass_no_options`) are counted separately.
+  `delegated_payments` counts costs Forge finishes for a bridged play —
+  including mana payment for a manual checkpoint, color choices on dual lands
+  and multi-color mana abilities during cost payment, and additional-cost card
+  or permanent selections — without counting them as prompts or fallbacks.
 - **Legal options.** `legal_set_agreement` reports the fraction of Forge offers
   matched in Managym and the reverse, summed across comparable menus. Folded
   copies count as covered when the native engine identifies them as equivalent.
-- **Position loss.** Reconstruction restores visible permanents, residual power,
-  toughness and keyword effects, and cards under inspection. It loses prior
+- **Stack resolution.** Rebuilt stack spells carry their announced target
+  groups, kicker, X value and chosen modes. Rebuilt non-spell stack items
+  (activated and triggered abilities) resolve to an executable native printed
+  ability on the source card only when the match is unique and
+  the snapshot contains the state its resolution needs. This includes intrinsic
+  Crew and Prowess on the original printing. Granted abilities, effect-card
+  abilities, other keyword-derived abilities and ambiguous matches stay opaque.
+  So do abilities that read missing facts such as the triggering event, costs
+  already paid, or state recorded by the source, such as cards exiled with Koh,
+  the Face Stealer.
+  `rebuilt_stack_executable_rate` reports the fraction of
+  distinct non-spell Forge stack items per game resolved to executable native
+  abilities (`rebuilt_stack_executable / rebuilt_stack_non_spell_total`).
+  `opaque_stack_prompt_rate` reports the fraction of rebuilt prompts with at
+  least one opaque stack item.
+- **Position loss.** Reconstruction restores visible permanents (excluding
+  Forge's synthetic immutable effect objects), residual power, toughness and
+  keyword effects, pending simultaneous triggers and cards under inspection.
+  An object mid-resolution (such as a spell prompting for a discard or
+  sacrifice) is accounted for outside the live stack so its card is not
+  re-queued or resolved a second time; its remaining post-decision continuation
+  is marked truncated rather than simulated. Reconstruction still loses prior
   knowledge, hidden library order, recent events, decision history and the
-  identities behind cast counts. Existing stack abilities retain their visible
-  source, controller and targets without an executable effect. The harness
-  supports single games with raw policies. Search remains a follow-up.
+  identities behind cast counts. `_build_external_position` returns the rebuild
+  loss (opaque stack item IDs and whether the root continuation is truncated)
+  alongside the rebuilt environment so future search can skip only roots with
+  loss. The harness supports single games with raw policies. Search remains a
+  follow-up.
 
 ## Open direction
 
@@ -1922,7 +2068,8 @@ replays, and deliver results through Etude.
   decomposition, root-pack caching, and multi-checkpoint critic re-scoring.
 - **External Forge bridge (`manabot.eval.forge`, internal)** owns the referee
   connection, action translation and native reconstruction control. Managym
-  owns position reconstruction through its private `_build_external_position` binding.
+  owns position reconstruction and rebuild-loss reporting through its private
+  `_build_external_position` binding.
 - **Evidence and replay (`manabot.sim.card_evidence`, `manabot.sim.replay`):**
   `LegContext` (wire format for `record.context["evaluation"]`), `GameEvidence`,
   in-memory `capture_record_evidence` and `encode_evidence`, `ReplayReceipt`,

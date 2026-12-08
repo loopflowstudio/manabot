@@ -104,7 +104,8 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         }
         StaticAbility::PlayPermission(_)
         | StaticAbility::Flashback { .. }
-        | StaticAbility::Disturb(_) => match ability.play_scope() {
+        | StaticAbility::Disturb(_)
+        | StaticAbility::Mayhem(_) => match ability.play_scope() {
             Some(PlayScope::ThisCard(zone)) => FunctionZones::InZone(zone),
             _ => FunctionZones::Default,
         },
@@ -129,7 +130,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::Continuous(_)
         | StaticAbility::HexproofFrom(_)
         | StaticAbility::Protection(_)
-        | StaticAbility::ControllerHas { .. }
+        | StaticAbility::PlayerHas { .. }
         | StaticAbility::SpellsCantBeCountered(_)
         | StaticAbility::CastSpellsAsThoughFlash { .. }
         | StaticAbility::GrantsAnyColorManaAbility(_)
@@ -142,15 +143,14 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Prohibit { .. }
         | StaticAbility::SkipStep(_)
         | StaticAbility::OpponentsCastOnlyFromHand
-        | StaticAbility::AdditionalLandPlayEachPlayer
         | StaticAbility::CantLoseAndOpponentsCantWin
         | StaticAbility::Ward(_)
         | StaticAbility::Vanishing(_)
         | StaticAbility::RevealLibraryTop
         | StaticAbility::OpponentsRevealHands
-        | StaticAbility::CantCast { .. }
         | StaticAbility::LookAtLibraryTop
         | StaticAbility::SpendAnyManaToCast(_)
+        | StaticAbility::PayLifeForMana { .. }
         | StaticAbility::AttachedHas(_)
         | StaticAbility::AttachedSetsCharacteristics(_)
         | StaticAbility::KeywordGrant(_)
@@ -163,15 +163,13 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CombatRule { .. }
         | StaticAbility::AttackTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
-        | StaticAbility::EntersUntapped { .. }
         | StaticAbility::KeepMarkedDamage
         | StaticAbility::SetsLandType(_)
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::TriggeredGrant(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::SpellsHave { .. }
-        | StaticAbility::HasChosenCreatureType
-        | StaticAbility::StateBasedActionDoesntApply { .. } => FunctionZones::Default,
+        | StaticAbility::HasChosenCreatureType => FunctionZones::Default,
     }
 }
 
@@ -262,7 +260,9 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         | ReplacementEffect::EntersTapped {
             on: EntryScope::This,
         }
-        | ReplacementEffect::EntersUntapped
+        | ReplacementEffect::EntersUntapped {
+            on: EntryScope::This,
+        }
         | ReplacementEffect::EntersTappedUnless(_)
         | ReplacementEffect::EntersWithCounters {
             on: EntryScope::This,
@@ -280,6 +280,9 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         | ReplacementEffect::EntersTapped {
             on: EntryScope::Matching { .. } | EntryScope::EnchantedPlayer(_),
         }
+        | ReplacementEffect::EntersUntapped {
+            on: EntryScope::Matching { .. } | EntryScope::EnchantedPlayer(_),
+        }
         | ReplacementEffect::EntersWithCounters {
             on: EntryScope::Matching { .. } | EntryScope::EnchantedPlayer(_),
             ..
@@ -290,7 +293,6 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         }
         | ReplacementEffect::ModifyLifeGain { .. }
         | ReplacementEffect::ModifyMill { .. }
-        | ReplacementEffect::PreventCombatDamage
         | ReplacementEffect::ModifyDamage { .. }
         | ReplacementEffect::UnspentManaBecomesRed
         | ReplacementEffect::MultiplyTappedMana { .. }

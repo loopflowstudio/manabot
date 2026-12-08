@@ -4,7 +4,7 @@ use managym_state::{
     ability::{Ability, Effect, ObjectSelector, PlayerSelector, TargetRequirement, TargetSpec},
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
-        PrintedCharacteristics,
+        PrintedCharacteristics, Restriction,
     },
     effect::{EffectDuration, Modification},
     mana::ManaCost,
@@ -119,7 +119,7 @@ fn taunting_challenge() -> CardDefinition {
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             spell_effects: vec![Effect::ApplyContinuous {
                 affected: ObjectSelector::Target(TargetSpec::creature()),
-                modification: Modification::MustBeBlockedByAllAble,
+                modification: Modification::Restriction(Restriction::MustBeBlockedByAllAble),
                 duration: EffectDuration::EndOfTurn,
             }],
             text_box: text_box.into(),

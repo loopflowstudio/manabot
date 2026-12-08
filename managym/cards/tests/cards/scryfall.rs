@@ -228,47 +228,6 @@ fn every_admitted_card_is_named_in_its_definition_set_tests() {
 }
 
 #[test]
-fn printing_tables_name_sorted_catalog_keys_and_set_codes() {
-    let keys: BTreeSet<_> = catalog().iter().map(|card| card.key).collect();
-    for table in [
-        include_str!("../../src/reprints.tsv"),
-        include_str!("../../src/boosters.tsv"),
-    ] {
-        let mut previous_key = "";
-        for line in table.lines().skip(1) {
-            let (key, sets) = line.split_once('\t').expect("printing record");
-            assert!(keys.contains(key), "{key}: unknown card definition");
-            assert!(
-                previous_key < key,
-                "{key}: expected a unique key after {previous_key}"
-            );
-            previous_key = key;
-
-            let mut previous_set = "";
-            for set in sets.split_ascii_whitespace() {
-                assert!(
-                    set.bytes()
-                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()),
-                    "{key}: invalid set code {set:?}"
-                );
-                assert!(previous_set < set, "{key}: duplicate or unsorted set {set}");
-                previous_set = set;
-            }
-            assert!(!previous_set.is_empty(), "{key}: no set codes");
-        }
-    }
-}
-
-#[test]
-fn reprint_rows_exclude_the_authored_set() {
-    for line in include_str!("../../src/reprints.tsv").lines().skip(1) {
-        let (key, sets) = line.split_once('\t').expect("reprint record");
-        let (authored, _) = key.split_once('.').expect("<set>.<card> key");
-        assert!(!sets.split_ascii_whitespace().any(|set| set == authored));
-    }
-}
-
-#[test]
 fn whole_bonus_sheets_are_indexed_under_their_host_sets() {
     for (host, sheet) in [
         ("bro", "brr"),
@@ -409,19 +368,10 @@ fn unnamed_tokens_are_named_for_their_subtypes() {
 }
 
 #[test]
-fn collations_are_well_formed_and_have_no_scryfall_booster_rows() {
+fn collations_are_well_formed() {
     const CLOSED_COLLATIONS: &[&str] = &["fdn", "fra", "hob", "tla", "vow"];
     let collated: BTreeSet<_> = collations().iter().map(|collation| collation.set).collect();
     assert!(CLOSED_COLLATIONS.iter().all(|set| collated.contains(set)));
-    for line in include_str!("../../src/boosters.tsv").lines().skip(1) {
-        let (key, sets) = line.split_once('\t').unwrap();
-        for set in sets.split_ascii_whitespace() {
-            assert!(
-                !collated.contains(set),
-                "{key}: redundant {set} booster row"
-            );
-        }
-    }
     for collation in collations() {
         let set = collation.set;
         let unadmitted = collation.unadmitted().count();

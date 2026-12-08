@@ -17,12 +17,15 @@ use managym_state::{
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
     payment::How,
+    permanent::CounterKind,
     predicate::CardPredicate,
 };
 
 pub(super) fn tokens() -> Vec<TokenDefinition> {
     vec![
         ally(),
+        zabu(),
+        moloid(),
         axe(),
         bird_soldier_4_4_w_flying(),
         ballistic_boulder(),
@@ -89,6 +92,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         vampire_2_3_b_flying_lifelink(),
         dragon_illusion_x_r_flying_haste(),
         human_1_1_r(),
+        human_citizen_1_1_gw(),
         dog_1_1_w(),
         beast_3_3_g(),
         beast_4_4_g(),
@@ -186,6 +190,29 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
                 1,
                 1,
                 [Color::Green],
+            ),
+        ),
+        token(
+            "token.spider_2_1_g_reach",
+            "4a40f6e1-3545-4503-af3e-f0acfb735e3a",
+            PrintedCharacteristics {
+                keywords: Keywords::of(&[Keyword::Reach]),
+                ..creature(
+                    face([CardType::Creature], &["Spider"], "Reach"),
+                    2,
+                    1,
+                    [Color::Green],
+                )
+            },
+        ),
+        token(
+            "token.merfolk_1_1_u",
+            "fb1b292b-2da6-4601-9f93-5eb273ce3a50",
+            creature(
+                face([CardType::Creature], &["Merfolk"], ""),
+                1,
+                1,
+                [Color::Blue],
             ),
         ),
         token(
@@ -1170,6 +1197,19 @@ fn human_1_1_r() -> TokenDefinition {
     )
 }
 
+fn human_citizen_1_1_gw() -> TokenDefinition {
+    token(
+        "token.human_citizen_1_1_gw",
+        "398fbcd8-fac7-4396-9c69-5c72695121a9",
+        creature(
+            face([CardType::Creature], &["Human", "Citizen"], ""),
+            1,
+            1,
+            [Color::Green, Color::White],
+        ),
+    )
+}
+
 fn dog_1_1_w() -> TokenDefinition {
     token(
         "token.dog_1_1_w",
@@ -1886,6 +1926,60 @@ fn hero_3_2_w_vigilance() -> TokenDefinition {
                 2,
                 [Color::White],
             )
+        },
+    )
+}
+
+fn zabu() -> TokenDefinition {
+    let base = named_face(
+        "Zabu",
+        [CardType::Creature],
+        &["Cat"],
+        "Landfall \u{2014} Whenever a land you control enters, put a +1/+1 counter on Zabu.",
+    );
+    token(
+        "token.zabu",
+        "8ff55043-379e-400c-9847-30b75e4a1322",
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+                vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+            )],
+            ..creature(base, 2, 2, [Color::Green])
+        },
+    )
+}
+
+fn moloid() -> TokenDefinition {
+    let base = named_face(
+        "Moloid",
+        [CardType::Creature],
+        &["Minion"],
+        "Whenever this token attacks, you may mill a card.",
+    );
+    token(
+        "token.moloid",
+        "57bcf5f4-da1e-4b6a-85ef-aad91d2276cf",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![Effect::choose_one(vec![
+                    vec![Effect::MillCards {
+                        count: 1.into(),
+                        target: None,
+                        player: None,
+                    }],
+                    vec![],
+                ])]
+                .into(),
+            }],
+            ..creature(base, 1, 1, [Color::Green])
         },
     )
 }

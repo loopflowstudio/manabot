@@ -1458,6 +1458,7 @@ fn plan_for_all_outcomes() -> CardDefinition {
                         predicate: CardPredicate::noncreature(),
                         nth: Some(1),
                         targets: managym_state::ability::SpellTargetFilter::Any,
+                        cast_from: None,
                     },
                     intervening_if: None,
                     program: Effect::empower_jace(1).into(),
@@ -1624,7 +1625,7 @@ fn theorists_proxy() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::NextSpellYouCast,
-                    Modification::CantBeCountered,
+                    Modification::GrantStatic(Box::new(StaticAbility::CantBeCountered)),
                 )],
                 ..Default::default()
             }],
@@ -2056,7 +2057,7 @@ fn kiora_of_salt_and_sand() -> CardDefinition {
                     Effect::untap(ObjectSelector::Target(attacking.clone())),
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(attacking),
-                        Modification::CantBeBlocked,
+                        Modification::Restriction(Restriction::CantBeBlocked),
                     ),
                 ]
                 .into(),
@@ -2088,10 +2089,13 @@ fn sanctum_lurker() -> CardDefinition {
             text_box: text_box.into(),
             abilities: vec![Ability::enters(Effect::empower_jace(1))],
             statics: vec![
-                StaticAbility::StateBasedActionDoesntApply {
-                    action: StateBasedAction::ZeroLoyalty,
-                    scope: StaticScope::you_control(planeswalker()),
-                },
+                StaticAbility::continuous(
+                    StaticScope::you_control(planeswalker()),
+                    None,
+                    vec![Modification::StateBasedActionDoesntApply(
+                        StateBasedAction::ZeroLoyalty,
+                    )],
+                ),
                 planeswalkers_you_control_have(ActivatedAbilityDefinition::loyalty(
                     2,
                     vec![
@@ -2475,7 +2479,7 @@ fn teyo_enters(keyword: Keyword) -> Ability {
                 Modification::AddKeywords(Keywords::of(&[keyword])),
             ),
             Effect::If {
-                condition: Condition::TargetMatches(CardPredicate::creature()),
+                condition: Condition::target_matches(CardPredicate::creature()),
                 then: vec![Effect::put_counters(
                     ObjectSelector::Target(spec.clone()),
                     CounterKind::PlusOnePlusOne,
@@ -2484,7 +2488,7 @@ fn teyo_enters(keyword: Keyword) -> Ability {
                 otherwise: Vec::new(),
             },
             Effect::If {
-                condition: Condition::TargetMatches(CardPredicate::card_type(
+                condition: Condition::target_matches(CardPredicate::card_type(
                     CardType::Planeswalker,
                 )),
                 then: vec![Effect::put_counters(
@@ -2693,7 +2697,7 @@ fn essence_burn() -> CardDefinition {
                     Effect::deal_damage(5, ObjectSelector::Target(spec.clone())),
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(spec),
-                        Modification::ExileIfWouldDie,
+                        Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
                     ),
                 ],
             }],
@@ -2869,6 +2873,7 @@ fn craftwork_crusher() -> CardDefinition {
                 min: 2,
                 up_to: Some(2.into()),
                 unchosen: false,
+                unchosen_this_turn: false,
                 when_kicked: None,
                 costs: Vec::new(),
             }))],
@@ -4354,7 +4359,7 @@ fn prophesied_end() -> CardDefinition {
                     what: ObjectSelector::Target(TargetSpec::creature()),
                 },
                 Effect::If {
-                    condition: Condition::not(Condition::TargetMatches(CardPredicate {
+                    condition: Condition::not(Condition::target_matches(CardPredicate {
                         attacking: true,
                         ..Default::default()
                     })),
@@ -4393,7 +4398,7 @@ fn budding_insurgent() -> CardDefinition {
                             ..Default::default()
                         })) },
                     Effect::If {
-                        condition: Condition::TargetMatches(CardPredicate {
+                        condition: Condition::target_matches(CardPredicate {
                             supertype: Some("legendary".into()),
                             ..CardPredicate::card_type(CardType::Enchantment)
                         }),
@@ -4916,7 +4921,11 @@ fn whiplash_wordsmith() -> CardDefinition {
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
                 scope: StaticScope::This,
                 keywords: Keywords::of(&[Keyword::Flying, Keyword::Haste]),
-                condition: Some(Condition::DealtNoncombatDamage { who: Actor::Opponent, turn: HistoryTurn::ThisTurn }),
+                condition: Some(Condition::this_turn_at_least(
+                    PlayerSelector::EachOpponent,
+                    TurnCount::NoncombatDamageTaken,
+                    1,
+                )),
             })],
             text_box: "This creature enters prepared.\nAs long as an opponent was dealt noncombat damage this turn, this creature has flying and haste.".into(),
             ..enters_prepared(vicious_verse())
@@ -5602,6 +5611,7 @@ fn yuriko_hope_from_the_shadows() -> CardDefinition {
                 min: 0,
                 up_to: None,
                 unchosen: false,
+                unchosen_this_turn: false,
                 when_kicked: None,
                 costs: Vec::new(),
             }))],
@@ -6196,10 +6206,12 @@ fn command_the_stage() -> CardDefinition {
                 condition: TriggerCondition::InGraveyard {
                     condition: Box::new(TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::AnyPlayer)),
                 },
-                intervening_if: Some(Condition::DealtNoncombatDamage {
-                    who: Actor::Opponent,
-                    turn: HistoryTurn::LastTurn,
-                }),
+                intervening_if: Some(Condition::turn_history_at_least(
+                    PlayerSelector::EachOpponent,
+                    TurnCount::NoncombatDamageTaken,
+                    HistoryTurn::LastTurn,
+                    1,
+                )),
                 program: vec![Effect::return_to_hand(ObjectSelector::This)].into(),
             }],
             text_box: "Create a 2/2 colorless Wizard Soldier creature token named Cadet, then put a +1/+1 counter on each other Wizard token you control.\nAt the beginning of each upkeep, if an opponent was dealt noncombat damage last turn, return this card from your graveyard to your hand.".into(),
@@ -6221,10 +6233,14 @@ fn grim_repriser() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             abilities: vec![Ability::prowess()],
-            activated_abilities: vec![return_with_finality("{B}{R}", Condition::DealtNoncombatDamage {
-                who: Actor::Opponent,
-                turn: HistoryTurn::ThisTurn,
-            })],
+            activated_abilities: vec![return_with_finality(
+                "{B}{R}",
+                Condition::this_turn_at_least(
+                    PlayerSelector::EachOpponent,
+                    TurnCount::NoncombatDamageTaken,
+                    1,
+                ),
+            )],
             text_box: "Prowess\n{B}{R}: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only if an opponent has been dealt noncombat damage this turn.".into(),
             ..Default::default()
         },
@@ -6293,6 +6309,7 @@ fn danitha_sword_of_hope() -> CardDefinition {
                                     false,
                                 )),
                             },
+                            cast_from: None,
                         },
                     ])),
                 },
@@ -6335,6 +6352,7 @@ fn danitha_spear_of_agony() -> CardDefinition {
                             false,
                         )),
                     },
+                    cast_from: None,
                 },
                 intervening_if: None,
                 program: vec![Effect::put_counters(
@@ -7198,6 +7216,7 @@ fn fateshaper_aspirant() -> CardDefinition {
                 min: 1,
                 up_to: Some(1.into()),
                 unchosen: false,
+                unchosen_this_turn: false,
                 when_kicked: None,
                 costs: Vec::new(),
             }))],
@@ -7475,6 +7494,7 @@ fn divining_duelist() -> CardDefinition {
                 min: 1,
                 up_to: Some(1.into()),
                 unchosen: false,
+                unchosen_this_turn: false,
                 when_kicked: None,
                 costs: Vec::new(),
             }))],
@@ -7895,7 +7915,7 @@ fn eardrum_rattler() -> CardDefinition {
                     requirement: TargetRequirement::another(target.clone()),
                     effects: vec![Effect::until_end_of_turn(
                         ObjectSelector::Target(target),
-                        Modification::CantBeBlocked,
+                        Modification::Restriction(Restriction::CantBeBlocked),
                     )],
                 }],
                 ..Default::default()
@@ -8642,6 +8662,7 @@ fn archive_arbiter() -> CardDefinition {
                 min: 0,
                 up_to: None,
                 unchosen: false,
+                unchosen_this_turn: false,
                 when_kicked: None,
                 costs: Vec::new(),
             }))],
@@ -8818,6 +8839,8 @@ fn ruric_thar_biomagus() -> CardDefinition {
                         subject: TriggerSubject::This,
                         by: Actor::Opponent,
                         spell: None,
+                        players: false,
+                        abilities_only: false,
                     },
                     intervening_if: None,
                     program: vec![Effect::draw_cards(1.into())].into(),

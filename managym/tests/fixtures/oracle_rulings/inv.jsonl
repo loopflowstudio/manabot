@@ -1,0 +1,2 @@
+{"card":"inv.captain_sisay","published_at":"2004-10-04","ruling_hash":"f7b88c8075da","status":"tested","summary":"A player may fail to find a Forest in a qualified library search even when one is present.","test":"cards::por::wood_elves_puts_any_forest_card_onto_the_battlefield_untapped"}
+{"card":"inv.fact_or_fiction","published_at":"2022-12-08","ruling_hash":"05b053ff487a","status":"tested","test":"cards::inv::fact_or_fiction_can_make_and_choose_an_empty_pile","summary":"The splitter may put all the cards in one pile, and the other pile can be chosen."}

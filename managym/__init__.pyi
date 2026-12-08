@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from enum import IntEnum
 import os
 from typing import (
@@ -244,6 +244,8 @@ def decision_memory_names() -> list[tuple[str, int]]:
 def card_definitions_json() -> str:
     """Every catalog definition as the JSON its catalog tokens serialize."""
 
+def definitions_digest(names: Iterable[str]) -> str: ...
+
 def catalog_token_value(name: str) -> int:
     """The catalog's stable token value for a Rust or printed name."""
 
@@ -347,7 +349,7 @@ class RestoreOptions:
     def forced_first_action(self) -> int | None: ...
     def __init__(self) -> None: ...
     @staticmethod
-    def _rollout() -> RestoreOptions: ...
+    def _rollout(*, mana_payment: ManaPayment | None = None) -> RestoreOptions: ...
     @staticmethod
     def exact(
         *,
@@ -1063,6 +1065,10 @@ class EventEntityKindEnum(IntEnum):
 class ManaCost:
     hybrid: List[tuple[int, int]]
     monocolored_hybrid: list[int]
+    # W/U/B/R/G pips payable with their color or two life.
+    phyrexian: list[int]
+    # Pips payable with any mana or two life.
+    phyrexian_any: int
     cost: List[int]
     mana_value: int
     # Number of {X} symbols; mana_value counts none of them (CR 202.3e).
@@ -1285,10 +1291,8 @@ class ContinuousEffect:
     program: list[tuple[int, int]]
     description: str | None
 
-    # Modification variant: ModifyPt, SetBasePt, AddKeywords, AddSubtypes,
-    # BecomeCreature, Nonlegendary, LoseAllAbilities, Firebending,
-    # CantBeBlocked, CantBlock, ExileIfWouldDie, KeepUnspentMana or
-    # NoMaximumHandSize.
+    # Rule name, including the inner kind of a restriction or replacement
+    # (e.g. ModifyPt, CantBlock, GraveyardInstead, ModifyDamage).
     modification: str
     power: int | None
     toughness: int | None
@@ -1355,6 +1359,7 @@ class Permanent:
     first_strike_participant: bool
     dealt_combat_damage: bool
     exhausted_abilities: int
+    power_up_activations: int
     attacked_permanent: int | None
     loyalty_activated_this_turn: bool
     counters_put_this_turn: list[str]
@@ -1551,6 +1556,8 @@ class ClauseTarget:
 class UnfundedMana:
     cost: list[int]
     hybrid: list[list[int]]
+    phyrexian: list[int]
+    phyrexian_any: int
 
 class ContinuationFrame:
     effect_execution: list[tuple[int, int]]
@@ -1580,6 +1587,8 @@ class ContinuationFrame:
     sacrifice: VisibleReference | None
     cost: list[int] | None
     hybrid: list[list[int]]
+    phyrexian: list[int]
+    phyrexian_any: int
     mana_remaining: UnfundedMana | None
     lesson: bool
     waterbend: bool

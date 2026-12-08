@@ -1524,6 +1524,10 @@ pub struct PyManaCost {
     pub hybrid: Vec<(u8, u8)>,
     #[pyo3(get)]
     pub monocolored_hybrid: Vec<u8>,
+    #[pyo3(get)]
+    pub phyrexian: [u8; 5],
+    #[pyo3(get)]
+    pub phyrexian_any: u8,
     #[pyo3(get, set)]
     pub cost: Vec<i32>,
     #[pyo3(get, set)]
@@ -1548,6 +1552,8 @@ impl From<ManaCost> for PyManaCost {
                 .collect(),
             cost: value.cost[..6].iter().map(|v| i32::from(*v)).collect(),
             mana_value: i32::from(value.mana_value),
+            phyrexian: value.phyrexian,
+            phyrexian_any: value.phyrexian_any,
             x: value.x,
         }
     }
@@ -1986,6 +1992,16 @@ impl PyPermanent {
     #[setter]
     fn set_exhausted_abilities(&mut self, value: i32) {
         self.data.exhausted_abilities = value;
+    }
+
+    #[getter]
+    fn power_up_activations(&self) -> u32 {
+        self.data.power_up_activations
+    }
+
+    #[setter]
+    fn set_power_up_activations(&mut self, value: u32) {
+        self.data.power_up_activations = value;
     }
     #[getter]
     fn loyalty_activated_this_turn(&self) -> bool {
@@ -2955,7 +2971,11 @@ fn _build_external_position(
     decision: &Bound<'_, PyAny>,
     setup: Option<&Bound<'_, PyAny>>,
     seed: u64,
-) -> PyResult<(PyEnv, crate::flow::external_position::PositionPublicIds)> {
+) -> PyResult<(
+    PyEnv,
+    crate::flow::external_position::PositionPublicIds,
+    crate::flow::external_position::PositionLoss,
+)> {
     if let Ok(source) = decision.extract::<PyRef<'_, PyEnv>>() {
         if setup.is_some() {
             return Err(PyValueError::new_err(
@@ -2963,14 +2983,14 @@ fn _build_external_position(
             ));
         }
         let source = Arc::clone(&source.inner);
-        let (env, ids) = py.allow_threads(|| {
+        let (env, ids, loss) = py.allow_threads(|| {
             source
                 .lock()
                 .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?
                 .reconstruct_external_decision(seed)
                 .map_err(map_agent_err)
         })?;
-        return Ok((PyEnv::from_live(env), ids));
+        return Ok((PyEnv::from_live(env), ids, loss));
     }
     let decision = decision.extract::<String>()?;
     if decision.len() > 4 * 1024 * 1024 {
@@ -2979,13 +2999,31 @@ fn _build_external_position(
     let setup = game_setup(
         setup.ok_or_else(|| PyValueError::new_err("a Forge decision needs a deck setup"))?,
     )?;
-    let (env, ids) = py.allow_threads(|| {
+    let (env, ids, loss) = py.allow_threads(|| {
         let decision = serde_json::from_str(&decision).map_err(|error| {
             PyAgentError::new_err(format!("invalid external decision: {error}"))
         })?;
         Env::from_external_position(decision, setup, seed).map_err(map_agent_err)
     })?;
-    Ok((PyEnv::from_live(env), ids))
+    Ok((PyEnv::from_live(env), ids, loss))
+}
+
+#[pyfunction]
+fn _external_announced(env: &PyEnv, stack_id: u32) -> PyResult<(usize, Vec<usize>, Vec<usize>)> {
+    let env = env
+        .inner
+        .lock()
+        .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+    crate::agent::env::external_announced(&env, stack_id).map_err(map_agent_err)
+}
+
+#[pyfunction]
+fn _external_placed_triggers(env: &PyEnv) -> PyResult<Option<Vec<(u32, u32)>>> {
+    let env = env
+        .inner
+        .lock()
+        .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+    Ok(crate::agent::env::external_placed_triggers(&env))
 }
 
 #[derive(Debug, Default)]
@@ -4951,6 +4989,18 @@ fn card_definitions_json() -> PyResult<String> {
     serde_json::to_string(&definitions).map_err(|error| PyValueError::new_err(error.to_string()))
 }
 
+/// Stable digest of the referenced card, token, and emblem definitions.
+#[pyfunction]
+fn definitions_digest(names: &Bound<'_, PyAny>) -> PyResult<String> {
+    let names = names
+        .iter()?
+        .map(|name| name?.extract::<String>())
+        .collect::<PyResult<Vec<_>>>()?;
+    default_content_pack()
+        .definitions_digest_for(names.iter().map(String::as_str))
+        .map_err(|name| PyValueError::new_err(format!("unknown card definition: {name}")))
+}
+
 /// The stable token value the learning catalog uses for a Rust name
 /// (`"Effect::DealDamage"`, a field, or a printed category such as `"Ally"`).
 #[pyfunction]
@@ -5285,6 +5335,7 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(naming_catalog, m)?)?;
     m.add_class::<crate::cards::names::NameCandidate>()?;
     m.add_function(wrap_pyfunction!(card_definitions_json, m)?)?;
+    m.add_function(wrap_pyfunction!(definitions_digest, m)?)?;
     m.add_function(wrap_pyfunction!(reduce_card_capture_json, m)?)?;
     m.add_function(wrap_pyfunction!(catalog_token_value, m)?)?;
     m.add_function(wrap_pyfunction!(catalog_token_renames, m)?)?;
@@ -5341,12 +5392,21 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ObservationRead>()?;
     crate::python::vector_env_bindings::register_vector_env_bindings(m)?;
     super::policy_input_bindings::register(m)?;
+    super::scene_input_bindings::register(m)?;
     // add_function also appends to __all__, which managym re-exports.
     m.setattr("_Scene", py.get_type_bound::<crate::Scene>())?;
     m.setattr("_scene", wrap_pyfunction!(_scene, m)?)?;
     m.setattr(
         "_build_external_position",
         wrap_pyfunction!(_build_external_position, m)?,
+    )?;
+    m.setattr(
+        "_external_announced",
+        wrap_pyfunction!(_external_announced, m)?,
+    )?;
+    m.setattr(
+        "_external_placed_triggers",
+        wrap_pyfunction!(_external_placed_triggers, m)?,
     )?;
     m.setattr("_keyword_names", wrap_pyfunction!(_keyword_names, m)?)?;
     m.setattr(
