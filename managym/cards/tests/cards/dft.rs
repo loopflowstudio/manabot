@@ -956,6 +956,29 @@ mod cycling {
         assert_eq!(s.battlefield_permanents_named(1, "Rover Blades").len(), 1);
     }
 
+    /// Every plain-cycling Batch A card can be cycled from hand: it pays its
+    /// printed cost, goes to the graveyard, and draws a card (CR 702.29a).
+    #[test]
+    fn batch_a_plain_cycling_cards_discard_and_draw() {
+        for (name, pool) in [
+            ("Fuel the Flames", "2"),
+            ("Lightshield Parry", "2"),
+            ("Locust Spray", "B"),
+            ("Skycrash", "R"),
+            ("Shefet Archfiend", "2"),
+        ] {
+            let mut s = five_color_unfunded_setup(&[name, "Forest"]);
+            let card = force_new_card_in_hand(&mut s, 0, name);
+            pin_top(&mut s, &["Forest"]);
+            s.set_player_mana_pool(0, pool);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            cycle(&mut s, card);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard), "{name}");
+            assert_eq!(s.zone_size(0, ZoneType::Hand), 1, "{name} draws a card");
+        }
+    }
+
     /// One discard trigger per batch counts its cards; cycling is a discard.
     #[test]
     fn magmakin_artillerist_and_mako_count_cycled_discards() {

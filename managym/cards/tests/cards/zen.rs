@@ -1117,4 +1117,18 @@ mod spell_pierce {
         settle(&mut s);
         assert_eq!(s.life(1), 17);
     }
+
+    /// Spell Pierce targets only noncreature spells: a creature spell on the stack is not offered.
+    #[test]
+    fn creature_spell_is_not_a_legal_target() {
+        let mut s = five_color_unfunded_setup(&["Spell Pierce", "Gray Ogre", "Lightning Bolt"]);
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Gray Ogre");
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        s.set_player_mana_pool(0, "U");
+        cast(&mut s, "Spell Pierce");
+        assert_eq!(crate::support::inspect::offered_targets(&s).len(), 1);
+    }
 }
