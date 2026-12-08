@@ -25,6 +25,7 @@ use managym_state::{
 };
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
+        moment_of_reckoning(),
         biblioplex_tomekeeper(),
         harmonized_trio(),
         joined_researchers(),
@@ -1068,6 +1069,7 @@ fn biblioplex_tomekeeper() -> CardDefinition {
                 up_to: Some(1.into()),
                 unchosen: false,
                 unchosen_this_turn: false,
+                allow_repeat: false,
                 when_kicked: None,
                 costs: Vec::new(),
                 modes: vec![
@@ -3369,6 +3371,43 @@ Repartee — Whenever you cast an instant or sorcery spell that targets a creatu
             abilities: vec![repartee(vec![plus_counter(
                 ObjectSelector::each_you_control(CardPredicate::creature()),
             )])],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn moment_of_reckoning() -> CardDefinition {
+    let destroy = TargetSpec::permanent(CardPredicate::nonland());
+    let return_card = TargetSpec::graveyard_card_you_own(
+        CardPredicate::permanent().and_not(CardPredicate::land()),
+    );
+    CardDefinition {
+        key: "sos.moment_of_reckoning",
+        scryfall_id: "577d9dc8-7720-4dc9-b650-64b4729b309b",
+        printed: PrintedCharacteristics {
+            name: "Moment of Reckoning".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}{W}{B}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: "Choose up to four. You may choose the same mode more than once.\n• Destroy target nonland permanent.\n• Return target nonland permanent card from your graveyard to the battlefield.".into(),
+            spell_effects: vec![Effect::Modal(Modes {
+                up_to: Some(EffectValue::Fixed(4)),
+                allow_repeat: true,
+                modes: vec![
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(destroy.clone()),
+                        effects: vec![Effect::destroy(ObjectSelector::Target(destroy))],
+                    }],
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(return_card.clone()),
+                        effects: vec![Effect::put_onto_battlefield(
+                            ObjectSelector::Target(return_card),
+                            false,
+                        )],
+                    }],
+                ],
+                ..Default::default()
+            })],
             ..Default::default()
         },
         ..Default::default()

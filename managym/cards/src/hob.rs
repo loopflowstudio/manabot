@@ -4293,6 +4293,7 @@ fn pinecone_strike() -> CardDefinition {
             up_to: Some(2.into()),
             unchosen: false,
             unchosen_this_turn: false,
+            allow_repeat: false,
             when_kicked: None,
             costs: Vec::new(),
             modes: vec![
@@ -5158,6 +5159,7 @@ fn gollum_riddle_master() -> CardDefinition {
                     up_to: None,
                     unchosen: true,
                     unchosen_this_turn: false,
+                    allow_repeat: false,
                     when_kicked: None,
                     costs: Vec::new(),
                     modes: vec![

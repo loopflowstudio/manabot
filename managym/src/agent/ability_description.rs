@@ -175,6 +175,7 @@ fn modes_description(triggering: TriggerText, rule: &Modes) -> String {
         up_to,
         unchosen,
         unchosen_this_turn,
+        allow_repeat,
         when_kicked,
         costs,
     } = rule;
@@ -195,8 +196,13 @@ fn modes_description(triggering: TriggerText, rule: &Modes) -> String {
         }
         None => "",
     };
+    let repeat = if *allow_repeat {
+        ". You may choose the same mode more than once."
+    } else {
+        ""
+    };
     format!(
-        "Choose {} — {}{kicked_rider}",
+        "Choose {}{repeat} — {}{kicked_rider}",
         match (min, up_to, &unchosen) {
             (min, Some(EffectValue::Fixed(max)), _) if *min > 0 && *min == *max as usize => {
                 format!("{min}")

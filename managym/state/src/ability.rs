@@ -2951,6 +2951,9 @@ pub struct Modes {
     pub up_to: Option<EffectValue>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub unchosen: bool,
+    /// The same printed bullet may be chosen multiple times (CR 700.2d).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub allow_repeat: bool,
     /// "Choose one that hasn't been chosen this turn" (CR 700.2): the same
     /// record as `unchosen`, forgotten at end of turn.
     #[serde(skip_serializing_if = "std::ops::Not::not")]

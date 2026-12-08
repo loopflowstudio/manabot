@@ -101,6 +101,7 @@ fn austere_command() -> CardDefinition {
                 up_to: Some(2.into()),
                 unchosen: false,
                 unchosen_this_turn: false,
+                allow_repeat: false,
                 when_kicked: None,
                 costs: Vec::new(),
             })],

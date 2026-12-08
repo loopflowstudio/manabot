@@ -1469,6 +1469,12 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   `Game::untap_permanent`, and a stun counter removed instead is no untapping.
   The ability description and learning tokens use the same template for
   each event.
+- Spell modes are announced in printed order before targets. When
+  `Modes::allow_repeat` permits the same bullet more than once (CR 700.2d),
+  each occurrence stays in the ordered list of chosen modes. Use an explicit
+  `Effect::TargetClause` in each targeted bullet so repeated occurrences get
+  independent targets, even if the caster chooses the same object twice.
+  Copies keep the chosen modes and retarget the existing clauses.
 - Every triggered, delayed (`Effect::CreateDelayedTrigger`) and reflexive
   (`Effect::WhenYouDo`) ability holds a `TriggerProgram` — either
   `TriggerProgram::Effects(Vec<Effect>)` or `TriggerProgram::Modes(Modes)` —

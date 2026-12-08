@@ -4850,3 +4850,175 @@ fn repartee_graduation_day_inkwright_and_debater_respond_to_a_creature_targeting
     assert_eq!(pt(&s, debater), (5, 5)); // counter plus Repartee's +1/+1
     assert_eq!(s.battlefield_permanents_named(0, "Inkling Token").len(), 1);
 }
+
+fn cast_moment_of_reckoning(s: &mut Scenario) {
+    s.set_player_mana_pool(0, "3WWBB");
+    let moment = move_from_library(s, 0, "Moment of Reckoning", ZoneType::Hand);
+    cast_card(s, moment);
+}
+
+#[test]
+fn moment_of_reckoning_can_choose_zero_modes_without_targets() {
+    let mut s = five_color_setup(&["Moment of Reckoning"]);
+    cast_moment_of_reckoning(&mut s);
+    assert!(crate::support::inspect::top_spell(&s)
+        .chosen_modes
+        .is_empty());
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+}
+
+#[test]
+fn moment_of_reckoning_repeated_modes_resolve_in_announced_order() {
+    use crate::support::{
+        inspect::{now, permanent_of, top_spell},
+        play::{choose_mode, resolve_top},
+    };
+    use managym::{decision::Command, flow::event::GameEvent, state::permanent::CounterKind};
+
+    let mut s = five_color_setup(&[
+        "Moment of Reckoning",
+        "Scolding Administrator",
+        "Gray Ogre",
+        "Runeclaw Bear",
+    ]);
+    let admin = s.force_permanent_on_battlefield(0, "Scolding Administrator");
+    let admin_card = card_of(&s, admin);
+    crate::support::game::set_counters(&mut s, admin, CounterKind::PlusOnePlusOne, 1);
+    let ogre = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    let bear = move_from_library(&mut s, 0, "Runeclaw Bear", ZoneType::Graveyard);
+    cast_moment_of_reckoning(&mut s);
+    for mode in [0, 0, 1, 1] {
+        choose_mode(&mut s, mode);
+    }
+    // CR 115.3 permits the same target in separate instances.
+    assert!(s.choose_target(Target::Permanent(admin)));
+    let frame = s.game().semantic_decision_frame().unwrap();
+    assert_eq!(frame.offers.len(), 1);
+    let command = Command {
+        command_id: "destroy-again".into(),
+        expected_revision: frame.revision,
+        offer_id: frame.offers[0].id.0,
+        object_preconditions: vec![],
+    };
+    s.assert_exact_restore(|s| {
+        s.game_mut().execute_semantic_command(&command).unwrap();
+    });
+    for (first, second) in [(ogre, bear), (bear, ogre)] {
+        let mut s = s.clone();
+        assert!(s.choose_target(Target::GraveyardCard(first)));
+        assert!(s.choose_target(Target::GraveyardCard(second)));
+        assert_eq!(top_spell(&s).chosen_modes, [0, 0, 1, 1]);
+        // Targeting the Administrator also triggers its repartee ability.
+        assert_eq!(s.game().state.stack_objects.len(), 2);
+        resolve_top(&mut s);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        s.drain_events();
+        resolve_top(&mut s);
+        let moves: Vec<_> = s
+            .drain_events()
+            .into_iter()
+            .filter_map(|event| match event {
+                GameEvent::CardMoved {
+                    object_id,
+                    from: Some(ZoneType::Battlefield),
+                    to: ZoneType::Graveyard,
+                    ..
+                }
+                | GameEvent::CardMoved {
+                    object_id,
+                    from: Some(ZoneType::Graveyard),
+                    to: ZoneType::Battlefield,
+                    ..
+                } => Some(object_id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            moves,
+            [now(&s, admin_card), now(&s, first), now(&s, second)]
+        );
+        // The death trigger can target a creature returned by the later mode.
+        let returned = permanent_of(&s, first).unwrap();
+        assert!(s.choose_target(Target::Permanent(returned)));
+        settle(&mut s);
+    }
+}
+
+#[test]
+fn moment_of_reckoning_checks_legality_per_instance() {
+    use crate::support::{
+        game::move_card,
+        play::{choose, choose_mode},
+    };
+    use managym::flow::event::GameEvent;
+
+    let mut s = five_color_setup(&["Moment of Reckoning", "Gray Ogre", "Runeclaw Bear"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let first = card_of(&s, ogre);
+    let second = card_of(&s, bear);
+    cast_moment_of_reckoning(&mut s);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 0);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(bear)));
+    move_card(&mut s, first, ZoneType::Exile);
+    let mut all_illegal = s.clone();
+    move_card(&mut all_illegal, second, ZoneType::Exile);
+    s.drain_events();
+    all_illegal.drain_events();
+    settle(&mut s);
+    settle(&mut all_illegal);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&all_illegal, second), Some(ZoneType::Exile));
+    assert!(s
+        .drain_events()
+        .iter()
+        .any(|e| matches!(e, GameEvent::SpellResolved { .. })));
+    assert!(all_illegal
+        .drain_events()
+        .iter()
+        .any(|e| matches!(e, GameEvent::SpellCountered { by: None, .. })));
+}
+
+#[test]
+fn moment_of_reckoning_copy_keeps_repeated_modes_and_retargets_each() {
+    use crate::support::{
+        inspect::top_spell,
+        play::{cast, choose, choose_mode, resolve_top},
+    };
+
+    let mut s = five_color_setup(&[
+        "Moment of Reckoning",
+        "Fork",
+        "Gray Ogre",
+        "Runeclaw Bear",
+        "Serra Angel",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    cast_moment_of_reckoning(&mut s);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 0);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    for _ in 0..2 {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    let original = s.game().state.stack_objects.last().unwrap().as_target();
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(original));
+    resolve_top(&mut s);
+    for target in [bear, angel] {
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+    assert_eq!(top_spell(&s).chosen_modes, [0, 0]);
+    resolve_top(&mut s);
+    assert!(s.game().permanent_object(bear).is_none());
+    assert!(s.game().permanent_object(angel).is_none());
+    assert!(s.game().permanent_object(ogre).is_some());
+}

@@ -85,6 +85,7 @@ fn sublime_epiphany() -> CardDefinition {
                 modes: clauses.into_iter().map(|clause| vec![clause]).collect(),
                 unchosen: false,
                 unchosen_this_turn: false,
+                allow_repeat: false,
                 when_kicked: None,
                 costs: Vec::new(),
             })],

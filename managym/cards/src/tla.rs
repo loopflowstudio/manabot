@@ -956,6 +956,7 @@ fn appa_loyal_sky_bison() -> CardDefinition {
             up_to: None,
             unchosen: false,
             unchosen_this_turn: false,
+            allow_repeat: false,
             when_kicked: None,
             costs: Vec::new(),
             modes: vec![
@@ -1307,6 +1308,7 @@ fn azula_always_lies() -> CardDefinition {
                 up_to: Some(2.into()),
                 unchosen: false,
                 unchosen_this_turn: false,
+                allow_repeat: false,
                 when_kicked: None,
                 costs: Vec::new(),
                 modes: vec![
@@ -1944,6 +1946,7 @@ fn bumi_king_of_three_trials() -> CardDefinition {
                 up_to: Some(lessons_in_your_graveyard()),
                 unchosen: false,
                 unchosen_this_turn: false,
+                allow_repeat: false,
                 when_kicked: None,
                 costs: Vec::new(),
                 modes: vec![
@@ -6381,6 +6384,7 @@ fn momo_playful_pet() -> CardDefinition {
                     up_to: None,
                     unchosen: false,
                     unchosen_this_turn: false,
+                    allow_repeat: false,
                     when_kicked: None,
                     costs: Vec::new(),
                     modes: vec![
@@ -10911,6 +10915,7 @@ fn zuko_conflicted() -> CardDefinition {
                     up_to: None,
                     unchosen: true,
                     unchosen_this_turn: false,
+                    allow_repeat: false,
                     when_kicked: None,
                     costs: Vec::new(),
                     modes: vec![

@@ -447,6 +447,7 @@ fn charming_prince() -> CardDefinition {
                 min: 0,
                 unchosen: false,
                 unchosen_this_turn: false,
+                allow_repeat: false,
                 when_kicked: None,
                 costs: Vec::new(),
                 up_to: None,

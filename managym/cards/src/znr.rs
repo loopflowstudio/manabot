@@ -67,6 +67,7 @@ fn felidar_retreat() -> CardDefinition {
                     up_to: None,
                     unchosen: false,
                     unchosen_this_turn: false,
+                    allow_repeat: false,
                     when_kicked: None,
                     costs: Vec::new(),
                     modes: vec![

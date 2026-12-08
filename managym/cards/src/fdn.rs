@@ -1810,6 +1810,7 @@ fn wardens_of_the_cycle() -> CardDefinition {
                     up_to: None,
                     unchosen: false,
                     unchosen_this_turn: false,
+                    allow_repeat: false,
                     when_kicked: None,
                     costs: Vec::new(),
                 }),
@@ -3360,6 +3361,7 @@ fn apothecary_stomper() -> CardDefinition {
                 up_to: None,
                 unchosen: false,
                 unchosen_this_turn: false,
+                allow_repeat: false,
                 when_kicked: None,
                 costs: Vec::new(),
                 modes: vec![
@@ -4077,6 +4079,7 @@ fn kykar_zephyr_awakener() -> CardDefinition {
                     min: 0,
                     unchosen: false,
                     unchosen_this_turn: false,
+                    allow_repeat: false,
                     when_kicked: None,
                     costs: Vec::new(),
                     up_to: None,
@@ -4696,6 +4699,7 @@ fn sylvan_scavenging() -> CardDefinition {
                     up_to: None,
                     unchosen: false,
                     unchosen_this_turn: false,
+                    allow_repeat: false,
                     when_kicked: None,
                     costs: Vec::new(),
                     modes: vec![
