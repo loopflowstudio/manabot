@@ -2520,6 +2520,64 @@ fn anti_venom_turns_damage_into_counters() {
     assert_eq!(venom.counters.get(CounterKind::PlusOnePlusOne), 3);
 }
 
+/// Damage that cannot be prevented kills Anti-Venom normally and adds no
+/// counters (CR 615.12).
+#[test]
+fn anti_venom_cannot_prevent_unpreventable_damage() {
+    use crate::support::{game::five_color_setup, inspect::permanent};
+    use managym::state::{
+        effect::{Affected, EffectDuration, Modification},
+        game_object::{PlayerId, Target},
+        permanent::CounterKind,
+    };
+    let mut s = five_color_setup(&["Anti-Venom, Horrifying Healer", "Lightning Bolt"]);
+    let venom = s.force_permanent_on_battlefield(1, "Anti-Venom, Horrifying Healer");
+    for player in [PlayerId(0), PlayerId(1)] {
+        s.game_mut().apply_continuous(
+            None,
+            player,
+            [Affected::Player(player)],
+            Modification::DamageCantBePrevented,
+            EffectDuration::EndOfTurn,
+        );
+    }
+    bolt_target(&mut s, Target::Permanent(venom));
+    let venom = permanent(&s, venom);
+    assert_eq!(venom.damage, 3);
+    assert_eq!(venom.counters.get(CounterKind::PlusOnePlusOne), 0);
+}
+
+/// Redirection is not prevention: With Great Power still moves player damage
+/// to the host when damage cannot be prevented (CR 614.9).
+#[test]
+fn with_great_power_redirects_unpreventable_damage() {
+    use crate::support::{game::five_color_setup, inspect::permanent};
+    use managym::state::{
+        effect::{Affected, EffectDuration, Modification},
+        game_object::{AttachmentTarget, PlayerId, Target},
+    };
+    let mut s = five_color_setup(&["With Great Power . . .", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let aura = s.force_permanent_on_battlefield(1, "With Great Power . . .");
+    let host = s.game().permanent_object(ogre).unwrap();
+    s.game_mut().state.permanents[aura]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(host));
+    for player in [PlayerId(0), PlayerId(1)] {
+        s.game_mut().apply_continuous(
+            None,
+            player,
+            [Affected::Player(player)],
+            Modification::DamageCantBePrevented,
+            EffectDuration::EndOfTurn,
+        );
+    }
+    bolt_target(&mut s, Target::Player(PlayerId(1)));
+    s.assert_life(1, 20);
+    assert_eq!(permanent(&s, ogre).damage, 3);
+}
+
 /// With Great Power redirects damage dealt to its controller to the enchanted
 /// creature (CR 614.9), so the player loses no life.
 #[test]
@@ -4445,6 +4503,64 @@ fn peter_parkers_camera_copies_an_equip_ability() {
     assert_eq!(s.game().characteristics(second).pt(), (2, 2));
 }
 
+/// A copy of a linked ability shares its linked exile zone with the original:
+/// Camera copies Hoarding Dragon's enters trigger, both triggers exile an
+/// artifact, and the Dragon's death returns both cards.
+#[test]
+fn peter_parkers_camera_copy_of_a_linked_ability_shares_the_exiled_cards() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, move_card, set_counters},
+        inspect::{library_card, zone_of},
+        play::{
+            activate, command, pass_until, resolve_top, settle, spend_colorless, stack_departures,
+        },
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&[
+        "Hoarding Dragon",
+        "Hedron Archive",
+        "Leyline Axe",
+        "Peter Parker's Camera",
+    ]);
+    let camera = s.force_permanent_on_battlefield(0, "Peter Parker's Camera");
+    set_counters(&mut s, camera, CounterKind::Film, 3);
+    let archive = library_card(&s, 0, "Hedron Archive");
+    let axe = library_card(&s, 0, "Leyline Axe");
+    let dragon = enter_battlefield(&mut s, "Hoarding Dragon");
+    stack_departures(&mut s);
+    let trigger = s.game().state.stack_objects.last().unwrap().id();
+    s.set_player_mana_pool(0, "CC");
+    if s.action_space().player == Some(managym::state::game_object::PlayerId(1)) {
+        s.pass_priority();
+    }
+    activate(&mut s, camera, 0);
+    assert!(s.choose_target(Target::StackAbility(trigger)));
+    spend_colorless(&mut s);
+    for artifact in [archive, axe] {
+        resolve_top(&mut s);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        command(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        command(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == artifact),
+        );
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, archive), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, axe), Some(ZoneType::Exile));
+    let dragon = crate::support::inspect::card_of(&s, dragon);
+    move_card(&mut s, dragon, ZoneType::Graveyard);
+    stack_departures(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    command(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, archive), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, axe), Some(ZoneType::Hand));
+}
+
 /// A copied modal triggered ability keeps its chosen mode; only targets can
 /// change.
 #[test]
@@ -4858,7 +4974,10 @@ fn hide_on_the_ceiling_with_two_targets_exiles_and_returns_both() {
             .state
             .permanents
             .iter()
-            .filter(|p| p.as_ref().is_some_and(|p| s.game().state[p.object].name == n))
+            .filter(|p| {
+                p.as_ref()
+                    .is_some_and(|p| s.game().state[p.object].name == n)
+            })
             .count()
     };
     assert_eq!(named(&s, "Gray Ogre"), 1);
