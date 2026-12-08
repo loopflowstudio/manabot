@@ -348,14 +348,8 @@ impl Game {
     ) -> Option<u8> {
         let spell = crate::cards::content_pack::spell_face(&self.state[object], profile)?;
         let permission = self.resolve_play_permission(object, route);
-        let cast = self.priority_cast_choices(
-            player,
-            object,
-            profile,
-            route,
-            spell,
-            permission.as_ref(),
-        )?;
+        let cast =
+            self.priority_cast_choices(player, object, profile, route, spell, permission.as_ref())?;
         self.casting_mana_cost_with_permission(object, cast, permission.as_ref())
             .map(|cost| cost.mana_value)
     }
@@ -372,14 +366,8 @@ impl Game {
         let spell = crate::cards::content_pack::spell_face(&self.state[object], profile)?;
         let route = route.unwrap_or(PlayRoute::Hand);
         let permission = self.resolve_play_permission(object, route);
-        let cast = self.priority_cast_choices(
-            player,
-            object,
-            profile,
-            route,
-            spell,
-            permission.as_ref(),
-        )?;
+        let cast =
+            self.priority_cast_choices(player, object, profile, route, spell, permission.as_ref())?;
         let free_cast = self.free_cast_offered(player, object, cast);
         if cast.route.is_none()
             && !cast.flash_surcharge
@@ -801,7 +789,9 @@ impl Game {
             let route = routes[index];
             if route == PlayRoute::Hand {
                 return (profile != SpellProfile::BackFace || card.modal_back)
-                    .then(|| self.priority_cast_choices(player, object, profile, route, spell, None))
+                    .then(|| {
+                        self.priority_cast_choices(player, object, profile, route, spell, None)
+                    })
                     .flatten();
             }
             let permission = self.resolve_play_permission(object, route);
@@ -932,7 +922,8 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Option<ManaCost> {
-        let permission = (cast.alternative == Some(AlternativeCost::Permission)).then(|| self.cast_play_permission(object, cast))
+        let permission = (cast.alternative == Some(AlternativeCost::Permission))
+            .then(|| self.cast_play_permission(object, cast))
             .flatten();
         self.casting_mana_cost_with_permission(object, cast, permission.as_ref())
     }
@@ -1250,8 +1241,9 @@ impl Game {
         }
         self.pending_choice = None;
         let chosen = if use_free {
-            cast.without_mana_cost()
-                .ok_or_else(|| AgentError("free cast conflicts with the chosen alternative".into()))?
+            cast.without_mana_cost().ok_or_else(|| {
+                AgentError("free cast conflicts with the chosen alternative".into())
+            })?
         } else {
             cast
         };
