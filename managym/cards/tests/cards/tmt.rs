@@ -4959,13 +4959,20 @@ fn turtles_in_time_draws_seven_only_for_accepters() {
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, spell);
     pass_until(&mut s, ActionSpaceKind::Modal);
+    let mut announced = Vec::new();
     while s.action_space().kind == ActionSpaceKind::Modal {
+        announced.push(s.action_space().player.map(|p| p.0));
         if s.action_space().player.map(|p| p.0) == Some(0) {
             choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
         } else {
             choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         }
     }
+    assert_eq!(
+        announced.last(),
+        Some(&Some(1)),
+        "the non-active player decides last, after seeing the active player's choice"
+    );
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), 7, "accepter draws seven");
     assert_eq!(
@@ -5025,6 +5032,11 @@ fn brilliance_unleashed_returns_a_noncreature_artifact_as_a_flying_robot() {
     assert!(robot.is_creature());
     assert_eq!((robot.power, robot.toughness), (3, 3));
     assert!(robot.keywords.has(Keyword::Flying));
+    assert_eq!(
+        robot.activated_abilities.len(),
+        1,
+        "the returned artifact keeps its own equip ability (ruling 2026-01-27)"
+    );
 }
 
 /// Fugitive Droid sacrifices itself to counter a spell that targets a
@@ -6169,4 +6181,23 @@ fn donatello_animating_a_spacecraft_sets_base_zero_zero_past_the_station_thresho
         (3, 3),
         "twelve charge counters do not restore the printed 3/5"
     );
+}
+
+/// Lita's trigger fires for every other creature entering at the same time as
+/// Lita and for creatures entering later; each instance takes a mode not yet
+/// chosen this turn (ruling 2026-01-27).
+#[test]
+fn lita_triggers_for_creatures_entering_with_her_and_spends_modes_across_instances() {
+    let mut s = five_color_setup(&["Lita, Little Orphan Amphibian", "Gray Ogre"]);
+    let lita = s.force_permanent_on_battlefield(0, "Lita, Little Orphan Amphibian");
+    enter_and_settle(&mut s, "Gray Ogre");
+    enter_and_settle(&mut s, "Gray Ogre");
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(counters(&s, lita), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    // A new turn forgets the modes.
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(counters(&s, lita), 2, "modes reset on the next turn");
 }
