@@ -699,3 +699,30 @@ fn kitesail_corsair_can_attack_under_a_flyer_restriction_and_triggers_teo() {
         [StackObject::TriggeredAbility(_)]
     ));
 }
+
+/// Each time Silverclad Ferocidons is dealt damage (even non-lethal) the
+/// opponent chooses and sacrifices one of their own permanents; yours stay.
+#[test]
+fn silverclad_ferocidons_makes_the_opponent_choose_a_sacrifice_when_dealt_damage() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, permanent_of, zone_of},
+        play::{bolt, select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Silverclad Ferocidons", "Gray Ogre", "Hill Giant", "Lightning Bolt"]);
+    let dino = s.force_permanent_on_battlefield(0, "Silverclad Ferocidons");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let keep = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let lose = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let (mine_c, keep_c, lose_c) = (card_of(&s, mine), card_of(&s, keep), card_of(&s, lose));
+    bolt(&mut s, dino);
+    s.pass_priority();
+    s.pass_priority();
+    select_card(&mut s, lose_c);
+    settle(&mut s);
+    assert!(permanent_of(&s, card_of(&s, dino)).is_some(), "8/5 survives 3 damage");
+    assert_eq!(zone_of(&s, lose_c), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, keep_c), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, mine_c), Some(ZoneType::Battlefield));
+}
