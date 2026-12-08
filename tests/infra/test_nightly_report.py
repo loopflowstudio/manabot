@@ -21,6 +21,7 @@ MACOS = "macos-nightly.yml"
 BASELINE = "baseline.yml"
 RUN = "https://github.com/example/manabot/actions/runs/3"
 MARKER = f"<!-- nightly-alert:{STRESS} -->"
+JOBS = f"{REPO}/actions/runs/3/jobs?filter=latest&per_page=100"
 
 
 def commit(message, login="alice", kind="User"):
@@ -37,6 +38,14 @@ def comparison(commits, total=None):
         "total_commits": len(commits) if total is None else total,
         "html_url": "https://github.com/example/manabot/compare/green...head",
     }
+
+
+def run_job(job_id, name, conclusion, *steps):
+    return {"id": job_id, "name": name, "conclusion": conclusion, "steps": steps}
+
+
+def step(number, name, conclusion="failure"):
+    return {"number": number, "name": name, "conclusion": conclusion}
 
 
 def runs(workflow, **params):
@@ -86,7 +95,7 @@ print(json.dumps(response))
     monkeypatch.setenv("NIGHTLY_JOB_STATUS", "failure")
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "step-summary.md"))
 
-    def configure(workflow=STRESS, *, greens=None, issues=(), **responses):
+    def configure(workflow=STRESS, *, greens=None, issues=(), jobs=(), **responses):
         if greens is None:
             greens = [{"id": 2, "head_sha": "green"}]
         fixtures.write_text(
@@ -98,6 +107,7 @@ print(json.dumps(response))
                     f"GET {REPO}/compare/green...head": comparison(
                         [commit("Add a card")]
                     ),
+                    f"GET {JOBS}": {"total_count": len(jobs), "jobs": jobs},
                     f"GET {ISSUES}": list(issues),
                     f"POST {REPO}/labels": 422,
                     f"GET {REPO}/labels/nightly-failure": {},
@@ -173,6 +183,30 @@ def test_job_status(results, status):
     assert nightly_report.job_status(results) == status
 
 
+def test_failing_jobs_orders_jobs_and_steps_and_reports_partial_page():
+    jobs = [
+        {"id": 3, "name": "Timeout", "conclusion": "timed_out"},
+        run_job(2, "Cell `sim`\nextra", "failure", step(1, "Install")),
+        run_job(
+            1,
+            "Cell `sim`\nextra",
+            "failure",
+            step(4, "Collect `logs`\nnow"),
+            step(3, "Skip", "skipped"),
+            step(2, "Run tests", "timed_out"),
+        ),
+        run_job(4, "Passed", "success", step(1, "Tolerated failure")),
+        run_job(5, "Cancelled", "cancelled", step(2, "Interrupted", "cancelled")),
+        run_job(6, "report", None, step(3, "Publish summary", None)),
+    ]
+    assert nightly_report.failing_jobs({"jobs": jobs, "total_count": 8}, RUN) == (
+        f"- [`` Cell `sim` extra ``]({RUN}/job/1): `Run tests`, `` Collect `logs` now ``\n"
+        f"- [`` Cell `sim` extra ``]({RUN}/job/2): `Install`\n"
+        f"- [`Timeout`]({RUN}/job/3): `timed_out`\n\n"
+        "Showing the first 6 of 8 jobs."
+    )
+
+
 @pytest.mark.parametrize(
     ("event", "status"), [("workflow_dispatch", "failure"), ("schedule", "cancelled")]
 )
@@ -184,6 +218,7 @@ def test_range_caps_rows_with_exact_count_and_safely_renders_subject(
     commits += [commit("Ticks `` @other #5 <img>\nsome body\n")]
     configure(
         greens=[{"id": 3, "head_sha": "head"}, {"id": 2, "head_sha": "green"}],
+        jobs=[run_job(10, "stress-states", None, step(5, "Run stress states"))],
         **{f"GET {REPO}/compare/green...head": comparison(commits, total=290)},
     )
     monkeypatch.setenv("GITHUB_EVENT_NAME", event)
@@ -195,10 +230,19 @@ def test_range_caps_rows_with_exact_count_and_safely_renders_subject(
     assert summary.count("- `ffffffffffff`") == 50
     assert "``` Ticks `` @other #5 <img> ```" in summary
     assert "some body" not in summary
-    assert [endpoint for _, endpoint, _ in requests()] == [
+    endpoints = [
         runs(STRESS, status="success", per_page=5),
         f"{REPO}/compare/green...head",
     ]
+    if status == "failure":
+        endpoints.append(JOBS)
+        assert (
+            f"## Failing jobs\n\n- [`stress-states`]({RUN}/job/10): `Run stress states`\n\n"
+            "## Commits since last green run" in summary
+        )
+    else:
+        assert "## Failing jobs" not in summary
+    assert [endpoint for _, endpoint, _ in requests()] == endpoints
 
 
 def test_owner_resolution(monkeypatch):
@@ -240,6 +284,7 @@ def test_create_issue_with_fallback_and_a_bounded_body(
     (tmp_path / "summary.md").write_text("# Stress States\n\n" + "Rows\n" * 14_000)
     summary = publish(tmp_path)
     assert detail in summary
+    assert "## Failing jobs" not in summary
     assert len(summary) > 60_000
     label, issue = requests(writes=True)
     assert label == (
@@ -264,6 +309,7 @@ def test_existing_issue_refreshes_and_comments_only_for_new_commits(
     configure, requests = github
     configure(
         issues=[{"number": 42, "body": f"{MARKER}\nOld failure"}],
+        jobs=[run_job(10, "stress-states", None, step(5, "Run stress states"))],
         **{
             f"GET {runs(STRESS, per_page=10)}": {
                 "workflow_runs": [
@@ -286,6 +332,7 @@ def test_existing_issue_refreshes_and_comments_only_for_new_commits(
     assert patch[:2] == ("PATCH", f"{REPO}/issues/42")
     assert f"Run: {RUN}" in patch[2]["body"]
     assert "Owners: `@alice`" in patch[2]["body"]
+    assert f"- [`stress-states`]({RUN}/job/10): `Run stress states`" in patch[2]["body"]
     if changed:
         (comment,) = comments
         assert comment[:2] == ("POST", f"{REPO}/issues/42/comments")
@@ -338,6 +385,20 @@ def test_api_errors_warn_without_leaking_stderr(github, tmp_path, capsys):
     assert "::warning::GitHub API GET: HTTP 403" in output
     assert "secret-token" not in summary + output
     assert not requests(writes=True)
+
+
+def test_jobs_api_error_still_publishes_failure(github, tmp_path, capsys):
+    configure, requests = github
+    configure(**{f"GET {JOBS}": 403})
+    summary = publish(tmp_path)
+    output = capsys.readouterr().out
+    issue = requests(writes=True)[-1]
+    assert issue[:2] == ("POST", f"{REPO}/issues")
+    fallback = "## Failing jobs\n\nFailing job details unavailable."
+    assert fallback in issue[2]["body"] and fallback in summary
+    warning = "Could not read failing jobs. GitHub API GET: HTTP 403"
+    assert f"::warning::{warning}" in output and warning in summary
+    assert "secret-token" not in summary + output + issue[2]["body"]
 
 
 def test_rerunning_an_old_scheduled_run_leaves_the_current_alert_alone(
@@ -445,6 +506,7 @@ def test_workflow_publish_step_opens_and_closes_issue(
     ]
     assert summary.read_text().count("## Commits since last green run") == 1
     assert evidence in summary.read_text()
+    assert all(endpoint != JOBS for _, endpoint, _ in requests())
 
 
 @pytest.mark.parametrize(
@@ -495,13 +557,17 @@ def test_tail_job_publishes_upstream_results(
     if workflow_file == BASELINE:
         title = "Baseline Learning"
         report_path = ".runs/result/report.md"
-        results = {"train": "cancelled", "evidence": "failure"}
-        job_lines = "- Train: cancelled\n- Evidence: failure"
+        results = {"train": "failure", "evidence": "success"}
+        job_lines = "- Train: failure\n- Evidence: success"
+        failed_name = "train (419)"
+        failed_step = "Ordinary baseline training and frozen evaluation"
     else:
         title = "macOS Integration"
         report_path = "target/macos-nightly/summary.md"
         results = {"integration": "failure", "academy-integration": "success"}
         job_lines = "- Integration: failure\n- Academy Integration: success"
+        failed_name = "Integration / Integration (macos-latest, sim)"
+        failed_step = "Simulation, belief and semantic tests"
 
     workflow = load_workflow(workflow_file)
     assert set(workflow["on"]) == {"schedule", "workflow_dispatch"}
@@ -556,7 +622,10 @@ def test_tail_job_publishes_upstream_results(
         )
 
     monkeypatch.delenv("NIGHTLY_JOB_STATUS")
-    configure(workflow_file)
+    configure(
+        workflow_file,
+        jobs=[run_job(10, failed_name, "failure", step(5, failed_step))],
+    )
     subprocess.run(
         ["bash", "-e", "-c", publish_step["run"]],
         cwd=tmp_path,
@@ -581,3 +650,9 @@ def test_tail_job_publishes_upstream_results(
         assert len(body) <= 60_000 and "full producer report" in body
     step_summary = Path(os.environ["GITHUB_STEP_SUMMARY"]).read_text()
     assert step_summary == summary.read_text() and job_lines in step_summary
+    failing_section = (
+        f"## Failing jobs\n\n- [`{failed_name}`]({RUN}/job/10): `{failed_step}`\n\n"
+        "## Commits since last green run"
+    )
+    assert failing_section in body and failing_section in step_summary
+    assert sum(endpoint == JOBS for _, endpoint, _ in requests()) == 1
