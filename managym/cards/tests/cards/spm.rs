@@ -2507,7 +2507,7 @@ fn bolt_target(
 }
 
 /// Anti-Venom prevents damage dealt to him and puts that many +1/+1 counters
-/// on him (CR 615.1a), and the counters double under a doubler (CR 614.6).
+/// on him (CR 615.1a).
 #[test]
 fn anti_venom_turns_damage_into_counters() {
     use crate::support::{game::five_color_setup, inspect::permanent};
@@ -2596,6 +2596,111 @@ fn with_great_power_redirects_player_damage_to_the_enchanted_creature() {
     s.assert_life(1, 20);
     // The Aura's +2/+2 keeps the 2/2 Ogre alive through the redirected bolt.
     assert_eq!(permanent(&s, ogre).damage, 3);
+}
+
+/// The counters Anti-Venom's prevention adds are a new event, so a doubler
+/// applies to them (CR 614.6): 3 prevented damage becomes 6 counters.
+#[test]
+fn anti_venom_prevention_counters_double_under_doubling_season() {
+    use crate::support::{game::five_color_setup, inspect::permanent};
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&[
+        "Anti-Venom, Horrifying Healer",
+        "Doubling Season",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(1, "Doubling Season");
+    let venom = s.force_permanent_on_battlefield(1, "Anti-Venom, Horrifying Healer");
+    bolt_target(&mut s, Target::Permanent(venom));
+    let venom = permanent(&s, venom);
+    assert_eq!(venom.damage, 0);
+    assert_eq!(venom.counters.get(CounterKind::PlusOnePlusOne), 6);
+}
+
+/// "For each Aura and Equipment attached to it" counts every attachment on the
+/// host, not just this Aura: two copies on one creature give each +4/+4.
+#[test]
+fn with_great_power_counts_every_attachment_on_the_host() {
+    use crate::support::{game::five_color_setup, inspect::permanent};
+    use managym::state::game_object::AttachmentTarget;
+    let mut s = five_color_setup(&["With Great Power . . .", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let host = s.game().permanent_object(ogre).unwrap();
+    for _ in 0..2 {
+        let aura = s.force_permanent_on_battlefield(1, "With Great Power . . .");
+        s.game_mut().state.permanents[aura]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(host));
+    }
+    let ogre = s.game().characteristics(ogre);
+    assert_eq!((ogre.power, ogre.toughness), (2 + 8, 2 + 8));
+}
+
+/// Redirected damage is re-evaluated against the host's own replacements:
+/// enchanting Anti-Venom turns the redirected bolt into counters.
+#[test]
+fn with_great_power_on_anti_venom_redirects_then_prevents() {
+    use crate::support::{game::five_color_setup, inspect::permanent};
+    use managym::state::{
+        game_object::{AttachmentTarget, PlayerId, Target},
+        permanent::CounterKind,
+    };
+    let mut s = five_color_setup(&[
+        "With Great Power . . .",
+        "Anti-Venom, Horrifying Healer",
+        "Lightning Bolt",
+    ]);
+    let venom = s.force_permanent_on_battlefield(1, "Anti-Venom, Horrifying Healer");
+    let aura = s.force_permanent_on_battlefield(1, "With Great Power . . .");
+    let host = s.game().permanent_object(venom).unwrap();
+    s.game_mut().state.permanents[aura]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(host));
+    bolt_target(&mut s, Target::Player(PlayerId(1)));
+    s.assert_life(1, 20);
+    let venom = permanent(&s, venom);
+    assert_eq!(venom.damage, 0);
+    assert_eq!(venom.counters.get(CounterKind::PlusOnePlusOne), 3);
+}
+
+/// Dependent on the previous witness: unpreventable damage still redirects but
+/// Anti-Venom cannot turn it into counters.
+#[test]
+fn with_great_power_on_anti_venom_redirects_unpreventable_damage() {
+    use crate::support::{game::five_color_setup, inspect::permanent};
+    use managym::state::{
+        effect::{Affected, EffectDuration, Modification},
+        game_object::{AttachmentTarget, PlayerId, Target},
+        permanent::CounterKind,
+    };
+    let mut s = five_color_setup(&[
+        "With Great Power . . .",
+        "Anti-Venom, Horrifying Healer",
+        "Lightning Bolt",
+    ]);
+    let venom = s.force_permanent_on_battlefield(1, "Anti-Venom, Horrifying Healer");
+    let aura = s.force_permanent_on_battlefield(1, "With Great Power . . .");
+    let host = s.game().permanent_object(venom).unwrap();
+    s.game_mut().state.permanents[aura]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(host));
+    for player in [PlayerId(0), PlayerId(1)] {
+        s.game_mut().apply_continuous(
+            None,
+            player,
+            [Affected::Player(player)],
+            Modification::DamageCantBePrevented,
+            EffectDuration::EndOfTurn,
+        );
+    }
+    bolt_target(&mut s, Target::Player(PlayerId(1)));
+    s.assert_life(1, 20);
+    let venom = permanent(&s, venom);
+    assert_eq!(venom.damage, 3);
+    assert_eq!(venom.counters.get(CounterKind::PlusOnePlusOne), 0);
 }
 
 /// Without a host the Aura redirects nothing.
