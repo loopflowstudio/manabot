@@ -5725,3 +5725,27 @@ fn black_cat_with_a_short_library_takes_from_what_remains() {
     assert_eq!(zone_of(&s, cards[2]), Some(ZoneType::Library));
     assert_eq!(s.zone_size(1, ZoneType::Library), 1);
 }
+
+/// Jackal copies a creature spell whose mana value equals its power, then
+/// grows; the copy is a token and a later spell no longer matches.
+#[test]
+fn jackal_copies_a_creature_spell_with_mana_value_equal_to_its_power() {
+    use crate::support::{
+        game::{five_color_setup, put_onto_battlefield},
+        inspect::counters,
+        play::{cast, settle},
+    };
+    let mut s = five_color_setup(&["Jackal, Genius Geneticist", "Llanowar Elves", "Craw Wurm"]);
+    let jackal = put_onto_battlefield(&mut s, 0, "Jackal, Genius Geneticist");
+    s.force_card_in_hand(0, "Llanowar Elves");
+    cast(&mut s, "Llanowar Elves");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), 2);
+    assert_eq!(counters(&s, jackal), 1);
+    // Power is now 2: a four-mana creature does not match.
+    s.force_card_in_hand(0, "Craw Wurm");
+    cast(&mut s, "Craw Wurm");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
+    assert_eq!(counters(&s, jackal), 1);
+}

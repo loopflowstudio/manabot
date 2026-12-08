@@ -903,7 +903,11 @@ impl ReadSet {
             Some(SourceRelation::ChosenColor) => COLORS,
             Some(SourceRelation::SharesCardTypeWithExiledWithSource) => CARD_TYPES,
             // Mana value is not a layered field; `reads_mana_value` covers it.
-            Some(SourceRelation::ChosenParity | SourceRelation::ManaValueAtMostSourcePower)
+            Some(
+                SourceRelation::ChosenParity
+                | SourceRelation::ManaValueAtMostSourcePower
+                | SourceRelation::ManaValueEqualsSourcePower,
+            )
             | None => 0,
             Some(SourceRelation::NamesakeOfLegendaryYouControl) => NAME | SUPERTYPES,
         };

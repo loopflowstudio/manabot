@@ -99,6 +99,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         superior_foes_of_spider_man(),
         gwenom_remorseless(),
         black_cat_cunning_thief(),
+        jackal_genius_geneticist(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -4322,6 +4323,42 @@ fn superior_foes_of_spider_man() -> CardDefinition {
                 .into(),
             }],
             text_box: "Trample\nWhenever you cast a spell with mana value 4 or greater, you may exile the top card of your library. If you do, you may play that card until you exile another card with this creature.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn jackal_genius_geneticist() -> CardDefinition {
+    CardDefinition {
+        key: "spm.jackal_genius_geneticist",
+        scryfall_id: "c0ab07d6-b7c3-4129-9aef-cfdcfabec4b2",
+        printed: PrintedCharacteristics {
+            name: "Jackal, Genius Geneticist".into(),
+            mana_cost: Some(ManaCost::parse("{G}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Scientist".into(), "Villain".into()],
+            power: Some(1),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(
+                    Actor::You,
+                    CardPredicate::creature().with_source(SourceRelation::ManaValueEqualsSourcePower),
+                ),
+                intervening_if: None,
+                program: vec![
+                    Effect::CopySpell {
+                        what: ObjectSelector::Triggering,
+                        exceptions: vec![CopyException::Nonlegendary],
+                        targets: CopyTargets::MayChooseNew,
+                    },
+                    Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
+                ]
+                .into(),
+            }],
+            text_box: "Trample\nWhenever you cast a creature spell with mana value equal to Jackal's power, copy that spell, except the copy isn't legendary. Then put a +1/+1 counter on Jackal. (The copy becomes a token.)".into(),
             ..Default::default()
         },
         ..Default::default()

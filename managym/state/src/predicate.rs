@@ -40,6 +40,9 @@ pub enum SourceRelation {
     /// Laufeyson's "mana value less than or equal to Loki's power"). Read
     /// from the source's battlefield power; a source that left reads nothing.
     ManaValueAtMostSourcePower,
+    /// Mana value equal to the asking source's current power (Jackal,
+    /// Genius Geneticist); a spell's X counts on the stack (CR 202.3e).
+    ManaValueEqualsSourcePower,
 }
 
 #[derive(Clone, Copy)]
@@ -105,6 +108,9 @@ impl SourceRelation {
             Self::ManaValueAtMostSourcePower => source
                 .power
                 .is_some_and(|power| i32::from(mana_value()) <= power),
+            Self::ManaValueEqualsSourcePower => source
+                .power
+                .is_some_and(|power| i32::from(mana_value()) == power),
         }
     }
 }
@@ -580,7 +586,11 @@ impl CardPredicate {
         self.even_mana_value
             || matches!(
                 self.source_relation,
-                Some(SourceRelation::ChosenParity | SourceRelation::ManaValueAtMostSourcePower)
+                Some(
+                    SourceRelation::ChosenParity
+                        | SourceRelation::ManaValueAtMostSourcePower
+                        | SourceRelation::ManaValueEqualsSourcePower
+                )
             )
             || self.min_mana_value.is_some()
             || self.max_mana_value.is_some()
