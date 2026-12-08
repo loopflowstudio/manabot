@@ -1,11 +1,10 @@
 from collections import Counter
-from functools import cache
 import json
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
-from manabot.tactics import admission
 from manabot.tactics.__main__ import main
 from manabot.tactics.admission import (
     INDEX_NAME,
@@ -279,44 +278,59 @@ def test_checked_in_admissions_bind_current_positions_and_replay_wins() -> None:
 def test_admission_identity_uses_referenced_definitions(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    suite = load_suite(SUITE_ROOT)
-    definitions = json.loads(managym.card_definitions_json())
-    pool = managym.content_pool(managym.WORLD_SETUP)
-    rows = pool["definitions"]
-    shifted = {
-        **pool,
-        "definitions": [
-            {**rows[0], "key": "test.unrelated", "registry_name": "An Unrelated Card"},
-            *({**row, "card_def_id": row["card_def_id"] + 1} for row in rows),
-        ],
-    }
-    definitions.insert(0, {"name": "An Unrelated Card"})
-    digests = cache(admission._definition_digests.__wrapped__)
-    monkeypatch.setattr(admission, "_definition_digests", digests)
-    monkeypatch.setattr(
-        managym, "card_definitions_json", lambda: json.dumps(definitions)
+    position = Position.model_validate(
+        {
+            "name": "definition_references",
+            "category": "lethal",
+            "note": "Exercise references in the position digest.",
+            "decks": {"hero": {"Mountain": 40}, "villain": {"Island": 40}},
+            "setup": {
+                "hero": {"tokens": [{"key": "token.food"}]},
+                "villain": {"tokens": [{"key": "token.treasure"}]},
+            },
+            "prelude": [{"kind": "cast", "card": "Iroh's Demonstration"}],
+            "win": [{"kind": "activate", "card": "Food Token"}],
+            "allow_prefixes": [
+                [{"kind": "block", "card": "First-Time Flyer", "attacker": "Gray Ogre"}]
+            ],
+            "traps": [[{"kind": "activate", "card": "Treasure Token"}]],
+            "win_by": 1,
+        }
     )
-    monkeypatch.setattr(managym, "content_pool", lambda _: shifted)
+    changed_definitions = managym.definitions_digest([])
+    definitions_digest = Mock(wraps=managym.definitions_digest)
+    monkeypatch.setattr(managym, "definitions_digest", definitions_digest)
+    no_catalog_dump = Mock(side_effect=AssertionError("position digests use Rust"))
+    monkeypatch.setattr(managym, "card_definitions_json", no_catalog_dump)
+    monkeypatch.setattr(managym, "content_pool", no_catalog_dump)
 
-    assert load_suite(SUITE_ROOT).identity == suite.identity
-
-    positions = {entry.position.key: entry for entry in suite.positions}
-    with_food = positions["race/buy_one_turn_with_a_food"]
-    without_food = positions["lethal/burn_the_blocker"]
-    food = next(row for row in shifted["definitions"] if row["key"] == "token.food")
-    definitions[food["card_def_id"]]["text_box"] = "Changed Food rules."
-    digests.cache_clear()
-    assert position_digest(with_food.position) != with_food.admission.digest
-    assert position_digest(without_food.position) == without_food.admission.digest
-
-    spell = next(
-        row
-        for row in shifted["definitions"]
-        if row["registry_name"] == "Iroh's Demonstration"
+    original = position_digest(position)
+    definitions_digest.assert_called_once_with(
+        {
+            "Mountain",
+            "Island",
+            "token.food",
+            "token.treasure",
+            "Iroh's Demonstration",
+            "Food Token",
+            "First-Time Flyer",
+            "Gray Ogre",
+            "Treasure Token",
+        }
     )
-    definitions[spell["card_def_id"]]["text_box"] = "Changed spell rules."
-    digests.cache_clear()
-    assert position_digest(without_food.position) != without_food.admission.digest
+    definitions_digest.return_value = changed_definitions
+    assert position_digest(position) != original
+
+
+def test_admission_digest_rejects_an_unknown_definition() -> None:
+    position = read_position(LETHAL)
+    unknown_card = position.model_copy(
+        update={
+            "win": (CardChoice(kind="cast", card="Undefined card"), *position.win[1:])
+        }
+    )
+    with pytest.raises(ValueError, match="unknown card definition: Undefined card"):
+        position_digest(unknown_card)
 
 
 @pytest.mark.parametrize(
