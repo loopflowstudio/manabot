@@ -192,3 +192,11 @@ The native baselines delivered in
 Etude confirmed deletion of `rp-l4-s2-58843d558fb4` at 01:53:51 UTC
 on December 8. The shared rental recorded about $1.30 across those four
 jobs. Cumulative launcher spend including the earlier pilot was $2.64.
+
+On December 8 UTC, `tla-clean-search-forge@60401` failed before delivery
+when a rollout offered the activation of Watery Grasp to its owner while
+another player controlled it. The rebuilt permanent's battlefield entry now
+follows its controller. The focused fixture checks priority on both sides
+and steps the controller's offered activation. The Forge recovery at
+`03e4921b19f1` backports this fix to the scoring revision and replays the
+same 50 search pairs. The native control started on the original revision.
