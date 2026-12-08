@@ -1463,3 +1463,96 @@ fn nontoken_pizza_is_a_food_with_the_food_cost() {
         .battlefield_permanents_named(0, "Guac & Marshmallow Pizza")
         .is_empty());
 }
+
+/// Leonardo, Leader in Blue's {1}{W} ability grants first strike until end of
+/// turn.
+#[test]
+fn leonardo_leader_in_blue_gains_first_strike_for_one_white() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Leonardo, Leader in Blue"]);
+    let leo = s.force_permanent_on_battlefield(0, "Leonardo, Leader in Blue");
+    assert!(!s
+        .game()
+        .characteristics(leo)
+        .keywords
+        .has(Keyword::FirstStrike));
+    s.set_player_mana_pool(0, "1W");
+    activate(&mut s, leo, 0);
+    settle(&mut s);
+    assert!(s
+        .game()
+        .characteristics(leo)
+        .keywords
+        .has(Keyword::FirstStrike));
+}
+
+/// Cast from hand without Sneak, The Last Ronin's Technique makes three
+/// untapped tokens that are not attacking.
+#[test]
+fn the_last_ronins_technique_cast_normally_makes_untapped_tokens() {
+    let mut s = five_color_setup(&["The Last Ronin's Technique"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "The Last Ronin's Technique");
+    s.set_player_mana_pool(0, "4WW");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    settle(&mut s);
+    let tokens = s.battlefield_permanents_named(0, "Ninja Turtle Spirit Token");
+    assert_eq!(tokens.len(), 3);
+    assert!(tokens.iter().all(|t| !tapped(&s, *t)));
+}
+
+/// CR 508.4 / 702.190b: when the planeswalker the returned attacker was
+/// attacking has left, the sneaked creature enters tapped but not attacking.
+#[test]
+fn sneaked_creature_is_not_attacking_when_its_planeswalker_left() {
+    let jace = "The Theorist, Jace Beleren";
+    let mut s = combat_priority_setup(&["Foot Ninjas", "Gray Ogre", jace]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let walker = s.force_permanent_on_battlefield(1, jace);
+    set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    let walker_card = card_of(&s, walker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let at_walker = s.action_space().actions.iter().position(|action| {
+        matches!(action, Action::DeclareAttacker { permanent, attack: Some(managym::flow::combat::AttackTarget::Permanent(card)), .. }
+            if *permanent == ogre && *card == walker_card)
+    });
+    s.step_action(at_walker.expect("the walker is an offered defender"));
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        s.decline_attack();
+    }
+    assert_eq!(
+        s.game().state.combat.as_ref().unwrap().defender(ogre),
+        Some(managym::flow::combat::AttackTarget::Permanent(walker_card))
+    );
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let walker_object = s.game().state.permanents[walker].as_ref().unwrap().object;
+    move_card(&mut s, walker_object, ZoneType::Graveyard);
+    let spell = force_new_card_in_hand(&mut s, 0, "Foot Ninjas");
+    s.set_player_mana_pool(0, "3W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let ninjas = s.battlefield_permanents_named(0, "Foot Ninjas");
+    assert_eq!(ninjas.len(), 1);
+    assert!(tapped(&s, ninjas[0]));
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert!(combat.defender(ninjas[0]).is_none(), "not attacking");
+}
+
+/// An unsneaked Karai returns the creature card to hand, not the battlefield.
+#[test]
+fn karai_returns_to_hand_when_not_sneaked() {
+    let mut s = combat_priority_setup(&["Karai, Future of the Foot", "Hill Giant"]);
+    let karai = s.force_permanent_on_battlefield(0, "Karai, Future of the Foot");
+    clear_summoning_sickness(&mut s, karai);
+    let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    move_card(&mut s, giant, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, karai);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+}
