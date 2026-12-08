@@ -2573,6 +2573,7 @@ impl Observation {
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CountersPut { .. }
             | GameEvent::LastCounterRemoved { .. }
+            | GameEvent::ClassLevelGained { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }
             | GameEvent::CoinFlipped { .. }

@@ -295,6 +295,11 @@ pub enum GameEvent {
         permanent: PermanentId,
         kind: CounterKind,
     },
+    /// A Class became `level` (CR 716.2c).
+    ClassLevelGained {
+        permanent: PermanentId,
+        level: u8,
+    },
     /// A player bent (waterbend, earthbend, firebend or airbend).
     Bent {
         player: PlayerId,
@@ -457,6 +462,7 @@ pub enum EventKind {
     BlockersDeclared,
     CombatDamageDealt,
     CountersPut,
+    ClassLevelGained,
     Bent,
     Scried,
     LibrarySearched,
@@ -539,6 +545,7 @@ impl GameEvent {
             GameEvent::CombatDamageDealt { .. } => EventKind::CombatDamageDealt,
             GameEvent::CountersPut { .. } => EventKind::CountersPut,
             GameEvent::LastCounterRemoved { .. } => EventKind::LastCounterRemoved,
+            GameEvent::ClassLevelGained { .. } => EventKind::ClassLevelGained,
             GameEvent::Bent { .. } => EventKind::Bent,
             GameEvent::Scried { .. } => EventKind::Scried,
             GameEvent::Surveilled { .. } => EventKind::Surveilled,

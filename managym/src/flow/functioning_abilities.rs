@@ -209,6 +209,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::BecomesTargeted { .. }
         | TriggerCondition::YourAttackingCreatureTriggers
         | TriggerCondition::Chapter { .. }
+        | TriggerCondition::BecomesClassLevel(_)
         | TriggerCondition::NthCounter { .. }
         | TriggerCondition::LastCounterRemoved { .. }
         | TriggerCondition::PutsCountersOn { .. }

@@ -389,6 +389,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         | TriggerCondition::PutsCountersOn { .. }
         | TriggerCondition::Trains { .. }
         | TriggerCondition::Chapter { .. } => EventKinds::of(EventKind::CountersPut),
+        TriggerCondition::BecomesClassLevel(_) => EventKinds::of(EventKind::ClassLevelGained),
         TriggerCondition::LastCounterRemoved { .. } => {
             EventKinds::of(EventKind::LastCounterRemoved)
         }
@@ -3595,6 +3596,13 @@ impl Game {
                         *permanent,
                     )
             }
+            (
+                TriggerCondition::BecomesClassLevel(level),
+                GameEvent::ClassLevelGained {
+                    permanent,
+                    level: gained,
+                },
+            ) => level == gained && self.state.permanent_of(source_object) == Some(*permanent),
             (
                 TriggerCondition::Chapter { chapter },
                 GameEvent::CountersPut {

@@ -892,6 +892,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             by: Some(creature()),
         },
     );
+    register_rules(out, &TriggerCondition::BecomesClassLevel(2));
     register_rules(
         out,
         &TriggerCondition::LastCounterRemoved {
