@@ -86,7 +86,7 @@ fn croaking_counterpart() -> CardDefinition {
                     },
                 ],
             }],
-            statics: vec![StaticAbility::Flashback { mana: ManaCost::parse("{3}{G}{U}"), extra: Vec::new() }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{3}{G}{U}"))],
             text_box: "Create a token that's a copy of target non-Frog creature, except it's a 1/1 green Frog.\nFlashback {3}{G}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
             ..Default::default()
         },
@@ -198,10 +198,7 @@ fn join_the_dance() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{G}{W}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::create_tokens("token.human", 2)],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{3}{G}{W}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{3}{G}{W}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
