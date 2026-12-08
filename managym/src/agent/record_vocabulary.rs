@@ -267,6 +267,7 @@ macro_rules! witnesses {
 
 pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     attacked: true,
+    speed_trigger_fired: true,
     permanents_sacrificed: 1,
     land_entered: true,
     cards_drawn: 1,

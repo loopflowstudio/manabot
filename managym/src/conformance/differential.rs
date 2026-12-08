@@ -505,6 +505,7 @@ impl TurnHistory {
                 land_entered,
                 plus_one_counters_put_on_creatures,
                 // Not in the ledger. Neither are TurnState's crewed_this_turn and lands_played.
+                speed_trigger_fired: _,
                 warped_this_turn: _,
                 exhaust_abilities_activated: _,
                 equip_abilities_activated: _,
