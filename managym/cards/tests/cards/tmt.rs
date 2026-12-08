@@ -3873,3 +3873,146 @@ fn michelangelo_improviser_land_is_not_a_land_play() {
         }
     }
 }
+
+/// Ruling 2025-01-27: a creature card with {X} in its mana cost counts X as 0
+/// in the library, so Wildwood Scourge ({X}{G}, value 1) fits with a 5-drop
+/// under Michelangelo's Technique's total of 6.
+#[test]
+fn michelangelos_technique_counts_x_as_zero_in_the_library() {
+    let mut s = five_color_setup(&[
+        "Michelangelo's Technique",
+        "Serra Angel",
+        "Wildwood Scourge",
+    ]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Michelangelo's Technique");
+    let top = pin_top(&mut s, &["Serra Angel", "Wildwood Scourge"]);
+    let (angel, scourge) = (top[0], top[1]);
+    s.set_player_mana_pool(0, "4G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == angel),
+    );
+    assert!(crate::support::inspect::offered_cards(&s).contains(&scourge));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == scourge),
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, angel)), Some(ZoneType::Battlefield));
+    // Entered with X = 0 counters, so it dies as a 0/0 once state-based actions run.
+    assert_eq!(zone_of(&s, now(&s, scourge)), Some(ZoneType::Graveyard));
+}
+
+/// Ruling 2025-01-27: Pain 101's granted dies trigger returns a creature card
+/// tapped, but a token that dies stays gone (it ceased to exist and has no card
+/// to return).
+#[test]
+fn pain_101_returns_a_dying_creature_card_but_not_a_token() {
+    for (name, returns) in [("Gray Ogre", true), ("Goblin Token", false)] {
+        let mut s = five_color_setup(&["Pain 101", "Lightning Bolt", "Gray Ogre", "Dragon Fodder"]);
+        let creature = if returns {
+            s.force_permanent_on_battlefield(0, name)
+        } else {
+            let fodder = force_new_card_in_hand(&mut s, 0, "Dragon Fodder");
+            s.set_player_mana_pool(0, "1R");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            cast_card(&mut s, fodder);
+            settle(&mut s);
+            s.battlefield_permanents_named(0, name)[0]
+        };
+        let before = s.battlefield_permanents_named(0, name).len();
+        let pain = force_new_card_in_hand(&mut s, 0, "Pain 101");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "1B");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, pain);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == creature),
+        );
+        settle(&mut s);
+        s.set_player_mana_pool(0, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, bolt);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == creature),
+        );
+        settle(&mut s);
+        assert!(s.game().state.permanents[creature].is_none(), "{name} died");
+        let back = s.battlefield_permanents_named(0, name);
+        assert_eq!(back.len(), if returns { before } else { before - 1 }, "{name}");
+        if returns {
+            assert!(tapped(&s, back[0]), "returns tapped");
+        }
+    }
+}
+
+/// Ruling 2025-01-27: when several blockers deal damage to Raphael at the
+/// same time, his enrage triggers once, adding the total damage.
+#[test]
+fn raphael_enrage_triggers_once_for_simultaneous_damage_from_several_sources() {
+    let mut s = combat_priority_setup(&["Raphael, Ninja Destroyer", "Gray Ogre", "Hill Giant"]);
+    let raphael = s.force_permanent_on_battlefield(0, "Raphael, Ninja Destroyer");
+    clear_summoning_sickness(&mut s, raphael);
+    let blockers = [
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+        s.force_permanent_on_battlefield(1, "Hill Giant"),
+    ];
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, raphael);
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+        "blockers".into(),
+    );
+    for _ in blockers {
+        s.declare_block();
+    }
+    s.advance_until(
+        |s| !s.game().state.stack_objects.is_empty(),
+        "enrage on the stack".into(),
+    );
+    assert_eq!(s.game().state.stack_objects.len(), 1, "one trigger");
+    settle(&mut s);
+    assert!(s.game().state.permanents[raphael].is_none(), "died to 5 damage");
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 5);
+}
+
+/// Ruling 2025-01-27: once a Ninja or Turtle has been blocked, Turtle Lair's
+/// "can't be blocked" does not unblock it, so its damage stays with the blocker.
+#[test]
+fn turtle_lair_does_not_unblock_a_blocked_creature() {
+    let mut s = combat_priority_setup(&["Raphael, Ninja Destroyer", "Gray Ogre", "Turtle Lair"]);
+    let raphael = s.force_permanent_on_battlefield(0, "Raphael, Ninja Destroyer");
+    clear_summoning_sickness(&mut s, raphael);
+    let lair = s.force_permanent_on_battlefield(0, "Turtle Lair");
+    // Two potential blockers, so the declaration is a real choice.
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, raphael);
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+        "blockers".into(),
+    );
+    s.declare_block();
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::Priority,
+        "priority after blocks".into(),
+    );
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, lair, 1);
+    // Raphael is the only Ninja or Turtle, so the target may be chosen for us.
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(raphael)));
+    }
+    settle(&mut s);
+    assert!(tapped(&s, lair), "the ability was activated");
+    let life = s.life(1);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    assert_eq!(s.life(1), life, "still blocked");
+}
