@@ -4,7 +4,7 @@ use std::sync::Arc;
 use managym_cards_shared::{food_ability, gain_land};
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind, DelayedEvent, Effect, EffectValue,
+        Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
         LibraryEnd, LinkedExile, Modes, ObjectClause, TargetRelation, TriggerProgram, ObjectProperty, ObjectSelector, PaymentCost,
         Per, PlayerQuantity, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
         TriggerSubject, TurnStep, Whose,
@@ -17,7 +17,7 @@ use managym_state::{
         TriggeredManaOutput,
     },
     cost_modification::{CostModification, CostSubject, CostTarget},
-    effect::Modification,
+    effect::{CopyException, Modification},
     mana::{Mana, ManaCost, ManaExpiry, ManaRestriction, SpendPredicate},
     payment::How,
     permanent::CounterKind,
@@ -39,6 +39,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         venus_torn_between_worlds(),
         splinter_radical_rat(),
         donatello_mutant_mechanic(),
+        brilliance_unleashed(),
+        the_last_ronin(),
+        the_cloning_of_shredder(),
         pizza_face_gastromancer(),
         the_neutrinos(),
         wingnut_bat_on_the_belfry(),
@@ -5728,4 +5731,167 @@ fn splinter_radical_rat() -> CardDefinition {
         ..Default::default()
     }];
     card
+}
+
+fn brilliance_unleashed() -> CardDefinition {
+    let artifact_card = TargetSpec::graveyard_card_you_own(CardPredicate::card_type(CardType::Artifact));
+    let to_battlefield = || Effect::move_to(ObjectSelector::Target(artifact_card.clone()), ZoneType::Battlefield);
+    let robot = ObjectSelector::Moved;
+    spell_card(
+        "tmt.brilliance_unleashed",
+        "b7ab2110-5aad-46c9-8dc4-1eac24b6f46b",
+        "Brilliance Unleashed",
+        "{4}{U}{R}",
+        CardType::Sorcery,
+        "Choose one or both —\n• Brilliance Unleashed deals 5 damage to target creature.\n• Choose target artifact card in your graveyard. Return it to the battlefield if it's an artifact creature card. Otherwise, return it to the battlefield and it's a 3/3 Robot artifact creature with flying.",
+        vec![Effect::Modal(Modes {
+            min: 1,
+            up_to: Some(2.into()),
+            modes: vec![
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::creature()),
+                    effects: vec![Effect::deal_damage(5, ObjectSelector::Target(TargetSpec::creature()))],
+                }],
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(artifact_card.clone()),
+                    effects: vec![Effect::If {
+                        condition: Condition::TargetMatches {
+                            whose: Whose::ANY,
+                            another: false,
+                            predicate: CardPredicate::creature(),
+                        },
+                        then: vec![to_battlefield()],
+                        otherwise: vec![
+                            to_battlefield(),
+                            Effect::indefinitely(robot.clone(), Modification::BecomeCreature),
+                            Effect::indefinitely(robot.clone(), Modification::AddSubtypes(vec!["Robot".into()])),
+                            Effect::indefinitely(robot.clone(), Modification::base_pt(Some(3), Some(3))),
+                            Effect::indefinitely(robot, Modification::AddKeywords(Keywords::of(&[Keyword::Flying]))),
+                        ],
+                    }],
+                }],
+            ],
+            ..Default::default()
+        })],
+    )
+}
+
+fn the_last_ronin() -> CardDefinition {
+    let creature_card = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+    let lone_attacker = TriggerCondition::Attacks {
+        subject: TriggerSubject::you_control(CardPredicate::creature()),
+        per: Per::Object,
+        attackers: AttackSize::Alone,
+        attacked: Actor::AnyPlayer,
+        attacked_kind: Default::default(),
+        nth: None,
+    };
+    let triggering = ObjectSelector::Triggering;
+    noncreature_card(
+        "tmt.the_last_ronin",
+        "72ab3ccf-3ddb-4dd1-9cfb-98802a18d954",
+        "The Last Ronin",
+        "{4}{B}{G}",
+        &[CardType::Enchantment],
+        &["Saga"],
+        "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Destroy all creatures.\nII — Mill four cards. When you do, return target creature card from your graveyard to your hand.\nIII — Whenever a creature you control attacks alone this turn, put three +1/+1 counters on it. It gains trample, lifelink, and indestructible until end of turn.",
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::chapter(
+                    1,
+                    vec![Effect::destroy(ObjectSelector::each(ObjectClause::permanent(
+                        CardPredicate::creature(),
+                    )))],
+                ),
+                Ability::chapter(
+                    2,
+                    vec![
+                        Effect::MillCards {
+                            count: 4.into(),
+                            target: None,
+                            player: None,
+                        },
+                        Effect::WhenYouDo {
+                            x: None,
+                            program: vec![Effect::TargetClause {
+                                requirement: TargetRequirement::one(creature_card.clone()),
+                                effects: vec![Effect::move_to(
+                                    ObjectSelector::Target(creature_card),
+                                    ZoneType::Hand,
+                                )],
+                            }]
+                            .into(),
+                        },
+                    ],
+                ),
+                Ability::chapter(
+                    3,
+                    vec![Effect::CreateDelayedTrigger {
+                        intervening_if: None,
+                        event: DelayedEvent::Whenever(Box::new(lone_attacker)),
+                        frequency: DelayedFrequency::EachMatch,
+                        expiry: DelayedExpiry::ThisTurn,
+                        remember: None,
+                        x: None,
+                        program: vec![
+                            Effect::put_counters(triggering.clone(), CounterKind::PlusOnePlusOne, 3),
+                            Effect::until_end_of_turn(
+                                triggering,
+                                Modification::AddKeywords(Keywords::of(&[
+                                    Keyword::Trample,
+                                    Keyword::Lifelink,
+                                    Keyword::Indestructible,
+                                ])),
+                            ),
+                        ]
+                        .into(),
+                    }],
+                ),
+            ],
+            ..Default::default()
+        },
+    )
+}
+
+fn the_cloning_of_shredder() -> CardDefinition {
+    let creature_card = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+    let mutant_copy = || Effect::CreateTokenCopy {
+        count: 1.into(),
+        of: ObjectSelector::ExiledWithSource,
+        exceptions: vec![
+            CopyException::Nonlegendary,
+            CopyException::AddSubtypes(vec!["Mutant".into()]),
+        ],
+        tapped: false,
+        tapped_and_attacking: false,
+    };
+    noncreature_card(
+        "tmt.the_cloning_of_shredder",
+        "94449d88-2df4-4850-8ffa-d6d193835dda",
+        "The Cloning of Shredder",
+        "{4}{B}{B}",
+        &[CardType::Enchantment],
+        &["Saga"],
+        "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Exile target creature card from your graveyard. Create a token that's a copy of it, except it isn't legendary and is a Mutant in addition to its other types.\nII, III — Create a token that's a copy of a card exiled with this Saga, except it isn't legendary and is a Mutant in addition to its other types.",
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::chapter(
+                    1,
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(creature_card.clone()),
+                        effects: vec![
+                            Effect::exile_linked(
+                                ObjectSelector::Target(creature_card),
+                                LinkedExile::WithSource,
+                            ),
+                            mutant_copy(),
+                        ],
+                    }],
+                ),
+                Ability::chapter(2, vec![mutant_copy()]),
+                Ability::chapter(3, vec![mutant_copy()]),
+            ],
+            ..Default::default()
+        },
+    )
 }
