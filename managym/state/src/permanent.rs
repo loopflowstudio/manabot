@@ -307,6 +307,9 @@ pub struct SpellEntry {
     pub kicked: bool,
     pub x: u8,
     pub payment: Option<crate::payment::PaymentReceipt>,
+    /// Where the spell was cast from, kept after it resolves (CR 400.7d).
+    /// `None` for a spell copy.
+    pub cast_from: Option<crate::zone::ZoneType>,
 }
 
 // Keep the field names and order used by recorded game digests.
@@ -329,6 +332,12 @@ fn serialize_spell_entry<S: serde::Serializer>(
     }
     if entry.kicked {
         map.serialize_entry("kicked", &true)?;
+    }
+    if let Some(zone) = entry
+        .cast_from
+        .filter(|zone| *zone != crate::zone::ZoneType::Hand)
+    {
+        map.serialize_entry("cast_from", &zone)?;
     }
     map.end()
 }

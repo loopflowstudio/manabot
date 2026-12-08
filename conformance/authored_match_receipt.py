@@ -14,7 +14,6 @@ from typing import Any
 from conformance.authority_probe import ConformanceGameSession, definition_keys
 from manabot.semantic.learning import PROGRAM_KINDS
 import managym
-from managym._managym import _decision_digest
 from managym.academy.server import DecisionContext, GameSession
 from managym.experience import InteractionOffer
 
@@ -202,7 +201,7 @@ def _terminal_witness(
         "terminal": bool(projection["game_over"]),
         "winner": frame["winner"],
         "revision": int(frame["revision"]),
-        "state_digest": _decision_digest(session.env),
+        "state_digest": session.env.state_digest(),
         "turn": deepcopy(projection["turn"]),
         "players": players,
     }

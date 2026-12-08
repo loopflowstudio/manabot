@@ -967,6 +967,7 @@ fn skimming_strike_can_use_a_graveyard_cast_permission_and_still_shuffle() {
     let source_card = card_of(&s, source);
     s.game_mut().state[source_card].statics = vec![StaticAbility::PlayPermission(
         StaticPlay {
+            keyword: None,
             from: PlayScope::Zone {
                 zone: ZoneType::Graveyard,
                 owner: Actor::You,

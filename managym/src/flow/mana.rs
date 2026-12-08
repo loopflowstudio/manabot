@@ -29,6 +29,7 @@ use std::{
     cell::{LazyCell, RefCell},
     collections::VecDeque,
     num::NonZeroUsize,
+    ops::ControlFlow,
     sync::{Arc, OnceLock},
 };
 
@@ -946,6 +947,13 @@ struct ManaActivation {
     life_cost: u32,
     life_delta: i32,
     facts: ActivationFacts,
+}
+
+/// The permanents a mana ability's tap cost may choose, when it has enough.
+fn tapped_by_cost(ability: &ManaActivation) -> Option<&ChosenObjects> {
+    ability.chosen.as_ref().filter(|chosen| {
+        chosen.how == How::Tapped && chosen.candidates.len() >= chosen.remaining as usize
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4884,6 +4892,12 @@ impl Game {
         {
             return Ok(None);
         }
+        // Which creature to tap and return is the player's pick (CR 702.188a).
+        if self.paying().is_some_and(|(player, payment, _)| {
+            payment.paying_mana() && self.awaiting_tapped_return(player, payment)
+        }) {
+            return Ok(None);
+        }
         if let Some(pay) = space
             .actions
             .iter()
@@ -5007,6 +5021,83 @@ impl Game {
         self.compute_announced_mana_actions(player, payment, Some(&self.state.help_taps))
     }
 
+    /// Web-slinging returns a creature tapped by now, possibly for this
+    /// spell's own mana (CR 702.188a, 601.2h). While none is tapped, the mana
+    /// step stays open so the player can tap one for mana.
+    pub(super) fn awaiting_tapped_return(&self, player: PlayerId, payment: &Payment) -> bool {
+        self.awaiting_return_needs_tap(player, payment) && self.has_creature_tap_action(player)
+    }
+
+    fn awaiting_return_needs_tap(&self, player: PlayerId, payment: &Payment) -> bool {
+        payment.owed.iter().any(|component| {
+            matches!(component, CostComponent::ReturnToHand(cost, _) if cost.predicate.tapped
+                && self.sacrifice_payment_candidates(player, payment, cost).next().is_none())
+        })
+    }
+
+    pub(super) fn has_creature_tap_action(&self, player: PlayerId) -> bool {
+        self.try_for_each_creature_tap(&self.payment_model(player, None), player, |_| {
+            ControlFlow::Break(())
+        })
+        .is_break()
+    }
+
+    /// Mana actions that leave a tapped creature available to return, whether
+    /// or not its mana pays for the spell (CR 702.188a).
+    fn try_for_each_creature_tap(
+        &self,
+        model: &PaymentModel,
+        player: PlayerId,
+        mut visit: impl FnMut(Action) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        let pool = self.pooled_mana(player);
+        let obligations = self.payment_obligations_for(player, model);
+        let untapped_creature = |id: PermanentId| {
+            self.permanent_is_battlefield_creature(id)
+                && self.state.permanents[id]
+                    .as_ref()
+                    .is_some_and(|p| !p.tapped)
+        };
+        for (source_index, source) in model.sources.iter().enumerate() {
+            let taps_itself = source.untapped && untapped_creature(source.permanent);
+            if taps_itself {
+                if let Some(output) = &source.fixed {
+                    if model.fixed_tap_payable(
+                        source.permanent,
+                        output,
+                        pool.clone(),
+                        obligations.clone(),
+                    ) {
+                        visit(Action::TapForMana {
+                            player,
+                            permanent: source.permanent,
+                        })?;
+                    }
+                }
+            }
+            for (pos, ability) in source.abilities.iter().enumerate() {
+                let taps_creature =
+                    (ability.tap_source && taps_itself && ability.source_departure.is_none())
+                        || tapped_by_cost(ability).is_some_and(|chosen| {
+                            chosen.candidates.iter().any(|&c| {
+                                untapped_creature(c)
+                                    && (ability.source_departure.is_none() || c != source.permanent)
+                            })
+                        });
+                if taps_creature
+                    && model.payable(
+                        PaymentQuery::new(&pool, &obligations).activating(source_index, pos),
+                    )
+                {
+                    if let Some(action) = ability.kind.step(source.permanent).action(player) {
+                        visit(action)?;
+                    }
+                }
+            }
+        }
+        ControlFlow::Continue(())
+    }
+
     pub(super) fn compute_announced_mana_actions(
         &self,
         player: PlayerId,
@@ -5024,6 +5115,16 @@ impl Game {
                 .into_iter()
                 .map(|life| life.action(player)),
         );
+        let mut awaiting = false;
+        if payment.paying_mana() && self.awaiting_return_needs_tap(player, payment) {
+            let _ = self.try_for_each_creature_tap(&model, player, |action| {
+                awaiting = true;
+                if !actions.contains(&action) {
+                    actions.push(action);
+                }
+                ControlFlow::Continue(())
+            });
+        }
         let help = self.help_actions(
             player,
             payment,
@@ -5044,11 +5145,19 @@ impl Game {
                     need_taps: false,
                 },
             ) {
-                actions.extend(taps);
+                if awaiting {
+                    for tap in taps {
+                        if !actions.contains(&tap) {
+                            actions.push(tap);
+                        }
+                    }
+                } else {
+                    actions.extend(taps);
+                }
             }
         }
         actions.extend(help);
-        if can_pay {
+        if can_pay && !awaiting {
             actions.push(Action::PayCost { player });
         }
         self.append_mana_floats(player, &mut actions);
@@ -5568,6 +5677,7 @@ impl Game {
                 if *help == Help::default()
                     && !self.offers_life_for_mana(player, cost)
                     && !self.offers_extra_payment_taps(player)
+                    && !self.awaiting_tapped_return(player, payment)
                 {
                     let pool = self.pooled_mana(player);
                     if pool.usable_total(cost) == u16::from(cost.mana_value) && pool.can_pay(cost) {
@@ -5666,7 +5776,7 @@ impl Game {
             return false;
         };
         let Some(cost) = payment.owed.iter().find_map(|component| match component {
-            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => Some(cost),
+            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => Some(cost),
             _ => None,
         }) else {
             return self.announced_cost_payable(
@@ -5719,7 +5829,7 @@ impl Game {
         if payment.owed.iter().any(|cost| {
             matches!(
                 cost,
-                CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(_)
+                CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(..)
             )
         }) {
             return candidates

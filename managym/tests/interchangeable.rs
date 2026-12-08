@@ -359,6 +359,7 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         kicked: false,
         x: 0,
         payment: Some(Default::default()),
+        cast_from: None,
     });
     let mut receipt_b = managym::state::payment::PaymentReceipt::default();
     receipt_b.pay_life(2);
@@ -366,6 +367,7 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         kicked: false,
         x: 0,
         payment: Some(receipt_b),
+        cast_from: None,
     });
     entry_game.state.permanents[p0]
         .as_mut()
@@ -385,6 +387,7 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         kicked: true,
         x: 0,
         payment: Some(Default::default()),
+        cast_from: None,
     }));
     assert!(!entry_game.interchangeable(o0, o1));
 }
@@ -714,6 +717,35 @@ fn foretell_and_graveyard_card_ability_fold_with_aliases() {
         .filter_map(|(i, a)| matches!(a, Action::ActivateCardAbility { .. }).then_some(i))
         .collect();
     assert_eq!(arrival_indices.len(), 1);
+}
+
+#[test]
+fn discard_history_folds_only_without_a_pool_reader() {
+    let player = PlayerId(0);
+    let skeleton = "Reassembling Skeleton";
+    for (extra_card, folds) in [("Swamp", true), ("Spider-Islanders", false)] {
+        let entries = [(extra_card, 1), ("Mountain", 23), (skeleton, 16)];
+        let mut game = position(&[], &entries, skeleton);
+        let from_hand = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let from_library = game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, player)
+            .iter()
+            .copied()
+            .find(|&object| game.state[object].name == skeleton)
+            .unwrap();
+        let discarded = game.move_object(from_hand, ZoneType::Graveyard);
+        let milled = game.move_object(from_library, ZoneType::Graveyard);
+        assert!(game.interchangeable(discarded, milled));
+
+        game.state.turn.discarded_this_turn.push(discarded);
+        assert_eq!(
+            game.interchangeable(discarded, milled),
+            folds,
+            "{extra_card}"
+        );
+    }
 }
 
 #[test]

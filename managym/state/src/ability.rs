@@ -907,8 +907,17 @@ pub enum Condition {
     },
     /// The spell or the spell that became this permanent was kicked (CR 702.33).
     Kicked,
-    /// The entering or resolving spell was cast (not a copy), optionally from
-    /// a particular zone and/or a zone owned by `owner`.
+    /// The spell or the spell that became this permanent was cast and paid
+    /// part of its cost toward `Toward` (web-slinging, CR 702.188a). A copy
+    /// was never cast, so it paid nothing (CR 707.10).
+    PaidToward(Toward),
+    /// The spell or the spell that became this permanent was cast paying the
+    /// cost of a play permission's keyword (mayhem). A copy of such a spell
+    /// keeps the paid cost (CR 707.10).
+    CastWithKeyword(crate::permission::PlayKeyword),
+    /// The entering, resolving or settled spell was cast (not a copy),
+    /// optionally from a particular zone and/or a zone owned by `owner`
+    /// (CR 400.7d keeps the zone on the permanent it became).
     CastFrom {
         zone: Option<ZoneType>,
         owner: Option<Actor>,
@@ -1302,6 +1311,8 @@ impl Condition {
                 ..
             } => attachment.needs().union(Needs::predicate(predicate)),
             Self::Kicked
+            | Self::PaidToward(_)
+            | Self::CastWithKeyword(_)
             | Self::OwnsMeldPair { .. }
             | Self::SourceUnprepared
             | Self::SourceHarnessed
@@ -1311,7 +1322,7 @@ impl Condition {
             | Self::SourceDealtCombatDamage
             | Self::PutCounterOnSourceThisTurn { .. }
             | Self::SourceMatches(_) => Needs::SOURCE,
-            Self::CastFrom { .. } => Needs::FRAME.union(Needs::SOURCE),
+            Self::CastFrom { .. } => Needs::SOURCE,
             Self::TriggeringHadCounters => Needs::TRIGGERING,
             Self::TriggeringMatches(predicate) => {
                 Needs::TRIGGERING.union(Needs::predicate(predicate))

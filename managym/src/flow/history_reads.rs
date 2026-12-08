@@ -28,6 +28,7 @@ impl HistoryReads {
     pub(super) const SOURCE_COMBAT_DAMAGE: u16 = 1 << 10;
     pub(super) const SOURCE_COUNTERS_PUT: u16 = 1 << 11;
     pub(super) const ENTERED_PERMANENTS: u16 = 1 << 12;
+    pub(super) const DISCARDED: u16 = 1 << 13;
     pub(super) const ALL: Self = Self(u16::MAX);
     const SOURCE_FACTS: u16 = Self::SOURCE_COMBAT_DAMAGE | Self::SOURCE_COUNTERS_PUT;
 
@@ -124,6 +125,9 @@ impl HistoryReads {
                             "from_battlefield_this_turn" | "put_into_graveyard_this_turn",
                             Value::Bool(true),
                         ) => Self::GRAVEYARD_ARRIVAL,
+                        ("discarded_this_turn", Value::Bool(true)) | ("Mayhem", _) => {
+                            Self::DISCARDED
+                        }
                         ("DealtCombatDamageBy", _) => Self::COMBAT_HITS,
                         ("CrewedByThis", _) => Self::CREWED,
                         ("PutCounterOnSourceThisTurn", _) => Self::SOURCE_COUNTERS_PUT,
@@ -222,6 +226,8 @@ mod tests {
                 HistoryReads::ENTERED_PERMANENTS,
                 "msh.iron_man_master_of_machines",
             ),
+            (HistoryReads::DISCARDED, "spm.spider_islanders"),
+            (HistoryReads::DISCARDED, "spm.norman_osborn"),
         ];
         let pack = default_content_pack();
         for (fact, key) in cases {

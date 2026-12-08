@@ -12,7 +12,7 @@ use crate::{
         game::{GameState, PendingChoice, TrackedState},
         turn::PhaseKind,
     },
-    state::{card::CardDefId, game_object::ObjectId},
+    state::{card::CardDefId, game_object::ObjectId, hash::state_digest},
 };
 use std::{collections::BTreeSet, sync::OnceLock};
 
@@ -67,6 +67,7 @@ pub struct RestoreOptions {
     pub forced_first_action: Option<usize>,
     pub game_state_edits: Option<Arc<[GameStateEdit]>>,
     pub external_choosers: bool,
+    pub mana_payment: Option<[ManaPayment; 2]>,
 }
 
 impl RestoreOptions {
@@ -77,6 +78,7 @@ impl RestoreOptions {
             forced_first_action: None,
             game_state_edits: None,
             external_choosers: false,
+            mana_payment: None,
         }
     }
 }
@@ -188,6 +190,13 @@ impl GameSnapshot {
         let mut env = self.live_env();
         if options.external_choosers {
             env = env.with_player_policies([PlayerPolicy::Agent; 2]);
+        }
+        if let (Some(mana_payment), Some(game)) = (options.mana_payment, env.game.as_mut()) {
+            // Keep the published root offers. Only subsequent ticks use the new payment mode.
+            game.mana_payment = mana_payment;
+            game.clear_staged_announced_actions();
+            // Scalar provenance replays the live setup's payment mode.
+            env.forget_provenance();
         }
         if let Some(edits) = edits {
             env.apply_intervention(Intervention::GameStateEdits { edits })?;
@@ -316,8 +325,9 @@ impl GameSnapshot {
         self.digest.get_or_init(|| {
             state_digest(
                 &self.state,
+                default_content_pack(),
                 self.action_space(),
-                &self.pending_choice,
+                self.pending_choice.as_ref(),
                 self.skip_trivial,
                 self.skipped,
             )
@@ -386,26 +396,10 @@ impl SnapshotMetadata {
     }
 }
 
-pub(super) fn state_digest(
-    state: &GameState,
-    actions: Option<&ActionSpace>,
-    pending: &Option<PendingChoice>,
-    skip_trivial: bool,
-    skipped: usize,
-) -> String {
-    let surface = (
-        state.deterministic_hash_value(),
-        actions,
-        pending,
-        skip_trivial,
-        skipped,
-    );
-    let canonical = serde_json::to_vec(&surface).expect("semantic differential surface serializes");
-    blake3::hash(&canonical).to_hex().to_string()
-}
-
 #[cfg(test)]
 mod resolving_ability_tests;
+#[cfg(test)]
+mod rollout_mana_tests;
 
 #[cfg(test)]
 mod tests {

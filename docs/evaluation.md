@@ -319,11 +319,11 @@ A caller can supply its own cache to run the entire wave on a chosen device.
 Every maintained evaluation callback runs through `play_deals` (which delegates
 to `manabot.eval.vector.play_pairings` over one `RecordedVectorEnv` per worker).
 `admit_pairing` admits any pair of `(CheckpointPlayer | Code, CheckpointPlayer | Code)`
-— checkpoints (including `local_update` search and `blank_decision_memory` flat
-in `Player.config`) and code anchors (`heuristic` with `version="native-v4"`,
-`scripted_greedy`, `random`), with no `PlayerRegistration` blob in
-`Player.config`. Code-only matches build their seats without initializing a
-device.
+— checkpoints (including `local_update` search, `blank_decision_memory`, and
+per-seat `mana_payment` overrides flat in `Player.config`) and code anchors
+(`heuristic` with `version="native-v4"`, `scripted_greedy`, `random`), with no
+`PlayerRegistration` blob in `Player.config`. Code-only matches build their
+seats without initializing a device.
 
 Each worker runs one vector at a time with a configurable slot ceiling
 (default 64). It sizes each vector from the remaining legs and backfills
@@ -347,7 +347,19 @@ cleanly (a failed load is never held). A deal encodes at the larger row budget f
 limit across its seated checkpoints. For example, a 512-fact control plays a
 2,048-fact candidate at 2,048. Deals can share a vector when their resulting
 layout, action overflow and decision-memory capture settings match. Each seat
-keeps its own mana settings. [Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
+keeps its trained mana settings by default. To compare live payment modes,
+seat the same checkpoint twice with different `CheckpointPlayer.config`
+values. Etude keys the participants by checkpoint bytes and config. Each
+replay records the payment mode of each seat.
+
+```python
+from etude.eval.records import CheckpointPlayer
+
+auto_seat = CheckpointPlayer(checkpoint=u1868_ref, config={"mana_payment": "auto"})
+manual_seat = CheckpointPlayer(checkpoint=u1868_ref, config={"mana_payment": "manual"})
+```
+
+[Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
 
 When a leg finishes, the slot writes one `LegContext`
 (`manabot.sim.card_evidence.LegContext`) to `record.context["evaluation"]` and
@@ -730,10 +742,13 @@ runner. The shared internal harness lives in
 [`manabot/eval/search_benchmark.py`](../manabot/eval/search_benchmark.py) (off
 the published API, no `__all__`, and no backend/Torch/MLX imports);
 [`experiments/search_ladder.py`](../experiments/search_ladder.py) holds the
-pinned deployments, deal panels, CLI, and standing leaderboard schedule, and
+pinned deployments, deal panels, CLI, and standing leaderboard schedule,
 [`experiments/search_u1868_meta.py`](../experiments/search_u1868_meta.py) runs
 strong-policy meta-parameter sweeps and per-bucket lift attribution across TLA
-and FDN.
+and FDN, and
+[`experiments/search_auto_mana.py`](../experiments/search_auto_mana.py)
+benchmarks rollout-only automatic mana payment on live manual games alongside
+closed-deck live `auto` vs `manual` parity.
 
 ### Writing and seating a chooser
 
@@ -978,6 +993,24 @@ that evidence and the decision seed to replay each β. Its columns measure
 For CPU fixture commands and held-run examples, see the
 [experiment guide](../experiments/README.md#strong-policy-search-meta-sweep-and-attribution).
 
+### Rollout-only automatic mana payment
+
+The `flat_mirror` benchmark chooser defaults to
+`rollout_mana_payment="auto"` and `gate="no_mana_payment"`. The policy
+samples a root action at committed payment prompts, including tapping,
+waterbending, upfront mana, spending, and choosing a mana output during
+payment. Optional costs such as Ward and Kicker remain searchable. After a
+rollout chooses to pay, the automatic payer completes the payment.
+
+Set `SearchArm.params["rollout_mana_payment"]` to `"manual"` to force
+manual payment on both rollout seats, or to `None` to inherit the snapshot's
+settings. The live game keeps its own payment modes and root offer order.
+Both rollout modes hold the root's decision memory fixed. In live games,
+automatic payment can shorten the history of a policy trained to include
+its own decisions.
+
+[Benchmark commands and deal panels](../experiments/README.md#automatic-mana-payment-in-search-rollouts-and-live-evals) · [Measured strength and rollout cost](../experiments/reports/search_auto_mana.md)
+
 ### Contract, calibration, and deal panels
 
 - **Chooser boundary and determinism.** `DecisionContext` exposes the resident
@@ -999,11 +1032,14 @@ For CPU fixture commands and held-run examples, see the
 - **Built-in choosers and strength anchors.** `BUILT_IN_CHOOSERS` provides
   `raw` (samples the base policy prior, or picks `argmax(prior)` when
   `params={"greedy": True}`), `flat_mirror` (extracted incumbent from
-  `flat_choice`: optional decision-bucket `params={"gate": ...}` defaulting to
-  `"all"`, 1% root probability gate, skip choice, shared world prefix, signed
-  outcomes, either total rollouts via `budget` or per-offer world count via
-  `params={"worlds": ...}` — mutually exclusive — and mirror update defaulting
-  to `beta = 0.02`, overridable via `params={"beta": ...}`), and `mirror_tree`
+  `flat_choice`: decision-bucket `params={"gate": ...}` defaulting to
+  `"no_mana_payment"`, rollout payment override
+  `params={"rollout_mana_payment": "auto" | "manual" | None}` defaulting to
+  `"auto"`, 1% root probability gate, skip choice, shared
+  world prefix, signed outcomes, either total rollouts via `budget` or per-offer
+  world count via `params={"worlds": ...}` — mutually exclusive — and mirror
+  update defaulting to `beta = 0.02`, overridable via `params={"beta": ...}`),
+  and `mirror_tree`
   ([`manabot/sim/search/mirror_tree.py`](../manabot/sim/search/mirror_tree.py),
   defaulting to `beta = 0.02`, which expands every root sibling per world even
   past its nominal Command budget). When `params["gate"]` is not `"all"`,
@@ -1735,10 +1771,12 @@ and its refuting action line.
   `attempt >= max_attempts`). Trap, cook, and distinguishability reasons
   include the deal seed and native action line (and the relevant villain hand
   on `playing_around`). Each position's digest hashes its canonical position
-  file with the per-definition digests of only the definitions referenced by
-  that position (so adding unrelated cards leaves `admitted.json` and the suite
-  identity unchanged, while editing a referenced card invalidates only the
-  affected positions); `villain_hidden_cards` is omitted when unset. The proof
+  file with `managym.definitions_digest` over only the definitions referenced
+  by that position — both decks, setup token keys, and cards/attackers named in
+  `prelude`, `win`, `allow_prefixes`, and `traps` (so adding unrelated cards
+  leaves `admitted.json` and the suite identity unchanged, editing a referenced
+  card invalidates only the affected positions, and an unknown card or token
+  reference raises `ValueError`); `villain_hidden_cards` is omitted when unset. The proof
   quantifies over all legal villain replies, but the recorded ladder and the
   scoring villain's fallback use the native heuristic, so a heuristic change
   calls for re-running `validate --admit`.

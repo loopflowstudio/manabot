@@ -1,6 +1,4 @@
-//! Serialize a receipt with catalog keys wherever its typed records name a definition.
-//! The ordinary serializers for observations, recordings, and checkpoints still emit
-//! their original numeric representation.
+//! Serialize canonical state and receipts with stable keys for typed card references.
 
 use std::{cell::RefCell, collections::BTreeSet};
 

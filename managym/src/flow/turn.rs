@@ -476,6 +476,12 @@ pub struct TurnState {
     )]
     pub entered_this_turn: EcoVec<(ObjectId, PlayerId)>,
 
+    /// Graveyard objects their owner discarded this turn (a subset of
+    /// `graveyard_arrivals`), for "if you discarded it this turn" (CR 702.187a).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub discarded_this_turn: Vec<ObjectId>,
+
     /// Positive damage one permanent dealt another this turn; combat damage
     /// to players is `combat_hit_sources`.
     #[serde(skip_serializing_if = "DamageHistory::is_empty")]
@@ -771,6 +777,7 @@ impl TurnState {
             combat_hit_sources: Vec::new(),
             history: Default::default(),
             graveyard_arrivals: Vec::new(),
+            discarded_this_turn: Vec::new(),
             entered_this_turn: EcoVec::new(),
             ability_resolutions_this_turn: BTreeMap::new(),
             ability_triggers_this_turn: BTreeMap::new(),
@@ -792,6 +799,10 @@ impl TurnState {
 
     pub fn record_graveyard_arrival(&mut self, object: ObjectId, from_battlefield: bool) {
         self.graveyard_arrivals.push((object, from_battlefield));
+    }
+
+    pub fn discarded_into_graveyard(&self, object: ObjectId) -> bool {
+        self.discarded_this_turn.contains(&object)
     }
 
     pub fn in_graveyard_this_turn(&self, object: ObjectId) -> bool {
@@ -987,6 +998,7 @@ impl TurnState {
         self.counters_put_this_turn.clear();
         let history = std::mem::take(&mut self.history);
         self.graveyard_arrivals.clear();
+        self.discarded_this_turn.clear();
         self.entered_this_turn.clear();
         let active_player = self.active_player;
         let casts = self.casts_mut();
