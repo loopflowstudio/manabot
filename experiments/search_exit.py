@@ -441,7 +441,7 @@ def training_jobs(
         )
         jobs.append(
             TrainingJob(
-                name="throughput-opt2" if probe else f"{group}-{arm}",
+                name="throughput-opt" if probe else f"{group}-{arm}",
                 train=run_probe if probe else train,
                 config=smoke if fixture else Config(arm=arm, cohort=group),
                 smoke=smoke if fixture else None,
