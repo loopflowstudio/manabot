@@ -4085,11 +4085,7 @@ fn colossus_of_the_blood_age() -> CardDefinition {
             text_box: "When this creature enters, it deals 3 damage to each opponent and you gain 3 life.\nWhen this creature dies, discard any number of cards, then draw that many cards plus one.".into(),
             abilities: vec![
                 Ability::enters(vec![
-                    Effect::DealDamageToPlayer {
-                        by: None,
-                        player: PlayerSelector::EachOpponent,
-                        amount: 3.into(),
-                    },
+                    Effect::deal_damage(3, ObjectSelector::Players(PlayerSelector::EachOpponent)),
                     Effect::gain_life(3),
                 ]),
                 Ability::Triggered {
@@ -5109,11 +5105,7 @@ fn heated_argument() -> CardDefinition {
                         predicate: CardPredicate::default(),
                         count: 1,
                     },
-                    if_paid: vec![Effect::DealDamageToPlayer {
-                        by: None,
-                        player: PlayerSelector::TargetController,
-                        amount: 2.into(),
-                    }],
+                    if_paid: vec![Effect::deal_damage(2, ObjectSelector::Players(PlayerSelector::TargetController))],
                     if_declined: vec![],
                 },
             ],
