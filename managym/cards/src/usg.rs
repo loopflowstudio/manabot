@@ -13,6 +13,7 @@ use managym_state::{
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
+        annul(),
         blanchwood_armor(),
         confiscate(),
         duress(),
@@ -182,6 +183,28 @@ fn telepathy() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             statics: vec![StaticAbility::OpponentsRevealHands],
             text_box: "Your opponents play with their hands revealed.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn annul() -> CardDefinition {
+    CardDefinition {
+        key: "usg.annul",
+        scryfall_id: "3f8c73ff-be92-41ca-93a7-76f9823adb38",
+        printed: PrintedCharacteristics {
+            name: "Annul".into(),
+            types: CardTypes::new([CardType::Instant]),
+            mana_cost: Some(ManaCost::parse("{U}")),
+            spell_effects: vec![Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::spell_matching(CardPredicate {
+                    card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+                    ..Default::default()
+                })),
+                exile_if: None,
+            }],
+            text_box: "Counter target artifact or enchantment spell.".into(),
             ..Default::default()
         },
         ..Default::default()

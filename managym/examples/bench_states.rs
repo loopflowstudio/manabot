@@ -3138,6 +3138,12 @@ fn run(
             .stack_objects
             .max(obs.stack_objects.len() + 1);
     }
+    if recipe.state == "eoe-second" {
+        // Each Monitor produces two Drones before Zenith counters the creatures.
+        // Each countered creature can put a Terrasymbiosis trigger on the stack.
+        config.layout.limits.stack_objects =
+            config.layout.limits.stack_objects.max(3 * recipe.size + 5);
+    }
     if recipe.state == "storm-copies" {
         // The final retarget leaves N earlier casts, the triggering spell and N copies.
         config.layout.limits.stack_objects =

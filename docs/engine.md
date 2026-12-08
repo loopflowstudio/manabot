@@ -1828,6 +1828,7 @@ previously learned successor row. [Token renames](../managym/src/cards/token_ren
 | `AttachedTo { attachment, host, predicate }` | At least one selected attachment is attached to a permanent matching both `host` and `predicate`. Use `attached_matches(predicate)` when the source itself is the attachment. |
 | `Compare` over `EffectValue::TurnHistory` | Use `this_turn_at_least` or `turn_history_at_least` for player totals such as `NoncombatDamageTaken`. `SourceDealtCombatDamage` tracks the source's battlefield incarnation. `DealtCombatDamageBy` filters this turn's combat hits by their source at the time of damage. |
 | `PermanentEnteredThisTurn(predicate)` | The land-only predicate checks whether a permanent entered as a land. Other predicates use its current characteristics or its last known information after departure. |
+| `PermanentLeftThisTurn` and `WarpedThisTurn` | For Void, use `AnyPlayer` on both reads and require a nonland departure or a committed Warp cast. Use last battlefield characteristics for the departure. Phasing doesn't count, and countering a warped spell doesn't undo the cast. Use an intervening condition on end-step triggers a price-lock condition on cost reductions, and a resolution condition on spell effects. |
 | `AttackedThisTurn(predicate)` | Checks whether you declared a matching attacker this turn. Use `attacked_this_turn()` for unrestricted raid. |
 | `TargetMatches { whose, another, predicate }` | Checks the primary permanent target using its last known information after departure. `another` excludes the exact source object (CR 400.7). Use `target_matches(predicate)` or `target_controlled_by(who)` for a single restriction. |
 
@@ -2241,6 +2242,13 @@ Effect::GrantPlay {
   `PayLifeManaValue` (Inside Information) charges life equal to the face's
   mana value and no mana, so X is zero; additional costs and taxes such as
   Thalia's still apply. Observations mark such a grant `pay_life`.
+  Warp uses a separate alternative-cost choice with the ordinary timing rules.
+  Timeline Culler adds a life payment to its Warp price and opens that route
+  from its graveyard. Tannuk supplies a hand-only choice, which can coexist
+  with a card's own Warp price.
+  A paid Warp cast schedules exile for the exact permanent it becomes. If that
+  trigger exiles the permanent, the card's owner can cast that exile appearance
+  on a later turn. The exile permission does not itself set an alternative cost.
 - **Overlapping permissions.** For one face, unlimited statics that grant the
   same cost, timing, mana spending and stack departure share an offer. The
   first qualifying static supplies the route. Omnipresence and Omniscience
@@ -2307,6 +2315,13 @@ apply. Use `.into()` to put a modifier in a card's `statics` list. An activated
 ability's own "this ability costs less" text lives in
 `ActivatedAbilityDefinition::cost_modifications`.
 [Cost modification types](../managym/state/src/cost_modification.rs)
+
+Fungal Colossus and All-Fates Scroll both use
+`EffectValue::DistinctPermanentNames` to count distinct, nonempty effective
+English names among matching permanents you control. The total
+cost locks the value before mana abilities can change the battlefield
+(CR 601.2f–g). A resolving draw reads the same value at resolution
+(CR 608.2h). Neither use changes a spell's mana value.
 
 Thalia, the Survivor adds `{1}` to noncreature spells cast by opponents.
 
@@ -3606,8 +3621,10 @@ holder carries the current balance. Each offer gives the proposed payment
 or amount. The next decision shows the new balance.
 Flashback offers carry the selected permission's effective mana cost and
 additional costs. An announced or stacked spell cast with flashback shows
-that it will be exiled on any stack exit. An exile-from-hand payment binds
-each choice to the card its payer can see.
+that it will be exiled on any stack exit. Warp offers carry the Warp keyword
+even when the mana price matches the normal cast. A later cast from Warp
+exile carries the play grant, not the Warp payment keyword. An exile-from-hand
+payment binds each choice to the card its payer can see.
 
 Scene has six edge kinds. Answers bind choices and established context to
 text. Source edges connect a spell copy or ability to its origin. Affects

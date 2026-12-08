@@ -2488,20 +2488,22 @@ impl Game {
                         }
                         // CR 608.3a: the permanent is the object the spell
                         // became by resolving.
-                        if let Some(permanent_id) = self
+                        if let Some(entered) = self
                             .state
                             .zones
                             .successor(object)
-                            .and_then(|entered| self.state.permanent_of(entered))
+                            .filter(|&entered| self.state.permanent_of(entered).is_some())
                         {
+                            if frame
+                                .spent
+                                .was_cast_with(crate::state::permission::PlayKeyword::Warp)
+                            {
+                                self.schedule_warp_exile(entered, frame.controller);
+                            }
                             // A keyword the spell gained from mana spent
                             // on it lasts the turn on the permanent.
                             let gained = frame.spent.keywords_gained();
                             if gained != crate::state::card::Keywords::default() {
-                                let entered = self.state.permanents[permanent_id]
-                                    .as_ref()
-                                    .expect("entered")
-                                    .object;
                                 self.record_continuous(
                                     Some(entered),
                                     None,

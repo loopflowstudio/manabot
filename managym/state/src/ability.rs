@@ -2275,6 +2275,8 @@ pub enum EffectValue {
         who: PlayerSelector,
         colors: Colors,
     },
+    /// Number of nonempty English names among matching permanents you control.
+    DistinctPermanentNames(Box<CardPredicate>),
 }
 
 /// A resolving obligation, distinct from the effects chosen by its outcome.
@@ -6428,6 +6430,7 @@ impl EffectValue {
         use ValueNeeds as Needs;
         match self {
             Self::Fixed(_) | Self::GraveyardsAtLeast { .. } => Needs::default(),
+            Self::DistinctPermanentNames(predicate) => Needs::predicate(predicate),
             Self::Arithmetic { left, right, .. } => left.needs().union(right.needs()),
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }

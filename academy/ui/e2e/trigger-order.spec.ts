@@ -9,8 +9,8 @@ declare global {
   interface Window { __triggerFrame: ExperienceFrame | null }
 }
 
-async function track(page: Page): Promise<void> {
-  await page.addInitScript(() => {
+async function track(page: Page, fixture = 'trigger_order_fixture'): Promise<void> {
+  await page.addInitScript(fixture => {
     window.__triggerFrame = null;
     const Native = window.WebSocket;
     class FixtureSocket extends Native {
@@ -26,7 +26,7 @@ async function track(page: Page): Promise<void> {
         if (typeof data === 'string') {
           const message = JSON.parse(data);
           if (message.type === 'new_game') {
-            message.config = { ...message.config, trigger_order_fixture: true };
+            message.config = { ...message.config, [fixture]: true };
             data = JSON.stringify(message);
           }
         }
@@ -34,7 +34,7 @@ async function track(page: Page): Promise<void> {
       }
     }
     window.WebSocket = FixtureSocket;
-  });
+  }, fixture);
 }
 
 async function choose(page: Page, label: string): Promise<void> {
@@ -84,3 +84,56 @@ for (const first of ['Callous Inspector', 'Bastion of Remembrance']) {
     expect(projection.agent.life).toBe(first === 'Callous Inspector' ? 1 : 0);
   });
 }
+
+test('Warp shows its price, exile gate, and later normal recast', async ({ page }) => {
+  await track(page, 'warp_fixture');
+  await page.goto(SETUP);
+  await page.getByRole('button', { name: 'Start game', exact: true }).click();
+  await expect(page.getByTestId('game')).toHaveAttribute('data-live', 'true');
+  const frame = () => page.evaluate(() => window.__triggerFrame!);
+  async function skip(): Promise<void> {
+    const before = await frame();
+    if (before.offers.some(o => o.label === 'Pass priority')) {
+      await choose(page, 'Pass priority');
+    } else {
+      const confirm = page.getByTestId('primary-action');
+      await expect(confirm).toContainText('No attack');
+      await confirm.click();
+      await expect.poll(async () => (await frame()).revision).toBeGreaterThan(before.revision);
+      await finishBoardNarration(page);
+    }
+  }
+  const options = page.getByTestId('action-option');
+  const casts = options.filter({ hasText: /Cast Bygone Colossus/i });
+  for (let step = 0; step < 20 && !(await frame()).offers.some(o => /with warp/i.test(o.label)); step++) {
+    await skip();
+  }
+  await expect(casts).toHaveCount(2);
+  await expect(casts.filter({ hasText: /with warp/i })).toContainText('3');
+  const warp = (await frame()).offers.find(o => /with warp/i.test(o.label))!;
+  await choose(page, warp.label);
+
+  for (let step = 0; step < 20 && !(await frame()).projection.agent.exile.some(c => c.name === 'Bygone Colossus'); step++) {
+    await skip();
+  }
+  const exiled = (await frame()).projection.agent.exile.find(c => c.name === 'Bygone Colossus');
+  const exileTurn = (await frame()).projection.turn.turn_number;
+  expect(exiled?.cast_permission?.after_turn).toBe(exileTurn);
+  await page.getByRole('button', { name: /Exile: 1. Show cards/i }).click();
+  const exile = page.getByRole('dialog', { name: 'Your exile' });
+  await exile.getByRole('button', { name: 'Bygone Colossus' }).hover();
+  await expect(page.getByTestId('inspect-card').filter({ visible: true })).toContainText(
+    `only after turn ${exileTurn}`,
+  );
+  await exile.getByRole('button', { name: 'Close' }).click();
+  await expect(casts).toHaveCount(0);
+
+  for (let step = 0; step < 20 && !(await frame()).offers.some(o => /Cast Bygone Colossus/i.test(o.label)); step++) {
+    await skip();
+  }
+  await expect(casts).toHaveCount(1);
+  await expect(casts.first()).not.toContainText(/with warp/i);
+  await choose(page, 'Cast Bygone Colossus');
+  await expect(page.getByRole('group', { name: 'Your creatures' })
+    .getByRole('button', { name: /^Bygone Colossus 9\/9/ })).toBeVisible();
+});
