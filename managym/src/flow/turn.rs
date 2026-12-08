@@ -861,7 +861,8 @@ impl TurnState {
     /// unrestricted extra combat needs no new scheduling state to display.
     pub fn public_schedule(&self) -> crate::experience::ScheduleView {
         use crate::experience::{CombatView, ScheduleView};
-        let combat = |attackers: Option<&CardPredicate>| CombatView {
+        let combat = |attackers: Option<&CardPredicate>, followed_by_main: bool| CombatView {
+            followed_by_main,
             player_index: self.active_player.0 as u32,
             attackers: attackers.map(|predicate| {
                 crate::agent::ability_description::predicate_description(predicate, "creatures")
@@ -876,12 +877,12 @@ impl TurnState {
                 .collect(),
             resume_with: self.resume_with.map(|player| player.0 as u32),
             current_combat: (self.current_phase_kind() == PhaseKind::Combat)
-                .then(|| combat(self.combat_attackers.as_deref())),
+                .then(|| combat(self.combat_attackers.as_deref(), self.combat_followed_by_main)),
             additional_combats: self
                 .additional_combats
                 .iter()
                 .rev()
-                .map(|pending| combat(pending.attackers.as_ref()))
+                .map(|pending| combat(pending.attackers.as_ref(), pending.followed_by_main))
                 .collect(),
             additional_end_steps: self.additional_end_steps,
         }
@@ -1290,6 +1291,19 @@ mod schedule_tests {
             ]
         );
         assert!(turn.extra_main_resume.is_none() && !turn.combat_followed_by_main);
+    }
+
+    #[test]
+    fn public_schedule_shows_the_extra_main_after_combat() {
+        let mut turn = TurnState::new(PlayerId(0));
+        turn.additional_combats.push(AdditionalCombat { attackers: None, followed_by_main: true });
+        assert!(turn.public_schedule().additional_combats[0].followed_by_main);
+        turn.additional_combats.clear();
+        turn.combat_followed_by_main = true;
+        while turn.current_phase_kind() != PhaseKind::Combat {
+            turn.advance_step();
+        }
+        assert!(turn.public_schedule().current_combat.unwrap().followed_by_main);
     }
 
     fn finish_turn(turn: &mut TurnState) {

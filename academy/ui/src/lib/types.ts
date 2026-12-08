@@ -429,6 +429,8 @@ export interface CombatView {
   player_index: number;
   /** Absent means no additional attacker restriction; legal offers still govern. */
   attackers?: string;
+  /** An additional main phase follows this combat. */
+  followed_by_main?: boolean;
 }
 
 export interface ScheduleView {

@@ -557,6 +557,10 @@
             "null"
           ]
         },
+        "followed_by_main": {
+          "description": "An additional main phase follows this combat phase.",
+          "type": "boolean"
+        },
         "player_index": {
           "type": "integer",
           "format": "uint32",
