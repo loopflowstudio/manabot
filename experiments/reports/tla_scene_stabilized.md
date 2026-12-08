@@ -10,6 +10,51 @@ study caps hosted training, parity, and scoring at USD 35. One training seed
 leaves seed variance unmeasured, and shared GPU contention can affect elapsed
 training time.
 
+## Probe at update 200
+
+All four corrected runs saved u200 on the same RTX PRO 6000. The
+u176–u200 window had zero rejected optimizer steps and zero nonfinite
+counts in each arm. The norms and critic shares below come from one
+optimizer step per arm. Loss and PPO clip fraction are means across 25
+updates, and active time is the median of collection plus learning time.
+
+| Arm | Pre-clip gradient norm | Critic share of squared norm | Estimated clipped program norm | PPO clip fraction | Value loss | Active s/update |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| w256 init | 1.251 | 15.0% | 0.0280 | 8.68% | 0.06777 | 16.66 |
+| w256 separate clip | 0.989 | 20.5% | 0.0321 | 6.24% | 0.05375 | 16.63 |
+| w256 SwiGLU | 1.105 | 31.1% | 0.0305 | 9.66% | 0.07361 | 19.26 |
+| w384 SwiGLU | 0.946 | 62.2% | 0.0313 | 7.22% | 0.05017 | 22.92 |
+
+The screen uses LayerNorm/ReLU, global clipping, and the standing learning
+rate at both widths. The init arm missed the 0.3–0.6 gradient norm target.
+Its program encoder norm before clipping rose from 0.111 to 0.131 compared
+with the historical MTG-785 u200 anchor, and the PPO clip fraction reached
+8.68%. The historical comparison combines different revisions and uses one
+optimizer sample per run.
+
+The init critic took 15% of the squared pre-clip norm at u200, below the
+25% threshold for carrying separate clipping forward. The separate clip
+reduced value loss at u200 and lowered the PPO clip fraction in both the
+u126–u150 and u176–u200 windows. The w256 SwiGLU arm had higher value loss
+in both windows and took 19.26 versus 16.66 active seconds per update in the
+final window. In the earlier window, with all four jobs still training,
+the corresponding times were 13.50 and 13.67 seconds. The w384 SwiGLU arm
+had lower value loss than w256 SwiGLU in both windows, so the screen keeps
+the standing learning rate at w384.
+
+After the probe rental closed on December 8 UTC, the study had committed
+USD 3.49. Etude re-quoted the selected six-arm screen at USD 23.40 for a
+single 8.70-hour RTX PRO 6000 rental and placed the six jobs together on
+`rp-pro6000-s8-bcb2aa94fa86`.
+[Screen anchor run](https://server.etude.gg/runs/9035dbf000ed4fb591f59121b863fb89)
+
+The two 32-deal probe tournaments
+quoted together at USD 2.50 on L40S. Their scores are pending. The local
+native extension predates the card changes in the scoring checkout, and
+the tournament records the digest of that extension's card catalog.
+
+## Hosted runs
+
 Parity and both training cohorts use the RTX PRO 6000. On December 7,
 2026, the live offer omitted GPU memory, so Etude priced training as
 exclusive rentals. Setting the supply's usable GPU memory to 80 GiB let
@@ -82,6 +127,9 @@ commands. Add `doppler run -p loopflow -c prd --` as the innermost wrapper
 for credentials to the hosted rental's delivery account. Keep at most six
 training processes on a 64 GiB host and use one host for each matched cohort.
 Let `--rent` select the delivery store.
+
+Use a Managym extension built from the scoring checkout when quoting and
+launching tournaments. The extension supplies the recorded card catalog digest.
 
 ```sh
 uv run --no-sync etude launch experiments/tla_scene_stabilized.py --revision COMMIT \
