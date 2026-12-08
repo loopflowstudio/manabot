@@ -3337,3 +3337,18 @@ fn mona_lisa_mana_ability_does_not_use_the_stack() {
     assert!(s.game().state.stack_objects.is_empty());
     assert_eq!(s.game().state.players[0].mana_pool.total(), before + 1);
 }
+
+/// Groundchuck & Dirtbag's extra mana is a mana ability: it adds {G} at once,
+/// with nothing on the stack.
+#[test]
+fn groundchuck_extra_mana_does_not_use_the_stack() {
+    let mut s = five_color_setup(&["Groundchuck & Dirtbag", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Groundchuck & Dirtbag");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let before = s.game().state.players[0].mana_pool.total();
+    tap_for_mana(&mut s, forest);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.game().state.players[0].mana_pool.total(), before + 2);
+}
