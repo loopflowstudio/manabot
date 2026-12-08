@@ -7138,6 +7138,39 @@ fn madame_web_casts_only_spider_and_noncreature_spells_from_the_top() {
     }
 }
 
+/// Looking at the top card is private to its controller, and a new top card
+/// exposed while casting stays unseen until the cast finishes (CR 401.5).
+#[test]
+fn madame_web_top_card_is_private_and_a_newly_exposed_one_waits_for_the_cast() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::library_top,
+        play::cast_card,
+    };
+    use managym::{agent::observation::Observation, state::game_object::ObjectId};
+    let mut s = five_color_unfunded_setup(&["Madame Web, Clairvoyant", "Shock", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Madame Web, Clairvoyant");
+    let [shock, next] = pin_top(&mut s, &["Shock", "Gray Ogre"]).try_into().unwrap();
+    let sees = |s: &crate::support::game::Scenario, viewer, card: ObjectId| {
+        let obs = Observation::for_player(s.game(), PlayerId(viewer));
+        obs.agent_cards
+            .iter()
+            .chain(&obs.opponent_cards)
+            .any(|o| o.zone == ZoneType::Library && o.id == s.game().state[card].id.0 as i32)
+    };
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(sees(&s, 0, shock), "the controller looks without priority");
+    assert!(!sees(&s, 1, shock), "the opponent never sees it");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, shock);
+    assert_eq!(library_top(&s, 0), next);
+    assert!(!sees(&s, 0, next), "unseen while the cast is announced");
+    assert!(!sees(&s, 1, next));
+    assert!(s.choose_target(managym::state::game_object::Target::Player(PlayerId(1))));
+    assert!(sees(&s, 0, next), "the cast finishing unlocks the look");
+    assert!(!sees(&s, 1, next));
+}
+
 /// Lady Octopus gains an ingenuity counter for each of the first two draws
 /// each turn, and taps to cast an artifact from hand free only while its mana
 /// value does not exceed those counters.
@@ -8457,6 +8490,48 @@ fn interdimensional_web_watch_mana_casts_a_spell_exiled_by_another_effect() {
 /// A spell cast through Gwenom's "rather than pay its mana cost" cannot also
 /// use web-slinging (CR 118.9a, ruling 42c0f5121b0d): the life payment is the
 /// only cost and the tapped creature stays on the battlefield.
+/// Gwenom's top card is private to its controller, and the card exposed by
+/// casting the top one stays unseen until the cast finishes (CR 401.5).
+#[test]
+fn gwenom_top_card_is_private_and_a_newly_exposed_one_waits_for_the_cast() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, pin_library_top},
+        inspect::{library_top, now},
+        play::{attack_with_group, cast_card, settle},
+    };
+    use managym::{
+        agent::observation::Observation,
+        flow::turn::StepKind,
+        state::game_object::{ObjectId, Target},
+    };
+    let mut s = five_color_unfunded_setup(&["Gwenom, Remorseless", "Shock", "Gray Ogre"]);
+    let gwenom = s.force_permanent_on_battlefield(0, "Gwenom, Remorseless");
+    let [shock, next] = pin_library_top(&mut s, 0, &["Shock", "Gray Ogre"])
+        .try_into()
+        .unwrap();
+    let sees = |s: &crate::support::game::Scenario, viewer, card: ObjectId| {
+        let obs = Observation::for_player(s.game(), PlayerId(viewer));
+        obs.agent_cards
+            .iter()
+            .chain(&obs.opponent_cards)
+            .any(|o| o.zone == ZoneType::Library && o.id == s.game().state[card].id.0 as i32)
+    };
+    clear_summoning_sickness(&mut s, gwenom);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[gwenom]);
+    settle(&mut s);
+    assert!(sees(&s, 0, shock), "the controller looks without priority");
+    assert!(!sees(&s, 1, shock), "the opponent never sees it");
+    let shock = now(&s, shock);
+    cast_card(&mut s, shock);
+    assert_eq!(library_top(&s, 0), next);
+    assert!(!sees(&s, 0, next), "unseen while the cast is announced");
+    assert!(!sees(&s, 1, next));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(sees(&s, 0, next), "the cast finishing unlocks the look");
+    assert!(!sees(&s, 1, next));
+}
+
 #[test]
 fn gwenom_cast_from_the_top_cannot_also_web_sling() {
     use crate::support::{
