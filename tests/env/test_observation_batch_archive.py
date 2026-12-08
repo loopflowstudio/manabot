@@ -304,14 +304,6 @@ def test_archive_reads_historical_v11_rows(
     header = json.loads(batch.to_bytes().split(b"\n", 1)[0])
     # Use the historical shape identity independently of the current encoder.
     header["schema"] = schema
-    # Every writer in this list predates the player speed column.
-    suffixes = {
-        **suffixes,
-        **{
-            key: (*suffixes.get(key, ()), "speed")
-            for key in ("agent_player", "opponent_player")
-        },
-    }
     payload = bytearray()
     expected = batch.tables()
     for key, (seat_axis, offsets, values) in sorted(expected.items()):

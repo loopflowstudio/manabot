@@ -125,13 +125,6 @@ fn earlier_archive_layout(
 ) -> PyResult<ObservationLayout> {
     // The newest writers appended the plays-outside-hand turn column.
     let mut layout = layout.clone();
-    // The newest writers appended the player speed column.
-    for key in ["agent_player", "opponent_player"] {
-        truncate_columns(&mut layout, key, player::SPEED)?;
-    }
-    if writer_schema == schema(&layout) {
-        return Ok(layout);
-    }
     truncate_columns(
         &mut layout,
         "player_turn_state",

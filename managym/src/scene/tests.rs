@@ -3599,3 +3599,43 @@ fn riot_entry_choice_projects_counter_and_haste_offers() {
     assert_eq!(operands.len(), 2, "counter and haste: {operands:?}");
     assert_ne!(operands[0], operands[1], "each riot offer names its choice");
 }
+
+/// CR 702.179d: the speed trigger has no source object, so its stack node has
+/// no definition and no Source edge, and a fork projects the same scene.
+#[test]
+fn scene_projects_the_source_less_speed_trigger_stack_node() {
+    let (active, opponent) = (PlayerId(0), PlayerId(1));
+    let mut game = priority_fixture(&["Gray Ogre"]);
+    game.set_player_speed(active, 1);
+    game.change_life(opponent, -1);
+    game.process_game_events();
+    let _ = game.flush_triggers();
+    assert_eq!(game.state.stack_objects.len(), 1);
+    game.refresh_priority_actions(active);
+    let fork = game.clone();
+    let scene = project(&game).unwrap().admit().unwrap();
+    let nodes: Vec<_> = scene
+        .nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, node)| {
+            matches!(&node.data, NodeData::Effect(effect) if effect.stack_depth == 1)
+        })
+        .collect();
+    let [(index, node)] = nodes[..] else {
+        panic!("one stack ability node");
+    };
+    assert_eq!(node.definition, None);
+    assert!(!node.programs.is_empty(), "the ChangeSpeed program is shown");
+    assert!(scene
+        .edges
+        .iter()
+        .all(|link| !(link.source == index && link.kind == EdgeKind::Source.word())));
+    let forked = project(&fork).unwrap().admit().unwrap();
+    assert_eq!(format!("{scene:?}"), format!("{forked:?}"));
+    let (mut game, mut fork) = (game, fork);
+    game.resolve_top_of_stack();
+    fork.resolve_top_of_stack();
+    assert_eq!(game.state.players[active.0].speed, 2);
+    assert_eq!(fork.state.players[active.0].speed, 2);
+}

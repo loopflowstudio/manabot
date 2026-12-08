@@ -287,7 +287,7 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
             "enduring_story",
             Seen::Player(player::ENDURING_STORY, player::ENDURING_STORY + 1),
         ),
-        ("speed", Seen::Player(player::SPEED, player::SPEED + 1)),
+        ("speed", Seen::Via("Observation, Experience, Scene, text, and Academy (v11 frozen)")),
         ("counters", Seen::Fact(FactKind::Counter)),
         (
             "mana_pool",
@@ -3492,7 +3492,6 @@ fn player_life_and_mana_move_their_named_columns() {
             "life" => player.life = 7,
             "mana_pool" => player.mana_pool = Mana::parse("R").into(),
             "enduring_story" => player.enduring_story = true,
-            "speed" => player.speed = 3,
             other => panic!("no directed mutation for {other}"),
         }
         let (_, after) = observe(&game, 0);
@@ -4268,7 +4267,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         hexproof => [column(Player, player::HEXPROOF)],
         no_maximum_hand_size => [column(Player, player::NO_MAXIMUM_HAND_SIZE)],
         enduring_story => [column(Player, player::ENDURING_STORY)],
-        speed => [column(Player, player::SPEED)],
+        speed => [Encoded::Excluded("v11 policy inputs are frozen")],
         effects => [Rows("shared-effect rows, ContinuousEffectData below")],
         turn_history => [Rows("turn history below")],
         noncombat_damage_taken_last_turn => [column(PlayerTurnState, turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN)],

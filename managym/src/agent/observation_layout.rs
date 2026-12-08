@@ -265,7 +265,6 @@ columns! { player {
     77: IS_NIGHT => ("is_night", ValueLayout::FLAG),
     78: ENDURING_STORY => ("enduring_story", ValueLayout::FLAG),
     79: ADDITIONAL_END_STEPS => ("additional_end_steps", ValueLayout::COUNT),
-    80: SPEED => ("speed", ValueLayout::COUNT),
 } }
 
 // One turn-state row per seat, viewer first.
