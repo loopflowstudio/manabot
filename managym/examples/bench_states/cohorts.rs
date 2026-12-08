@@ -16,4 +16,5 @@ cohorts! {
     tmt => "tmt.rs",
     spm => "spm.rs",
     spm_final => "spm_final.rs",
+    dft => "dft.rs",
 }

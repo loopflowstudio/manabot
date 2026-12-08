@@ -2367,9 +2367,12 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             for _ in 0..(4 * recipe.size + 32) {
                 let game = triggers.fixture_game_mut();
                 if game.state.priority.consecutive_passes == 1
-                    && game.state.stack_objects.last().is_some_and(|top| {
-                        game.state[top.source_object()].name == "Hallowed Haunting"
-                    })
+                    && game
+                        .state
+                        .stack_objects
+                        .last()
+                        .and_then(|top| top.source_object())
+                        .is_some_and(|id| game.state[id].name == "Hallowed Haunting")
                     && triggers.action_space_kind() == Some(ActionSpaceKind::Priority)
                 {
                     result.push(("resolution".into(), triggers));
@@ -3180,6 +3183,7 @@ fn run(
         }
         if (layer == "step:damage" && checkpoint != "damage")
             || (layer == "step:resolve"
+                && !(recipe.state.starts_with("dft-") && checkpoint.starts_with("resolution-"))
                 && !matches!(
                     checkpoint,
                     "resolution"
@@ -3206,6 +3210,9 @@ fn run(
             ) => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::ChooseTarget { .. })),
+            ("dft-speed-board", "last-engine-entry", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::SelectCard { .. })),
             ("hawkeye-payment", "choose-x", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::ChooseMode { mode: 3, .. })),
