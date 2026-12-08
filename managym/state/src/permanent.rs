@@ -103,6 +103,8 @@ pub enum CounterKind {
     Invasion,
     /// No rules meaning of its own; Ultima's effects last while a land has one.
     Blight,
+    /// No rules meaning of its own; Peter Parker's Camera counts and removes it.
+    Film,
     /// CR 122.1b keyword counter.
     Hexproof,
 }
@@ -159,6 +161,7 @@ impl CounterKind {
             CounterKind::Shield => "shield",
             CounterKind::Invasion => "invasion",
             CounterKind::Blight => "blight",
+            CounterKind::Film => "film",
             CounterKind::Hexproof => "hexproof",
         }
     }
@@ -197,7 +200,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 49] = [
+    pub const ALL: [CounterKind; 50] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -246,6 +249,7 @@ impl CounterKind {
         CounterKind::Shield,
         CounterKind::Invasion,
         CounterKind::Blight,
+        CounterKind::Film,
         CounterKind::Hexproof,
     ];
 }
@@ -261,6 +265,11 @@ pub struct Counters(SmallVec<[(CounterKind, i32); 2]>);
 impl Counters {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+
+    /// Every counter on the object, of whatever kind (CR 122.1).
+    pub fn total(&self) -> i32 {
+        self.0.iter().map(|(_, count)| *count).sum()
     }
 
     pub fn get(&self, kind: CounterKind) -> i32 {

@@ -6792,7 +6792,7 @@ fn cruel_witness() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 intervening_if: None,
-                program: vec![Effect::Surveil { count: 1 }].into(),
+                program: vec![Effect::surveil(1)].into(),
             }],
             ..creature(
                 "Cruel Witness",

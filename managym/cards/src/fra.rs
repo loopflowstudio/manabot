@@ -747,7 +747,7 @@ fn semester_foreseer() -> CardDefinition {
             subtypes: vec!["Human".into(), "Wizard".into()],
             power: Some(3),
             toughness: Some(4),
-            abilities: vec![Ability::enters(vec![Effect::Surveil { count: 1 }])],
+            abilities: vec![Ability::enters(vec![Effect::surveil(1)])],
             ..enters_prepared(peer_review())
         },
         ..Default::default()
@@ -869,10 +869,7 @@ fn peer_review() -> PrintedCharacteristics {
         types: CardTypes::new([CardType::Sorcery]),
         text_box: "Create a 2/2 colorless Wizard Soldier creature token named Cadet. Surveil 1."
             .into(),
-        spell_effects: vec![
-            Effect::create_tokens("token.cadet", 1),
-            Effect::Surveil { count: 1 },
-        ],
+        spell_effects: vec![Effect::create_tokens("token.cadet", 1), Effect::surveil(1)],
         ..Default::default()
     }
 }
@@ -990,7 +987,7 @@ fn diviner_of_victory() -> CardDefinition {
                             ..CardPredicate::creature()
                         }),
                     )),
-                    Effect::Surveil { count: 1 },
+                    Effect::surveil(1),
                 ],
                 ..Default::default()
             })
@@ -1867,7 +1864,7 @@ fn way_of_the_healer() -> CardDefinition {
                 -2,
                 vec![
                     Effect::create_tokens("token.cadet", 1),
-                    Effect::Surveil { count: 1 },
+                    Effect::surveil(1),
                 ],
             ),
         )],
@@ -2562,7 +2559,7 @@ fn your_fate_ends_here() -> CardDefinition {
                         ..CardPredicate::creature_or_planeswalker()
                     },
                 ))),
-                Effect::Surveil { count: 1 },
+                Effect::surveil(1),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -2612,7 +2609,7 @@ fn refute_destiny() -> CardDefinition {
                         ..CardPredicate::creature_or_planeswalker()
                     },
                 ))),
-                Effect::Surveil { count: 1 },
+                Effect::surveil(1),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -4176,7 +4173,7 @@ fn chandra_chill_of_compliance() -> CardDefinition {
             text_box: "+1: Surveil 1. If you put a noncreature, nonland card into your graveyard this way, put that card into your hand.\n+1: Add {U}. Spend this mana only to cast a noncreature spell.\n−X: Tap target artifact or creature. Put X stun counters on it.\n−6: You get an emblem with \"Whenever you cast a spell, draw a card.\"".into(),
             activated_abilities: vec![
                 ActivatedAbilityDefinition::loyalty(1, vec![
-                    Effect::Surveil { count: 1 },
+                    Effect::surveil(1),
                     Effect::return_to_hand(ObjectSelector::Matching {
                         of: Box::new(ObjectSelector::CardsThisWay),
                         predicate: CardPredicate::noncreature().and_not(CardPredicate::card_type(CardType::Land)),
@@ -4226,7 +4223,7 @@ fn enlightened_confidant() -> CardDefinition {
                     right: Box::new(0.into()),
                 }),
                 program: vec![
-                    Effect::Surveil { count: 1 },
+                    Effect::surveil(1),
                     Effect::SelectCards {
                         may: false,
                         distinct_names: false,
@@ -5511,7 +5508,7 @@ fn eye_of_jace() -> CardDefinition {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
                 program: vec![
-                    Effect::Surveil { count: 1 },
+                    Effect::surveil(1),
                     Effect::If {
                         condition: threshold(),
                         then: vec![
@@ -5606,7 +5603,7 @@ fn yuriko_hope_from_the_shadows() -> CardDefinition {
                             toughness: 0.into(),
                         },
                     )],
-                    vec![Effect::Surveil { count: 2 }],
+                    vec![Effect::surveil(2)],
                 ],
                 min: 0,
                 up_to: None,
@@ -6057,7 +6054,7 @@ fn surveillance_phantasm() -> CardDefinition {
             statics: vec![StaticAbility::CombatRule { rule: CombatRule::AttacksDespiteDefender, scope: StaticScope::This, condition: Some(scried_or_surveilled()) }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{U}"),
-                effects: vec![Effect::Surveil { count: 1 }],
+                effects: vec![Effect::surveil(1)],
                 ..Default::default()
             }],
             text_box: "Defender, flying, vigilance\nAs long as you've scried or surveilled this turn, this creature can attack as though it didn't have defender.\n{3}{U}: Surveil 1.".into(),
@@ -6142,7 +6139,7 @@ fn proctor_of_potential() -> CardDefinition {
             toughness: Some(1),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::ThisOr(Box::new(TriggerSubject::another_you_control(CardPredicate::creature()))),
-                vec![Effect::Surveil { count: 1 }],
+                vec![Effect::surveil(1)],
             )],
             activated_abilities: vec![return_with_finality("{W}{U}", scried_or_surveilled())],
             text_box: "Whenever this creature or another creature you control enters, surveil 1.\n{W}{U}: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only if you've scried or surveilled this turn.".into(),

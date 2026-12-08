@@ -964,6 +964,11 @@ impl Game {
                     .as_ref()
                     .map_or(0, |permanent| permanent.counter_count(kind)),
             ),
+            ObjectProperty::TotalCounters => PropertyValue::Number(
+                self.state.permanents[id]
+                    .as_ref()
+                    .map_or(0, |permanent| permanent.counters.total()),
+            ),
         }
     }
 
@@ -994,6 +999,7 @@ impl Game {
                 lki.creature_types.is_all(),
             ),
             ObjectProperty::Counters(kind) => PropertyValue::Number(lki.counters.get(kind)),
+            ObjectProperty::TotalCounters => PropertyValue::Number(lki.counters.total()),
         }
     }
 
@@ -1041,7 +1047,7 @@ impl Game {
             }
             ObjectProperty::Power => PropertyValue::Number(pt().0),
             ObjectProperty::Toughness => PropertyValue::Number(pt().1),
-            ObjectProperty::Counters(_) => PropertyValue::Number(0),
+            ObjectProperty::Counters(_) | ObjectProperty::TotalCounters => PropertyValue::Number(0),
         }
     }
 
@@ -1709,6 +1715,7 @@ impl Game {
                 }
                 true
             }
+            TargetsTogether::DistinctNames => self.distinct_target_names(targets).is_some(),
             TargetsTogether::SameGraveyard => {
                 let mut owners = targets.map(|target| match target {
                     Target::GraveyardCard(id) => {
@@ -1733,6 +1740,39 @@ impl Game {
             |_| self.layer_view(id).creature_types.clone(),
             |lki| lki.creature_types.clone(),
         )
+    }
+
+    /// The nonempty names of a legal prefix, or None if two already coincide.
+    pub(super) fn distinct_target_names(
+        &self,
+        targets: impl Iterator<Item = Target>,
+    ) -> Option<Vec<Cow<'_, str>>> {
+        let mut names = Vec::new();
+        for name in targets.filter_map(|target| self.last_known_name(target)) {
+            if names.contains(&name) {
+                return None;
+            }
+            names.push(name);
+        }
+        Some(names)
+    }
+
+    /// A target's nonempty name. A live permanent uses its layered name and a
+    /// departed permanent uses its last battlefield name (CR 608.2h).
+    pub(super) fn last_known_name(&self, target: Target) -> Option<Cow<'_, str>> {
+        let name = match target {
+            Target::Permanent(id) if self.state.permanents[id].is_some() => {
+                Cow::Owned(self.layer_view(id).name.clone())
+            }
+            Target::Permanent(id) => {
+                Cow::Borrowed(self.departed_permanent_lki(id)?.battlefield.name.as_str())
+            }
+            Target::GraveyardCard(object) | Target::ExiledCard(object) => {
+                Cow::Borrowed(self.state.object(object).ok()?.name.as_str())
+            }
+            _ => return None,
+        };
+        (!name.is_empty()).then_some(name)
     }
 
     /// A target's card types as a [`card_type_bit`] mask: a permanent's
@@ -4685,12 +4725,13 @@ impl Game {
             }
             Effect::Surveil { count } => {
                 frame.this_way.clear();
-                if *count > 0 {
+                let count = self.effect_value(count, frame).max(0) as usize;
+                if count > 0 {
                     frame.complete_with_event(GameEvent::Surveilled {
                         player: frame.controller,
                     });
                 }
-                let looked = self.library_top_objects(frame.controller, *count);
+                let looked = self.library_top_objects(frame.controller, count);
                 self.remember_library_objects(frame.controller, &looked);
                 (!looked.is_empty()).then_some(Decision::Surveil {
                     player: frame.controller,
