@@ -361,12 +361,12 @@ fn rune_of_flight() -> CardDefinition {
             statics: vec![
                 StaticAbility::continuous(
                     StaticScope::Attached,
-                    Some(Condition::AttachedMatches(CardPredicate::creature())),
+                    Some(Condition::attached_matches(CardPredicate::creature())),
                     vec![add_flying],
                 ),
                 StaticAbility::continuous(
                     StaticScope::Attached,
-                    Some(Condition::AttachedMatches(CardPredicate::subtype(
+                    Some(Condition::attached_matches(CardPredicate::subtype(
                         "Equipment",
                     ))),
                     vec![Modification::GrantStatic(Box::new(equipped_has_flying))],
