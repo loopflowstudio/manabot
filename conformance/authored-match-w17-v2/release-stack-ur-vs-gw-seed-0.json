@@ -20945,7 +20945,7 @@
         "actor": 0,
         "command_id": "authored-authority.hero.52",
         "resulting_revision": 98,
-        "resulting_state_digest": "2b0cd721ae1a741f4fd220a21659efcbe6fe833dea7898055aa30eaf44ecdf7c"
+        "resulting_state_digest": "7a573ffd407858ba415eded373159d77cc15a0b607d7b11b986e70105be40e1d"
       },
       "encountered_definitions": [
         "tla.firebending_lesson"
@@ -21024,7 +21024,7 @@
       ],
       "source": "client",
       "state": {
-        "after": "2b0cd721ae1a741f4fd220a21659efcbe6fe833dea7898055aa30eaf44ecdf7c",
+        "after": "7a573ffd407858ba415eded373159d77cc15a0b607d7b11b986e70105be40e1d",
         "before": "b068057106cc5eba90c74458695295ad4f2203f18851d8ccbbe3cc51b6fcec9b"
       },
       "to_revision": 98
@@ -21102,7 +21102,7 @@
       "source": "client",
       "state": {
         "after": "7fc947f24e342759bfa44a48a77a1cffebcacce2d5787a9b0772f292c339b0c4",
-        "before": "2b0cd721ae1a741f4fd220a21659efcbe6fe833dea7898055aa30eaf44ecdf7c"
+        "before": "7a573ffd407858ba415eded373159d77cc15a0b607d7b11b986e70105be40e1d"
       },
       "to_revision": 99
     },
@@ -37535,7 +37535,7 @@
         "actor": 0,
         "command_id": "authored-authority.hero.83",
         "resulting_revision": 162,
-        "resulting_state_digest": "2af347ade7108bbf87d62897edfa4ee5a668302dd02fc86aa775ce3f44cd2603"
+        "resulting_state_digest": "57bee3b6128bddd02f48d4b8c9123bffbb3b8855ab652d622d8c569d738caf96"
       },
       "encountered_definitions": [
         "tla.firebending_lesson"
@@ -37616,7 +37616,7 @@
       ],
       "source": "client",
       "state": {
-        "after": "2af347ade7108bbf87d62897edfa4ee5a668302dd02fc86aa775ce3f44cd2603",
+        "after": "57bee3b6128bddd02f48d4b8c9123bffbb3b8855ab652d622d8c569d738caf96",
         "before": "95e9eee3816ed7a510bc9a685310c8ff315a022e88542335671ae2c9956a6816"
       },
       "to_revision": 162
@@ -37694,7 +37694,7 @@
       "source": "client",
       "state": {
         "after": "a5d4fad6bde7087b9cf2a7b8abc0f7f8fabbf1682bab07f37777d069392040f6",
-        "before": "2af347ade7108bbf87d62897edfa4ee5a668302dd02fc86aa775ce3f44cd2603"
+        "before": "57bee3b6128bddd02f48d4b8c9123bffbb3b8855ab652d622d8c569d738caf96"
       },
       "to_revision": 163
     },
