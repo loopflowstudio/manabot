@@ -15,6 +15,7 @@ use crate::{
         mana::{Mana, ManaCost},
         permanent::CounterKind,
         player::{DecklistMode, GameSetup, ManaPayment, PlayerConfig},
+        predicate::GraveyardArrival,
     },
 };
 use std::collections::BTreeMap;
@@ -2796,7 +2797,14 @@ fn scene_folds_graveyard_history_when_the_roster_cannot_read_it() {
         );
         let card = hand_card(&mut game, player, "Gray Ogre");
         let discarded = game.move_object(card, ZoneType::Graveyard);
-        game.state.turn.discarded_this_turn.push(discarded);
+        let (_, origin) = game
+            .state
+            .turn
+            .graveyard_arrivals
+            .iter_mut()
+            .find(|(object, _)| *object == discarded)
+            .unwrap();
+        *origin = GraveyardArrival::Discarded;
         game.refresh_priority_actions(player);
 
         for card_frames in [false, true] {

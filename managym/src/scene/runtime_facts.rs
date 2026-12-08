@@ -42,26 +42,15 @@ pub(super) fn graveyard_card_programs(
     reads: HistoryReads,
     programs: &mut Vec<Program>,
 ) {
-    let reads_arrival = reads.reads(HistoryReads::GRAVEYARD_ARRIVAL);
-    let reads_discard = reads.reads(HistoryReads::DISCARDED);
-    let arrival = game.graveyard_arrival(object, reads_arrival || reads_discard);
-    if reads_arrival {
-        flag(
-            programs,
-            arrival.put_into_graveyard_this_turn,
-            TextTerm::PutIntoGraveyardThisTurn,
-        );
-        flag(
-            programs,
-            arrival.from_battlefield_this_turn,
-            TextTerm::FromBattlefieldThisTurn,
-        );
-    }
+    let arrival = game.graveyard_arrival(object, reads.reads(HistoryReads::GRAVEYARD_FACTS));
+    let (arrived, from_battlefield, discarded) = reads.visible_arrival(arrival);
+    flag(programs, arrived, TextTerm::PutIntoGraveyardThisTurn);
     flag(
         programs,
-        reads_discard && arrival.discarded_this_turn,
-        TextTerm::DiscardedThisTurn,
+        from_battlefield,
+        TextTerm::FromBattlefieldThisTurn,
     );
+    flag(programs, discarded, TextTerm::DiscardedThisTurn);
 }
 
 pub(super) fn source_power_program(

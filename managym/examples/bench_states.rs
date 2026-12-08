@@ -27,6 +27,7 @@ use managym::{
         game_object::{AttachmentTarget, PlayerId, Target},
         permanent::CounterKind,
         player::{GameSetup, ManaFloats, PlayerConfig},
+        predicate::GraveyardArrival,
         zone::ZoneType,
     },
 };
@@ -1516,8 +1517,9 @@ fn build(recipe: &Recipe) -> Env {
             .copied()
             .collect::<Vec<_>>();
         for object in discarded {
-            game.state.turn.record_graveyard_arrival(object, false);
-            game.state.turn.discarded_this_turn.push(object);
+            game.state
+                .turn
+                .record_graveyard_arrival(object, GraveyardArrival::Discarded);
         }
     }
     if matches!(

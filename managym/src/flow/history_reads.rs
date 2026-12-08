@@ -12,7 +12,7 @@ use crate::{
         ability::{HistoryTurn, TurnCount},
         card::{CardDefId, Keyword},
         permanent::PermanentHistoryFlag,
-        predicate::CardPredicate,
+        predicate::{CardPredicate, GraveyardArrival},
     },
 };
 
@@ -163,11 +163,22 @@ object_history_bits! {
 
 impl HistoryReads {
     pub(super) const ALL: Self = Self(u128::MAX);
+    pub(crate) const GRAVEYARD_FACTS: u128 = Self::GRAVEYARD_ARRIVAL | Self::DISCARDED;
     const SOURCE_FACTS: u128 = Self::SOURCE_COMBAT_DAMAGE | Self::SOURCE_COUNTERS_PUT;
 
     #[inline]
     pub(crate) fn reads(self, facts: u128) -> bool {
         self.0 & facts != 0
+    }
+
+    /// Roster-readable facts for an appearance: arrived, from battlefield, discarded.
+    pub(crate) fn visible_arrival(self, arrival: Option<GraveyardArrival>) -> (bool, bool, bool) {
+        let reads_arrival = self.reads(Self::GRAVEYARD_ARRIVAL);
+        (
+            reads_arrival && arrival.is_some(),
+            reads_arrival && arrival == Some(GraveyardArrival::Battlefield),
+            self.reads(Self::DISCARDED) && arrival == Some(GraveyardArrival::Discarded),
+        )
     }
 
     pub(crate) fn reads_permanent(self, flag: PermanentHistoryFlag) -> bool {

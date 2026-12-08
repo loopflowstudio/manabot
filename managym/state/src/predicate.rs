@@ -6,6 +6,7 @@ use super::card::{CardType, CardTypes, Keyword, PrintedCharacteristics};
 use super::game_object::{ObjectKind, PlayerId};
 use super::mana::Color;
 use super::permanent::{CounterKind, EntryChoice, Parity};
+use super::zone::ZoneType;
 
 /// How the candidate relates to the source of the asking ability.
 #[derive(
@@ -113,11 +114,25 @@ impl SourceRelation {
 }
 
 /// Turn history belongs to the candidate's current graveyard appearance.
-#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub struct GraveyardArrival {
-    pub from_battlefield_this_turn: bool,
-    pub put_into_graveyard_this_turn: bool,
-    pub discarded_this_turn: bool,
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+pub enum GraveyardArrival {
+    Other,
+    Battlefield,
+    Discarded,
+}
+
+impl GraveyardArrival {
+    pub fn from_move(from: Option<ZoneType>, discarded: bool) -> Self {
+        let from_battlefield = from == Some(ZoneType::Battlefield);
+        debug_assert!(!(discarded && from_battlefield));
+        if discarded {
+            Self::Discarded
+        } else if from_battlefield {
+            Self::Battlefield
+        } else {
+            Self::Other
+        }
+    }
 }
 
 /// A structural predicate over cards. Every populated field must match.
@@ -619,7 +634,7 @@ impl CardPredicate {
             kind,
             spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value),
             spell.power.unwrap_or(0),
-            GraveyardArrival::default(),
+            None,
             source,
         )
     }
@@ -632,7 +647,7 @@ impl CardPredicate {
         kind: ObjectKind,
         mana_value: u8,
         power: i32,
-        arrival: GraveyardArrival,
+        arrival: Option<GraveyardArrival>,
         source: Option<PredicateSource<'_>>,
     ) -> bool {
         let has_type = |ty| object.types.types.contains(&ty);
@@ -649,9 +664,9 @@ impl CardPredicate {
                 && !p.modified
                 && !p.tapped
                 && !p.entered_this_turn
-                && (!p.from_battlefield_this_turn || arrival.from_battlefield_this_turn)
-                && (!p.put_into_graveyard_this_turn || arrival.put_into_graveyard_this_turn)
-                && (!p.discarded_this_turn || arrival.discarded_this_turn)
+                && (!p.from_battlefield_this_turn || arrival == Some(GraveyardArrival::Battlefield))
+                && (!p.put_into_graveyard_this_turn || arrival.is_some())
+                && (!p.discarded_this_turn || arrival == Some(GraveyardArrival::Discarded))
                 && (!p.no_abilities || !object.has_abilities())
                 && (!p.has_flashback || object.has_flashback())
                 && (!p.even_mana_value || mana_value.is_multiple_of(2))
@@ -767,16 +782,10 @@ mod tests {
         let matches = |arrival| {
             predicate.matches_printing_with_source(&printing, ObjectKind::Card, 0, 0, arrival, None)
         };
-        assert!(!matches(GraveyardArrival::default()));
-        assert!(matches(GraveyardArrival {
-            put_into_graveyard_this_turn: true,
-            ..Default::default()
-        }));
-        assert!(!matches(GraveyardArrival {
-            from_battlefield_this_turn: true,
-            put_into_graveyard_this_turn: true,
-            ..Default::default()
-        }));
+        assert!(!matches(None));
+        assert!(matches(Some(GraveyardArrival::Other)));
+        assert!(matches(Some(GraveyardArrival::Discarded)));
+        assert!(!matches(Some(GraveyardArrival::Battlefield)));
     }
 
     #[cfg(debug_assertions)]

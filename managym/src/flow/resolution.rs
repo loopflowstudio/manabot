@@ -312,7 +312,7 @@ impl<'a> GameValueEnv<'a> {
                 ObjectKind::Card,
                 mana_value,
                 printing.power.unwrap_or(0),
-                Default::default(),
+                None,
                 None,
             )
         })
