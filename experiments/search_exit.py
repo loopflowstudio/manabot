@@ -1063,6 +1063,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         "beta": teacher.beta,
         "depth": teacher.depth,
         "gate": teacher.gate,
+        "rollout_mana_payment": "manual",
     }
     if teacher.worlds is not None:
         params["worlds"] = teacher.worlds

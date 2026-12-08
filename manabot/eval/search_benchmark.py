@@ -154,9 +154,17 @@ class DecisionContext:
 
 type Chooser = Callable[[DecisionContext, SearchArm], SearchChoice]
 RAW = SearchArm(algorithm="raw")
+# Pin the measured u1868 reference independently of flat mirror defaults.
 END_OF_TURN_SEARCH = SearchArm(
     algorithm="flat_mirror",
-    params={"beta": 0.05, "worlds": 32, "turns": 1, "depth": 48},
+    params={
+        "beta": 0.05,
+        "worlds": 32,
+        "turns": 1,
+        "depth": 48,
+        "gate": "all",
+        "rollout_mana_payment": "manual",
+    },
 )
 STANDARD_ANCHORS = (RAW, None)  # None seats the versioned native trophy heuristic.
 
@@ -167,8 +175,7 @@ def raw_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
     return SearchChoice(sample_search_target(ctx.prior, seed=ctx.seed), "raw")
 
 
-def gate_skips(ctx: DecisionContext, arm: SearchArm) -> bool:
-    gate = arm.params.get("gate", "all")
+def gate_skips(ctx: DecisionContext, gate: JsonValue) -> bool:
     if not isinstance(gate, str) or gate not in SEARCH_GATES:
         raise ValueError(f"unknown selective search gate: {gate!r}")
     if gate == "all":
@@ -180,12 +187,15 @@ def gate_skips(ctx: DecisionContext, arm: SearchArm) -> bool:
 
 def flat_mirror_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
     """Run floor-gated flat mirror search with the arm's allocation and cutoff."""
+    mana_payment = arm.params.get("rollout_mana_payment", "auto")
+    if mana_payment is not None and mana_payment not in ("auto", "manual"):
+        raise ValueError("rollout_mana_payment must be 'auto' or 'manual'")
     worlds = arm.positive_int("worlds", 32) if "worlds" in arm.params else None
     if worlds is not None and arm.budget is not None:
         raise ValueError(
             "set only one of budget (total rollouts) and worlds (per offer)"
         )
-    if gate_skips(ctx, arm):
+    if gate_skips(ctx, arm.params.get("gate", "no_mana_payment")):
         return SearchChoice(
             sample_search_target(ctx.prior, seed=ctx.seed), "gate-skip", skipped=True
         )
@@ -210,11 +220,12 @@ def flat_mirror_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
         beta=arm.positive_float("beta", 0.02),
         check=ctx.check_deadline,
         turn_limit=turn_limit,
+        rollout_mana_payment=mana_payment,
     )
 
 
 def mirror_tree_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
-    if gate_skips(ctx, arm):
+    if gate_skips(ctx, arm.params.get("gate", "all")):
         return SearchChoice(
             sample_search_target(ctx.prior, seed=ctx.seed), "gate-skip", skipped=True
         )
@@ -698,7 +709,7 @@ def search_eval_jobs(
     eligible: range | None = None,
     deal: Callable[[int, EvalPrecision], Deal] = held_out_deal,
     corpus: Input | None = None,
-    max_hours: float = 1,
+    max_hours: float | None = 1,
     max_usd: Decimal | None = None,
     resources: Resources | None = None,
 ) -> list[EvalJob]:

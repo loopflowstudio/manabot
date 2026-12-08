@@ -24,6 +24,25 @@ def uniform(
     return np.zeros((len(counts), max(counts))), np.full(len(counts), 0.25)
 
 
+def test_rollout_mana_override_leaves_only_the_live_prefix_exportable() -> None:
+    engine = managym.Env(seed=42)
+    engine.reset(setup("open"))
+    engine.step(0)
+    root = engine.snapshot()
+    record = root.to_replay_json()
+    for mode in ("auto", "manual"):
+        branch = root.restore(managym.RestoreOptions._rollout(mana_payment=mode))
+        with pytest.raises(managym.AgentError, match="no replayable prefix"):
+            branch.snapshot().to_replay_json()
+    for invalid in ("automatic", True):
+        with pytest.raises(ValueError, match="mana_payment"):
+            managym.RestoreOptions._rollout(mana_payment=invalid)
+    assert engine.snapshot().to_replay_json() == record
+    assert (
+        managym.GameSnapshot.from_replay_json(record).state_digest == root.state_digest
+    )
+
+
 def test_threaded_rollouts_preserve_scalar_play_and_the_source() -> None:
     engine = managym.Env(seed=42, decision_memory_include_own=True)
     engine.reset(setup("open"))

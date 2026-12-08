@@ -102,6 +102,7 @@ def flat_mirror(
     action_overflow: str = "error",
     beta: float = 1.0,
     turn_limit: int | None = None,
+    rollout_mana_payment: managym.ManaPayment | None = None,
 ) -> SearchChoice:
     if (budget is None) == (worlds is None):
         raise ValueError(
@@ -133,6 +134,7 @@ def flat_mirror(
         check=check,
         _read_turns=turn_reader(layout),
         _turn_limits=None if turn_limit is None else [turn_limit],
+        _rollout_mana_payment=rollout_mana_payment,
     )
     assert result.leaf_turns is not None
     leaf_turns = result.leaf_turns[~result.terminal]

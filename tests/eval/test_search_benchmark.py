@@ -32,6 +32,7 @@ from manabot.eval.agents import resident_policies
 from manabot.eval.pairing import PARTICIPANTS, pairing_legs
 from manabot.policy.game_input import require_search_space
 from manabot.sim.matchup import DeckMatchup
+from manabot.verify.text_observation import priority_root
 import managym
 from managym.decision import DecisionFrame
 from managym.recording import read_record
@@ -256,15 +257,16 @@ def test_hidden_state_cannot_reach_chooser_and_skips_draw_no_worlds(
 
     monkeypatch.setattr(search, "physical_search_worlds", same_world)
     deadline = perf_counter() + 10
+    bucket = search.classify_decision(env.observation_for_player(frame.actor))
     skip = np.zeros_like(prior)
     skip[0] = 1.0
     skipped = search.decision_context(
-        env, frame, resident.active, layout, skip, seed, deadline
+        env, frame, resident.active, layout, skip, seed, deadline, bucket=bucket
     )
     assert search.flat_mirror_choice(skipped, FLAT).reason == "floor-skip"
     assert not calls
     original = search.decision_context(
-        env, frame, resident.active, layout, prior, seed, deadline
+        env, frame, resident.active, layout, prior, seed, deadline, bucket=bucket
     )
     other = search.decision_context(
         altered,
@@ -274,6 +276,7 @@ def test_hidden_state_cannot_reach_chooser_and_skips_draw_no_worlds(
         projected,
         seed,
         deadline,
+        bucket=search.classify_decision(altered.observation_for_player(frame.actor)),
     )
     assert original.offers == other.offers and original.actor == other.actor
     assert not any(isinstance(value, managym.Env) for value in vars(original).values())
@@ -295,7 +298,9 @@ def test_filtering_and_ladder_keep_the_same_seeded_flat_choice(
     assert len(prior) == len(frame.offers)
     filtering = search_filtering.CONTROL.model_copy(update={"budget": 4, "depth": 2})
     ladder = search.SearchArm(
-        algorithm="flat_mirror", budget=4, params={"depth": 2, "beta": 1.0}
+        algorithm="flat_mirror",
+        budget=4,
+        params={"depth": 2, "beta": 1.0, "gate": "all", "rollout_mana_payment": None},
     )
 
     def compare(weights: np.ndarray, seed: int) -> search.SearchChoice:
@@ -357,7 +362,14 @@ def test_builtin_choosers_default_to_beta_002_and_frozen_carries_params(
     resident, space, env, frame, prior, _ = _root_state(checkpoint, "beta-test")
     uniform = np.full_like(prior, 1 / len(prior))
     ctx = search.decision_context(
-        env, frame, resident.active, space.layout, uniform, 37, perf_counter() + 10
+        env,
+        frame,
+        resident.active,
+        space.layout,
+        uniform,
+        37,
+        perf_counter() + 10,
+        bucket=search.classify_decision(env.observation_for_player(frame.actor)),
     )
 
     seen_flat: list[float] = []
@@ -943,6 +955,8 @@ def test_u1868_gate_summary_uses_matching_strength_and_verified_timing(monkeypat
         if arm.label == "no-mana-payment"
     )
     assert reference_arm is search.END_OF_TURN_SEARCH
+    assert reference_arm.params["gate"] == "all"
+    assert reference_arm.params["rollout_mana_payment"] == "manual"
     assert gate_arm.params == {**reference_arm.params, "gate": "no_mana_payment"}
 
     def deal(seed, score, seconds, timing_issue=None):
@@ -1599,6 +1613,75 @@ def test_probe_and_reserve_have_explicit_deal_indices() -> None:
             )
 
 
+def test_flat_mirror_auto_mana_changes_the_first_rollout_frontier(
+    checkpoint: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    policy = resident_policies("cpu").forward(
+        checkpoint_ref(checkpoint, "fixture"), "float32"
+    )
+    # The extra land gives the manual payer a real choice of sources.
+    env = priority_root(
+        ("Gray Ogre", "Mountain"), ("Mountain", "Plains", "Island", "Forest")
+    )
+    root = env.snapshot()
+    frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
+    obs = env.observation_for_player(frame.actor)
+    cast = next(
+        index
+        for index, action in enumerate(obs.action_space.actions)
+        if action.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL
+    )
+    alternative = next(
+        index
+        for index, action in enumerate(obs.action_space.actions)
+        if action.action_type == managym.ActionEnum.PRIORITY_PASS_PRIORITY
+    )
+    prior = np.zeros(len(frame.offers))
+    prior[[cast, alternative]] = 0.5
+    ctx = search.decision_context(
+        env,
+        frame,
+        policy.active,
+        managym.ObservationLayout(),
+        prior,
+        37,
+        perf_counter() + 10,
+        "error",
+        bucket=search.classify_decision(obs),
+    )
+    world = PhysicalSearchWorld(root, 1, list(range(len(prior))))
+    ctx = replace(ctx, draw_worlds=lambda count: [world] * count)
+    rows: list[list[int]] = []
+
+    def forward(
+        self: search.DecisionContext, batch: managym.ObservationBatch
+    ) -> tuple[np.ndarray, np.ndarray]:
+        rows.append(batch.action_counts)
+        return np.zeros((batch.batch_size, max(batch.action_counts))), np.zeros(
+            batch.batch_size
+        )
+
+    monkeypatch.setattr(search.DecisionContext, "forward", forward)
+    for payment in (
+        {"rollout_mana_payment": "manual"},
+        {"rollout_mana_payment": "auto"},
+        {},
+    ):
+        choice = search.flat_mirror_choice(
+            ctx,
+            search.SearchArm(
+                algorithm="flat_mirror",
+                params={"worlds": 1, "depth": 1, **payment},
+            ),
+        )
+        assert choice.commands == 2 and choice.truncated_decisions == 0
+    manual, auto, default = rows
+    assert manual[0] > auto[0] == 1
+    assert manual[1:] == auto[1:]
+    assert default == auto
+    assert env.state_digest() == root.state_digest
+
+
 def test_search_retains_same_native_prefix_in_root_and_simulation(
     checkpoint: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1632,6 +1715,7 @@ def test_search_retains_same_native_prefix_in_root_and_simulation(
         37,
         perf_counter() + 10,
         "first-legal",
+        bucket=search.classify_decision(obs),
     )
     assert ctx.offers == frame.offers[:cap]
     assert prior.shape == (cap,)

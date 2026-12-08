@@ -385,6 +385,7 @@ def rollout_values(
     command_trace: list[list[int]] | None = None,
     _read_turns: Callable[[managym.ObservationBatch], FloatArray] | None = None,
     _turn_limits: Sequence[int] | None = None,
+    _rollout_mana_payment: managym.ManaPayment | None = None,
 ) -> list[RolloutValues]:
     """Step one native Command per live branch and evaluate each ply's frontier.
 
@@ -413,7 +414,7 @@ def rollout_values(
     rngs: list[np.random.Generator] = []
     # The evaluator controls both branch seats even when the live game uses a
     # built-in opponent. Retain visible history without appending to memory.
-    options = managym.RestoreOptions._rollout()
+    options = managym.RestoreOptions._rollout(mana_payment=_rollout_mana_payment)
     for root_index, root in enumerate(roots):
         weights = np.asarray(root.weights, dtype=np.float64)
         shape = (len(root.worlds), len(root.actions))

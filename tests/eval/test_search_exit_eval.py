@@ -368,7 +368,12 @@ def test_etude_declares_paired_deals_on_the_matched_saves() -> None:
         assert first.config == {
             "algorithm": "flat_mirror",
             "budget": 64,
-            "params": {"beta": 0.02, "depth": 12, "gate": "all"},
+            "params": {
+                "beta": 0.02,
+                "depth": 12,
+                "gate": "all",
+                "rollout_mana_payment": "manual",
+            },
         }
         if first.checkpoint != search_exit.WARM_CHECKPOINT:
             ref = first.checkpoint
