@@ -40,10 +40,35 @@ def _indices(rows: np.ndarray) -> mx.array:
     return mx.array(rows.astype(np.int32, copy=False))
 
 
-def _mlp(inputs: int, hidden: int, outputs: int) -> nn.Sequential:
+def _mlp(
+    inputs: int, hidden: int, outputs: int, activation: nn.Module
+) -> nn.Sequential:
     return nn.Sequential(
-        nn.Linear(inputs, hidden), nn.ReLU(), nn.Linear(hidden, outputs)
+        nn.Linear(inputs, hidden), activation, nn.Linear(hidden, outputs)
     )
+
+
+def _trunk_norm(config: SceneConfig) -> nn.Module:
+    if config.uses_swiglu:
+        return nn.RMSNorm(config.width, eps=1e-5)
+    return nn.LayerNorm(config.width)
+
+
+class SwiGLU(nn.Module):
+    def __init__(self, width: int, hidden: int) -> None:
+        super().__init__()
+        self.w_gate = nn.Linear(width, hidden, bias=False)
+        self.w_up = nn.Linear(width, hidden, bias=False)
+        self.w_down = nn.Linear(hidden, width, bias=False)
+
+    def __call__(self, tokens: mx.array) -> mx.array:
+        return self.w_down(nn.silu(self.w_gate(tokens)) * self.w_up(tokens))
+
+
+def _feedforward(config: SceneConfig, hidden: int) -> nn.Module:
+    if config.uses_swiglu:
+        return SwiGLU(config.width, hidden)
+    return _mlp(config.width, hidden, config.width, nn.ReLU())
 
 
 class Edges(NamedTuple):
@@ -83,10 +108,11 @@ def _message_weights(
 
 
 class SceneAttention(nn.Module):
-    def __init__(self, width: int, heads: int) -> None:
+    def __init__(self, config: SceneConfig) -> None:
         super().__init__()
-        self.heads = heads
-        self.attention_norm = nn.LayerNorm(width)
+        width = config.width
+        self.heads = config.heads
+        self.attention_norm = _trunk_norm(config)
         self.qkv = nn.Linear(width, 3 * width)
         self.output = nn.Linear(width, width)
 
@@ -114,11 +140,11 @@ class SceneAttention(nn.Module):
 
 
 class ProgramBlock(SceneAttention):
-    def __init__(self, width: int, heads: int) -> None:
-        super().__init__(width, heads)
-        self.rope = nn.RoPE(width // heads)
-        self.mlp_norm = nn.LayerNorm(width)
-        self.mlp = _mlp(width, 2 * width, width)
+    def __init__(self, config: SceneConfig) -> None:
+        super().__init__(config)
+        self.rope = nn.RoPE(config.width // config.heads)
+        self.mlp_norm = _trunk_norm(config)
+        self.mlp = _feedforward(config, config.program_feedforward_dim)
 
     def __call__(self, tokens: mx.array, mask: mx.array) -> mx.array:
         tokens = tokens + self.attend(tokens, mask, self.rope)
@@ -128,15 +154,15 @@ class ProgramBlock(SceneAttention):
 class SceneBlock(SceneAttention):
     def __init__(self, config: SceneConfig) -> None:
         width = config.width
-        super().__init__(width, config.heads)
-        self.message_norm = nn.LayerNorm(width)
+        super().__init__(config)
+        self.message_norm = _trunk_norm(config)
         self.source = nn.Linear(width, width, bias=False)
         self.target = nn.Linear(width, width, bias=False)
         self.binding = nn.Linear(width, width)
         self.forward_message = nn.Linear(width, width, bias=False)
         self.reverse_message = nn.Linear(width, width, bias=False)
-        self.mlp_norm = nn.LayerNorm(width)
-        self.mlp = _mlp(width, config.feedforward_dim, width)
+        self.mlp_norm = _trunk_norm(config)
+        self.mlp = _feedforward(config, config.feedforward_dim)
 
     def __call__(self, nodes: mx.array, edges: Edges, mask: mx.array) -> mx.array:
         width = nodes.shape[-1]
@@ -177,12 +203,14 @@ class MLXScenePolicy(nn.Module):
         self.world_binding: dict | None = None
         self.vocabulary = program_vocabulary(config.card_frames)
         self._dtype = precision_dtype(precision or default_precision(config.width))
-        width, heads = config.width, config.heads
+        width = config.width
         self.words = nn.Embedding(len(self.vocabulary.catalog.words), width)
         self.number = nn.Linear(1, width, bias=False)
         if config.encoder == "transformer":
-            self.transformer = [ProgramBlock(width, heads) for _ in range(2)]
-            self.program_norm = nn.LayerNorm(width)
+            self.transformer = [
+                ProgramBlock(config) for _ in range(config.program_depth)
+            ]
+            self.program_norm = _trunk_norm(config)
         else:
             self.gru = PackedGRU(width, width)
         self.columns = [
@@ -196,10 +224,12 @@ class MLXScenePolicy(nn.Module):
         self.offered = nn.Embedding(2, width)
         self.edge_norm = nn.LayerNorm(width)
         self.blocks = [SceneBlock(config) for _ in range(config.depth)]
-        self.norm = nn.LayerNorm(width)
-        self.score = _mlp(4 * width, width, 1)
+        self.norm = _trunk_norm(config)
+        activation = nn.SiLU if config.uses_swiglu else nn.ReLU
+        self.score = _mlp(4 * width, width, 1, activation())
         self.value_node = nn.Linear(width, width)
-        self.value = _mlp(3 * width, width, 1)
+        self.value_node_activation = activation()
+        self.value = _mlp(3 * width, width, 1, activation())
         self._card_vectors: mx.array | None = None
         self._card_cached = np.zeros(len(self.vocabulary.catalog.card_bank), dtype=bool)
 
@@ -346,7 +376,7 @@ class MLXScenePolicy(nn.Module):
         viewer: mx.array,
         turn: mx.array,
     ) -> mx.array:
-        live = nn.relu(self.value_node(nodes[1:])).astype(mx.float32)
+        live = self.value_node_activation(self.value_node(nodes[1:])).astype(mx.float32)
         count = counts[..., None]
         pooled = (live.reshape(*counts.shape, -1) * count).sum(axis=1) / count.sum(
             axis=1

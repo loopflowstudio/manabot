@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import asdict
 
 import torch
 
@@ -78,14 +79,7 @@ def create_policy(
 
 
 def create_scene_policy(space: SceneSpace, config: SceneConfig) -> ScenePolicy:
-    return ScenePolicy(
-        config.width,
-        config.heads,
-        depth=config.depth,
-        encoder=config.encoder,
-        card_frames=config.card_frames,
-        space=space,
-    )
+    return ScenePolicy(**asdict(config), space=space)
 
 
 def prepare_teacher(
