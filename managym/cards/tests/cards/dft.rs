@@ -5763,3 +5763,85 @@ fn pit_automaton_waits_past_an_exhaust_mana_ability() {
     settle(&mut s);
     assert_eq!(counters_of(&s, refueler, CounterKind::PlusOnePlusOne), 2);
 }
+
+/// Saddle `mount` by tapping `riders` (auto-payment), then attack with it and
+/// resolve the stack so "attacks while saddled" triggers have run.
+fn saddle_and_attack(
+    s: &mut crate::support::game::Scenario,
+    mount: managym::state::game_object::PermanentId,
+    riders: &[managym::state::game_object::PermanentId],
+) {
+    use crate::support::{
+        inspect::card_of,
+        play::{activate, attack_with},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind};
+    activate(s, mount, 0);
+    let mut riders = riders.iter();
+    while s.action_space().kind != ActionSpaceKind::Priority {
+        if let Some(i) = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|action| matches!(action, Action::PayCost { .. }))
+        {
+            s.step_action(i);
+        } else {
+            let rider = riders.next().expect("a rider to tap");
+            let card = card_of(s, *rider);
+            select_card(s, card);
+        }
+    }
+    settle(s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(s, mount);
+    s.advance_until(
+        |sc| sc.game().state.stack_objects.is_empty(),
+        "the attack trigger resolves".into(),
+    );
+}
+
+#[test]
+fn saddled_mounts_apply_their_attack_triggers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::tapped,
+    };
+    // (mount, riders needed, check)
+    for name in [
+        "Brightfield Glider",
+        "Brightfield Mustang",
+        "Venomsac Lagac",
+        "Gilded Ghoda",
+        "Unswerving Sloth",
+    ] {
+        let mut s = five_color_unfunded_setup(&[name, "Gray Ogre"]);
+        let mount = s.force_permanent_on_battlefield(0, name);
+        clear_summoning_sickness(&mut s, mount);
+        let ogres: Vec<_> = (0..2)
+            .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+            .collect();
+        let riders: Vec<_> = match name {
+            "Brightfield Glider" | "Unswerving Sloth" => ogres.clone(),
+            _ => ogres[..1].to_vec(),
+        };
+        saddle_and_attack(&mut s, mount, &riders);
+        let view = s.game().characteristics(mount);
+        match name {
+            "Brightfield Glider" => assert_eq!((view.power, view.toughness), (2, 3)),
+            "Brightfield Mustang" => {
+                assert_eq!((view.power, view.toughness), (4, 4));
+                assert!(!tapped(&s, mount), "the attacking Mustang untaps");
+            }
+            "Venomsac Lagac" => assert_eq!((view.power, view.toughness), (2, 4)),
+            "Gilded Ghoda" => assert_eq!(
+                s.battlefield_permanents_named(0, "Treasure Token").len(),
+                1
+            ),
+            _ => assert!(
+                ogres.iter().all(|o| !tapped(&s, *o)),
+                "Sloth untaps its saddlers"
+            ),
+        }
+    }
+}

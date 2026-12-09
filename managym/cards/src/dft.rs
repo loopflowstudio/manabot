@@ -200,6 +200,14 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         spotcycle_scouter(),
         thopter_fabricator(),
         thundering_broodwagon(),
+        brightfield_glider(),
+        brightfield_mustang(),
+        dracosaur_auxiliary(),
+        gilded_ghoda(),
+        gloryheath_lynx(),
+        guardian_sunmare(),
+        unswerving_sloth(),
+        venomsac_lagac(),
     ]
 }
 
@@ -3604,6 +3612,147 @@ fn saddled_attack_trigger(program: Vec<Effect>) -> Ability {
         },
         program: program.into(),
     }
+}
+
+fn brightfield_glider() -> CardDefinition {
+    card(
+        "dft.brightfield_glider",
+        "7eb819eb-ba5c-4449-87b5-3894380558bc",
+        "Brightfield Glider",
+        "{W}",
+        &[CardType::Creature],
+        &["Possum", "Mount"],
+        Some((1, 1)),
+        "Vigilance\nWhenever this creature attacks while saddled, it gets +1/+2 and gains flying until end of turn.\nSaddle 3 (Tap any number of other creatures you control with total power 3 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)",
+        |p| {
+            p.keywords = Keywords::of(&[Kw::Vigilance]);
+            p.abilities = vec![saddled_attack_trigger(Effect::pump_and_grant_until_end_of_turn(ObjectSelector::This, 1, 2, Kw::Flying))];
+            p.activated_abilities = vec![ActivatedAbilityDefinition::saddle(3)];
+        },
+    )
+}
+
+fn brightfield_mustang() -> CardDefinition {
+    card(
+        "dft.brightfield_mustang",
+        "b2c7cacc-f15e-46c1-9c25-b567bb3e8680",
+        "Brightfield Mustang",
+        "{3}{W}",
+        &[CardType::Creature],
+        &["Horse", "Mount"],
+        Some((3, 3)),
+        "Whenever this creature attacks while saddled, untap it and put a +1/+1 counter on it.\nSaddle 1 (Tap any number of other creatures you control with total power 1 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)",
+        |p| {
+            p.abilities = vec![saddled_attack_trigger(vec![Effect::untap(ObjectSelector::This), plus_one_counter(ObjectSelector::This)])];
+            p.activated_abilities = vec![ActivatedAbilityDefinition::saddle(1)];
+        },
+    )
+}
+
+fn dracosaur_auxiliary() -> CardDefinition {
+    card(
+        "dft.dracosaur_auxiliary",
+        "cf800b8c-d08e-4644-8ed2-11b839153861",
+        "Dracosaur Auxiliary",
+        "{4}{R}{R}",
+        &[CardType::Creature],
+        &["Dinosaur", "Dragon", "Mount"],
+        Some((4, 4)),
+        "Flying, haste\nWhenever this creature attacks while saddled, it deals 2 damage to any target.\nSaddle 3 (Tap any number of other creatures you control with total power 3 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)",
+        |p| {
+            p.keywords = Keywords::of(&[Kw::Flying, Kw::Haste]);
+            p.abilities = vec![saddled_attack_trigger(vec![Effect::deal_damage(2, ObjectSelector::Target(TargetSpec::any_target()))])];
+            p.activated_abilities = vec![ActivatedAbilityDefinition::saddle(3)];
+        },
+    )
+}
+
+fn gilded_ghoda() -> CardDefinition {
+    card(
+        "dft.gilded_ghoda",
+        "55685602-a18c-43a4-ac60-13b039672fa4",
+        "Gilded Ghoda",
+        "{1}{R}",
+        &[CardType::Creature],
+        &["Horse", "Mount"],
+        Some((2, 2)),
+        "Whenever this creature attacks while saddled, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nSaddle 1 (Tap any number of other creatures you control with total power 1 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)",
+        |p| {
+            p.abilities = vec![saddled_attack_trigger(vec![Effect::create_tokens("token.treasure", 1)])];
+            p.activated_abilities = vec![ActivatedAbilityDefinition::saddle(1)];
+        },
+    )
+}
+
+fn gloryheath_lynx() -> CardDefinition {
+    card(
+        "dft.gloryheath_lynx",
+        "ea3ac678-8b74-4865-a896-c42692c02341",
+        "Gloryheath Lynx",
+        "{1}{W}",
+        &[CardType::Creature],
+        &["Cat", "Mount"],
+        Some((2, 3)),
+        "Lifelink\nWhenever this creature attacks while saddled, search your library for a basic Plains card, reveal it, put it into your hand, then shuffle.\nSaddle 2 (Tap any number of other creatures you control with total power 2 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)",
+        |p| {
+            p.keywords = Keywords::of(&[Kw::Lifelink]);
+            p.abilities = vec![saddled_attack_trigger(vec![Effect::search_library(CardPredicate { subtype: Some("Plains".into()), ..CardPredicate::basic_land() }, 1.into(), vec![Effect::return_to_hand(ObjectSelector::Selected)])])];
+            p.activated_abilities = vec![ActivatedAbilityDefinition::saddle(2)];
+        },
+    )
+}
+
+fn guardian_sunmare() -> CardDefinition {
+    card(
+        "dft.guardian_sunmare",
+        "7c274595-94e2-4587-9cef-b38639d6429a",
+        "Guardian Sunmare",
+        "{3}{W}{W}",
+        &[CardType::Creature],
+        &["Horse", "Mount"],
+        Some((5, 5)),
+        "Ward {2}\nWhenever this creature attacks while saddled, search your library for a nonland permanent card with mana value 3 or less, put it onto the battlefield, then shuffle.\nSaddle 4",
+        |p| {
+            p.statics = vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{2}")))];
+            p.abilities = vec![saddled_attack_trigger(vec![Effect::search_library(CardPredicate { max_mana_value: Some(3), ..CardPredicate::permanent().and_not(CardPredicate::land()) }, 1.into(), vec![Effect::put_onto_battlefield(ObjectSelector::Selected, false)])])];
+            p.activated_abilities = vec![ActivatedAbilityDefinition::saddle(4)];
+        },
+    )
+}
+
+fn unswerving_sloth() -> CardDefinition {
+    card(
+        "dft.unswerving_sloth",
+        "12296a74-5d60-4ee3-aa53-2289f84da776",
+        "Unswerving Sloth",
+        "{3}{W}{W}",
+        &[CardType::Creature],
+        &["Sloth", "Mount"],
+        Some((5, 5)),
+        "Whenever this creature attacks while saddled, it gains indestructible until end of turn. Untap all creatures you control.\nSaddle 4 (Tap any number of other creatures you control with total power 4 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)",
+        |p| {
+            p.abilities = vec![saddled_attack_trigger(vec![keywords_until_end_of_turn(ObjectSelector::This, &[Kw::Indestructible]), Effect::untap(ObjectSelector::each_you_control(CardPredicate::creature()))])];
+            p.activated_abilities = vec![ActivatedAbilityDefinition::saddle(4)];
+        },
+    )
+}
+
+fn venomsac_lagac() -> CardDefinition {
+    card(
+        "dft.venomsac_lagac",
+        "9142b1c9-09d7-42e4-8138-6c15d31f2470",
+        "Venomsac Lagac",
+        "{1}{G}",
+        &[CardType::Creature],
+        &["Lizard", "Mount"],
+        Some((2, 1)),
+        "Deathtouch\nWhenever this creature attacks while saddled, it gets +0/+3 until end of turn.\nSaddle 2 (Tap any number of other creatures you control with total power 2 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)",
+        |p| {
+            p.keywords = Keywords::of(&[Kw::Deathtouch]);
+            p.abilities = vec![saddled_attack_trigger(vec![Effect::until_end_of_turn(ObjectSelector::This, Modification::pump(0, 3))])];
+            p.activated_abilities = vec![ActivatedAbilityDefinition::saddle(2)];
+        },
+    )
 }
 
 fn autarch_mammoth() -> CardDefinition {
