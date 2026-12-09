@@ -2408,3 +2408,43 @@ fn tapped_keyword_grant_orders_taps_only_for_a_keyword_reader() {
         assert_eq!(profile.stateful_tap(), reads_keyword);
     }
 }
+
+/// Offering the fixed taps of a coupled waterbend must not enumerate every
+/// subset of the remaining helper creatures.
+#[test]
+fn coupled_waterbend_offers_fixed_taps_within_a_state_bound() {
+    let mut game = payment_game(
+        374,
+        [
+            ("Forest", 30),
+            ("Gray Ogre", 8),
+            ("Ozai, the Phoenix King", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    let forests: Vec<_> = (0..4).map(|_| put(&mut game, "Forest")).collect();
+    for _ in 0..6 {
+        put(&mut game, "Gray Ogre");
+    }
+    let ozai = put(&mut game, "Ozai, the Phoenix King");
+    let object = game.permanent_object(ozai).unwrap();
+    game.state[object]
+        .statics
+        .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+            scope: StaticScope::This,
+            condition: Some(Condition::UnspentManaAtLeast { count: 6 }),
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+        }));
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::default());
+    game.state[spell].additional_costs = vec![AdditionalCost::Pay(PaymentCost::Waterbend {
+        generic: 10,
+        x: 0,
+    })];
+    game.scenario_refresh_priority().unwrap();
+    let before = game.payment_cache.borrow().coupled.states;
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+    assert!(forests.iter().any(|&forest| offer(&game, &tap(forest))));
+    let visited = game.payment_cache.borrow().coupled.states - before;
+    assert!(visited < 20_000, "{visited}");
+}
