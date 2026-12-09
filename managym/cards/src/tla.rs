@@ -1533,7 +1533,7 @@ fn badgermole_cub() -> CardDefinition {
             }])],
             triggered_mana_abilities: vec![TriggeredManaAbility {
                 who: Actor::You,
-                attached: false,
+                enchanted: false,
                 predicate: CardPredicate {
                     card_type: Some(CardType::Creature),
                     ..Default::default()

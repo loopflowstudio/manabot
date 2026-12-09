@@ -2887,7 +2887,7 @@ fn shimmerwilds_growth() -> CardDefinition {
             )],
             triggered_mana_abilities: vec![TriggeredManaAbility {
                 who: Actor::AnyPlayer,
-                attached: true,
+                enchanted: true,
                 predicate: CardPredicate::default(),
                 output: TriggeredManaOutput::ChosenColor,
             }],
@@ -3205,7 +3205,7 @@ fn lavaleaper() -> CardDefinition {
             })],
             triggered_mana_abilities: vec![TriggeredManaAbility {
                 who: Actor::AnyPlayer,
-                attached: false,
+                enchanted: false,
                 predicate: CardPredicate::basic_land(),
                 output: TriggeredManaOutput::OneProducedType,
             }],

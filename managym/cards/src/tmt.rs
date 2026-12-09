@@ -3581,7 +3581,7 @@ fn groundchuck_and_dirtbag() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Trample]),
             triggered_mana_abilities: vec![TriggeredManaAbility {
                 who: Actor::You,
-                attached: false,
+                enchanted: false,
                 predicate: CardPredicate::card_type(CardType::Land),
                 output: TriggeredManaOutput::Fixed(Mana::parse("G")),
             }],
