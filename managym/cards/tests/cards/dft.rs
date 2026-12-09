@@ -4517,4 +4517,41 @@ mod batch_c_exhaust_counters {
         assert!(!offers_ability(&mut s, jacket, 0), "no other artifact");
         assert!(!tapped(&s, jacket));
     }
+
+    #[test]
+    fn hazard_of_the_dunes_exhausts_for_three_counters_once() {
+        let mut s = five_color_unfunded_setup(&["Hazard of the Dunes"]);
+        let id = s.force_permanent_on_battlefield(0, "Hazard of the Dunes");
+        assert!(keywords(&s, id).has(Keyword::Reach) && keywords(&s, id).has(Keyword::Trample));
+        s.set_player_mana_pool(0, "6G");
+        activate(&mut s, id, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 3);
+        s.set_player_mana_pool(0, "6G");
+        assert!(!offers_ability(&mut s, id, 0), "exhaust is once only");
+    }
+
+    #[test]
+    fn pacesetter_paragon_gains_counter_and_double_strike() {
+        let mut s = five_color_unfunded_setup(&["Pacesetter Paragon"]);
+        let id = s.force_permanent_on_battlefield(0, "Pacesetter Paragon");
+        s.set_player_mana_pool(0, "2R");
+        activate(&mut s, id, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 1);
+        assert!(keywords(&s, id).has(Keyword::DoubleStrike));
+        s.set_player_mana_pool(0, "2R");
+        assert!(!offers_ability(&mut s, id, 0), "exhaust is once only");
+    }
+
+    #[test]
+    fn skystreak_engineer_exhausts_for_two_counters() {
+        let mut s = five_color_unfunded_setup(&["Skystreak Engineer"]);
+        let id = s.force_permanent_on_battlefield(0, "Skystreak Engineer");
+        s.set_player_mana_pool(0, "4U");
+        activate(&mut s, id, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 2);
+        assert!(keywords(&s, id).has(Keyword::Flying));
+    }
 }

@@ -163,6 +163,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         greenbelt_guardian(),
         keen_buccaneer(),
         prowcatcher_specialist(),
+        hazard_of_the_dunes(),
+        pacesetter_paragon(),
+        skystreak_engineer(),
     ]
 }
 
@@ -4247,6 +4250,58 @@ fn prowcatcher_specialist() -> CardDefinition {
         |p| {
             p.keywords = Keywords::of(&[Keyword::Haste]);
             p.activated_abilities = vec![exhaust_ability("{3}{R}", put_counters_on_this(2))];
+        },
+    )
+}
+
+fn hazard_of_the_dunes() -> CardDefinition {
+    card(
+        "dft.hazard_of_the_dunes",
+        "799664fc-279c-40c1-8e40-44a68c38801b",
+        "Hazard of the Dunes",
+        "{3}{G}",
+        &[CardType::Creature],
+        &["Wurm"],
+        Some((4, 4)),
+        "Reach, trample\nExhaust — {6}{G}: Put three +1/+1 counters on this creature. (Activate each exhaust ability only once.)",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Reach, Keyword::Trample]);
+            p.activated_abilities = vec![exhaust_ability("{6}{G}", put_counters_on_this(3))];
+        },
+    )
+}
+
+fn pacesetter_paragon() -> CardDefinition {
+    card(
+        "dft.pacesetter_paragon",
+        "1acb289f-fb7f-4d83-aaef-4e7b9462c593",
+        "Pacesetter Paragon",
+        "{2}{R}",
+        &[CardType::Creature],
+        &["Human", "Pilot"],
+        Some((2, 3)),
+        "Exhaust — {2}{R}: Put a +1/+1 counter on this creature. It gains double strike until end of turn. (Activate each exhaust ability only once.)",
+        |p| {
+            let mut effects = put_counters_on_this(1);
+            effects.push(keywords_until_end_of_turn(ObjectSelector::This, &[Keyword::DoubleStrike]));
+            p.activated_abilities = vec![exhaust_ability("{2}{R}", effects)];
+        },
+    )
+}
+
+fn skystreak_engineer() -> CardDefinition {
+    card(
+        "dft.skystreak_engineer",
+        "2f920bf2-6a49-47c2-be3c-9787c377673b",
+        "Skystreak Engineer",
+        "{1}{U}",
+        &[CardType::Creature],
+        &["Human", "Pilot"],
+        Some((1, 3)),
+        "Flying\nExhaust — {4}{U}: Put two +1/+1 counters on this creature. (Activate each exhaust ability only once.)",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Flying]);
+            p.activated_abilities = vec![exhaust_ability("{4}{U}", put_counters_on_this(2))];
         },
     )
 }
