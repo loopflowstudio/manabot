@@ -4651,10 +4651,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::TriggeredGrant(_)
         | StaticAbility::GrantsAnyColorManaAbility(_)
         | StaticAbility::HasActivatedAbilitiesOf { .. } => true,
-        StaticAbility::FirstCoinFlipWins
-        | StaticAbility::ReuseExhaustOnceEachTurn
-        | StaticAbility::ExtraPowerUpActivation
-        | StaticAbility::ActivateAbilitiesAsThoughHaste(_)
+        StaticAbility::ActivateAbilitiesAsThoughHaste(_)
         | StaticAbility::HasChosenCreatureType
         | StaticAbility::HasChosenBasicLandType
         | StaticAbility::BeginOnBattlefield
@@ -4676,8 +4673,6 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::Vanishing(_)
         | StaticAbility::LookAtLibraryTop
         | StaticAbility::RevealLibraryTop
-        | StaticAbility::OpponentsRevealHands
-        | StaticAbility::SpendAnyManaToCast(_)
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
         | StaticAbility::CombatRule { .. }
@@ -4687,8 +4682,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::SetsLandType(_)
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
-        | StaticAbility::SpellsHave { .. }
-        | StaticAbility::PayLifeForMana { .. } => false,
+        | StaticAbility::SpellsHave { .. } => false,
     }
 }
 
