@@ -332,3 +332,6 @@ For `card-perf` (`managym/examples/bench_states/dft_third.rs`, measuring `action
 
 ## Pass 5 log
 - Committed Aetherjacket, Greenbelt Guardian, Keen Buccaneer, Prowcatcher Specialist (DFT 3 Batch C; 150/271). Tests: `dft::batch_c_exhaust_counters` (165 dft:: tests pass). Next: remaining simple Batch C exhaust/counter cards (Earthrumbler, Hazard of the Dunes, Pacesetter Paragon, Skystreak Engineer, Scrap Compactor…), then Slice 6b. Molt Tender (M1) still deferred to a final dedicated pass.
+
+## Pass 6 log
+- Committed Hazard of the Dunes, Pacesetter Paragon, Skystreak Engineer (153/271); 168 dft:: tests pass. Next: Scrap Compactor, Marshals' Pathcruiser, Rocketeer Boostbuggy, Mindspring Merfolk, Earthrumbler (Vehicle w/ graveyard-exile cost), then Slice 6b Vehicles. Molt Tender (M1) deferred.
