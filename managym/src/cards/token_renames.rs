@@ -982,6 +982,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/AdditionalCost::ForageOr", None),
     (Variant, "AdditionalCost::RequiredWaterbend", None),
     (Structure, "/AdditionalCost::RequiredWaterbend", None),
+    // Optional waterbend and teamwork are `AdditionalCost::Optional` payments.
+    (Variant, "AdditionalCost::Waterbend", None),
+    (Structure, "/AdditionalCost::Waterbend", None),
+    (Variant, "AdditionalCost::Teamwork", None),
+    (Structure, "/AdditionalCost::Teamwork", None),
     (Variant, "AdditionalCost::Discard", None),
     (Field, "or_mana", None),
     // Player damage uses the committed noncombat-damage count in turn history.

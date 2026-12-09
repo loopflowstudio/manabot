@@ -39,8 +39,8 @@ use crate::{
     state::{
         ability::{Effect, Modes, TargetRequirement, TurnOccurrence},
         card::{
-            ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardType,
-            Keyword, PrintedCharacteristics, SpellProfile, StaticAbility,
+            ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardType, Keyword,
+            PrintedCharacteristics, SpellProfile, StaticAbility,
         },
         effect::{CopyException, Modification},
         game_object::{
@@ -1076,7 +1076,7 @@ impl Game {
             }
         }
         if cast.kicked {
-            if let Some(kicker) = card_ref.optional_cost() {
+            if let Some(kicker) = card_ref.kicker_mana() {
                 cost = cost.plus(kicker);
             }
         }
@@ -1519,8 +1519,7 @@ impl Game {
         let teamwork = cast
             .spell(&self.state[object])
             .teamwork()
-            .filter(|_| cast.kicked)
-            .map(i64::from);
+            .filter(|_| cast.kicked);
         if let Some(power) = teamwork {
             if !self.any_teamwork_taps(player, power, &[], &mut |_| true) {
                 return None;
@@ -2046,8 +2045,6 @@ impl Game {
             }
             AdditionalCost::Kicker(_)
             | AdditionalCost::Optional(_)
-            | AdditionalCost::Waterbend(_)
-            | AdditionalCost::Teamwork(_)
             | AdditionalCost::Bargain
             | AdditionalCost::Gift(_) => true,
             AdditionalCost::FlashSurcharge(_)
@@ -2309,7 +2306,11 @@ impl Game {
             .describe_cast_cost(object, cast, web_slinging_index, |cost| {
                 let cost = cost?;
                 let (answered, next) = cast.answer_cast_cost(cost, pay, web_slinging_index);
-                Some((answered, next, matches!(cost, AdditionalCost::WebSlinging(_))))
+                Some((
+                    answered,
+                    next,
+                    matches!(cost, AdditionalCost::WebSlinging(_)),
+                ))
             })
             .ok_or_else(|| AgentError("no optional cost to choose".into()))?;
         self.pending_choice = None;
@@ -2327,10 +2328,11 @@ impl Game {
     pub(crate) fn cast_waterbend_generic(&self, object: ObjectId, cast: CastChoices) -> u8 {
         let card_ref = cast.spell(&self.state[object]);
         let optional = card_ref
-            .additional_costs
-            .iter()
+            .optional_payment()
+            .filter(|_| cast.kicked)
+            .into_iter()
             .filter_map(|cost| match cost {
-                AdditionalCost::Waterbend(waterbend) if cast.kicked => Some(waterbend.generic()),
+                crate::state::ability::PaymentCost::Waterbend { generic, .. } => Some(*generic),
                 _ => None,
             });
         let required = card_ref

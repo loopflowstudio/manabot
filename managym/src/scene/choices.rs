@@ -1857,9 +1857,7 @@ impl<'game> Projection<'game> {
                     let option = option
                         .ok_or_else(|| SceneReadError::projection("missing optional cost"))?;
                     self.ask_text = match option {
-                        AdditionalCost::WebSlinging(_) => {
-                            program(&[option.clone()])?
-                        }
+                        AdditionalCost::WebSlinging(_) => program(&[option.clone()])?,
                         _ if cast.spell(card).web_slinging().is_some() => {
                             let costs: Vec<_> = cast
                                 .spell(card)

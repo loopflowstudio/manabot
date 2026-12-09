@@ -2045,13 +2045,6 @@ impl Game {
                 Toward::Printed,
             ));
         }
-        if let Some(power) = card.teamwork().filter(|_| cast.kicked) {
-            owed.push(CostComponent::TapPower {
-                power: i64::from(power),
-                toward: Toward::Teamwork,
-                selected: Vec::new(),
-            });
-        }
         // The selected branch's mana is priced with the spell's;
         // its life is paid as the payment completes.
         let (after_mana, chosen): (Vec<_>, Vec<_>) = self

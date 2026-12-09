@@ -386,8 +386,9 @@ impl Game {
                     cast,
                     web_slinging_index,
                     ..
-                }) => self.describe_cast_cost(*object, *cast, *web_slinging_index, |cost| {
-                    match cost? {
+                }) => {
+                    self.describe_cast_cost(*object, *cast, *web_slinging_index, |cost| match cost?
+                    {
                         AdditionalCost::ExileFromHandAlternative { .. } => Some(
                             "Exile a card from your hand instead of paying the mana cost".into(),
                         ),
@@ -412,7 +413,12 @@ impl Game {
                             "Pay {} more to cast as though it had flash",
                             cost_description(cost)
                         )),
-                        AdditionalCost::Teamwork(power) => Some(format!(
+                        AdditionalCost::Optional(
+                            crate::state::ability::PaymentCost::TapPower {
+                                power,
+                                toward: Toward::Teamwork,
+                            },
+                        ) => Some(format!(
                             "Teamwork {power}: tap creatures with total power {power} or more"
                         )),
                         AdditionalCost::Sneak(cost) => Some(format!(
@@ -420,8 +426,8 @@ impl Game {
                             cost_description(cost)
                         )),
                         _ => None,
-                    }
-                }),
+                    })
+                }
                 Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
                     CostComponent::TapPower { toward, .. } => Some(
                         match toward {

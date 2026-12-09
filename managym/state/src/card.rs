@@ -1,5 +1,6 @@
 use crate::ability::{Modes, ObjectClause};
 use crate::cost_modification::{ActivatedKind, CostModification};
+use crate::payment::Toward;
 use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
 
 use super::{
@@ -2746,15 +2747,12 @@ pub enum AdditionalCost {
     #[serde(serialize_with = "serialize_kicker")]
     Kicker(PaymentCost),
     /// "As an additional cost to cast this spell, you may [cost]" that is not
-    /// kicker (e.g. "you may blight 1"): chosen like kicker, which marks the
-    /// spell kicked.
+    /// kicker (e.g. "you may blight 1", "you may waterbend {4}", teamwork's
+    /// `PaymentCost::teamwork`): chosen like kicker, which marks the spell
+    /// kicked.
     Optional(PaymentCost),
     /// Optional additional cost to cast as though the spell had flash.
     FlashSurcharge(ManaCost),
-    /// "As an additional cost, you may waterbend [cost]": an optional cost
-    /// chosen like kicker whose generic mana may be paid by tapping artifacts
-    /// and creatures.
-    Waterbend(ManaCost),
     /// "[If it's not your turn,] you may exile a [predicate] card from your
     /// hand rather than pay this spell's mana cost" (CR 118.9): chosen like
     /// kicker, which marks the spell kicked; it then costs no mana, and its
@@ -2774,11 +2772,6 @@ pub enum AdditionalCost {
     /// Improvise (CR 702.126): each artifact its caster taps while casting
     /// it pays for {1}.
     Improvise,
-    /// Teamwork (CR 702.194): "As you cast this spell, you may tap any
-    /// number of untapped creatures you control with total power N or
-    /// more." Chosen like kicker, which marks the spell kicked ("if this
-    /// spell was cast using teamwork").
-    Teamwork(u8),
     /// Sneak (CR 702.190a): "You may cast this spell for [cost] if you also
     /// return an unblocked attacker you control to its owner's hand during
     /// the declare blockers step." Chosen like kicker, which marks the spell
@@ -3274,10 +3267,13 @@ impl AdditionalCost {
             Self::AlternativeMana { .. } => Some(3),
             Self::Evoke(_) => Some(4),
             Self::Sneak(_) => Some(5),
-            Self::Teamwork(_) => Some(6),
+            Self::Optional(PaymentCost::TapPower {
+                toward: Toward::Teamwork,
+                ..
+            }) => Some(6),
             Self::Bargain => Some(7),
             Self::Gift(_) => Some(8),
-            Self::Kicker(_) | Self::Optional(_) | Self::Waterbend(_) => Some(9),
+            Self::Kicker(_) | Self::Optional(_) => Some(9),
             Self::Pay(_)
             | Self::Replicate(_)
             | Self::Convoke
@@ -3292,11 +3288,14 @@ impl AdditionalCost {
     /// not a choice.
     pub fn words(&self) -> Option<(&'static str, &'static str)> {
         Some(match self {
-            Self::Kicker(_) | Self::Waterbend(_) => ("kicked", "kicker"),
+            Self::Kicker(_) => ("kicked", "kicker"),
+            Self::Optional(PaymentCost::TapPower {
+                toward: Toward::Teamwork,
+                ..
+            }) => ("cast using teamwork", "teamwork"),
             Self::Optional(_) => ("cast with its optional cost paid", "optional cost"),
             Self::FlashSurcharge(_) => ("cast as though it had flash", "flash surcharge"),
             Self::Bargain => ("bargained", "bargain"),
-            Self::Teamwork(_) => ("cast using teamwork", "teamwork"),
             Self::Evoke(_) => ("evoked", "evoke"),
             Self::Sneak(_) => ("cast using sneak", "sneak"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),
@@ -3317,18 +3316,13 @@ impl AdditionalCost {
     pub fn is_optional_additional(&self) -> bool {
         matches!(
             self,
-            Self::Kicker(_)
-                | Self::Optional(_)
-                | Self::Waterbend(_)
-                | Self::Teamwork(_)
-                | Self::Bargain
-                | Self::Gift(_)
+            Self::Kicker(_) | Self::Optional(_) | Self::Bargain | Self::Gift(_)
         )
     }
 
     /// Whether this is kicker, rather than a plain optional additional cost.
     pub fn is_kicker(&self) -> bool {
-        matches!(self, Self::Kicker(_) | Self::Waterbend(_))
+        matches!(self, Self::Kicker(_))
     }
 }
 
@@ -3392,45 +3386,36 @@ impl PrintedCharacteristics {
         self.types.is_enchantment() && self.subtypes.iter().any(|subtype| subtype == "Saga")
     }
 
-    /// The optional additional cost a cast may choose to pay: kicker or an
-    /// optional waterbend, which both mark the spell kicked.
-    pub fn optional_cost(&self) -> Option<&ManaCost> {
+    /// The mana an optional cost adds, for readers that only see a price:
+    /// a mana kicker, or the generic mana of an optional waterbend.
+    pub fn optional_cost(&self) -> Option<Cow<'_, ManaCost>> {
         self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::Kicker(PaymentCost::Mana(kicker))
-            | AdditionalCost::Waterbend(kicker) => Some(kicker),
-            AdditionalCost::Kicker(_)
-            | AdditionalCost::Optional(_)
-            | AdditionalCost::FlashSurcharge(_)
-            | AdditionalCost::Replicate(_)
-            | AdditionalCost::Convoke
-            | AdditionalCost::Improvise
-            | AdditionalCost::Teamwork(_)
-            | AdditionalCost::Sneak(_)
-            | AdditionalCost::Delve
-            | AdditionalCost::Bargain
-            | AdditionalCost::Gift(_)
-            | AdditionalCost::AlternativeMana { .. }
-            | AdditionalCost::WebSlinging(_)
-            | AdditionalCost::Evoke(_)
-            | AdditionalCost::Cleave(_)
-            | AdditionalCost::ExileFromHandAlternative { .. }
-            | AdditionalCost::Pay(_) => None,
+            AdditionalCost::Kicker(PaymentCost::Mana(kicker)) => Some(Cow::Borrowed(kicker)),
+            AdditionalCost::Optional(PaymentCost::Waterbend { generic, x: 0 }) => {
+                Some(Cow::Owned(ManaCost::default().with_generic(*generic)))
+            }
+            _ => None,
         })
     }
 
-    /// An optional additional cost paid with something other than mana: a
-    /// kicker ("Kicker—Sacrifice an artifact or creature") or "you may blight 1".
+    /// A mana kicker, which prices the cast directly; other optional costs
+    /// join the cast as [`PrintedCharacteristics::optional_payment`].
+    pub fn kicker_mana(&self) -> Option<&ManaCost> {
+        self.additional_costs.iter().find_map(|cost| match cost {
+            AdditionalCost::Kicker(PaymentCost::Mana(kicker)) => Some(kicker),
+            _ => None,
+        })
+    }
+
+    /// An optional additional cost paid with something other than a mana
+    /// kicker: "Kicker—Sacrifice an artifact", "you may blight 1", an
+    /// optional waterbend, or teamwork.
     pub fn optional_payment(&self) -> Option<&PaymentCost> {
         self.additional_costs.iter().find_map(|cost| match cost {
             AdditionalCost::Kicker(cost) if !matches!(cost, PaymentCost::Mana(_)) => Some(cost),
             AdditionalCost::Optional(cost) => Some(cost),
             _ => None,
         })
-    }
-
-    /// Whether a cast may choose to pay kicker or waterbend.
-    pub fn has_optional_cost(&self) -> bool {
-        self.optional_cost().is_some() || self.optional_payment().is_some()
     }
 
     /// The cost whose yes-or-no choice a catalog reader names: the first by
@@ -3466,11 +3451,14 @@ impl PrintedCharacteristics {
     }
 
     /// The total power teamwork asks (CR 702.194a).
-    pub fn teamwork(&self) -> Option<u8> {
-        self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::Teamwork(power) => Some(*power),
+    pub fn teamwork(&self) -> Option<i64> {
+        match self.optional_payment() {
+            Some(PaymentCost::TapPower {
+                power,
+                toward: Toward::Teamwork,
+            }) => Some(i64::from(*power)),
             _ => None,
-        })
+        }
     }
 
     /// Whether the spell has bargain.

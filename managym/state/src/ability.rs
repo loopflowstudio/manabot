@@ -2619,6 +2619,14 @@ impl PaymentCost {
         }
     }
 
+    /// "Teamwork N" (CR 702.194a): tap creatures with total power N or more.
+    pub const fn teamwork(power: i32) -> Self {
+        Self::TapPower {
+            power,
+            toward: Toward::Teamwork,
+        }
+    }
+
     /// "Saddle N" (CR 702.171a).
     pub const fn saddle(power: i32) -> Self {
         Self::TapPower {
