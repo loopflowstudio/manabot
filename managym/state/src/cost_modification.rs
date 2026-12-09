@@ -147,6 +147,7 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
         } => match quantity {
             PlayerQuantity::CardsInHand => zones.contains(&ZoneType::Hand),
             PlayerQuantity::CardsInLibrary => zones.contains(&ZoneType::Library),
+            PlayerQuantity::CardsInGraveyard => zones.contains(&ZoneType::Graveyard),
             PlayerQuantity::LifeTotal
             | PlayerQuantity::StartingLife
             | PlayerQuantity::TurnsTaken

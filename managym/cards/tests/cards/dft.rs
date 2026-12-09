@@ -4766,8 +4766,8 @@ mod batch_c_activation {
     //! Batch C cards built on cycling, discard batches, exhaust and the Vehicle helper.
     use crate::support::{
         game::{clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand},
-        inspect::{counters, keywords, pt_modifications, zone_of},
-        play::{activate, choose, offers_ability, settle},
+        inspect::{counters, keywords, observed, pt_modifications, zone_of},
+        play::{activate, choose, choose_mode, offers_ability, settle},
     };
     use managym::{
         agent::action::Action,
@@ -4858,5 +4858,86 @@ mod batch_c_activation {
         assert_eq!(counters(&s, elves), 2);
         assert!(keywords(&s, elves).has(Keyword::Trample));
         assert!(keywords(&s, elves).has(Keyword::Indestructible));
+    }
+
+    #[test]
+    fn adrenaline_jockey_grows_on_each_own_exhaust_activation() {
+        let mut s = five_color_unfunded_setup(&["Adrenaline Jockey", "Camera Launcher"]);
+        let jockey = s.force_permanent_on_battlefield(0, "Adrenaline Jockey");
+        let launcher = s.force_permanent_on_battlefield(0, "Camera Launcher");
+        s.set_player_mana_pool(0, "3");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, launcher, 0);
+        settle(&mut s);
+        assert_eq!(counters(&s, jockey), 1);
+        assert_eq!(counters(&s, launcher), 1);
+    }
+
+    #[test]
+    fn sabotage_strategist_exhausts_into_three_counters_once() {
+        let mut s = five_color_unfunded_setup(&["Sabotage Strategist"]);
+        let strategist = s.force_permanent_on_battlefield(0, "Sabotage Strategist");
+        s.set_player_mana_pool(0, "5UU");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, strategist, 0);
+        settle(&mut s);
+        assert_eq!(counters(&s, strategist), 3);
+        s.set_player_mana_pool(0, "5UU");
+        assert!(!offers_ability(&mut s, strategist, 0), "exhaust is once only");
+    }
+
+    #[test]
+    fn gastal_blockbuster_sacrifice_destroys_an_opposing_artifact() {
+        let mut s = five_color_unfunded_setup(&["Gastal Blockbuster", "Hill Giant", "Camera Launcher"]);
+        let _giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let giant_card = crate::support::inspect::owned_card(&s, 0, "Hill Giant");
+        s.force_permanent_on_battlefield(1, "Camera Launcher");
+        let blockbuster = force_new_card_in_hand(&mut s, 0, "Gastal Blockbuster");
+        s.set_player_mana_pool(0, "2R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::cast_card(&mut s, blockbuster);
+        while s.action_space().kind != managym::agent::action::ActionSpaceKind::LookAndSelect {
+            s.pass_priority();
+        }
+        crate::support::play::select_card(&mut s, giant_card);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
+        assert!(s.battlefield_permanents_named(1, "Camera Launcher").is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Gastal Blockbuster").len(), 1);
+    }
+
+    #[test]
+    fn sita_varma_exhaust_counters_then_sets_others_base_stats() {
+        let mut s = five_color_unfunded_setup(&["Sita Varma, Masked Racer", "Hill Giant"]);
+        let sita = s.force_permanent_on_battlefield(0, "Sita Varma, Masked Racer");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.set_player_mana_pool(0, "2GGU");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, sita, 0);
+        choose_mode(&mut s, 2);
+        s.pass_priority();
+        s.pass_priority();
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        settle(&mut s);
+        let o = observed(&s, giant).characteristics;
+        assert_eq!((counters(&s, sita), o.power, o.toughness), (2, 4, 4));
+    }
+
+    #[test]
+    fn riverchurn_monument_mills_chosen_players() {
+        let mut s = five_color_unfunded_setup(&["Riverchurn Monument", "Forest"]);
+        let monument = s.force_permanent_on_battlefield(0, "Riverchurn Monument");
+        s.set_player_mana_pool(0, "1");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let library = s.zone_size(1, ZoneType::Library);
+        let graveyard = s.zone_size(1, ZoneType::Graveyard);
+        activate(&mut s, monument, 0);
+        choose(&mut s, |a| matches!(a, Action::ChooseTarget { target: managym::state::target::Target::Player(p), .. } if p.0 == 1));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        s.pass_priority();
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Library), library - 2);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), graveyard + 2);
     }
 }

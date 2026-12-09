@@ -1,5 +1,5 @@
 //! Aetherdrift cards expressed in the shared execution and replacement rules.
-use managym_state::ability::{Except, ObjectClause, Whose};
+use managym_state::ability::{AttackSize, AttackedKind, Except, ObjectClause, Whose};
 use managym_state::card::Keyword as Kw;
 use managym_state::{
     ability::{
@@ -190,6 +190,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         rangers_aetherhive(),
         scrounging_skyray(),
         thunderhead_gunner(),
+        adrenaline_jockey(),
+        gastal_blockbuster(),
+        riverchurn_monument(),
+        sabotage_strategist(),
+        sita_varma_masked_racer(),
         skybox_ferry(),
         spotcycle_scouter(),
         thopter_fabricator(),
@@ -4799,5 +4804,121 @@ fn thunderhead_gunner() -> CardDefinition {
                 effects: vec![Effect::draw_cards(1.into())],
                 ..Default::default()
             }];
+        })
+}
+
+fn adrenaline_jockey() -> CardDefinition {
+    // "if it's not their turn": the caster is the controller (not YourTurn) or an opponent (YourTurn).
+    let hurt_caster = |who: Actor, intervening_if: Condition| Ability::Triggered {
+        condition: TriggerCondition::casts(who, CardPredicate::default()),
+        intervening_if: Some(intervening_if),
+        program: vec![Effect::deal_damage(4, ObjectSelector::Players(PlayerSelector::TriggeringPlayer))].into(),
+    };
+    card("dft.adrenaline_jockey", "c8655373-320d-440d-b700-d03413f743fd", "Adrenaline Jockey", "{2}{R}",
+        &[CardType::Creature], &["Minotaur", "Pilot"], Some((3, 3)),
+        "Whenever a player casts a spell, if it's not their turn, this creature deals 4 damage to them.\nWhenever you activate an exhaust ability, put a +1/+1 counter on this creature.",
+        |p| {
+            p.abilities = vec![
+                hurt_caster(Actor::You, Condition::Not(Box::new(Condition::YourTurn))),
+                hurt_caster(Actor::Opponent, Condition::YourTurn),
+                Ability::Triggered {
+                    condition: activates_exhaust_ability(),
+                    intervening_if: None,
+                    program: put_counters_on_this(1).into(),
+                },
+            ];
+        })
+}
+
+fn gastal_blockbuster() -> CardDefinition {
+    card("dft.gastal_blockbuster", "dca41ec6-8f8f-42ef-abac-cc645c6440b7", "Gastal Blockbuster", "{2}{R}",
+        &[CardType::Creature], &["Human", "Berserker"], Some((3, 2)),
+        "When this creature enters, you may sacrifice a creature or Vehicle. When you do, destroy target artifact an opponent controls.",
+        |p| {
+            p.abilities = vec![Ability::enters(vec![
+                Effect::may_sacrifice(creature_or_vehicle(), false),
+                Effect::if_you_do(vec![Effect::WhenYouDo {
+                    x: None,
+                    program: vec![Effect::destroy(ObjectSelector::Target(
+                        TargetSpec::permanent_opponent_controls(CardPredicate::card_type(CardType::Artifact)),
+                    ))]
+                    .into(),
+                }]),
+            ])];
+        })
+}
+
+fn riverchurn_monument() -> CardDefinition {
+    let players = || TargetRequirement { min: 0, max: TargetRequirement::ANY_NUMBER, ..TargetRequirement::one(TargetSpec::player()) };
+    let mill_each = |count: EffectValue| Effect::TargetClause {
+        requirement: players(),
+        effects: vec![Effect::ForEachTarget {
+            effects: vec![Effect::MillCards {
+                player: PlayerSelector::Target(Box::new(TargetSpec::player())),
+                count,
+            }],
+        }],
+    };
+    card("dft.riverchurn_monument", "e66ff696-fd39-49ad-9ee5-c0868167df37", "Riverchurn Monument", "{1}{U}",
+        &[CardType::Artifact], &[], None,
+        "{1}, {T}: Any number of target players each mill two cards. (Each of them puts the top two cards of their library into their graveyard.)\nExhaust \u{2014} {2}{U}{U}, {T}: Any number of target players each mill cards equal to the number of cards in their graveyard. (Activate each exhaust ability only once.)",
+        |p| {
+            p.activated_abilities = vec![
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{1}"),
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![mill_each(2.into())],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    ..exhaust_ability("{2}{U}{U}", vec![mill_each(EffectValue::player(
+                        PlayerSelector::Target(Box::new(TargetSpec::player())),
+                        PlayerQuantity::CardsInGraveyard,
+                    ))])
+                },
+            ];
+        })
+}
+
+fn sabotage_strategist() -> CardDefinition {
+    card("dft.sabotage_strategist", "c8bb15e2-e1ad-4645-aab0-df4a1a68563d", "Sabotage Strategist", "{2}{U}{U}",
+        &[CardType::Creature], &["Vedalken", "Ranger"], Some((2, 2)),
+        "Flying, vigilance\nWhenever one or more creatures attack you, those creatures get -1/-0 until end of turn.\nExhaust \u{2014} {5}{U}{U}: Put three +1/+1 counters on this creature. (Activate each exhaust ability only once.)",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Flying, Keyword::Vigilance]);
+            p.abilities = vec![Ability::Triggered {
+                condition: TriggerCondition::Attacks {
+                    subject: TriggerSubject::any(CardPredicate::creature()),
+                    per: Per::Batch,
+                    attackers: AttackSize::Any,
+                    attacked: Actor::You,
+                    attacked_kind: AttackedKind::PlayerOrPlaneswalker,
+                    nth: None,
+                },
+                intervening_if: None,
+                program: vec![Effect::until_end_of_turn(ObjectSelector::Triggering, Modification::pump(-1, 0))].into(),
+            }];
+            p.activated_abilities = vec![exhaust_ability("{5}{U}{U}", put_counters_on_this(3))];
+        })
+}
+
+fn sita_varma_masked_racer() -> CardDefinition {
+    card("dft.sita_varma_masked_racer", "eb523c06-6f3e-4e19-b777-19aefc4a4e02", "Sita Varma, Masked Racer", "{G}{U}",
+        &[CardType::Creature], &["Human", "Rogue"], Some((2, 3)),
+        "Exhaust \u{2014} {X}{G}{G}{U}: Put X +1/+1 counters on Sita Varma. Then you may have the base power and toughness of each other creature you control become equal to Sita Varma's power until end of turn. (Activate each exhaust ability only once.)",
+        |p| {
+            p.supertypes = vec!["Legendary".into()];
+            let power = || ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum);
+            let mut effects = vec![Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, EffectValue::X)];
+            effects.push(Effect::OptionalPayment {
+                cost: PaymentCost::Mana(ManaCost::default()),
+                if_paid: vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_other_you_control(CardPredicate::creature()),
+                    Modification::SetBasePt { power: Some(power()), toughness: Some(power()) },
+                )],
+                if_declined: vec![],
+            });
+            p.activated_abilities = vec![exhaust_ability("{X}{G}{G}{U}", effects)];
         })
 }

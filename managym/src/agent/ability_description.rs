@@ -2588,6 +2588,9 @@ fn player_value_description(
         PlayerQuantity::CardsInLibrary => {
             format!("the number of cards in {} library", possessive())
         }
+        PlayerQuantity::CardsInGraveyard => {
+            format!("the number of cards in {} graveyard", possessive())
+        }
         PlayerQuantity::TurnsTaken => format!("the number of turns {player} has taken"),
         PlayerQuantity::CreaturesAttackedThisTurn if *who == PlayerSelector::You => {
             "the number of creatures you attacked with this turn".into()

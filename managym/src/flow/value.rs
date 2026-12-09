@@ -166,6 +166,9 @@ impl Game {
             PlayerQuantity::CardsInLibrary => {
                 self.state.zones.size(ZoneType::Library, player) as i32
             }
+            PlayerQuantity::CardsInGraveyard => {
+                self.state.zones.size(ZoneType::Graveyard, player) as i32
+            }
             PlayerQuantity::TurnsTaken => self.state.turn.own_turn_round(player.0) as i32,
             PlayerQuantity::CreaturesAttackedThisTurn => {
                 if self.active_player() == player {
