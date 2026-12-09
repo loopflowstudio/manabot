@@ -328,3 +328,7 @@ For `card-perf` (`managym/examples/bench_states/dft_third.rs`, measuring `action
 - **Compact state & `size_of` ceilings:** Keep `TurnState.attacks_this_combat` compact; box any cold fields (`Option<Box<...>>`) if `flow/game.rs` `size_of` assertions tighten.
 - **Frozen compatibility:** Do NOT add columns to legacy `v11` policy inputs, do NOT break `scripts/pinned_pilot.py`, public API, or `scripts/engine_budget.py`, and do NOT modify frozen receipts/world files.
 - **Context-read exhaustiveness (`e03ee8cfdd`):** Every new `Effect`, `Condition`, `EffectValue`, `PaymentCost`, and `EffectDuration` variant must declare its exact `ContextRead` and `HistoryReads` entries so layer/cache invalidation stays exact.
+
+
+## Pass 5 log
+- Committed Aetherjacket, Greenbelt Guardian, Keen Buccaneer, Prowcatcher Specialist (DFT 3 Batch C; 150/271). Tests: `dft::batch_c_exhaust_counters` (165 dft:: tests pass). Next: remaining simple Batch C exhaust/counter cards (Earthrumbler, Hazard of the Dunes, Pacesetter Paragon, Skystreak Engineer, Scrap Compactor…), then Slice 6b. Molt Tender (M1) still deferred to a final dedicated pass.
