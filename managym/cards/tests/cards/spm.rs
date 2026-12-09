@@ -3492,16 +3492,11 @@ fn anti_venom_reanimates_only_when_cast() {
 #[test]
 fn with_great_power_does_not_redirect_to_a_phased_out_host() {
     use crate::support::game::five_color_setup;
-    use managym::state::{
-        effect::Affected,
-        game_object::{PlayerId, Target},
-    };
+    use managym::state::game_object::{PlayerId, Target};
     let mut s = five_color_setup(&["With Great Power . . .", "Gray Ogre", "Lightning Bolt"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     enchant_with_great_power(&mut s, ogre);
-    let host = crate::support::inspect::card_of(&s, ogre);
-    s.game_mut()
-        .phase_out(None, PlayerId(1), [Affected::Object(host)]);
+    s.game_mut().phase_out([ogre]);
     assert!(s.game().is_phased_out(ogre));
     bolt_target(&mut s, Target::Player(PlayerId(1)));
     s.assert_life(1, 17);
@@ -6298,13 +6293,7 @@ fn j_jonah_jameson_suspects_stack_across_creatures_and_survive_losing_abilities(
         move_card(s, object, ZoneType::Hand);
     };
     let suspected = |s: &crate::support::game::Scenario, id: PermanentId| {
-        let object = s.game().state.permanents[id].as_ref().unwrap().object;
-        s.game()
-            .state
-            .effects
-            .on(object)
-            .filter(|effect| effect.modification == Modification::Suspected)
-            .count()
+        usize::from(s.game().state.permanents[id].as_ref().unwrap().is_suspected())
     };
     suspect(&mut s, first);
     suspect(&mut s, first);
@@ -6316,7 +6305,11 @@ fn j_jonah_jameson_suspects_stack_across_creatures_and_survive_losing_abilities(
         let object = s.game().state.permanents[id].as_ref().unwrap().object;
         s.game().state.effects.on(object).count()
     };
-    assert_eq!(records(&s, first), 1, "one Suspected record carries both");
+    assert_eq!(
+        records(&s, first),
+        2,
+        "menace and can't block are separate Layer 6 records"
+    );
     for id in [first, second] {
         assert!(keywords(&s, id).has(Keyword::Menace));
         assert_eq!(cant_block_sources(&s, id).len(), 1);

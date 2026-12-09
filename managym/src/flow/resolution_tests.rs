@@ -59,13 +59,7 @@ fn this_selects_only_a_live_unphased_source_for_an_activation() {
     );
     let source = game.state.stack_objects[0].source_object().unwrap();
     let mut phased = game.clone();
-    phased.phase_out(
-        None,
-        player,
-        [phased
-            .affected_permanent(phased.lookup_current_permanent(source).unwrap())
-            .unwrap()],
-    );
+    phased.phase_out([phased.lookup_current_permanent(source).unwrap()]);
     phased.resolve_top_of_stack();
     assert_eq!(
         phased.state.zones.zone_of(source),

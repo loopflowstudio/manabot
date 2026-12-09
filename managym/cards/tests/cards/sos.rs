@@ -299,9 +299,9 @@ fn only_exiled(s: &Scenario, name: &str) -> ObjectId {
 }
 
 fn is_prepared(s: &Scenario, permanent: PermanentId) -> bool {
-    s.game()
-        .effects_on(permanent)
-        .any(|effect| effect.modification == Modification::Prepared)
+    s.game().state.permanents[permanent]
+        .as_ref()
+        .is_some_and(|p| p.is_prepared())
 }
 
 #[test]
@@ -843,8 +843,7 @@ fn prepared_inset_stays_castable_after_type_or_copy_change() {
 }
 
 fn phase_out(s: &mut Scenario, permanent: PermanentId) {
-    let affected = s.game().affected_permanent(permanent).unwrap();
-    s.game_mut().phase_out(None, PlayerId(0), [affected]);
+    s.game_mut().phase_out([permanent]);
     assert!(s.game().is_phased_out(permanent));
 }
 

@@ -890,6 +890,7 @@ impl TargetAudit {
                 | Effect::SetClassLevel(_)
                 | Effect::Harness { .. }
                 | Effect::Suspect { .. }
+                | Effect::PhaseOut { .. }
                 | Effect::Untap { .. }
                 | Effect::RemoveAllCounters { .. }
                 | Effect::CumulativeUpkeep { .. }

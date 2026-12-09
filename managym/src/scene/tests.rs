@@ -997,7 +997,8 @@ fn scene_keeps_the_prepared_designation_on_the_phased_out_source() {
             matches!(&node.data, NodeData::Object(data) if data.zone == ZoneType::Exile as i32 + 1 && data.is_token == 1)
         }));
     }
-    game.phase_out(None, owner, [prepared, unprepared].map(Affected::Object));
+    let phased = [prepared, unprepared].map(|object| game.lookup_current_permanent(object).unwrap());
+    game.phase_out(phased);
     game.refresh_priority_actions(owner);
 
     let scene = project(&game).unwrap().admit().unwrap();
@@ -2653,7 +2654,7 @@ fn power_up_counts_both_wonder_man_activations_and_tracks_entry_separately() {
 }
 
 #[test]
-fn harnessed_and_min_blockers_effects_bind_to_their_exact_permanent() {
+fn cant_be_blocked_and_min_blockers_effects_bind_to_their_exact_permanent() {
     let actor = PlayerId(0);
     let ogre = "Gray Ogre";
     let robot = "Relentless X-ATM092";
@@ -2686,8 +2687,8 @@ fn harnessed_and_min_blockers_effects_bind_to_their_exact_permanent() {
         None,
         actor,
         [Affected::Object(target)],
-        Modification::Harnessed,
-        EffectDuration::Indefinite,
+        Modification::Restriction(Restriction::CantBeBlocked),
+        EffectDuration::EndOfTurn,
     );
     let scene = project(&game).unwrap().admit().unwrap();
     assert!(matches!(ogres(&scene).as_slice(), [(_, 1.0), (_, 1.0)]));
@@ -2701,7 +2702,7 @@ fn harnessed_and_min_blockers_effects_bind_to_their_exact_permanent() {
     );
     game.scenario_refresh_priority().unwrap();
     let scene = project(&game).unwrap().admit().unwrap();
-    let harness = effect_target(&scene, variant("Modification::Harnessed"));
+    let harness = effect_target(&scene, variant("Restriction::CantBeBlocked"));
     let minimum = effect_target(&scene, variant("Restriction::MinBlockers"));
     assert_eq!(harness.target, minimum.target);
     assert!(ogres(&scene).iter().any(|&(row, _)| row == harness.target));

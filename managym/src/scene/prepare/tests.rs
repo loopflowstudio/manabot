@@ -296,14 +296,7 @@ fn prepares_projected_runtime_effects_in_both_card_layouts() {
     let creature = game
         .scenario_force_battlefield(actor, "Island", true)
         .unwrap();
-    let object = game.permanent_object(creature).unwrap();
-    game.apply_continuous(
-        None,
-        actor,
-        [Affected::Object(object)],
-        Modification::Harnessed,
-        EffectDuration::Indefinite,
-    );
+    game.harness(creature);
     game.apply_continuous(
         None,
         PlayerId(1 - actor.0),

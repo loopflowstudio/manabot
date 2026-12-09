@@ -1184,7 +1184,7 @@ fn scalar_edits_preserve_turn_facts_and_validate_the_entire_batch() {
     assert_eq!(game.state.turn.history[HERO.0].life_lost, 0);
     assert_eq!(game.policy_history, history);
 
-    game.phase_out(None, OPPONENT, [Affected::Object(object)]);
+    game.phase_out([game.lookup_current_permanent(object).unwrap()]);
     assert!(game
         .edit_game_state(&[remove])
         .unwrap_err()

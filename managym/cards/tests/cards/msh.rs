@@ -3793,7 +3793,7 @@ fn offered_permanents(s: &Table) -> Vec<PermanentId> {
 #[test]
 fn the_mind_stone_lacks_infinity_ability_until_harnessed() {
     use crate::support::game::move_card;
-    use managym::state::{effect::Modification, zone::ZoneType};
+    use managym::state::zone::ZoneType;
     let (mut s, stone, _) = mind_stone_board(false);
     assert!(s
         .game()
@@ -3818,12 +3818,7 @@ fn the_mind_stone_lacks_infinity_ability_until_harnessed() {
         let mut s = harnessed.clone();
         let moved = move_card(&mut s, object, zone);
         assert_eq!(s.game().state.zones.zone_of(moved), Some(zone));
-        assert!(!s
-            .game()
-            .state
-            .effects
-            .on(moved)
-            .any(|effect| effect.modification == Modification::Harnessed));
+        assert!(s.game().state.permanent_of(moved).is_none());
         s.advance_to_step(StepKind::End);
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority, "{zone:?}");
         assert!(s.game().state.stack_objects.is_empty(), "{zone:?}");

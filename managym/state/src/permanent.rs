@@ -949,3 +949,25 @@ impl crate::walk::Walk for Counters {
         }
     }
 }
+
+#[cfg(test)]
+mod designation_tests {
+    use super::*;
+
+    #[test]
+    fn designations_list_names_in_bit_order_and_serialize_only_when_set() {
+        let mut designations = PermanentDesignations::default();
+        assert_eq!(serde_json::to_string(&designations).unwrap(), "{}");
+        assert!(designations.set(PermanentDesignations::PREPARED, true));
+        assert!(!designations.set(PermanentDesignations::PREPARED, true));
+        assert!(designations.set(PermanentDesignations::HARNESSED, true));
+        assert_eq!(
+            designations.names().collect::<Vec<_>>(),
+            ["harnessed", "prepared"]
+        );
+        assert_eq!(
+            serde_json::to_string(&designations).unwrap(),
+            r#"{"harnessed":true,"prepared":true}"#
+        );
+    }
+}

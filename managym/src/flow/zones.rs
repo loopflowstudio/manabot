@@ -812,7 +812,7 @@ impl Game {
             .and_then(|id| self.state.permanents[id].as_ref())
     }
 
-    pub(super) fn is_prepared(&self, source: ObjectId) -> bool {
+    pub fn is_prepared(&self, source: ObjectId) -> bool {
         self.permanent_of_object(source)
             .is_some_and(|permanent| permanent.is_prepared())
     }
@@ -823,7 +823,7 @@ impl Game {
     }
 
     /// CR 716.2a: a Class's level; a Class with no level set is level 1.
-    pub(super) fn class_level(&self, source: ObjectId) -> u8 {
+    pub fn class_level(&self, source: ObjectId) -> u8 {
         self.permanent_of_object(source)
             .map_or(1, |permanent| permanent.class_level())
     }
@@ -841,7 +841,7 @@ impl Game {
     }
 
     /// CR 701.64a: harnessing an already harnessed permanent does nothing.
-    pub(super) fn harness(&mut self, id: PermanentId) {
+    pub(crate) fn harness(&mut self, id: PermanentId) {
         if self.live_permanent(id).is_harnessed() {
             return;
         }

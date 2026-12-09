@@ -176,6 +176,11 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
         controller: _,
         control_differs_from_entry: _,
         tapped: _,
+        phased_out: _,
+        designations: _,
+        class_level: _,
+        chosen_modes: _,
+        chosen_modes_this_turn: _,
         summoning_sick: _,
         damage: _,
         deathtouch_damage: _,
@@ -364,10 +369,6 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::base_pt(Some(4), None)),
         permanent(Modification::pump(2, 1)),
         permanent(Modification::Saddled),
-        permanent(Modification::Prepared),
-        permanent(Modification::Harnessed),
-        permanent(Modification::ClassLevel(2)),
-        permanent(Modification::Suspected),
         (true, Modification::Hexproof),
         permanent(Modification::LoseKeywords(Keywords::of(&[
             Keyword::Hexproof,
@@ -425,9 +426,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::CantCast(Box::default())),
         (true, Modification::ProtectionFromEverything),
         (true, Modification::ProtectionFromOpponents),
-        permanent(Modification::PhasedOut),
         permanent(Modification::Control),
-        permanent(Modification::ModeChosen { mode: 1 }),
         permanent(Modification::HasAbilitiesOfSource),
         permanent(Modification::SetName("Humble Merchant".into())),
         permanent(Modification::AllCreatureTypes),
@@ -972,6 +971,7 @@ effect_variants! {
     Unprepare,
     Harness,
     Suspect,
+    PhaseOut,
     Tap,
     Untap,
     Unattach,
@@ -1099,6 +1099,9 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::This,
         },
         Effect::Suspect {
+            what: ObjectSelector::This,
+        },
+        Effect::PhaseOut {
             what: ObjectSelector::This,
         },
         Effect::Connive {
@@ -6885,8 +6888,7 @@ fn phased_out_prepared_designation_reaches_observation_and_v11() {
     let mut s = five_color_setup(&["Goblin Glasswright"]);
     let prepared = crate::support::game::enter_battlefield(&mut s, "Goblin Glasswright");
     let unprepared = s.force_permanent_on_battlefield(0, "Goblin Glasswright");
-    let affected = [prepared, unprepared].map(|id| on_permanent(&s, id));
-    s.game_mut().phase_out(None, PlayerId(0), affected);
+    s.game_mut().phase_out([prepared, unprepared]);
     s.game_mut().scenario_refresh_priority().unwrap();
     s.assert_zone_size(0, ZoneType::Exile, 0);
     for viewer in [0, 1] {
