@@ -7847,15 +7847,30 @@ fn watery_grasp_waterbend_completes_on_a_coupled_board_under_both_payment_modes(
                 "Air Nomad Legacy",
                 "Gray Ogre",
             ],
-            3,
             4,
+            1,
         );
         let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
         let grasp = enchant(&mut s, "Watery Grasp", "U", theirs);
         let card = card_of(&s, theirs);
         s.set_player_mana_pool(0, "");
         s.game_mut().mana_payment[0] = mode;
+        for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+            permanent.tapped = false;
+        }
         activate(&mut s, grasp, 0);
+        if mode == ManaPayment::Manual {
+            let space = s.action_space();
+            assert_eq!(space.kind, ActionSpaceKind::Waterbend);
+            assert!(space
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::TapForMana { .. })));
+            assert!(
+                !space.actions.iter().any(|a| matches!(a, Action::WaterbendTap { .. })),
+                "creatures alone cannot pay Waterbend {{5}}, so no WaterbendTap is a legal first step"
+            );
+        }
         finish_coupled_waterbend(&mut s, 5);
         settle(&mut s);
         assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
