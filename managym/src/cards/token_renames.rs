@@ -146,6 +146,38 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "ProhibitedAction::CastOrActivateNonmana",
         Some("Modification::CantCastOrActivateNonmana"),
     ),
+    (
+        Variant,
+        "StaticAbility::FirstCoinFlipWins",
+        Some("Modification::FirstCoinFlipWins"),
+    ),
+    (
+        Variant,
+        "StaticAbility::ReuseExhaustOnceEachTurn",
+        Some("Modification::ReuseExhaustOnceEachTurn"),
+    ),
+    (
+        Variant,
+        "StaticAbility::ExtraPowerUpActivation",
+        Some("Modification::ExtraPowerUpActivation"),
+    ),
+    (
+        Variant,
+        "StaticAbility::OpponentsRevealHands",
+        Some("Modification::SeesOpponentsHands"),
+    ),
+    (
+        Variant,
+        "StaticAbility::PayLifeForMana",
+        Some("Modification::PayLifeForMana"),
+    ),
+    (Structure, "/StaticAbility::PayLifeForMana", None),
+    (
+        Variant,
+        "StaticAbility::SpendAnyManaToCast",
+        Some("Modification::SpendAnyManaToCast"),
+    ),
+    (Structure, "/StaticAbility::SpendAnyManaToCast", None),
     (Variant, "StaticAbility::AdditionalLandPlayEachPlayer", None),
     (Variant, "StaticAbility::CantCast", None),
     (Structure, "/StaticAbility::CantCast", None),

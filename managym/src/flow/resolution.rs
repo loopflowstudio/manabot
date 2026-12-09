@@ -1952,10 +1952,7 @@ impl Game {
             true,
         );
         // Replaced flips draw no randomness (CR 614.1a, 705.1).
-        let won = if first_flip
-            && self.has_functioning_static(Some(player), |_, ability| {
-                matches!(ability, StaticAbility::FirstCoinFlipWins)
-            }) {
+        let won = if first_flip && self.player_has(player, &Modification::FirstCoinFlipWins) {
             true
         } else {
             self.state.rng_mut().gen_bool(0.5)
