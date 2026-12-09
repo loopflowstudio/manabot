@@ -591,10 +591,6 @@ impl PermanentDesignations {
             .filter(move |designation| self.has(*designation))
     }
 
-    pub fn is_empty(self) -> bool {
-        self.0 == 0
-    }
-
     pub fn bits(self) -> u8 {
         self.0
     }
