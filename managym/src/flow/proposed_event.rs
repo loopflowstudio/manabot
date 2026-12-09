@@ -5344,14 +5344,13 @@ mod tests {
         let active = game.active_player();
         let other = game.next_player(active);
         let source = game.permanent_object(permanent).unwrap();
-        game.state[source].replacement_effects = vec![
-            ReplacementEffect::ModifyLifeGain {
+        game.state[source].replacement_effects = [1, 2]
+            .map(|additional| ReplacementEffect::ModifyLifeGain {
                 who: Actor::AnyPlayer,
                 multiplier: 1,
-                additional: 1,
-            };
-            2
-        ];
+                additional,
+            })
+            .to_vec();
 
         for entry_player in [active, other] {
             let mut game = game.clone();
