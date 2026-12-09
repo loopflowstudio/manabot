@@ -28,7 +28,7 @@ use managym_state::{
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
     payment::How,
     permanent::CounterKind,
-    predicate::CardPredicate,
+    predicate::{CardPredicate, CounterPresence},
     subtype::SubtypeCategory,
     zone::ZoneType,
 };
@@ -4669,13 +4669,13 @@ fn heartless_act() -> CardDefinition {
             spell_effects: vec![Effect::choose_one(vec![
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::permanent(CardPredicate {
-                        no_counters: true,
+                        counters: CounterPresence::Absent,
                         card_type: Some(CardType::Creature),
                         ..Default::default()
                     })),
                     effects: vec![Effect::destroy(ObjectSelector::Target(
                         TargetSpec::permanent(CardPredicate {
-                            no_counters: true,
+                            counters: CounterPresence::Absent,
                             card_type: Some(CardType::Creature),
                             ..Default::default()
                         }),

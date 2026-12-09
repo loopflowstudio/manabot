@@ -961,7 +961,7 @@ impl ReadSet {
         }
         self.fields |= fields;
         self.state.tapped |= p.tapped;
-        self.state.counters |= p.no_counters || p.with_counter.is_some() || p.modified;
+        self.state.counters |= !p.counters.is_unconstrained() || p.with_counter.is_some() || p.modified;
         self.state.history |= p.entered_this_turn
             || p.dealt_damage_this_turn
             || p.has_dealt_damage_this_turn
@@ -1111,6 +1111,10 @@ impl ReadSet {
             EffectValue::DistinctPermanentNames(predicate) => {
                 self.distinct_names(predicate);
             }
+            EffectValue::PermanentsEnteredThisTurn(predicate) => {
+                self.state.history = true;
+                self.predicate(predicate);
+            }
             EffectValue::Devotion { .. } => {
                 self.zone(ZoneType::Battlefield);
             }
@@ -1192,7 +1196,8 @@ impl ReadSet {
             Condition::SourceTapped => self.state.tapped = true,
             Condition::PermanentEnteredThisTurn(predicate)
             | Condition::PermanentsEnteredThisTurnAtLeast { predicate, .. }
-            | Condition::AttackedThisTurn(predicate) => {
+            | Condition::AttackedThisTurn(predicate)
+            | Condition::AttackedThisCombat(predicate) => {
                 self.state.history = true;
                 self.predicate(predicate);
             }
@@ -2994,6 +2999,22 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             .distinct_permanent_names(self.controller, predicate, self.source, usize::MAX)
     }
 
+    fn entered_permanents(&self, predicate: &CardPredicate) -> usize {
+        let Some(source) = self.source else { return 0 };
+        self.eval
+            .input
+            .game()
+            .state
+            .turn
+            .entered_this_turn
+            .iter()
+            .filter(|&&(object, entered_under)| {
+                entered_under == self.controller
+                    && self.eval.matches_history_object(object, predicate, source)
+            })
+            .count()
+    }
+
     fn atom(&self, _: &EffectValue) -> Option<i32> {
         None
     }
@@ -3685,6 +3706,15 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         .attacks_this_turn
                         .iter()
                         .any(|&(object, _)| self.matches_history_object(object, predicate, source))
+            }
+            Condition::AttackedThisCombat(predicate) => {
+                let game = self.input.game();
+                game.state.turn.active_player == self.controller_of(source)
+                    && game.state.combat.as_ref().is_some_and(|combat| {
+                        combat.attacked.iter().any(|&object| {
+                            self.matches_history_object(object, predicate, source)
+                        })
+                    })
             }
             Condition::PermanentEnteredThisTurn(predicate)
                 if *predicate != CardPredicate::land() =>
@@ -4940,7 +4970,11 @@ impl CharacteristicView<'_> {
                 && p.keyword.is_none_or(|k| self.keywords.has(k))
                 && !p.has_flashback
                 && (!p.no_abilities || !self.derived.has_abilities(self.statics_present))
-                && (!p.no_counters || self.counters.is_empty())
+                && match p.counters {
+                    crate::state::predicate::CounterPresence::Unconstrained => true,
+                    crate::state::predicate::CounterPresence::Absent => self.counters.is_empty(),
+                    crate::state::predicate::CounterPresence::Present => !self.counters.is_empty(),
+                }
                 && (!p.in_combat || self.derived.in_combat())
                 && (!p.attacking_alone || self.derived.attacking_alone())
                 && (!p.equipped || self.equipped.unwrap_or_else(|| self.derived.equipped()))

@@ -2735,6 +2735,14 @@ impl Game {
                             self.recorded_object_matches_predicate(object, predicate, asker)
                         })
             }
+            Condition::AttackedThisCombat(predicate) => {
+                self.state.turn.active_player == controller
+                    && self.state.combat.as_ref().is_some_and(|combat| {
+                        combat.attacked.iter().any(|&object| {
+                            self.recorded_object_matches_predicate(object, predicate, asker)
+                        })
+                    })
+            }
             Condition::PermanentLeftThisTurn { who, nonland } => {
                 self.state
                     .turn
@@ -4119,7 +4127,7 @@ mod cache_tests {
             &mut game,
             id,
             StaticScope::you_control(CardPredicate {
-                no_counters: true,
+                counters: crate::state::predicate::CounterPresence::Absent,
                 ..Default::default()
             }),
             None,

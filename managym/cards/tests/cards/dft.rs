@@ -5845,3 +5845,138 @@ fn saddled_mounts_apply_their_attack_triggers() {
         }
     }
 }
+
+/// Tap-activated Coordinator makes one Pilot per Mount or Vehicle that
+/// entered under its controller this turn; a Mount that is also a Vehicle
+/// counts once, and the opponent's entries do not count.
+#[test]
+fn cloudspire_coordinator_counts_mounts_and_vehicles_entered_this_turn() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        play::{activate, enter_and_settle},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Cloudspire Coordinator",
+        "Brightfield Glider",
+        "Rover Blades",
+        "Gray Ogre",
+    ]);
+    let coordinator = s.force_permanent_on_battlefield(0, "Cloudspire Coordinator");
+    clear_summoning_sickness(&mut s, coordinator);
+    enter_and_settle(&mut s, "Brightfield Glider");
+    enter_and_settle(&mut s, "Rover Blades");
+    enter_and_settle(&mut s, "Gray Ogre");
+    activate(&mut s, coordinator, 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Pilot Token").len(), 2);
+}
+
+/// "Whenever you attack, if a Pirate and a Vehicle attacked this combat":
+/// the hasty crewed Vehicle and the Swashbuckler (itself a Pirate) draw three
+/// and discard two; attacking with the Swashbuckler alone draws nothing.
+#[test]
+fn fearless_swashbuckler_needs_a_vehicle_and_a_pirate_attacking_this_combat() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::card_of,
+        play::{activate, attack_with_group, select_card},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind, state::zone::ZoneType};
+    for crewed in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Fearless Swashbuckler",
+            "Rover Blades",
+            "Gray Ogre",
+            "Forest",
+        ]);
+        let swash = s.force_permanent_on_battlefield(0, "Fearless Swashbuckler");
+        let blades = s.force_permanent_on_battlefield(0, "Rover Blades");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, swash);
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::Main);
+        if crewed {
+            activate(&mut s, blades, 1);
+            while s.action_space().kind != ActionSpaceKind::Priority {
+                if let Some(i) = s
+                    .action_space()
+                    .actions
+                    .iter()
+                    .position(|a| matches!(a, Action::PayCost { .. }))
+                {
+                    s.step_action(i);
+                } else {
+                    let card = card_of(&s, ogre);
+                    select_card(&mut s, card);
+                }
+            }
+            settle(&mut s);
+        }
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let attackers: Vec<_> = if crewed { vec![swash, blades] } else { vec![swash] };
+        attack_with_group(&mut s, &attackers);
+        s.advance_until(
+            |sc| {
+                sc.action_space().kind == ActionSpaceKind::Discard
+                    || sc.game().state.stack_objects.is_empty()
+            },
+            "the trigger resolves or asks for discards".into(),
+        );
+        while s.action_space().kind == ActionSpaceKind::Discard {
+            s.step_action(0);
+        }
+        settle(&mut s);
+        let expected = if crewed { hand + 1 } else { hand };
+        assert_eq!(s.zone_size(0, ZoneType::Hand), expected, "crewed: {crewed}");
+    }
+}
+
+/// Bulwark Ox's sacrifice protects the creatures that hold counters when it
+/// resolves (CR 611.2c); a creature that gains a counter later is not covered.
+#[test]
+fn bulwark_ox_sacrifice_protects_only_creatures_with_counters_at_resolution() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, set_counters},
+        play::activate,
+    };
+    use managym::state::{card::Keyword, permanent::CounterKind};
+    let mut s = five_color_unfunded_setup(&["Bulwark Ox", "Gray Ogre"]);
+    let ox = s.force_permanent_on_battlefield(0, "Bulwark Ox");
+    clear_summoning_sickness(&mut s, ox);
+    let marked = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bare = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, marked, CounterKind::PlusOnePlusOne, 1);
+    activate(&mut s, ox, 0);
+    settle(&mut s);
+    set_counters(&mut s, bare, CounterKind::PlusOnePlusOne, 1);
+    let protected = |s: &crate::support::game::Scenario, id| {
+        let view = s.game().characteristics(id);
+        view.keywords.has(Keyword::Hexproof) && view.keywords.has(Keyword::Indestructible)
+    };
+    assert!(protected(&s, marked));
+    assert!(!protected(&s, bare), "later counters do not extend the grant");
+}
+
+/// Lagorin puts a +1/+1 counter on up to two Mounts and/or Vehicles, itself
+/// included, when it attacks saddled.
+#[test]
+fn lagorin_counters_itself_when_it_attacks_saddled() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::counters_of,
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Lagorin, Soul of Alacria", "Gray Ogre"]);
+    let lagorin = s.force_permanent_on_battlefield(0, "Lagorin, Soul of Alacria");
+    clear_summoning_sickness(&mut s, lagorin);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    saddle_and_attack(&mut s, lagorin, &[ogre]);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    s.step_action(0);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        s.step_action(s.action_space().actions.len() - 1);
+    }
+    settle(&mut s);
+    assert_eq!(counters_of(&s, lagorin, CounterKind::PlusOnePlusOne), 1);
+}

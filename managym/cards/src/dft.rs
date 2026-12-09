@@ -20,7 +20,7 @@ use managym_state::{
     payment::How,
     permanent::CounterKind,
     permission::{PlayDuration, PlayScope, PlayTerms, StaticPlay},
-    predicate::CardPredicate,
+    predicate::{CardPredicate, CounterPresence},
     zone::ZoneType,
 };
 
@@ -158,6 +158,13 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         repurposing_bay(),
         spire_mechcycle(),
         broadside_barrage(),
+        bulwark_ox(),
+        lagorin_soul_of_alacria(),
+        back_on_track(),
+        cloudspire_coordinator(),
+        defend_the_rider(),
+        dynamite_diver(),
+        fearless_swashbuckler(),
         broodheart_engine(),
         wretched_doll(),
         aetherjacket(),
@@ -3751,6 +3758,185 @@ fn venomsac_lagac() -> CardDefinition {
             p.keywords = Keywords::of(&[Kw::Deathtouch]);
             p.abilities = vec![saddled_attack_trigger(vec![Effect::until_end_of_turn(ObjectSelector::This, Modification::pump(0, 3))])];
             p.activated_abilities = vec![ActivatedAbilityDefinition::saddle(2)];
+        },
+    )
+}
+
+const SADDLE_TEXT: &str = " (Tap any number of other creatures you control with total power 1 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)";
+const PILOT_TOKEN_TEXT: &str = "1/1 colorless Pilot creature token with \"This token saddles Mounts and crews Vehicles as though its power were 2 greater.\"";
+
+fn bulwark_ox() -> CardDefinition {
+    card(
+        "dft.bulwark_ox",
+        "106944b2-f3ae-4350-be33-61b9f92fc92f",
+        "Bulwark Ox",
+        "{1}{W}",
+        &[CardType::Creature],
+        &["Ox", "Mount"],
+        Some((2, 2)),
+        &format!("Whenever this creature attacks while saddled, put a +1/+1 counter on target creature.\nSacrifice this creature: Creatures you control with counters on them gain hexproof and indestructible until end of turn.\nSaddle 1{SADDLE_TEXT}"),
+        |p| {
+            p.abilities = vec![saddled_attack_trigger(vec![plus_one_counter(ObjectSelector::Target(TargetSpec::creature()))])];
+            p.activated_abilities = vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Sacrificed)],
+                    effects: vec![keywords_until_end_of_turn(
+                        ObjectSelector::each_you_control(CardPredicate {
+                            counters: CounterPresence::Present,
+                            ..CardPredicate::creature()
+                        }),
+                        &[Kw::Hexproof, Kw::Indestructible],
+                    )],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition::saddle(1),
+            ];
+        },
+    )
+}
+
+fn lagorin_soul_of_alacria() -> CardDefinition {
+    card(
+        "dft.lagorin_soul_of_alacria",
+        "7b04e3f4-103b-4845-b3f0-5417971c7666",
+        "Lagorin, Soul of Alacria",
+        "{G}{W}",
+        &[CardType::Creature],
+        &["Beast", "Mount"],
+        Some((1, 1)),
+        &format!("Flying\nWhenever Lagorin attacks while saddled, put a +1/+1 counter on each of up to two target Mounts and/or Vehicles.\nSaddle 1{SADDLE_TEXT}"),
+        |p| {
+            let spec = TargetSpec::permanent(mount_or_vehicle());
+            p.supertypes = vec!["Legendary".into()];
+            p.keywords = Keywords::of(&[Kw::Flying]);
+            p.abilities = vec![saddled_attack_trigger(vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(2, spec.clone()),
+                effects: vec![plus_one_counter(ObjectSelector::Target(spec))],
+            }])];
+            p.activated_abilities = vec![ActivatedAbilityDefinition::saddle(1)];
+        },
+    )
+}
+
+fn back_on_track() -> CardDefinition {
+    card(
+        "dft.back_on_track",
+        "884c0032-9c62-4028-a55f-6a3da2545654",
+        "Back on Track",
+        "{4}{B}",
+        &[CardType::Sorcery],
+        &[],
+        None,
+        &format!("Return target creature or Vehicle card from your graveyard to the battlefield. Create a {PILOT_TOKEN_TEXT}"),
+        |p| {
+            let spec = TargetSpec::graveyard_card_you_own(creature_or_vehicle());
+            p.spell_effects = vec![
+                target_clause(
+                    spec.clone(),
+                    vec![Effect::put_onto_battlefield(ObjectSelector::Target(spec), false)],
+                ),
+                Effect::create_tokens("token.pilot_1_1_c_crew_saddle", 1),
+            ];
+        },
+    )
+}
+
+fn cloudspire_coordinator() -> CardDefinition {
+    card(
+        "dft.cloudspire_coordinator",
+        "eef16cda-9150-4e7d-8490-d9f287b81b62",
+        "Cloudspire Coordinator",
+        "{R}{W}",
+        &[CardType::Creature],
+        &["Human", "Pilot"],
+        Some((3, 1)),
+        "When this creature enters, scry 2.\n{T}: Create X 1/1 colorless Pilot creature tokens, where X is the number of Mounts and/or Vehicles that entered the battlefield under your control this turn. The tokens have \"This token saddles Mounts and crews Vehicles as though its power were 2 greater.\"",
+        |p| {
+            p.abilities = vec![Ability::enters(vec![Effect::Scry { count: 2 }])];
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::create_tokens(
+                    "token.pilot_1_1_c_crew_saddle",
+                    EffectValue::PermanentsEnteredThisTurn(Box::new(mount_or_vehicle())),
+                )],
+                ..Default::default()
+            }];
+        },
+    )
+}
+
+fn defend_the_rider() -> CardDefinition {
+    card(
+        "dft.defend_the_rider",
+        "59ed23a2-6153-47b2-ab73-062195cafb74",
+        "Defend the Rider",
+        "{G}",
+        &[CardType::Instant],
+        &[],
+        None,
+        &format!("Choose one —\n• Target permanent you control gains hexproof and indestructible until end of turn.\n• Create a {PILOT_TOKEN_TEXT}"),
+        |p| {
+            let spec = TargetSpec::permanent_you_control(CardPredicate::default());
+            p.spell_effects = vec![Effect::choose_one(vec![
+                vec![target_clause(
+                    spec.clone(),
+                    vec![keywords_until_end_of_turn(
+                        ObjectSelector::Target(spec),
+                        &[Kw::Hexproof, Kw::Indestructible],
+                    )],
+                )],
+                vec![Effect::create_tokens("token.pilot_1_1_c_crew_saddle", 1)],
+            ])];
+        },
+    )
+}
+
+fn dynamite_diver() -> CardDefinition {
+    card(
+        "dft.dynamite_diver",
+        "5a4f96f6-dd91-4357-ae19-1c35db2c2bcb",
+        "Dynamite Diver",
+        "{R}",
+        &[CardType::Creature],
+        &["Goblin", "Pilot"],
+        Some((1, 1)),
+        "This creature saddles Mounts and crews Vehicles as though its power were 2 greater.\nWhen this creature dies, it deals 1 damage to any target.",
+        |p| {
+            p.statics = vec![combat_rule(CombatRule::CrewSaddlePowerBonus(2))];
+            p.abilities = vec![Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::This),
+                intervening_if: None,
+                program: vec![Effect::deal_damage(1, ObjectSelector::Target(TargetSpec::any_target()))].into(),
+            }];
+        },
+    )
+}
+
+fn fearless_swashbuckler() -> CardDefinition {
+    card(
+        "dft.fearless_swashbuckler",
+        "0d86d66b-481f-44ec-86d8-6fc91b52ef38",
+        "Fearless Swashbuckler",
+        "{1}{U}{R}",
+        &[CardType::Creature],
+        &["Fish", "Pirate"],
+        Some((3, 3)),
+        "Haste\nVehicles you control have haste.\nWhenever you attack, if a Pirate and a Vehicle attacked this combat, draw three cards, then discard two cards.",
+        |p| {
+            p.keywords = Keywords::of(&[Kw::Haste]);
+            p.statics = vec![StaticAbility::continuous(
+                StaticScope::you_control(CardPredicate::subtype("Vehicle")),
+                None,
+                vec![Modification::AddKeywords(Keywords::of(&[Kw::Haste]))],
+            )];
+            p.abilities = vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::you_control(CardPredicate::creature()), Per::Batch),
+                intervening_if: Some(Condition::AllOf(vec![
+                    Condition::AttackedThisCombat(CardPredicate::subtype("Pirate")),
+                    Condition::AttackedThisCombat(CardPredicate::subtype("Vehicle")),
+                ])),
+                program: vec![Effect::draw_cards(3.into()), Effect::Discard { what: ObjectSelector::you(), count: 2.into() }].into(),
+            }];
         },
     )
 }

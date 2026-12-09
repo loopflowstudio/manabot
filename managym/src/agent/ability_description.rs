@@ -1134,6 +1134,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "you attacked with {} this turn",
             with_indefinite_article(&predicate_description(predicate, "creature"))
         ),
+        Condition::AttackedThisCombat(predicate) => format!(
+            "{} attacked this combat",
+            with_indefinite_article(&predicate_description(predicate, "creature"))
+        ),
         Condition::BentAllFourThisTurn => {
             "you've waterbent, earthbent, firebent and airbent this turn".into()
         }
@@ -1415,7 +1419,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         source_relation,
         named,
         keyword,
-        no_counters,
+        counters,
         in_combat,
         attacking_alone,
         token,
@@ -1616,8 +1620,10 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     if let Some(n) = min_mana_value {
         terms.push(format!("with mana value at least {n}"));
     }
-    if *no_counters {
-        terms.push("with no counters on it".into());
+    match counters {
+        crate::state::predicate::CounterPresence::Unconstrained => {}
+        crate::state::predicate::CounterPresence::Absent => terms.push("with no counters on it".into()),
+        crate::state::predicate::CounterPresence::Present => terms.push("with one or more counters on it".into()),
     }
     if let Some(kind) = with_counter {
         terms.push(format!(
@@ -2266,6 +2272,10 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         }
         EffectValue::DistinctPermanentNames(predicate) => format!(
             "the number of differently named {} you control",
+            predicate_description(predicate, "permanents"),
+        ),
+        EffectValue::PermanentsEnteredThisTurn(predicate) => format!(
+            "the number of {} that entered the battlefield under your control this turn",
             predicate_description(predicate, "permanents"),
         ),
         EffectValue::ChosenNumber => "the chosen number".into(),

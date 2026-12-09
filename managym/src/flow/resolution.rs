@@ -768,6 +768,21 @@ impl ValueEnv for GameValueEnv<'_> {
         })
     }
 
+    fn entered_permanents(&self, predicate: &CardPredicate) -> usize {
+        self.game
+            .state
+            .turn
+            .entered_this_turn
+            .iter()
+            .filter(|&&(object, entered_under)| {
+                entered_under == self.controller
+                    && self
+                        .game
+                        .recorded_object_matches_predicate(object, predicate, self.asker)
+            })
+            .count()
+    }
+
     fn atom(&self, value: &EffectValue) -> Option<i32> {
         if matches!(value, EffectValue::SharedCardTypesWithExiledWithSource) {
             let spell = self.cast_spell?;

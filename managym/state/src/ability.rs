@@ -929,6 +929,10 @@ pub enum Condition {
     /// for the default predicate). Only declared attackers count (CR 508.4).
     /// Reads the attacker's last known information once it leaves.
     AttackedThisTurn(CardPredicate),
+    /// "if a [quality] attacked this combat": only objects declared as
+    /// attackers in the current combat phase count, even once removed from
+    /// combat (CR 508.4). Reads last known information once they leave.
+    AttackedThisCombat(CardPredicate),
     /// "if a [nonland] permanent [who] controlled left the battlefield this
     /// turn" (disappear, void): read from each matching player's turn
     /// history, counted under the controller it last had.
@@ -1457,6 +1461,7 @@ impl Condition {
             | Self::PermanentEnteredThisTurn(_)
             | Self::PermanentsEnteredThisTurnAtLeast { .. }
             | Self::AttackedThisTurn(_)
+            | Self::AttackedThisCombat(_)
             | Self::PermanentLeftThisTurn { .. }
             | Self::WarpedThisTurn { .. }
             | Self::CastThisTurn(_)
@@ -1530,6 +1535,7 @@ impl Condition {
             | Self::PermanentEnteredThisTurn(predicate)
             | Self::PermanentsEnteredThisTurnAtLeast { predicate, .. }
             | Self::AttackedThisTurn(predicate)
+            | Self::AttackedThisCombat(predicate)
             | Self::DealtCombatDamageBy {
                 source: predicate, ..
             } => Needs::predicate(predicate),
@@ -2409,6 +2415,9 @@ pub enum EffectValue {
     },
     /// Number of nonempty English names among matching permanents you control.
     DistinctPermanentNames(Box<CardPredicate>),
+    /// Matching permanents that entered the battlefield under your control
+    /// this turn, counting each object once and including ones that left.
+    PermanentsEnteredThisTurn(Box<CardPredicate>),
 }
 
 /// A resolving obligation, distinct from the effects chosen by its outcome.
@@ -7130,7 +7139,8 @@ impl EffectValue {
             | Self::CountersRemovedThisWay
             | Self::TargetDivision
             | Self::GraveyardsAtLeast { .. }
-            | Self::DistinctPermanentNames(_) => false,
+            | Self::DistinctPermanentNames(_)
+            | Self::PermanentsEnteredThisTurn(_) => false,
         }
     }
 
@@ -7138,7 +7148,9 @@ impl EffectValue {
         use ValueNeeds as Needs;
         match self {
             Self::Fixed(_) | Self::GraveyardsAtLeast { .. } => Needs::default(),
-            Self::DistinctPermanentNames(predicate) => Needs::predicate(predicate),
+            Self::DistinctPermanentNames(predicate) | Self::PermanentsEnteredThisTurn(predicate) => {
+                Needs::predicate(predicate)
+            }
             Self::Arithmetic { left, right, .. } => left.needs().union(right.needs()),
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }

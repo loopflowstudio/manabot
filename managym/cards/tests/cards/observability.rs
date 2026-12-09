@@ -1910,6 +1910,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::ControlsDistinctNamesAtLeast { .. } => "Condition::ControlsDistinctNamesAtLeast",
         Condition::UnspentManaAtLeast { .. } => "Condition::UnspentManaAtLeast",
         Condition::AttackedThisTurn(_) => "Condition::AttackedThisTurn",
+        Condition::AttackedThisCombat(_) => "Condition::AttackedThisCombat",
         Condition::BentAllFourThisTurn => "Condition::BentAllFourThisTurn",
         Condition::PermanentEnteredThisTurn(_) => "Condition::PermanentEnteredThisTurn",
         Condition::PermanentsEnteredThisTurnAtLeast { .. } => {
@@ -1973,6 +1974,7 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::UnspentManaAtLeast { count: 3 },
         Condition::attacked_this_turn(),
+        Condition::AttackedThisCombat(CardPredicate::creature()),
         Condition::PermanentEnteredThisTurn(CardPredicate::creature()),
         Condition::PermanentsEnteredThisTurnAtLeast {
             predicate: CardPredicate::creature(),
