@@ -1,0 +1,50 @@
+<h1>Concept review: typed AST traversal for history reads</h1>
+<p><strong>Area:</strong> how the engine learns which history facts a card program reads (<code>managym/src/flow/history_reads.rs</code>, <code>content_pack::spent_mana_read</code>), serving the one-developer catalog-growth workflow where new card AST types land weekly and the catalog is scanned once per process. <strong>Stage:</strong> plan review, no code yet.</p>
+
+<h2>Domain vs code concepts</h2>
+<p>The domain concept is <em>"the card program is a tree; some nodes read history."</em> Today the code recovers the tree by serializing to JSON and matching variant and field name strings, so the traversal borrows serde's rename and skip rules and has no compile-time link to the types. The plan's <code>Walk</code> derive makes the tree typed. That fixes the first mismatch. It adds a second one.</p>
+<ul>
+<li><strong>Matches:</strong> one reader, <code>HistoryReads</code> bitset API unchanged, digests untouched.</li>
+<li><strong>Mismatch A (new): two parallel traversal definitions.</strong> <code>Serialize</code> defines the tree for digests, and <code>Walk</code> would define it for reads. They agree through ~171 derives, ~383 <code>#[serde(...)]</code> attributes and 25 hand-written <code>Serialize</code> impls (<code>Keywords</code>, <code>TriggerProgram</code>, <code>ObjectDefinition</code>, <code>PrintedCharacteristics</code>, ...). Each hand impl needs a hand <code>Walk</code> mirror. A forgotten mirror silently drops a subtree, and the failure is a missing history bit, which shows up as a wrong cache or interchangeability result much later.</li>
+<li><strong>Mismatch B: "catalog scan only" is wrong.</strong> <code>HistoryReads::program</code> also runs at game time (<code>flow/zones.rs:766</code>, <code>HistoryReads::source_abilities</code> over <code>Characteristics</code> views, <code>setup.rs:165</code>). Walk cost therefore counts on the engine hot path, not only in the <code>LazyLock</code>. The JSON version already pays allocation there, so the walk will be faster, but the plan should say so and check it.</li>
+<li><strong>Mismatch C: the guard is deleted at the moment it matters.</strong> Pass 3 deletes the oracle, so the only protection against Mismatch A is a one-time catalog parity run. It does not cover a card added next month with a new custom-<code>Serialize</code> type.</li>
+</ul>
+
+<h2>Review targets</h2>
+<p><code>plan.md</code> had no <code>## Review targets</code> section. I added three below, all <strong>unmet</strong> because no code exists yet.</p>
+
+<h2>Biggest mismatch and recommendation</h2>
+<p>Keep the derive design. It is the right answer, because the rejected Serializer visitor keeps string matching. Replace the throwaway oracle with a <strong>permanent test-only coverage check</strong> that ties <code>Walk</code> to <code>Serialize</code>.</p>
+<lf-component name="before-after">
+<div slot="before">
+<p><strong>Plan as written</strong></p>
+<pre>pass 2: oracle(JSON scanner) == walk   // every catalog row
+pass 3: delete oracle
+        -> Walk can drift from Serialize unseen</pre>
+</div>
+<div slot="after">
+<p><strong>Recommended</strong></p>
+<pre>keep (cfg(test), serde_json already a dev-dep):
+  for each catalog definition, token, emblem:
+    names(serde_json::to_value(d))  // variant + field names
+      ⊆ names(walk(d))              // variant()/field() calls
+delete: the old reads scanner and its table only</pre>
+</div>
+</lf-component>
+<p>This costs about 40 lines and no production dependency. It turns "new custom <code>Serialize</code> forgot its <code>Walk</code>" from silent into a failing <code>catalog_history_readers</code> run. The derive already emits <code>variant(ty, name)</code> and <code>field(owner, field)</code>, so the walk side of the check is free. Serialized names that are renamed, flattened or skipped need a small allow-list. That is the same drift the derive's <code>#[walk(skip)]</code> already has to name, so it is one list, not two.</p>
+<lf-file path="managym/src/flow/history_reads.rs" lines="280-295"></lf-file>
+
+<h2>Findings and open questions</h2>
+<lf-component name="decision" id="f1" title="1. Keep a permanent Walk-vs-Serialize coverage test (this work)" recommendation="Fix here">
+<p>As above. Without it, the migration trades a brittle string scanner for a silent-omission failure mode. <em>This work</em>, small.</p>
+</lf-component>
+<lf-component name="decision" id="f2" title="2. State the runtime cost model (this work)" recommendation="Fix here">
+<p>Correct the plan: <code>program()</code> runs on runtime views, not only on the catalog. Check the demo against the Engine Budget reference. The expected result is neutral or faster. <em>This work</em>.</p>
+</lf-component>
+<lf-component name="decision" id="f3" title="3. Walk-able type set: does every walked node need 'static? (note)" recommendation="Drop">
+<p><code>&amp;dyn Any</code> downcasting forces <code>'static</code> nodes. <code>Exact&lt;'_, T&gt;</code> (<code>game_object.rs:74</code>) and similar borrow-carrying serializers are likely runtime-only wrappers, not AST nodes, so they should not need <code>Walk</code>. Pass 1 will settle this. Speculative, so it stays a note.</p>
+</lf-component>
+<lf-component name="decision" id="f4" title="4. Split derive crate: one more packaging surface (note)" recommendation="Drop">
+<p>The new crate needs wheel exclusion, a workspace member and release test edits. The plan covers these. No alternative is cheaper, because a proc-macro must be its own crate. No change.</p>
+</lf-component>
+<p><strong>Legacy clashes:</strong> none. No public or serialized names change, and <code>public_api.py --check</code> stays the gate. No irreversible choice is open.</p>

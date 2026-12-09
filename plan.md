@@ -54,15 +54,16 @@ pub trait Walk { fn walk(&self, v: &mut dyn Visitor); }
   (not `default-members`); sdist keeps it. Update `tests/infra/test_release.py` expectations and run
   `scripts/release/prepare.py` dry-run to see the staged sdist builds.
 - Proc-macro is build-time only; no new runtime deps in `managym-state` (`serde_json` stays
-  dev-dependency). Walk cost: `LazyLock` catalog scan only, same as today (check
-  `bench_footprint`/Engine Budget unaffected, expect faster than JSON allocation).
+  dev-dependency). Walk cost: the catalog `LazyLock` scan **and** runtime `HistoryReads::program`
+  calls (`flow/zones.rs:766`, `source_abilities` over `Characteristics`, `setup.rs:165`); both are hot
+  enough to check against Engine Budget (expect neutral or faster than JSON allocation).
 - No security review needed: no auth, secrets, or untrusted input.
 
 ## What goes
 - `serde_json::Value` walk/scan/`count_reads(&Value)`/`performed_reads(&Value)` in `history_reads.rs`;
   `Serialize` bound on `HistoryReads::program`; the `json.contains` scan in `spent_mana_read`.
 - `serde_json` dep from `managym/src/Cargo.toml` only if nothing else uses it (python feature does).
-- Temporary oracle + parity test (not committed).
+- Temporary oracle + parity test (not committed). **Not** the coverage test below, which stays.
 
 ## Passes
 1. **Prove the risky part** (could sink the plan): derive crate + `Walk` for `Condition`,
@@ -72,6 +73,24 @@ pub trait Walk { fn walk(&self, v: &mut dyn Visitor); }
 2. **Full coverage + parity**: derive on all `state/src` AST types, hand impls for custom
    Serialize types, full leaf handlers; temporary oracle parity over every catalog definition,
    token and emblem; `spent_mana_read` ported.
+2b. **Permanent coverage test** (`#[cfg(test)]`, serde_json is already a dev-dep): for every catalog
+   definition, token and emblem, the variant and field names in `serde_json::to_value` must be a subset
+   of those the walk reported through `variant()/field()`, with one shared allow-list for
+   `#[walk(skip)]`/serde skips. This is what catches a new custom-`Serialize` type that forgets its
+   `Walk` mirror after the oracle is gone.
 3. **Delete and package**: remove oracle and JSON scanner, exclude derive from wheels, update
    release tests/docs (`managym/AGENTS.md` one line: new AST types derive `Walk`), run `public_api.py`,
    digest/v11 tests, `catalog_history_readers`, a full `cargo nextest` pass, then a wheel/sdist build.
+
+## Review targets
+(concept-review, plan pass; all unmet until code exists)
+1. A committed test fails when a type's `Serialize` output contains a variant or field name that `Walk` did not visit (checkable: temporarily drop one hand `Walk` mirror and see `catalog_history_readers` fail).
+2. `history_reads.rs` has no `serde_json` import; `spent_mana_read` has no `json.contains`.
+3. Engine Budget / runtime `HistoryReads::program` paths are measured, not assumed catalog-only.
+
+## Deferred findings
+- `Exact<'_, T>` and other borrow-carrying serialize wrappers likely need no `Walk`; confirm in pass 1.
+
+## Docs written
+- managym/AGENTS.md (Walk guidance line)
+- managym/state/src/lib.rs (module doc; `pub mod walk;` still to be added in pass 1)
