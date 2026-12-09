@@ -4759,6 +4759,55 @@ mod slice_6b_vehicles {
         settle(&mut s);
         let c = s.game().characteristics(elves);
         assert!(c.keywords.has(managym::state::card::Keyword::Lifelink));
+        assert!(s.game().cant_be_blocked(elves));
+        let giant = s.battlefield_permanents_named(0, "Hill Giant")[0];
+        assert!(!s.game().cant_be_blocked(giant));
+    }
+
+    #[test]
+    fn spotcycle_scouter_scry_two_bottoms_one_and_keeps_one_on_top() {
+        use crate::support::{
+            game::pin_top,
+            inspect::library,
+            play::{choose, pass_until},
+        };
+        use managym::agent::action::{Action, ActionSpaceKind};
+        let mut s = five_color_setup(&["Spotcycle Scouter", "Plains", "Island"]);
+        let [first, second]: [_; 2] = pin_top(&mut s, &["Plains", "Island"]).try_into().unwrap();
+        cast_and_resolve_enter(&mut s, "Spotcycle Scouter");
+        resolve_top(&mut s);
+        pass_until(&mut s, ActionSpaceKind::Scry);
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::ScryCard {
+                    to_bottom: true,
+                    ..
+                }
+            )
+        });
+        pass_until(&mut s, ActionSpaceKind::Scry);
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::ScryCard {
+                    to_bottom: false,
+                    ..
+                }
+            )
+        });
+        settle(&mut s);
+        let lib = library(&s, 0);
+        let (top, bottom) = (lib[0], *lib.last().unwrap());
+        assert_ne!(top, bottom);
+        let mut pair = [top, bottom];
+        let mut seen = [first, second];
+        pair.sort();
+        seen.sort();
+        assert_eq!(
+            pair, seen,
+            "one scried card on top, the other on the bottom"
+        );
     }
 
     #[test]
@@ -4782,7 +4831,11 @@ mod slice_6b_vehicles {
         s.advance_to_active_step(1, StepKind::Main);
         s.game_mut().draw_cards(PlayerId(0), 1);
         settle(&mut s);
-        assert!(s.battlefield_permanents_named(0, "Thopter Token").is_empty(), "first draw does not trigger");
+        assert!(
+            s.battlefield_permanents_named(0, "Thopter Token")
+                .is_empty(),
+            "first draw does not trigger"
+        );
         s.game_mut().draw_cards(PlayerId(0), 1);
         s.pass_priority();
         settle(&mut s);
@@ -4799,7 +4852,11 @@ mod slice_6b_vehicles {
         resolve_top(&mut s);
         resolve_top(&mut s);
         settle(&mut s);
-        assert!(s.game().characteristics(wagon).keywords.has(managym::state::card::Keyword::Lifelink));
+        assert!(s
+            .game()
+            .characteristics(wagon)
+            .keywords
+            .has(managym::state::card::Keyword::Lifelink));
         assert_eq!(s.battlefield_permanents_named(0, "Pilot Token").len(), 1);
     }
 }
@@ -4817,7 +4874,10 @@ mod batch_c_activation {
     };
 
     fn cycle(s: &mut crate::support::game::Scenario, card: ObjectId) {
-        choose(s, |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card));
+        choose(
+            s,
+            |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card),
+        );
     }
 
     #[test]
@@ -4925,12 +4985,16 @@ mod batch_c_activation {
         settle(&mut s);
         assert_eq!(counters(&s, strategist), 3);
         s.set_player_mana_pool(0, "5UU");
-        assert!(!offers_ability(&mut s, strategist, 0), "exhaust is once only");
+        assert!(
+            !offers_ability(&mut s, strategist, 0),
+            "exhaust is once only"
+        );
     }
 
     #[test]
     fn gastal_blockbuster_sacrifice_destroys_an_opposing_artifact() {
-        let mut s = five_color_unfunded_setup(&["Gastal Blockbuster", "Hill Giant", "Camera Launcher"]);
+        let mut s =
+            five_color_unfunded_setup(&["Gastal Blockbuster", "Hill Giant", "Camera Launcher"]);
         let _giant = s.force_permanent_on_battlefield(0, "Hill Giant");
         let giant_card = crate::support::inspect::owned_card(&s, 0, "Hill Giant");
         s.force_permanent_on_battlefield(1, "Camera Launcher");
@@ -4944,8 +5008,14 @@ mod batch_c_activation {
         crate::support::play::select_card(&mut s, giant_card);
         settle(&mut s);
         assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
-        assert!(s.battlefield_permanents_named(1, "Camera Launcher").is_empty());
-        assert_eq!(s.battlefield_permanents_named(0, "Gastal Blockbuster").len(), 1);
+        assert!(s
+            .battlefield_permanents_named(1, "Camera Launcher")
+            .is_empty());
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gastal Blockbuster")
+                .len(),
+            1
+        );
     }
 
     #[test]
@@ -4974,7 +5044,10 @@ mod batch_c_activation {
         let library = s.zone_size(1, ZoneType::Library);
         let graveyard = s.zone_size(1, ZoneType::Graveyard);
         activate(&mut s, monument, 0);
-        choose(&mut s, |a| matches!(a, Action::ChooseTarget { target: managym::state::target::Target::Player(p), .. } if p.0 == 1));
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseTarget { target: managym::state::target::Target::Player(p), .. } if p.0 == 1),
+        );
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         s.pass_priority();
         s.pass_priority();
@@ -4988,7 +5061,10 @@ mod batch_c_activation {
         s.set_player_mana_pool(caster, "R");
         s.game_mut().scenario_refresh_priority().unwrap();
         crate::support::play::cast_card(s, bolt);
-        choose(s, |a| matches!(a, Action::ChooseTarget { target: managym::state::target::Target::Player(p), .. } if p.0 == victim));
+        choose(
+            s,
+            |a| matches!(a, Action::ChooseTarget { target: managym::state::target::Target::Player(p), .. } if p.0 == victim),
+        );
     }
 
     #[test]
@@ -5039,7 +5115,10 @@ mod batch_c_activation {
         s.game_mut().scenario_refresh_priority().unwrap();
         let library = s.zone_size(1, ZoneType::Library);
         activate(&mut s, monument, 1);
-        choose(&mut s, |a| matches!(a, Action::ChooseTarget { target: managym::state::target::Target::Player(p), .. } if p.0 == 1));
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseTarget { target: managym::state::target::Target::Player(p), .. } if p.0 == 1),
+        );
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         s.pass_priority();
         s.pass_priority();
@@ -5060,10 +5139,18 @@ mod batch_c_activation {
         activate(&mut s, unit, 0);
         settle(&mut s);
         assert_eq!(s.life(0), 20, "the Bolt was countered");
-        assert!(s.battlefield_permanents_named(0, "Diversion Unit").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Diversion Unit")
+            .is_empty());
     }
 
-    fn attack_with_giant_beside(s: &mut crate::support::game::Scenario, vehicle: &str) -> (managym::state::game_object::PermanentId, managym::state::game_object::PermanentId) {
+    fn attack_with_giant_beside(
+        s: &mut crate::support::game::Scenario,
+        vehicle: &str,
+    ) -> (
+        managym::state::game_object::PermanentId,
+        managym::state::game_object::PermanentId,
+    ) {
         use managym::flow::turn::StepKind;
         let v = s.force_permanent_on_battlefield(0, vehicle);
         let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
@@ -5080,7 +5167,11 @@ mod batch_c_activation {
         let graveyard = s.zone_size(0, ZoneType::Graveyard);
         attack_with_giant_beside(&mut s, "Boosted Sloop");
         settle(&mut s);
-        assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "draw one, discard one");
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand,
+            "draw one, discard one"
+        );
         assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 1);
     }
 
@@ -5091,6 +5182,9 @@ mod batch_c_activation {
         settle(&mut s);
         let o = observed(&s, giant).characteristics;
         assert_eq!(o.power, 4);
-        assert!(!crate::support::inspect::tapped(&s, giant), "untapped by the trigger");
+        assert!(
+            !crate::support::inspect::tapped(&s, giant),
+            "untapped by the trigger"
+        );
     }
 }
