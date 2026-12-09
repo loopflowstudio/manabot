@@ -383,10 +383,9 @@ impl Game {
             }
             StackObject::TriggeredAbility(ability) => match ability.acquired {
                 Some(grant) => self.coverage_grant(grant),
-                None if ability.inline.is_none() => Some(printed_trigger_key(
-                    ability.source_definition_id,
-                    ability.ability_index,
-                )),
+                None if ability.inline.is_none() => ability
+                    .source_definition_id
+                    .map(|id| printed_trigger_key(id, ability.ability_index)),
                 None => None,
             },
             StackObject::ActivatedAbility(_) => self.coverage_sink().stacked_key(stack),
@@ -507,8 +506,8 @@ mod tests {
             inherited_from: None,
             id,
             controller: player,
-            source_identity: AbilitySource::exact(source),
-            source_definition_id: face,
+            source_identity: Some(AbilitySource::exact(source)),
+            source_definition_id: Some(face),
             source_face: Some(Arc::new(printing)),
             source_lki: None,
             program: true,
@@ -568,8 +567,8 @@ mod tests {
                 inherited_from: None,
                 id,
                 controller: player,
-                source_identity: AbilitySource::exact(source),
-                source_definition_id: face,
+                source_identity: Some(AbilitySource::exact(source)),
+                source_definition_id: Some(face),
                 source_face: Some(Arc::new(printing)),
                 source_lki: None,
                 program: true,

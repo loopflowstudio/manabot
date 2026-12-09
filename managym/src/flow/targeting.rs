@@ -155,7 +155,7 @@ impl<'a> TargetContext<'a> {
     fn trigger(trigger: &'a PendingTrigger) -> Self {
         Self {
             controller: trigger.controller,
-            identity: Some(trigger.source_identity),
+            identity: trigger.source_identity,
             x: trigger.x,
             spent: &trigger.spent,
             kicked: trigger.kicked,

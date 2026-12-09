@@ -381,6 +381,7 @@ impl<'a> ReferenceCensus<'a> {
                 counters: _,
                 drew_when_empty: _,
                 enduring_story: _,
+                speed: _,
                 mana_pool,
             } = player;
             mana_pool.visit_referenced_objects(|obj| self.mark_object(obj));
@@ -810,7 +811,9 @@ impl<'a> ReferenceCensus<'a> {
         for binding in remembered {
             self.walk_object_binding(binding);
         }
-        self.mark_object(source_identity.object());
+        if let Some(source) = source_identity {
+            self.mark_object(source.object());
+        }
         if let Some(lki) = source_lki {
             self.walk_object_lki(lki);
         }
@@ -891,7 +894,9 @@ impl<'a> ReferenceCensus<'a> {
         for binding in remembered {
             self.walk_object_binding(binding);
         }
-        self.mark_object(source_identity.object());
+        if let Some(source) = source_identity {
+            self.mark_object(source.object());
+        }
         for &target in &targets.chosen {
             self.mark_target(target);
         }
@@ -980,9 +985,11 @@ impl<'a> ReferenceCensus<'a> {
                 }
             }
             GameEvent::CardCycled { object, .. } => self.mark_object(*object),
-            GameEvent::Crews { creature, vehicle } => {
+            GameEvent::CrewsOrSaddles {
+                creature, target, ..
+            } => {
                 self.mark_permanent(*creature);
-                self.mark_permanent(*vehicle);
+                self.mark_permanent(*target);
             }
             GameEvent::PermanentTransformed { permanent }
             | GameEvent::ControlChanged { permanent, .. } => self.mark_permanent(*permanent),
@@ -1037,7 +1044,7 @@ impl<'a> ReferenceCensus<'a> {
                 controller: _,
                 by,
             } => {
-                self.mark_object(*source_object);
+                self.mark_opt_object(*source_object);
                 self.mark_opt_object(*by);
             }
             GameEvent::AbilityTriggered {
@@ -1046,7 +1053,7 @@ impl<'a> ReferenceCensus<'a> {
                 ability: _,
                 attacker,
             } => {
-                self.mark_object(*source_object);
+                self.mark_opt_object(*source_object);
                 self.mark_opt_permanent(*attacker);
             }
             GameEvent::LoyaltyAbilityActivated {
@@ -1057,6 +1064,7 @@ impl<'a> ReferenceCensus<'a> {
             GameEvent::AbilityActivated {
                 player: _,
                 source_object,
+                exhaust: _,
             } => self.mark_object(*source_object),
             GameEvent::DeathBatch { deaths } => {
                 for death in deaths {
@@ -1204,12 +1212,17 @@ impl<'a> ReferenceCensus<'a> {
             }
             PendingChoice::ActivationX {
                 player: _,
-                permanent,
+                source,
                 ability_index: _,
                 ability,
                 copiable_ability: _,
             } => {
-                self.mark_permanent(*permanent);
+                match *source {
+                    ActivationSource::Permanent(permanent) => self.mark_permanent(permanent),
+                    ActivationSource::Card(card) => {
+                        self.mark_object(self.game.state.object_of(card))
+                    }
+                }
                 self.mark_ability_grant(ability.acquired);
             }
             PendingChoice::ChooseTargets {

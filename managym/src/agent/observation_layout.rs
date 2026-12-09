@@ -8,6 +8,11 @@
 //! the per-array description `managym.observation_layout()` publishes.
 //! Capacities (cards, permanents, actions, events, facts) stay the caller's
 //! allocation contract and are published as `None` extents.
+//!
+//! Legacy `v11` columns and widths are frozen for `0.4.0` removal: do not
+//! append columns or bump ABI widths. Project new mechanic state into
+//! `Observation`, `Experience`, `Scene`, `text_observation`, and `Academy`,
+//! and mark it `Excluded("v11 policy inputs are frozen")` in `observability.rs`.
 
 use std::collections::BTreeMap;
 
@@ -1219,7 +1224,9 @@ mod tests {
                     assert!(!column.value.encoding.is_empty() && !column.value.range.is_empty());
                 }
             }
-            // Numeric ABI: changing a width is a layout change that checkpoints see.
+            // Frozen legacy v11 ABI (scheduled for 0.4.0 removal): do not append
+            // columns or bump these widths; mark new state
+            // `Excluded("v11 policy inputs are frozen")` in observability.rs.
             for (key, width, abi) in [
                 ("agent_player", player::WIDTH, 80),
                 ("agent_cards", card::WIDTH, 58),
@@ -1245,10 +1252,17 @@ mod tests {
                 ("known_hand", known_hand::WIDTH, 2),
             ] {
                 assert_eq!(layout[key].columns.len(), width, "{key}");
-                assert_eq!(width, abi, "{key}");
+                assert_eq!(
+                    width, abi,
+                    "{key}: legacy v11 ABI is frozen for 0.4.0 removal; do not widen"
+                );
             }
             assert_eq!(layout["stack"].columns.len(), stack::WIDTH);
-            assert_eq!(stack::WIDTH, 49);
+            assert_eq!(
+                stack::WIDTH,
+                49,
+                "stack: legacy v11 ABI is frozen for 0.4.0 removal; do not widen"
+            );
             assert_eq!(stack::VALID - stack::FLYING, KEYWORD_COUNT);
             assert_eq!(relation::THIS_TURN - relation::FLYING, KEYWORD_COUNT);
             assert_eq!(layout["agent_permanents"].columns[24].name, "definition");

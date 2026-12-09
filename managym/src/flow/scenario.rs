@@ -238,6 +238,7 @@ impl Game {
         self.clear_staged_announced_actions();
         self.refresh_control();
         self.sync_enduring_story();
+        self.sync_start_your_engines();
         self.refresh_visible_cards();
         self.publish_action_space(self.priority_action_space(player));
         Ok(())

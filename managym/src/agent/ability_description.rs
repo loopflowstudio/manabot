@@ -59,8 +59,10 @@ pub(crate) fn pending_trigger_description(
 ) -> Option<String> {
     let chosen = trigger.modes_chosen || !trigger.chosen_modes.is_empty();
     Some(trigger_description(
-        game.pending_trigger_face(trigger)?,
-        game.unnamed_label(trigger.source_object()),
+        game.pending_trigger_face(trigger),
+        trigger
+            .source_object()
+            .map_or("Player", |source| game.unnamed_label(source)),
         game.pending_trigger_rule(trigger)?,
         chosen.then_some(trigger.chosen_modes.as_slice()),
         trigger.x,
@@ -74,7 +76,9 @@ pub(super) fn stacked_trigger_description(
 ) -> String {
     trigger_description(
         crate::flow::resolution::stacked_trigger_face(trigger),
-        game.unnamed_label(trigger.source_object()),
+        trigger
+            .source_object()
+            .map_or("Player", |source| game.unnamed_label(source)),
         crate::flow::resolution::stacked_trigger_rule(trigger),
         Some(&trigger.chosen_modes),
         trigger.x,
@@ -86,21 +90,22 @@ pub(super) fn stacked_trigger_description(
 /// one (`bound_x`). A trigger announces no X (CR 107.3); an entering
 /// permanent's own trigger reads its spell's X (CR 107.3m).
 fn trigger_description(
-    object: &crate::state::card::PrintedCharacteristics,
+    object: Option<&crate::state::card::PrintedCharacteristics>,
     unnamed: &str,
     rule: TriggerRule<'_>,
     chosen_modes: Option<&[usize]>,
     x: i32,
     triggering_amount: i32,
 ) -> String {
-    let name = if object.name.is_empty() {
-        unnamed
-    } else {
-        &object.name
+    let name = match object {
+        Some(object) if !object.name.is_empty() => &object.name,
+        _ => unnamed,
     };
     let (event, triggering) = match rule.event {
         TriggerEvent::Condition(condition) => {
-            let attached = if object.subtypes.iter().any(|subtype| subtype == "Equipment") {
+            let attached = if object
+                .is_some_and(|object| object.subtypes.iter().any(|subtype| subtype == "Equipment"))
+            {
                 "equipped creature"
             } else {
                 "enchanted creature"
@@ -353,8 +358,17 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 side(to)
             )
         }
-        TriggerCondition::Crews { subject } => {
-            format!("Whenever {} crews a Vehicle", subject_description(subject, attached))
+        TriggerCondition::CrewsOrSaddles {
+            subject,
+            crew,
+            saddle,
+        } => {
+            let subject = subject_description(subject, attached);
+            match (crew, saddle) {
+                (true, true) => format!("Whenever {subject} saddles a Mount or crews a Vehicle"),
+                (false, true) => format!("Whenever {subject} saddles a Mount"),
+                _ => format!("Whenever {subject} crews a Vehicle"),
+            }
         }
         TriggerCondition::Blocks { subject, attacker } => {
             let subject = subject_description(subject, attached);
@@ -496,9 +510,18 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             kind.map_or_else(String::new, |kind| format!("{} ", counter_description(kind))),
             subject_description(subject, attached)
         ),
-        TriggerCondition::ActivatesAbility { who, source } => format!(
-            "Whenever {} an ability of {}",
+        TriggerCondition::ActivatesAbility {
+            who,
+            source,
+            exhaust_only,
+        } => format!(
+            "Whenever {} {} of {}",
             actor_does(*who, "activate", "activates"),
+            if *exhaust_only {
+                "an exhaust ability"
+            } else {
+                "an ability"
+            },
             with_indefinite_article(&predicate_description(source, "permanent"))
         ),
         TriggerCondition::Casts {
@@ -1062,10 +1085,12 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             )
         }
         Condition::HasEnduringStory => "you have an enduring story".into(),
+        Condition::HasMaxSpeed => "your speed is 4".into(),
         Condition::DayNight(DayNight::Day) => "it's day".into(),
         Condition::DayNight(DayNight::Night) => "it's night".into(),
         Condition::Always => "always".into(),
         Condition::DuringCombat => "during combat".into(),
+        Condition::DuringMainPhase => "during a main phase".into(),
         Condition::FirstOfTurn(TurnOccurrence::CombatPhase) => {
             "it's the first combat phase of the turn".into()
         }
@@ -1899,6 +1924,15 @@ fn zone_phrase(zone: ZoneType) -> &'static str {
     }
 }
 
+/// "you" -> "your"; any other noun phrase takes 's.
+fn possessive(noun: &str) -> String {
+    if noun == "you" {
+        "your".into()
+    } else {
+        format!("{noun}'s")
+    }
+}
+
 fn player_description(triggering: TriggerText, player: &PlayerSelector) -> String {
     match player {
         PlayerSelector::You => "you".into(),
@@ -2551,6 +2585,7 @@ fn player_value_description(
     match quantity {
         PlayerQuantity::LifeTotal => format!("{} life total", possessive()),
         PlayerQuantity::StartingLife => format!("{} starting life total", possessive()),
+        PlayerQuantity::Speed => format!("{} speed", possessive()),
         PlayerQuantity::CardsInHand => format!("the number of cards in {} hand", possessive()),
         PlayerQuantity::CardsInLibrary => {
             format!("the number of cards in {} library", possessive())
@@ -3384,6 +3419,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         CreateToken { token, count, tapped_and_attacking, tapped, base_pt: None } => format!("{}, where X is {}",token_creation_description("X", true, token, *tapped, *tapped_and_attacking),describe_value(count)),
         GainLife { amount: EffectValue::Fixed(amount) } => format!("You gain {amount} life"),
         GainLife { amount } => format!("You gain life equal to {}", value_description(triggering, amount)),
+        ChangeSpeed { player, delta, .. } if *delta >= 0 => format!("Increase {} speed by {delta}", possessive(&player_description(triggering, player))),
+        ChangeSpeed { player, delta, .. } => format!("Decrease {} speed by {}", possessive(&player_description(triggering, player)), -(*delta as i32)),
         Fight { first, second } => format!("{} fights {}", selector_description(triggering, first), selector_description(triggering, second)),
         ShuffleIntoLibrary { player, what } => format!(
             "{} shuffles {} into their library",
@@ -4486,6 +4523,7 @@ mod tests {
                 TriggerCondition::ActivatesAbility {
                     who: Actor::You,
                     source: CardPredicate::creature(),
+                    exhaust_only: false,
                 },
                 "Whenever you activate an ability of a creature",
             ),
@@ -4571,7 +4609,9 @@ mod tests {
             let description = face
                 .abilities
                 .iter()
-                .map(|ability| trigger_description(face, "", ability.trigger_rule(), None, 0, 0))
+                .map(|ability| {
+                    trigger_description(Some(face), "", ability.trigger_rule(), None, 0, 0)
+                })
                 .collect::<Vec<_>>()
                 .join("\n");
             let expected = format!(
@@ -4690,7 +4730,14 @@ mod tests {
             }],
             ..Default::default()
         };
-        let text = trigger_description(&object, "", object.abilities[0].trigger_rule(), None, 0, 0);
+        let text = trigger_description(
+            Some(&object),
+            "",
+            object.abilities[0].trigger_rule(),
+            None,
+            0,
+            0,
+        );
         assert!(text.contains("Exile that spell"), "{text}");
         assert!(
             text.contains("Return that permanent to its owner's hand"),
@@ -4732,19 +4779,26 @@ mod tests {
     }
 }
 
-fn combat_rule_description(rule: crate::state::card::CombatRule) -> &'static str {
+fn combat_rule_description(rule: crate::state::card::CombatRule) -> String {
     match rule {
         crate::state::card::CombatRule::AttacksDespiteDefender => {
-            "can attack as though they didn't have defender"
+            "can attack as though they didn't have defender".into()
         }
         crate::state::card::CombatRule::AssignDamageWithToughnessWhenGreater => {
             "assign combat damage equal to toughness rather than power when toughness is greater"
+                .into()
         }
         crate::state::card::CombatRule::AssignDamageWithAbsolutePower => {
-            "assign combat damage equal to the absolute value of negative power"
+            "assign combat damage equal to the absolute value of negative power".into()
         }
         crate::state::card::CombatRule::StationWithToughnessWhenGreater => {
-            "station with toughness when it is greater"
+            "station with toughness when it is greater".into()
+        }
+        crate::state::card::CombatRule::CrewSaddleWithToughness => {
+            "saddle Mounts and crew Vehicles using toughness rather than power".into()
+        }
+        crate::state::card::CombatRule::CrewSaddlePowerBonus(bonus) => {
+            format!("saddle Mounts and crew Vehicles as though power were {bonus} greater")
         }
     }
 }

@@ -5858,6 +5858,7 @@ fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
                 condition: TriggerCondition::ActivatesAbility {
                     who: Actor::You,
                     source: CardPredicate::subtype("Ogre"),
+                    exhaust_only: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(1.into())].into(),
@@ -6105,7 +6106,7 @@ fn gogo_copies_a_chapter_without_breaking_linked_exile() {
     assert_eq!(original.id(), chapter);
     assert_ne!(copy.id(), chapter);
     assert!(matches!(copy, StackObject::TriggeredAbility(_)));
-    assert_eq!(copy.source_object(), now(&s, saga));
+    assert_eq!(copy.source_object(), Some(now(&s, saga)));
 
     resolve_top(&mut s);
     let copied_plains = offered_cards(&s)[0];
@@ -8608,7 +8609,7 @@ fn esper_terras_fourth_chapter_waits_on_the_stack_before_making_mana() {
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
     assert!(matches!(
         &s.game().state.stack_objects[..],
-        [StackObject::TriggeredAbility(trigger)] if trigger.source_object() == card
+        [StackObject::TriggeredAbility(trigger)] if trigger.source_object() == Some(card)
     ));
 
     let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
@@ -10622,7 +10623,7 @@ fn fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state()
             assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
             s.step_action(0);
             // Resolve the donor's draw first if it is above Firion's trigger.
-            if s.game().state.stack_objects.last().unwrap().source_object() == donor_object {
+            if s.game().state.stack_objects.last().unwrap().source_object() == Some(donor_object) {
                 resolve_top(&mut s);
             }
             resolve_top(&mut s);
@@ -10675,7 +10676,7 @@ fn fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state()
             matches!(
                 s.game().state.stack_objects.last(),
                 Some(StackObject::TriggeredAbility(trigger))
-                    if trigger.source_object() == card_of(&s, copy)
+                    if trigger.source_object() == Some(card_of(&s, copy))
             ),
             "{source}: the copy's own trigger is on the stack"
         );
@@ -11115,7 +11116,7 @@ fn esper_maduin_only_stacks_new_chapters_and_they_survive_changes_to_the_source(
         let [StackObject::TriggeredAbility(ability)] = &s.game().state.stack_objects[..] else {
             panic!("only chapter {chapter} should be on the stack");
         };
-        assert_eq!(ability.source_object(), object);
+        assert_eq!(ability.source_object(), Some(object));
         assert_eq!(ability.ability_index, usize::from(chapter - 1));
         if chapter < 3 {
             settle(&mut s);
@@ -11290,7 +11291,7 @@ fn shiva_retriggers_and_stays_until_every_pending_chapter_leaves_the_stack() {
     let [StackObject::TriggeredAbility(first)] = &s.game().state.stack_objects[..] else {
         panic!("chapter I should trigger again");
     };
-    assert_eq!(first.source_object(), object);
+    assert_eq!(first.source_object(), Some(object));
     assert_eq!(first.ability_index, 0);
     resolve_top(&mut s);
     assert_eq!(counters_of(&s, first_victim, CounterKind::Stun), 2);
@@ -11322,7 +11323,7 @@ fn shiva_retriggers_and_stays_until_every_pending_chapter_leaves_the_stack() {
         };
         tops.push(top.ability_index);
         for ability in [bottom, top] {
-            assert_eq!(ability.source_object(), object);
+            assert_eq!(ability.source_object(), Some(object));
             if ability.ability_index == 1 {
                 assert_eq!(ability.targets, [Target::Permanent(second_victim)]);
             }

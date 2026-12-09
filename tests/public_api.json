@@ -3495,6 +3495,9 @@
           "sideboard_counts": {
             "kind": "attribute"
           },
+          "speed": {
+            "kind": "attribute"
+          },
           "spells_cast": {
             "kind": "attribute"
           },
@@ -3624,6 +3627,9 @@
             "kind": "attribute"
           },
           "searched_library": {
+            "kind": "attribute"
+          },
+          "speed_trigger_fired": {
             "kind": "attribute"
           },
           "surveilled": {

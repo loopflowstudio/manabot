@@ -314,7 +314,7 @@ fn impact_tremors_triggers_for_each_goblin() {
         assert!(stack
             .iter()
             .all(|item| matches!(item, StackObject::TriggeredAbility(_))
-                && item.source_object() == card_of(&s, tremors)));
+                && item.source_object() == Some(card_of(&s, tremors))));
         let mut fork = s.clone();
         resolve_top(&mut fork);
         fork.assert_life(1, 19);

@@ -8597,7 +8597,7 @@ fn voice_of_the_blessed_dies_before_its_life_gain_trigger_resolves() {
         s.assert_life(0, 21);
         assert!(matches!(
             s.game().state.stack_objects.last(),
-            Some(trigger @ StackObject::TriggeredAbility(_)) if trigger.source_object() == voice_card
+            Some(trigger @ StackObject::TriggeredAbility(_)) if trigger.source_object() == Some(voice_card)
         ));
         if lethal {
             assert_eq!(zone_of(&s, voice_card), Some(ZoneType::Graveyard));

@@ -836,7 +836,7 @@ impl Projection<'_> {
             }
             StackObject::TriggeredAbility(t) => self.node(
                 NodeData::Effect(ability),
-                Some(t.source_definition_id),
+                t.source_definition_id,
                 program(&stacked_trigger_rule(t).shown(Some(&t.chosen_modes)))?,
             ),
             StackObject::ActivatedAbility(a) => self.node(
@@ -874,7 +874,9 @@ impl Projection<'_> {
                 }
             }
             StackObject::TriggeredAbility(t) => {
-                self.object_edge(node, t.source_object(), (EdgeKind::Source, None));
+                if let Some(source) = t.source_object() {
+                    self.object_edge(node, source, (EdgeKind::Source, None));
+                }
                 self.triggering_edge(node, t.context);
             }
             StackObject::ActivatedAbility(a) => {

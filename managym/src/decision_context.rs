@@ -128,10 +128,10 @@ impl Game {
     pub(crate) fn stack_decision_label(&self, stacked: &StackObject) -> String {
         match stacked {
             StackObject::Spell(spell) => self.state[spell.object].name.clone(),
-            ability => format!(
-                "Ability of {}",
-                self.observed_object_name(ability.source_object())
-            ),
+            ability => match ability.source_object() {
+                Some(source) => format!("Ability of {}", self.observed_object_name(source)),
+                None => "Player ability".to_string(),
+            },
         }
     }
 
@@ -383,7 +383,9 @@ impl Game {
             if matches!(stacked, crate::state::stack_object::StackObject::Spell(_)) {
                 continue;
             }
-            let source = stacked.source_object();
+            let Some(source) = stacked.source_object() else {
+                continue;
+            };
             let public = self
                 .state
                 .zones
@@ -452,7 +454,10 @@ impl Game {
                         "{} was countered.",
                         self.state.source_base(*object).1.name
                     )),
-                    GameEvent::AbilityCountered { source_object, .. } => Some(format!(
+                    GameEvent::AbilityCountered {
+                        source_object: Some(source_object),
+                        ..
+                    } => Some(format!(
                         "An ability of {} was countered.",
                         self.observed_object_name(*source_object)
                     )),

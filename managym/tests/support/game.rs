@@ -609,3 +609,8 @@ pub fn ur_lessons_setup() -> Scenario {
     s.advance_to_active_step(0, StepKind::Main);
     s
 }
+
+/// Set a player's speed (CR 702.179b-c) through the engine's own write path.
+pub fn set_speed(s: &mut Scenario, player: usize, speed: u8) {
+    s.game_mut().set_player_speed(PlayerId(player), speed);
+}

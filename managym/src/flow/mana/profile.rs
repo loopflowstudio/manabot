@@ -4,7 +4,7 @@ use super::*;
 use crate::flow::layers::{mana_ability_reads, ReadSet, StateReads};
 use crate::state::card::{DamageTransform, Keyword, StaticAbility};
 use crate::state::{
-    cost_modification::{CostChange, CostSubject},
+    cost_modification::{ActivatedKind, CostChange, CostSubject},
     effect::Modification,
     predicate::CardPredicate,
 };
@@ -86,18 +86,21 @@ impl BoardArithmeticProfile {
                 profile.writes_non_pt = true;
             }
             CostModification(modifier) => {
+                let never_mana = |kind: &Option<ActivatedKind>| {
+                    matches!(kind, Some(ActivatedKind::Equip | ActivatedKind::PowerUp))
+                };
                 let (source, keyword) = match &modifier.subject {
                     CostSubject::Activated {
                         source, ability, ..
-                    } => (Some(source), ability.is_some()),
-                    CostSubject::ThisActivated { ability } => (None, ability.is_some()),
+                    } => (Some(source), never_mana(ability)),
+                    CostSubject::ThisActivated { ability } => (None, never_mana(ability)),
                     CostSubject::This | CostSubject::Spells { .. } => return None,
                 };
                 if matches!(modifier.change, CostChange::Loyalty(_)) {
                     return None;
                 }
                 // Equip and power-up are never mana abilities, so no payment
-                // step reads its price or the state that gates it.
+                // step reads their price; exhaust abilities can be.
                 if !keyword {
                     if let Some(source) = source {
                         reads.predicate(source);
@@ -395,6 +398,32 @@ impl Game {
                 .iter()
                 .any(|link| link.source == object)
     }
+}
+
+/// Exhaust abilities can be mana abilities (Loot, the Pathfinder), so their
+/// cost reductions are payment reads; equip never is.
+#[cfg(test)]
+#[test]
+fn exhaust_cost_modification_is_a_payment_read_but_equip_is_not() {
+    use crate::state::cost_modification::CostModification;
+    let reducing = |ability| {
+        StaticAbility::from(CostModification::reduce(
+            CostSubject::Activated {
+                source: CardPredicate {
+                    tapped: true,
+                    ..Default::default()
+                },
+                ability: Some(ability),
+                other: true,
+            },
+            2,
+        ))
+    };
+    let exhaust = BoardArithmeticProfile::payment_reads(&reducing(ActivatedKind::Exhaust))
+        .expect("exhaust reductions are tracked");
+    let equip = BoardArithmeticProfile::payment_reads(&reducing(ActivatedKind::Equip))
+        .expect("equip reductions are tracked");
+    assert_ne!(exhaust, equip, "exhaust reads its source predicate");
 }
 
 #[cfg(test)]

@@ -315,7 +315,7 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             points.push(("villain-entry".into(), env.fork().unwrap()));
             env = until(env, "chapter III", |e| {
                 let game = e.fixture_game_mut();
-                matches!(game.state.stack_objects.last(), Some(StackObject::TriggeredAbility(trigger)) if trigger.ability_index == 2 && game.state[trigger.source_identity.object()].name == SAGA)
+                matches!(game.state.stack_objects.last(), Some(StackObject::TriggeredAbility(trigger)) if trigger.ability_index == 2 && trigger.source_object().is_some_and(|id| game.state[id].name == SAGA))
             });
             let resolution = before_resolution(env, false);
             let mut after = settle(resolution.fork().unwrap());

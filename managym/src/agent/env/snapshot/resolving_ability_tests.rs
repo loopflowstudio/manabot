@@ -147,7 +147,11 @@ fn assert_resolving_ability_projection(
             && row[fact::VALUE] == f32::from(marker.0)
             && row[fact::VALUE + 1] == ordinal as f32
     }));
-    crate::scene::tests::check_resolving_ability(game, stack_slot, entry.source_definition_id());
+    crate::scene::tests::check_resolving_ability(
+        game,
+        stack_slot,
+        entry.source_definition_id().unwrap(),
+    );
 }
 
 #[test]
