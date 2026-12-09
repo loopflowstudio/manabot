@@ -157,6 +157,7 @@ All card tests live in `managym/cards/tests/cards/dft.rs` (Cargo target `--test 
 
 ### Slice 0 — Fix `HEAD` compile regression (0 cards)
 - DONE in 7f7eccf1f3 (`cargo check -p managym-state` clean). Next: Slice 1 (M1 Molt Tender, M2 Pit Automaton).
+- Slice 1 M2 DONE (Pit Automaton + `AbilityActivated.stack_ability` + `ActivatesAbility.nonmana_only`; test `dft::exhaust::pit_automaton_copies_next_nonmana_exhaust_once` passes). Remaining: M1 Molt Tender (Oracle: G, 1/1 Insect Druid, scryfall f800bf4e-4bfb-45b6-950b-c76952f52bb1; `{T}: Mill a card.` / `{T}, Exile a card from your graveyard: Add one mana of any color.`). Plan: add graveyard-exile track to `ManaActivation` (mana.rs ~953; built ~4290; obligations ~1000; executed ~7050), drop `has_graveyard_exile_cost` gate in `mana_parts` (card.rs:1609), also impact.rs:623. Still to do for M2: countered-original (LKI) test, Oracle rulings, description tests.
 
 ### Slice 1 — Batch D closure: M1 (`Molt Tender`) & M2 (`Pit Automaton`) (2 cards)
 - Implement M1 (graveyard-exile mana abilities in `card.rs`, `mana.rs`, `payment.rs`) and M2 (`AbilityActivated.stack_ability`, `ActivatesAbility.nonmana_only`, `trigger_context`, stack-ability copy LKI).
