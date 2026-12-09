@@ -4338,17 +4338,17 @@ impl Game {
             let multiplier = LazyCell::new(|| {
                 self.matching_tap_multiplier(permanent, &board, multipliers.iter().copied())
             });
+            let characteristics = self.finalized_view(&board, player, permanent, raw);
             let (fixed, fixed_choice) =
-                if !raw.mana_abilities.is_empty() && *can_tap && !*prohibited {
+                if !characteristics.mana_abilities.is_empty() && *can_tap && !*prohibited {
                     Self::fixed_tap_payment(
-                        raw,
+                        &characteristics,
                         *multiplier,
                         &self.tap_bonuses(&triggers, player, permanent),
                     )
                 } else {
                     (None, None)
                 };
-            let characteristics = self.finalized_view(&board, player, permanent, raw);
             let mut abilities = Vec::new();
             for (index, ability) in characteristics.activated_abilities.iter().enumerate() {
                 let Some((output, suffix)) = ability.mana_parts() else {
@@ -4426,7 +4426,9 @@ impl Game {
                         unverified_suffix: life_delta.is_none(),
                         reads: board
                             .arithmetic
-                            .mana_ability_reads_board(&raw.activated_abilities[index]),
+                            .mana_ability_reads_board(
+                                raw.activated_abilities.get(index).unwrap_or(ability),
+                            ),
                     },
                 });
             }
@@ -8207,9 +8209,10 @@ impl Game {
         let triggers = self.mana_triggers(&board);
         let multipliers: Vec<_> = self.tap_multipliers(player, &board).collect();
         for permanent_id in self.iter_battlefield_permanents(player) {
-            let Some(view) = board.get(permanent_id) else {
+            let Some(raw) = board.get(permanent_id) else {
                 continue;
             };
+            let view = self.finalized_view(&board, player, permanent_id, raw);
             if view.mana_abilities.is_empty()
                 || !self.permanent_can_pay_tap_cost(permanent_id)
                 || self.activations_prohibited(permanent_id)
@@ -8219,7 +8222,7 @@ impl Game {
             let multiplier =
                 self.matching_tap_multiplier(permanent_id, &board, multipliers.iter().copied());
             let bonuses = self.tap_bonuses(&triggers, player, permanent_id);
-            if let (Some(mana), _) = Self::fixed_tap_payment(view, multiplier, &bonuses) {
+            if let (Some(mana), _) = Self::fixed_tap_payment(&view, multiplier, &bonuses) {
                 total.add(&mana);
             }
         }

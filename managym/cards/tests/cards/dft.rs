@@ -6347,6 +6347,49 @@ mod skyseers_chariot {
         assert!(offers_ability(&mut s, compactor, 0));
     }
 
+    fn elves_board(player: usize, named: bool) -> Scenario {
+        let mut s = five_color_setup(&["Skyseer's Chariot", "Llanowar Elves"]);
+        let elves = s.force_permanent_on_battlefield(player, "Llanowar Elves");
+        crate::support::game::clear_summoning_sickness(&mut s, elves);
+        if named {
+            name_with_chariot(&mut s, "Llanowar Elves");
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s
+    }
+
+    #[test]
+    fn taxes_fixed_tap_mana_abilities_of_either_player() {
+        use managym::state::{game_object::PlayerId, mana::Mana};
+        for player in [0, 1] {
+            let s = elves_board(player, false);
+            assert_eq!(
+                s.game().producible_mana(PlayerId(player)),
+                Mana::parse("G"),
+                "untaxed Elves of player {player}"
+            );
+            let s = elves_board(player, true);
+            assert_eq!(
+                s.game().producible_mana(PlayerId(player)),
+                Mana::default(),
+                "named Elves of player {player} cost {{2}} to tap"
+            );
+        }
+    }
+
+    #[test]
+    fn taxed_fixed_mana_ability_is_paid_from_the_pool() {
+        use crate::support::play::castable;
+        let mut s = elves_board(0, true);
+        let spell = force_new_card_in_hand(&mut s, 0, "Llanowar Elves");
+        s.set_player_mana_pool(0, "1");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!castable(&mut s, spell), "{{1}} cannot pay the {{2}} tax");
+        s.set_player_mana_pool(0, "2");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(castable(&mut s, spell), "{{2}} pays the tax and the Elves add {{G}}");
+    }
+
     #[test]
     fn taxes_cycling_from_hand_but_only_the_named_card() {
         let mut s = five_color_setup(&["Skyseer's Chariot", "Skybox Ferry"]);

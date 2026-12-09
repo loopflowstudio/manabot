@@ -24,7 +24,7 @@ use crate::{
     state::{
         ability::{
             AbilityOrigin, Actor, Condition, EffectiveTrigger, HistoryTurn, LinkedAbilitySource,
-            PaymentCost, ValueNeeds, Whose,
+            Effect, ObjectSelector, PaymentCost, ValueNeeds, Whose,
         },
         card::{
             ActivatedAbilityDefinition, CardTypes, CombatRule, Keyword, Keywords,
@@ -34,7 +34,8 @@ use crate::{
         cost_modification::{CostChange, CostSubject},
         effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId, Target},
-        mana::Color,
+        mana::{Color, ManaCost},
+        payment::How,
         permanent::{ActivationLimits, EntryChoice, Permanent},
         predicate::{CardPredicate, GraveyardArrival, PredicateSource},
         subtype::{is_creature_type, CreatureTypes},
@@ -212,6 +213,11 @@ fn default_characteristics_slot() -> &'static Arc<Characteristics> {
 
 impl Characteristics {
     #[inline]
+    /// Activations (printed or fixed mana taps) that a price can change.
+    pub(super) fn has_activations(&self) -> bool {
+        !self.activated_abilities.is_empty() || !self.mana_abilities.is_empty()
+    }
+
     pub(super) fn details_mut(&mut self) -> &mut CharacteristicDetails {
         Arc::make_mut(&mut self.details)
     }
@@ -1479,7 +1485,7 @@ impl Game {
     pub fn characteristics(&self, id: PermanentId) -> Arc<Characteristics> {
         let fast = self.with_layer_board(|board| {
             let raw = board.view(id);
-            if !board.needs_finalization() || raw.activated_abilities.is_empty() {
+            if !board.needs_finalization() || !raw.has_activations() {
                 Some(board.view_arc(id))
             } else {
                 None
@@ -1536,11 +1542,11 @@ impl Game {
         id: PermanentId,
         raw: &'a Characteristics,
     ) -> CharacteristicsRef<'a> {
-        if !raw.activated_abilities.is_empty() && board.needs_finalization_for(player) {
+        if raw.has_activations() && board.needs_finalization_for(player) {
             CharacteristicsRef::Owned(self.characteristics_from(id, || board.view_arc(id)))
         } else {
             #[cfg(debug_assertions)]
-            if !raw.activated_abilities.is_empty() {
+            if raw.has_activations() {
                 debug_assert_eq!(
                     *raw,
                     *self.finalize_characteristics(id, board.view_arc(id)),
@@ -1602,7 +1608,7 @@ impl Game {
     ) -> Arc<Characteristics> {
         // Only activations need finalization. Every other view is already
         // complete and can share the board's immutable allocation across reads.
-        if view.activated_abilities.is_empty() {
+        if !view.has_activations() {
             return view;
         }
         let Some(permanent) = self.state.permanents.get(id.0).and_then(Option::as_ref) else {
@@ -1639,7 +1645,37 @@ impl Game {
                 }
             }
         }
+        self.tax_fixed_mana(&board, id, &mut view);
         view
+    }
+
+    /// A fixed `{T}: Add` ability an activation price taxes becomes a priced
+    /// activated mana ability, so one view feeds payment, offers and the
+    /// autotapper.
+    fn tax_fixed_mana(&self, board: &LayerBoard, id: PermanentId, view: &mut Arc<Characteristics>) {
+        if view.mana_abilities.is_empty() {
+            return;
+        }
+        let mut output = crate::state::mana::Mana::default();
+        for ability in &view.mana_abilities {
+            output.add(&ability.mana);
+        }
+        let mut ability = ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::Object {
+                what: ObjectSelector::This,
+                how: How::Tapped,
+            }],
+            effects: vec![Effect::add_mana(output)],
+            ..Default::default()
+        };
+        let cost = self.price_activation_cost(board, id, &ability, ManaCost::default());
+        if cost == ManaCost::default() {
+            return;
+        }
+        ability.mana_cost = cost;
+        let details = Arc::make_mut(view).details_mut();
+        details.mana_abilities.clear();
+        details.activated_abilities.push(ability);
     }
 
     pub(super) fn layer_state_condition(
