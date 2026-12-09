@@ -1813,7 +1813,10 @@ impl<'a> ReferenceCensus<'a> {
                 names: _,
                 scope: _,
             } => match after {
-                AfterNaming::Exile { player: _, count: _ } => {}
+                AfterNaming::Exile {
+                    player: _,
+                    count: _,
+                } => {}
                 AfterNaming::Entry {
                     question: EntryQuestion { object, kind: _ },
                 } => {
