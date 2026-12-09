@@ -6965,6 +6965,83 @@ mod payment_tests {
     }
 
     #[test]
+    fn automatic_resolution_waterbend_activates_mana_before_tapping_creatures() {
+        let player = PlayerId(0);
+        for room_first in [false, true] {
+            let mut game = payment_game_with_deck(
+                PaymentCost::waterbend(2),
+                BTreeMap::from([
+                    ("Island".into(), 20),
+                    ("Airship Engine Room".into(), 10),
+                    ("Gray Ogre".into(), 10),
+                ]),
+            );
+            let mut put = |name: &str| game.scenario_force_battlefield(player, name, true).unwrap();
+            if room_first {
+                put("Airship Engine Room");
+                put("Island");
+            } else {
+                put("Island");
+                put("Airship Engine Room");
+            }
+            put("Gray Ogre");
+            game.mana_payment[0] = crate::state::player::ManaPayment::Auto;
+            game.publish_action_space(game.suspended_decision_action_space().unwrap());
+            let before = game.state.zones.size(ZoneType::Hand, player);
+            apply_payment_action(&mut game, |a| matches!(a, Action::PayCost { .. }));
+            assert!(game.state.suspended_decision.is_none());
+            assert_eq!(game.state.zones.size(ZoneType::Hand, player), before + 5);
+        }
+    }
+
+    #[test]
+    fn coupled_resolution_waterbend_offers_fixed_taps_until_a_waterbend_tap_closes_them() {
+        use crate::state::player::ManaPayment;
+        let player = PlayerId(0);
+        let deck = || {
+            BTreeMap::from([
+                ("Swamp".into(), 20),
+                ("Gray Ogre".into(), 20),
+                ("Ozai, the Phoenix King".into(), 1),
+            ])
+        };
+        for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+            let mut game = payment_game_with_deck(PaymentCost::waterbend(2), deck());
+            game.scenario_force_battlefield(player, "Ozai, the Phoenix King", true)
+                .unwrap();
+            let swamp = game
+                .scenario_force_battlefield(player, "Swamp", true)
+                .unwrap();
+            for _ in 0..2 {
+                game.scenario_force_battlefield(player, "Gray Ogre", true)
+                    .unwrap();
+            }
+            game.mana_payment[0] = mode;
+            game.mana_floats = [ManaFloats::Off; 2];
+            game.publish_action_space(game.suspended_decision_action_space().unwrap());
+            let before = game.state.zones.size(ZoneType::Hand, player);
+            if mode == ManaPayment::Auto {
+                apply_payment_action(&mut game, |a| matches!(a, Action::PayCost { .. }));
+                assert!(game.state.suspended_decision.is_none());
+                assert_eq!(game.state.zones.size(ZoneType::Hand, player), before + 5);
+                continue;
+            }
+            let offers_swamp = |game: &Game| {
+                game.action_space().unwrap().actions.iter().any(
+                    |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == swamp),
+                )
+            };
+            assert!(offers_swamp(&game));
+            apply_payment_action(&mut game, |a| matches!(a, Action::WaterbendTap { .. }));
+            assert!(!offers_swamp(&game), "CR 601.2h closed mana abilities");
+            apply_payment_action(&mut game, |a| matches!(a, Action::WaterbendTap { .. }));
+            apply_payment_action(&mut game, |a| matches!(a, Action::PayCost { .. }));
+            assert!(game.state.suspended_decision.is_none());
+            assert_eq!(game.state.zones.size(ZoneType::Hand, player), before + 5);
+        }
+    }
+
+    #[test]
     fn auto_payment_keeps_optional_acceptance_and_funds_the_nested_color() {
         let player = PlayerId(0);
         for accept in [false, true] {
