@@ -1,8 +1,0 @@
-[package]
-name = "managym-cards-hob"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
-
-[dependencies]
-managym-state = { path = "../../../state" }
