@@ -2163,8 +2163,8 @@ fn before_resolution(mut env: Env, after_first: bool) -> Env {
                     .state
                     .turn
                     .ability_resolutions_this_turn
-                    .values()
-                    .any(|&n| n == 1));
+                    .iter()
+                    .any(|(_, n)| n == 1));
         if ready && env.action_space_kind() == Some(ActionSpaceKind::Priority) {
             return env;
         }
