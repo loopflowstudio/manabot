@@ -161,13 +161,9 @@ impl BoardArithmeticProfile {
                 reads = mana_ability_read_set(ability).unwrap_or_default();
                 profile.writes_non_pt = true;
             }
-            ReuseExhaustOnceEachTurn
-            | ExtraPowerUpActivation
-            | ActivateAbilitiesAsThoughHaste(_)
-            | FirstCoinFlipWins
+            ActivateAbilitiesAsThoughHaste(_)
             | HasChosenCreatureType
             | HasChosenBasicLandType
-            | PayLifeForMana { .. }
             | AttachedSetsCharacteristics(_) => {
                 profile.writes_non_pt = true;
             }
@@ -190,8 +186,6 @@ impl BoardArithmeticProfile {
             | Vanishing(_)
             | LookAtLibraryTop
             | RevealLibraryTop
-            | OpponentsRevealHands
-            | SpendAnyManaToCast(_)
             | Restriction(_)
             | CombatRule { .. }
             | AttackTax { .. }
@@ -261,6 +255,10 @@ impl BoardArithmeticProfile {
                 self.writes_non_pt |= keywords.has(Keyword::Haste);
             }
             LifeTotalCantChange | CantGainLife => self.life_replacements = true,
+            FirstCoinFlipWins
+            | ReuseExhaustOnceEachTurn
+            | ExtraPowerUpActivation
+            | PayLifeForMana(_) => self.writes_non_pt = true,
             CantActivatePowerUp => {}
             DamageCantBePrevented | ProtectionFromEverything | ProtectionFromOpponents => {
                 self.damage_replacements = true;
@@ -320,6 +318,8 @@ impl BoardArithmeticProfile {
             | CantCast(_)
             | CastOnlyFromHand
             | CantCastOrActivateNonmana
+            | SeesOpponentsHands
+            | SpendAnyManaToCast(_)
             | CantLoseAndOpponentsCantWin
             | SkipsCombatPhasesNextTurn
             | Hexproof

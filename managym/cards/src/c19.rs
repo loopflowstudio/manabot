@@ -5,6 +5,7 @@ use managym_state::{
         CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
         StaticAbility,
     },
+    effect::Modification,
     mana::{Color, ManaCost},
     permanent::CounterKind,
     predicate::CardPredicate,
@@ -57,7 +58,7 @@ fn k_rrik_son_of_yawgmoth() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Lifelink]),
-            statics: vec![StaticAbility::PayLifeForMana { color: Color::Black }],
+            statics: vec![StaticAbility::controller_has(Modification::PayLifeForMana(Color::Black))],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate {
                     colors_any: vec![Color::Black],

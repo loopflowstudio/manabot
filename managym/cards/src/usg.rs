@@ -181,7 +181,9 @@ fn telepathy() -> CardDefinition {
             name: "Telepathy".into(),
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Enchantment]),
-            statics: vec![StaticAbility::OpponentsRevealHands],
+            statics: vec![StaticAbility::controller_has(
+                Modification::SeesOpponentsHands,
+            )],
             text_box: "Your opponents play with their hands revealed.".into(),
             ..Default::default()
         },

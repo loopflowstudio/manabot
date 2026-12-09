@@ -247,6 +247,21 @@ pub enum Modification<N = i32> {
     CantCastOrActivateNonmana,
     /// The affected player can't lose the game and their opponents can't win it.
     CantLoseAndOpponentsCantWin,
+    /// The first time the affected player flips a coin each turn, they win the flip.
+    FirstCoinFlipWins,
+    /// During their turn, the affected player may reuse an exhaust ability if
+    /// they have begun none this turn.
+    ReuseExhaustOnceEachTurn,
+    /// The affected player may activate each power-up ability of their
+    /// permanents one more time (CR 702.193). Each source stacks.
+    ExtraPowerUpActivation,
+    /// The affected player sees their opponents' hands (CR 402.3).
+    SeesOpponentsHands,
+    /// Each pip of this color in a cost the affected player pays may cost two life.
+    PayLifeForMana(Color),
+    /// The affected player may spend mana as though it were mana of any type
+    /// to cast spells matching the predicate.
+    SpendAnyManaToCast(Box<crate::predicate::CardPredicate>),
 }
 
 impl<N> Modification<N> {
@@ -315,6 +330,12 @@ impl<N> Modification<N> {
             | Self::CantGainLife
             | Self::CastOnlyFromHand
             | Self::CantCastOrActivateNonmana
+            | Self::FirstCoinFlipWins
+            | Self::ReuseExhaustOnceEachTurn
+            | Self::ExtraPowerUpActivation
+            | Self::SeesOpponentsHands
+            | Self::PayLifeForMana(_)
+            | Self::SpendAnyManaToCast(_)
             | Self::SetChosenColor
             | Self::CantLoseAndOpponentsCantWin => None,
         }
@@ -450,6 +471,12 @@ impl<N> Modification<N> {
             Self::CastOnlyFromHand => Modification::CastOnlyFromHand,
             Self::CantCastOrActivateNonmana => Modification::CantCastOrActivateNonmana,
             Self::CantLoseAndOpponentsCantWin => Modification::CantLoseAndOpponentsCantWin,
+            Self::FirstCoinFlipWins => Modification::FirstCoinFlipWins,
+            Self::ReuseExhaustOnceEachTurn => Modification::ReuseExhaustOnceEachTurn,
+            Self::ExtraPowerUpActivation => Modification::ExtraPowerUpActivation,
+            Self::SeesOpponentsHands => Modification::SeesOpponentsHands,
+            Self::PayLifeForMana(color) => Modification::PayLifeForMana(*color),
+            Self::SpendAnyManaToCast(spells) => Modification::SpendAnyManaToCast(spells.clone()),
             Self::Hexproof => Modification::Hexproof,
             Self::ProtectionFromEverything => Modification::ProtectionFromEverything,
             Self::ProtectionFromOpponents => Modification::ProtectionFromOpponents,

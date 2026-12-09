@@ -134,19 +134,13 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Ward(_)
         | StaticAbility::Vanishing(_)
         | StaticAbility::RevealLibraryTop
-        | StaticAbility::OpponentsRevealHands
         | StaticAbility::LookAtLibraryTop
-        | StaticAbility::SpendAnyManaToCast(_)
-        | StaticAbility::PayLifeForMana { .. }
         | StaticAbility::AttachedHas(_)
         | StaticAbility::AttachedSetsCharacteristics(_)
         | StaticAbility::KeywordGrant(_)
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
-        | StaticAbility::ReuseExhaustOnceEachTurn
-        | StaticAbility::ExtraPowerUpActivation
         | StaticAbility::ActivateAbilitiesAsThoughHaste(_)
-        | StaticAbility::FirstCoinFlipWins
         | StaticAbility::CombatRule { .. }
         | StaticAbility::AttackTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)

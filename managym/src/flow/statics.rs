@@ -419,11 +419,7 @@ pub(crate) enum LibraryTopAccess {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct PlayerPlayRules {
     pub library_top: LibraryTopAccess,
-    pub pay_life_for_mana: u8,
-    reveals_opponents_hands: bool,
     pub cast_prohibitions: Vec<CastProhibition>,
-    reuse_exhaust: bool,
-    extra_power_up: u8,
     /// Creatures that pay {T} costs as though they had haste, per source.
     activation_haste: Vec<(CardPredicate, ObjectId)>,
     station_rules: Vec<(CardPredicate, ObjectId)>,
@@ -541,7 +537,6 @@ pub(super) struct StaticKinds {
     /// Grants keywords to its controller's spells.
     pub(super) spell_keyword_grant: bool,
     pub(super) spells_have: bool,
-    pub(super) spell_spending: bool,
     /// Makes triggered abilities trigger an additional time (CR 603.2d).
     pub(super) trigger_doubler: bool,
 }
@@ -556,7 +551,6 @@ impl StaticKinds {
             StaticAbility::CombatRule { .. } => self.shared_combat_rules = true,
             StaticAbility::AttackTax { .. } => self.attack_tax = true,
             StaticAbility::SuppressEntersTriggers(_) => self.entry_trigger_suppression = true,
-            StaticAbility::SpendAnyManaToCast(_) => self.spell_spending = true,
             StaticAbility::SpellsHave { .. } => self.spells_have = true,
             StaticAbility::TriggersAdditionalTime(_) => self.trigger_doubler = true,
             StaticAbility::KeywordGrant(grant)
@@ -946,12 +940,6 @@ impl Game {
                     StaticAbility::RevealLibraryTop => {
                         permissions.library_top = LibraryTopAccess::Public;
                     }
-                    StaticAbility::OpponentsRevealHands => {
-                        permissions.reveals_opponents_hands = true;
-                    }
-                    StaticAbility::PayLifeForMana { color } => {
-                        permissions.pay_life_for_mana |= color.bit();
-                    }
                     StaticAbility::CostModification(modifier) => {
                         for (seat, rules) in play_rules.iter_mut().enumerate() {
                             if modifier.who.includes(controller, PlayerId(seat)) {
@@ -979,13 +967,9 @@ impl Game {
                         predicate: predicate.clone(),
                         condition: condition.clone(),
                     }),
-                    StaticAbility::ReuseExhaustOnceEachTurn => permissions.reuse_exhaust = true,
                     StaticAbility::ActivateAbilitiesAsThoughHaste(predicate) => permissions
                         .activation_haste
                         .push((predicate.clone(), object_id)),
-                    StaticAbility::ExtraPowerUpActivation => {
-                        permissions.extra_power_up = permissions.extra_power_up.saturating_add(1)
-                    }
                     StaticAbility::CombatRule {
                         scope,
                         rule: CombatRule::StationWithToughnessWhenGreater,
@@ -1166,7 +1150,7 @@ impl Game {
     }
 
     pub(super) fn reveals_opponent_hand(&self, viewer: PlayerId) -> bool {
-        self.with_layer_board(|board| board.play_rules[viewer.0].reveals_opponents_hands)
+        self.player_has(viewer, &Modification::SeesOpponentsHands)
     }
 
     /// Skip layer evaluation at instruction boundaries in games with no
@@ -1175,15 +1159,22 @@ impl Game {
         let derived = self.derived.borrow();
         if derived.revisions == self.state.revisions() {
             if let Some(board) = &derived.board {
-                return board.play_rules.iter().any(|p| {
-                    p.library_top != LibraryTopAccess::Hidden || p.reveals_opponents_hands
-                });
+                return board
+                    .play_rules
+                    .iter()
+                    .any(|p| p.library_top != LibraryTopAccess::Hidden)
+                    || board
+                        .player_modifications
+                        .iter()
+                        .flatten()
+                        .any(|rule| rule.modification == Modification::SeesOpponentsHands);
             }
         }
         let grants_access = |ability: &StaticAbility| match ability {
-            StaticAbility::LookAtLibraryTop
-            | StaticAbility::RevealLibraryTop
-            | StaticAbility::OpponentsRevealHands => true,
+            StaticAbility::LookAtLibraryTop | StaticAbility::RevealLibraryTop => true,
+            StaticAbility::PlayerHas { modification, .. } => {
+                **modification == Modification::SeesOpponentsHands
+            }
             StaticAbility::Continuous(effect) => effect
                 .modifications
                 .iter()
@@ -1196,7 +1187,8 @@ impl Game {
             self.state.zones.zone_objects(ZoneType::Command, player)
                 .iter().any(|&object| self.state[object].statics.iter().any(grants_access))
         }) || self.state.effects.iter().any(|effect| {
-            matches!(&effect.modification, Modification::GrantStatic(ability) if grants_access(ability))
+            effect.modification == Modification::SeesOpponentsHands
+                || matches!(&effect.modification, Modification::GrantStatic(ability) if grants_access(ability))
         })
     }
 
@@ -1937,15 +1929,17 @@ impl Game {
     pub(super) fn exhaust_reuse_available(&self, player: PlayerId) -> bool {
         self.active_player() == player
             && self.state.turn.history[player.0].exhaust_abilities_activated == 0
-            && self.with_layer_board(|board| board.play_rules[player.0].reuse_exhaust)
+            && self.player_has(player, &Modification::ReuseExhaustOnceEachTurn)
     }
 
     /// What stretches `player`'s per-object activation limits right now.
     pub(crate) fn activation_limits(&self, player: PlayerId) -> ActivationLimits {
         ActivationLimits {
             reuse_exhaust: self.exhaust_reuse_available(player),
-            extra_power_up: self
-                .with_layer_board(|board| board.play_rules[player.0].extra_power_up),
+            extra_power_up: u8::try_from(
+                self.static_player_rules(player, &Modification::ExtraPowerUpActivation),
+            )
+            .unwrap_or(u8::MAX),
             power_up_barred: self
                 .player_effects(player)
                 .any(|effect| effect.modification == Modification::CantActivatePowerUp),
@@ -3378,7 +3372,7 @@ mod cache_tests {
         let holder = game.create_token("token.soldier", controller).unwrap();
         let object = game.permanent_object(holder).unwrap();
         let blocked_life_gain = |game: &Game, player| !game.can_gain_life(player);
-        let rules: [(Modification, fn(&Game, PlayerId) -> bool); 4] = [
+        let rules: [(Modification, fn(&Game, PlayerId) -> bool); 5] = [
             (Modification::CantGainLife, blocked_life_gain),
             (Modification::CastOnlyFromHand, Game::casts_only_from_hand),
             (
@@ -3388,6 +3382,10 @@ mod cache_tests {
             (
                 Modification::CantLoseAndOpponentsCantWin,
                 Game::protected_from_loss,
+            ),
+            (
+                Modification::SeesOpponentsHands,
+                Game::reveals_opponent_hand,
             ),
         ];
         for (modification, restricted) in rules {
