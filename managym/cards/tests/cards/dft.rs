@@ -6157,3 +6157,131 @@ mod slice_6a_witnesses {
         assert_eq!(s.battlefield_permanents_named(0, "Pilot Token").len(), 1);
     }
 }
+
+mod slice_3_witnesses {
+    //! Announced-X costs: Winter exiles X artifact cards, Radiant Lotus sacrifices X artifacts.
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, plant_in_graveyard, put_onto_battlefield},
+        inspect::offered_cards,
+        play::{activate, choose_mode, offers_ability, select_card, settle},
+    };
+    use managym::state::{game_object::PlayerId, player::ManaPayment, zone::ZoneType};
+
+    fn power(s: &crate::support::game::Scenario, id: managym::state::game_object::PermanentId) -> i32 {
+        s.game().characteristics(id).power
+    }
+
+    #[test]
+    fn winter_exhaust_exiles_x_artifacts_and_shrinks_only_other_nonartifact_creatures() {
+        let mut s = five_color_unfunded_setup(&[
+            "Winter, Cursed Rider",
+            "Hill Giant",
+            "Pit Automaton",
+            "Broodheart Engine",
+            "Boommobile",
+        ]);
+        let winter = put_onto_battlefield(&mut s, 0, "Winter, Cursed Rider");
+        clear_summoning_sickness(&mut s, winter);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let automaton = s.force_permanent_on_battlefield(1, "Pit Automaton");
+        let first = plant_in_graveyard(&mut s, 0, "Broodheart Engine");
+        plant_in_graveyard(&mut s, 0, "Boommobile");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2UB");
+        activate(&mut s, winter, 0);
+        choose_mode(&mut s, 1);
+        select_card(&mut s, first);
+        settle(&mut s);
+        assert_eq!(power(&s, giant), 2, "Hill Giant 3/3 gets -1/-1");
+        assert_eq!(power(&s, automaton), 0, "an artifact creature is spared");
+        assert_eq!(power(&s, winter), 3, "Winter is not 'other'");
+        assert_eq!(s.game().state.zones.zone_objects(ZoneType::Graveyard, PlayerId(0)).len(), 1);
+        s.set_player_mana_pool(0, "2UB");
+        assert!(!offers_ability(&mut s, winter, 0), "exhaust is once only");
+    }
+
+    /// Ruling 83b6d0db4543: X = 0 is legal; it still uses the exhaust.
+    #[test]
+    fn winter_exhaust_may_announce_zero_and_still_exhausts() {
+        let mut s = five_color_unfunded_setup(&["Winter, Cursed Rider", "Hill Giant"]);
+        let winter = put_onto_battlefield(&mut s, 0, "Winter, Cursed Rider");
+        clear_summoning_sickness(&mut s, winter);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2UB");
+        assert!(offers_ability(&mut s, winter, 0), "no artifact cards are needed for X = 0");
+        activate(&mut s, winter, 0);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(power(&s, giant), 3);
+        s.set_player_mana_pool(0, "2UB");
+        assert!(!offers_ability(&mut s, winter, 0));
+    }
+
+    /// Pass priority until the ability on the stack asks for its color.
+    fn pass_until_color_choice(s: &mut crate::support::game::Scenario) {
+        for _ in 0..4 {
+            if s.game().state.suspended_decision.is_some() {
+                return;
+            }
+            s.pass_priority();
+        }
+    }
+
+    fn lotus_scenario() -> (crate::support::game::Scenario, managym::state::game_object::PermanentId) {
+        let mut s = five_color_unfunded_setup(&["Radiant Lotus", "Pit Automaton", "Broodheart Engine"]);
+        let lotus = put_onto_battlefield(&mut s, 0, "Radiant Lotus");
+        clear_summoning_sickness(&mut s, lotus);
+        s.force_permanent_on_battlefield(0, "Broodheart Engine");
+        s.force_permanent_on_battlefield(0, "Pit Automaton");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        (s, lotus)
+    }
+
+    /// Two of three artifacts (the Lotus included) are sacrificed; the chosen
+    /// target player, here the opponent, adds 3 × 2 mana of the chosen color.
+    #[test]
+    fn radiant_lotus_sacrifices_x_artifacts_for_three_mana_each_to_the_target_player() {
+        use crate::support::play::choose_entry_value;
+        let (mut s, lotus) = lotus_scenario();
+        activate(&mut s, lotus, 0);
+        choose_mode(&mut s, 2);
+        assert!(s.choose_target(managym::state::game_object::Target::Player(PlayerId(1))));
+        for _ in 0..2 {
+            let offered = offered_cards(&s);
+            assert!(offered.len() >= 2, "{offered:?}");
+            select_card(&mut s, offered[0]);
+        }
+        pass_until_color_choice(&mut s);
+        choose_entry_value(&mut s, "Green");
+        settle(&mut s);
+        let pool = &s.game().state.players[1].mana_pool;
+        assert_eq!(pool.total(), 6);
+        assert_eq!(pool.unrestricted_colors()[managym::state::mana::Color::Green as usize], 6);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        let remaining = ["Radiant Lotus", "Pit Automaton", "Broodheart Engine"]
+            .iter()
+            .filter(|name| !s.battlefield_permanents_named(0, name).is_empty())
+            .count();
+        assert_eq!(remaining, 1, "two artifacts were sacrificed");
+    }
+
+    /// One or more: X = 0 is not offered, and a lone Lotus can sacrifice itself.
+    #[test]
+    fn radiant_lotus_needs_at_least_one_artifact_and_can_sacrifice_itself() {
+        let mut s = five_color_unfunded_setup(&["Radiant Lotus"]);
+        let lotus = put_onto_battlefield(&mut s, 0, "Radiant Lotus");
+        clear_summoning_sickness(&mut s, lotus);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        activate(&mut s, lotus, 0);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(managym::state::game_object::Target::Player(PlayerId(0))));
+        let lone = offered_cards(&s)[0];
+        select_card(&mut s, lone);
+        pass_until_color_choice(&mut s);
+        crate::support::play::choose_entry_value(&mut s, "Red");
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Radiant Lotus").is_empty());
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
+    }
+}

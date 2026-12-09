@@ -2754,6 +2754,14 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
                 ", "
             }),
         PaymentCost::Sacrifice(cost) => format!("{} sacrificed permanents", cost.count),
+        PaymentCost::SacrificeX(cost) => format!(
+            "X sacrificed {}",
+            predicate_description(&cost.predicate, "permanents")
+        ),
+        PaymentCost::ExileFromGraveyardX { predicate } => format!(
+            "X {} exiled from your graveyard",
+            predicate_description(predicate, "cards")
+        ),
         PaymentCost::ReturnToHand(cost) => format!("{} permanents returned to hand", cost.count),
         PaymentCost::RemoveCounters { kind, count, .. } => {
             format!(

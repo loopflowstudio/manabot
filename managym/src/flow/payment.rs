@@ -358,7 +358,11 @@ impl CostComponent {
                     choosing_from: None,
                 }]
             }
-            PaymentCost::RemoveCounters { .. } | PaymentCost::RemoveCountersX { .. } => Vec::new(),
+            // Fixed to a count once X is announced (`with_announced_x`).
+            PaymentCost::RemoveCounters { .. }
+            | PaymentCost::RemoveCountersX { .. }
+            | PaymentCost::SacrificeX(_)
+            | PaymentCost::ExileFromGraveyardX { .. } => Vec::new(),
             PaymentCost::Reveal(predicate) => vec![Self::Reveal(Box::new(predicate.clone()))],
             PaymentCost::Behold(predicate) => vec![Self::Behold(predicate.clone())],
             PaymentCost::Blight(count) => vec![Self::Blight(*count)],
@@ -1696,7 +1700,7 @@ impl Game {
 
     /// A card source committed to moving for its own cost cannot also pay
     /// the graveyard-exile cost (CR 601.2h, 602.2b).
-    fn graveyard_exile_matches<'a>(
+    pub(super) fn graveyard_exile_matches<'a>(
         &'a self,
         player: PlayerId,
         source: Option<ObjectId>,

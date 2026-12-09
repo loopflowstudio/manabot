@@ -2477,6 +2477,16 @@ pub enum PaymentCost {
     RemoveCountersX {
         kind: CounterKind,
     },
+    /// "Sacrifice X [predicate]" (CR 107.1c, 602.2b): the announced X is the
+    /// number of permanents chosen, so the cost is a fixed sacrifice once
+    /// X is announced (`ActivatedAbilityDefinition::with_announced_x`).
+    SacrificeX(crate::card::SacrificeCost),
+    /// "Exile X [predicate] cards from your graveyard" (CR 107.1c, 602.2b),
+    /// fixed to `ExileFromGraveyard { count: X }` once X is announced; X may
+    /// be zero.
+    ExileFromGraveyardX {
+        predicate: CardPredicate,
+    },
     /// Behold one matching card: choose a permanent you control or reveal
     /// a card from your hand (CR 701.4a).
     Behold(CardPredicate),
@@ -2657,8 +2667,10 @@ impl PaymentCost {
             | Self::Forage
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. }
+            | Self::ExileFromGraveyardX { .. }
             | Self::AnyOf(_)
             | Self::Sacrifice(_)
+            | Self::SacrificeX(_)
             | Self::ReturnToHand(_)
             | Self::RemoveCounters { .. }
             | Self::RemoveCountersX { .. }
@@ -5160,7 +5172,7 @@ impl PaymentCost {
             Self::RemoveCounters { from: what, .. }
             | Self::Exile { what }
             | Self::Object { what, .. } => what.reads(read),
-            Self::Sacrifice(cost) | Self::ReturnToHand(cost) => {
+            Self::Sacrifice(cost) | Self::SacrificeX(cost) | Self::ReturnToHand(cost) => {
                 (cost.another || cost.attached_to_source) && read == ContextRead::SourceObject
             }
             Self::RemoveCountersX { .. }
@@ -5179,6 +5191,7 @@ impl PaymentCost {
             | Self::Behold(_)
             | Self::Blight(_)
             | Self::ExileFromGraveyard { .. }
+            | Self::ExileFromGraveyardX { .. }
             | Self::ExileFromGraveyardSymbols { .. } => false,
         }
     }
@@ -5197,10 +5210,12 @@ impl PaymentCost {
             | Self::Reveal(_)
             | Self::Forage
             | Self::Sacrifice(_)
+            | Self::SacrificeX(_)
             | Self::ReturnToHand(_)
             | Self::RemoveCounters { .. }
             | Self::Exile { .. }
             | Self::RemoveCountersX { .. }
+            | Self::ExileFromGraveyardX { .. }
             | Self::Behold(_)
             | Self::Blight(_)
             | Self::Object { .. }

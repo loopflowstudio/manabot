@@ -161,6 +161,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         bulwark_ox(),
         lagorin_soul_of_alacria(),
         basri_tomorrows_champion(),
+        radiant_lotus(),
+        winter_cursed_rider(),
         back_on_track(),
         cloudspire_coordinator(),
         defend_the_rider(),
@@ -5348,4 +5350,104 @@ fn basri_tomorrows_champion() -> CardDefinition {
                 &[Kw::Hexproof, Kw::Indestructible],
             )])];
         })
+}
+
+fn radiant_lotus() -> CardDefinition {
+    card(
+        "dft.radiant_lotus",
+        "be6dac83-39c2-40dc-a322-76a3ea4e7aee",
+        "Radiant Lotus",
+        "{6}",
+        &[CardType::Artifact],
+        &[],
+        None,
+        "{T}, Sacrifice one or more artifacts: Choose a color. Target player adds three mana of the chosen color for each artifact sacrificed this way. (Activate only as an instant.)",
+        |p| {
+            let player = TargetSpec::player();
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::SacrificeX(SacrificeCost {
+                        count: 1,
+                        predicate: CardPredicate::card_type(CardType::Artifact),
+                        another: false,
+                        attached_to_source: false,
+                    }),
+                ],
+                x_min: 1,
+                effects: vec![target_clause(
+                    player.clone(),
+                    vec![Effect::ChooseValue {
+                        kind: EntryChoiceKind::Color,
+                        effects: vec![Effect::ForPlayer {
+                            player: PlayerSelector::Target(Box::new(player)),
+                            effects: vec![Effect::AddOneColorManaValue {
+                                amount: EffectValue::X.times(3),
+                                chosen_color: true,
+                                restriction: None,
+                                creature_purposes: vec![],
+                            }],
+                        }],
+                    }],
+                )],
+                ..Default::default()
+            }];
+        },
+    )
+}
+
+fn winter_cursed_rider() -> CardDefinition {
+    card(
+        "dft.winter_cursed_rider",
+        "02d46d0e-3161-45b5-a49e-5cd592c67ddd",
+        "Winter, Cursed Rider",
+        "{U}{B}",
+        &[CardType::Creature],
+        &["Human", "Warlock"],
+        Some((3, 2)),
+        "Ward\u{2014}Pay 2 life.\nArtifacts you control have \"Ward\u{2014}Pay 2 life.\"\nExhaust \u{2014} {2}{U}{B}, {T}, Exile X artifact cards from your graveyard: Each other nonartifact creature gets -X/-X until end of turn. (Activate each exhaust ability only once.)",
+        |p| {
+            p.supertypes = vec!["Legendary".into()];
+            let artifact = || CardPredicate::card_type(CardType::Artifact);
+            p.statics = vec![
+                StaticAbility::Ward(PaymentCost::Life(2)),
+                StaticAbility::Continuous(managym_state::card::StaticContinuous {
+                    scope: StaticScope::you_control(artifact()),
+                    condition: None,
+                    characteristic_defining: false,
+                    modifications: vec![Modification::GrantStatic(Box::new(StaticAbility::Ward(
+                        PaymentCost::Life(2),
+                    )))],
+                }),
+            ];
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                restrictions: ActivationRestrictions {
+                    exhaust: true,
+                    ..Default::default()
+                },
+                mana_cost: ManaCost::parse("{2}{U}{B}"),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::ExileFromGraveyardX { predicate: artifact() },
+                ],
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Each {
+                        clause: ObjectClause::permanent(CardPredicate {
+                            none_of: vec![artifact()],
+                            ..CardPredicate::creature()
+                        }),
+                        controller: None,
+                        except: Some(Except::This),
+                        max_mana_value: None,
+                        exact_mana_value: None,
+                    },
+                    Modification::ModifyPt {
+                        power: EffectValue::X.negated(),
+                        toughness: EffectValue::X.negated(),
+                    },
+                )],
+                ..Default::default()
+            }];
+        },
+    )
 }

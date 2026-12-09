@@ -691,6 +691,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         All(vec![PaymentCost::Life(1)]),
         AnyOf(vec![PaymentCost::Life(1)]),
         Sacrifice(sacrifice()),
+        SacrificeX(sacrifice()),
+        ExileFromGraveyardX { predicate: creature() },
         ReturnToHand(sacrifice()),
         RemoveCounters { from: this.clone(), kind: Some(counter), count: 1 },
         RemoveCountersX { kind: counter },

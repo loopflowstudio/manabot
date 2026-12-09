@@ -1548,6 +1548,53 @@ impl ActivatedAbilityDefinition {
         self.mana_cost.x > 0
             || self.loyalty_cost() == Some(LoyaltyCost::MinusX)
             || self.remove_counters_x().is_some()
+            || self.has_object_count_x()
+    }
+
+    /// Whether a cost's object count is the announced X (`SacrificeX`,
+    /// `ExileFromGraveyardX`).
+    pub fn has_object_count_x(&self) -> bool {
+        self.costs.iter().any(|cost| {
+            matches!(
+                cost,
+                PaymentCost::SacrificeX(_) | PaymentCost::ExileFromGraveyardX { .. }
+            )
+        })
+    }
+
+    /// The graveyard cards an announced X may exile, if the ability exiles X.
+    pub fn exile_from_graveyard_x(&self) -> Option<&CardPredicate> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::ExileFromGraveyardX { predicate } => Some(predicate),
+            _ => None,
+        })
+    }
+
+    /// This ability once X is announced: each X-counted cost is the fixed
+    /// cost of X objects (CR 107.1c). `None` when no cost counts X.
+    pub fn with_announced_x(&self, x: i32) -> Option<Self> {
+        if !self.has_object_count_x() {
+            return None;
+        }
+        let count = u8::try_from(x).unwrap_or(u8::MAX);
+        let mut announced = self.clone();
+        for cost in &mut announced.costs {
+            match cost {
+                PaymentCost::SacrificeX(sacrifice) => {
+                    let mut sacrifice = sacrifice.clone();
+                    sacrifice.count = usize::from(count);
+                    *cost = PaymentCost::Sacrifice(sacrifice);
+                }
+                PaymentCost::ExileFromGraveyardX { predicate } => {
+                    *cost = PaymentCost::ExileFromGraveyard {
+                        predicate: predicate.clone(),
+                        count,
+                    };
+                }
+                _ => {}
+            }
+        }
+        Some(announced)
     }
 
     /// The kind of counter the source removes in the announced number X.

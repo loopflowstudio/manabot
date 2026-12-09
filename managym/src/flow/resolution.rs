@@ -5159,8 +5159,10 @@ impl Game {
                     self.current_mana_output(
                         effect,
                         frame,
-                        self.source_permanent_id(frame)
-                            .and_then(|s| self.live_permanent(s).chosen.as_deref()),
+                        frame.chosen_value.as_deref().or_else(|| {
+                            self.source_permanent_id(frame)
+                                .and_then(|s| self.live_permanent(s).chosen.as_deref())
+                        }),
                     )
                     .into_iter(),
                 );
