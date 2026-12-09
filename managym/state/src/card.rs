@@ -2908,7 +2908,8 @@ impl AlternativeCost {
     }
 
     /// The non-mana cost paid with this alternative's mana: web-slinging's
-    /// return of a tapped creature (CR 702.188a).
+    /// return of a tapped creature (CR 702.188a), sneak's return of an
+    /// unblocked attacker (CR 702.190a), or a `Pay` cost that spends no mana.
     pub fn nonmana(&self) -> Option<PaymentCost> {
         match self {
             Self::WebSlinging(_) => Some(PaymentCost::ReturnToHand(SacrificeCost {
@@ -2921,8 +2922,21 @@ impl AlternativeCost {
                 another: false,
                 attached_to_source: false,
             })),
+            Self::Sneak(_) => Some(Self::sneak_return()),
+            Self::Pay { cost, .. } if cost.mana().is_none() => Some(cost.clone()),
             _ => None,
         }
+    }
+
+    /// Sneak's return of a creature (CR 702.190a); the payer may choose only
+    /// an unblocked attacker.
+    pub fn sneak_return() -> PaymentCost {
+        PaymentCost::ReturnToHand(SacrificeCost {
+            count: 1,
+            predicate: crate::predicate::CardPredicate::creature(),
+            another: false,
+            attached_to_source: false,
+        })
     }
 
     /// The predicate of the card this alternative exiles from its caster's
@@ -2935,6 +2949,11 @@ impl AlternativeCost {
             } => Some(predicate),
             _ => None,
         }
+    }
+
+    /// Whether this is cleave, chosen by the face cast rather than a prompt.
+    pub fn is_cleave(&self) -> bool {
+        matches!(self, Self::Cleave(_))
     }
 
     /// The condition under which this alternative is offered.

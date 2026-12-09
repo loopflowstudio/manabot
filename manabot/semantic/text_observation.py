@@ -1422,6 +1422,8 @@ class _Renderer:
             parts.append("attacked this turn")
         if permanent.kicked:
             parts.append(self.taken_cost(permanent.registry_key).taken)
+        if permanent.cast_with:
+            parts.append(f"cast with {permanent.cast_with.lower()}")
         if permanent.entered_this_turn:
             parts.append("entered this turn")
         for seat in permanent.combat_damage_to_players:
@@ -1682,6 +1684,8 @@ class _Renderer:
                 details.append(f"spent {item.mana_spent} mana to cast")
             if item.kicked:
                 details.append(self.taken_cost(item.source_card_registry_key).taken)
+            if item.cast_with:
+                details.append(f"cast with {item.cast_with.lower()}")
             if item.sneak_defender is not None:
                 details.append(
                     f"enters attacking {self.name(item.sneak_defender)} if still legal"

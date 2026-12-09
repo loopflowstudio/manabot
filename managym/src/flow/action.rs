@@ -452,7 +452,7 @@ impl Game {
             } => {
                 let name = &self.state.entry_object(*object_id).name;
                 let paying = self.paying().and_then(|(_, _, component)| match component {
-                    CostComponent::ExileFromHand | CostComponent::Exile { .. } => {
+                    CostComponent::ExileFromHand(_) | CostComponent::Exile { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
                     CostComponent::Reveal(_) => Some(format!("Reveal {name} to pay")),
@@ -1649,7 +1649,7 @@ impl Game {
                     source_focus(),
                 )
             }
-            CostComponent::ExileFromHand => (
+            CostComponent::ExileFromHand(_) => (
                 ActionSpaceKind::LookAndSelect,
                 select(self.exile_payment_objects(player, payment)),
                 Vec::new(),

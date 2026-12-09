@@ -546,7 +546,7 @@ impl<'game> Projection<'game> {
                 symbols: 0,
             })?;
             self.remaining = Some(i32::from(min_symbols.saturating_sub(*symbols)));
-        } else if matches!(component, CostComponent::ExileFromHand) {
+        } else if matches!(component, CostComponent::ExileFromHand(_)) {
             self.ask_term = Some(AskTerm::ExileFromHand);
         } else {
             self.ask_text = program(component)?;
@@ -2025,7 +2025,7 @@ impl<'game> Projection<'game> {
                     component @ (CostComponent::AnyOf(_)
                     | CostComponent::Exile { .. }
                     | CostComponent::Reveal(_)
-                    | CostComponent::ExileFromHand
+                    | CostComponent::ExileFromHand(_)
                     | CostComponent::Forage { .. }
                     | CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::ExileFromGraveyardSymbols { .. }

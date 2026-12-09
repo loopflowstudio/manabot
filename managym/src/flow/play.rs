@@ -987,10 +987,9 @@ impl Game {
         let bargain = (cast.kicked && spell.bargain())
             .then(|| CostComponent::Sacrifice(bargain_cost(), Toward::Bargain));
         let components: Vec<_> = self
-            .chosen_alternative(object, cast)
-            .and_then(|cost| cost.nonmana())
+            .cast_nonmana(object, cast)
             .into_iter()
-            .flat_map(|cost| CostComponent::resolving_toward(&cost, Toward::WebSlinging))
+            .flat_map(|cost| CostComponent::resolving_toward(&cost, Toward::Alternative))
             .chain(costs.flat_map(CostComponent::resolving))
             .chain(bargain)
             .collect();
@@ -1476,15 +1475,6 @@ impl Game {
         extra: &[CostComponent],
     ) -> Option<ManaCost> {
         if !self.nonmana_parts_payable(player, object, extra, Some(object)) {
-            return None;
-        }
-        if self
-            .chosen_alternative(object, cast)
-            .is_some_and(|cost| cost.exile_from_hand().is_some())
-            && self
-                .exile_alternative_objects(player, object, cast)
-                .is_empty()
-        {
             return None;
         }
         let life = extra
@@ -2038,14 +2028,11 @@ impl Game {
         spell: &PrintedCharacteristics,
     ) -> bool {
         permits_alternative_cost(cast, spell)
-            && match cost {
-                AlternativeCost::Pay { condition, .. } => condition
-                    .as_ref()
-                    .is_none_or(|condition| self.check_static_condition(condition, player)),
-                AlternativeCost::Sneak(_) => self.can_sneak(player),
-                AlternativeCost::Evoke(_) | AlternativeCost::WebSlinging(_) => true,
-                AlternativeCost::Cleave(_) => false,
-            }
+            && !cost.is_cleave()
+            && cost
+                .condition()
+                .is_none_or(|condition| self.check_static_condition(condition, player))
+            && (cost.keyword() != Some(PlayKeyword::Sneak) || self.can_sneak(player))
     }
 
     /// Who casts `object` under `cast`: the holder of the play grant it is
@@ -2232,7 +2219,7 @@ impl Game {
     ) -> SmallVec<[AlternativeCost; 2]> {
         let mut costs = SmallVec::new();
         let mut visit = |cost: &AlternativeCost| {
-            if !matches!(cost, AlternativeCost::Cleave(_)) && !costs.contains(cost) {
+            if !cost.is_cleave() && !costs.contains(cost) {
                 costs.push(cost.clone());
             }
         };
@@ -2282,6 +2269,17 @@ impl Game {
                 .cast_play_permission(object, cast)
                 .as_ref()
                 .and_then(PlayPermission::keyword),
+        }
+    }
+
+    /// The non-mana cost the cast pays with its mana: its chosen alternative
+    /// cost's, or the play permission's (sneak granted to a card).
+    pub(crate) fn cast_nonmana(&self, object: ObjectId, cast: CastChoices) -> Option<crate::state::ability::PaymentCost> {
+        match self.chosen_alternative(object, cast) {
+            Some(cost) => cost.nonmana(),
+            None => self
+                .cast_play_permission(object, cast)
+                .and_then(|permission| permission.terms().cost.nonmana()),
         }
     }
 
@@ -2757,31 +2755,6 @@ impl Game {
                 next_spell_costs,
             },
         )
-    }
-
-    /// The cards `player` may exile for the chosen exile-from-hand
-    /// alternative cost: other matching cards in their hand. The spell being
-    /// cast never pays for itself.
-    pub(crate) fn exile_alternative_objects(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        cast: CastChoices,
-    ) -> Vec<ObjectId> {
-        let Some(alternative) = self.chosen_alternative(object, cast) else {
-            return Vec::new();
-        };
-        let Some(predicate) = alternative.exile_from_hand() else {
-            return Vec::new();
-        };
-        self.state
-            .zone_cards(ZoneType::Hand, player)
-            .map(|card| self.state.object_of(card))
-            .filter(|&other| {
-                other != object
-                    && self.object_matches_predicate(other, predicate, Asker::Source(object))
-            })
-            .collect()
     }
 
     /// The stack object and casting provenance for the active announcement.

@@ -1273,7 +1273,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             condition => format!("not ({})", condition_text_in(triggering, condition)),
         },
         Condition::Kicked => "it was kicked".into(),
-        Condition::PaidToward(Toward::WebSlinging) => "it was cast using web-slinging".into(),
+        Condition::PaidToward(Toward::Alternative) => "it was cast using an alternative cost's payment".into(),
         Condition::PaidToward(toward) => {
             format!("it paid a {} cost", format!("{toward:?}").to_lowercase())
         }

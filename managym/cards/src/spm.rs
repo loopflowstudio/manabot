@@ -313,7 +313,7 @@ fn scarlet_spider_ben_reilly() -> CardDefinition {
                 kind: CounterKind::PlusOnePlusOne,
                 count: ObjectSelector::Paid(How::Returned)
                     .property(ObjectProperty::ManaValue, Aggregate::Sum),
-                condition: Some(Condition::PaidToward(Toward::WebSlinging)),
+                condition: Some(Condition::PaidToward(Toward::Alternative)),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -391,7 +391,7 @@ fn spiders_man_heroic_horde() -> CardDefinition {
                     subject: TriggerSubject::This,
                     per: Per::Object,
                 },
-                intervening_if: Some(Condition::PaidToward(Toward::WebSlinging)),
+                intervening_if: Some(Condition::PaidToward(Toward::Alternative)),
                 program: vec![
                     Effect::gain_life(3),
                     Effect::create_tokens("token.spider_2_1_g_reach", 2),

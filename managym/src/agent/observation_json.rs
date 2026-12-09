@@ -422,6 +422,9 @@ impl Serialize for StackObjectJson<'_> {
         if value.kicked {
             map.serialize_entry("kicked", &true)?;
         }
+        if let Some(keyword) = &value.cast_with {
+            map.serialize_entry("cast_with", keyword)?;
+        }
         if let Some(defender) = value.sneak_defender {
             map.serialize_entry("sneak_defender", &defender)?;
         }
@@ -1115,6 +1118,8 @@ pub(super) struct WirePermanentData {
     pub attacked_this_turn: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub kicked: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cast_with: Option<String>,
     /// Continuous effects on this permanent, in timestamp order; the
     /// effective values above already apply them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1176,6 +1181,8 @@ pub(super) struct WireStackObjectData {
     /// Whether a spell's kicker cost was paid (CR 702.33).
     #[serde(default)]
     pub kicked: bool,
+    #[serde(default)]
+    pub cast_with: Option<String>,
     #[serde(default)]
     pub sneak_defender: Option<i32>,
     #[serde(default)]
@@ -1284,6 +1291,7 @@ impl From<WirePermanentData> for PermanentData {
             entered_this_turn: w.entered_this_turn,
             attacked_this_turn: w.attacked_this_turn,
             kicked: w.kicked,
+            cast_with: w.cast_with,
             dealt_damage_this_turn: w.dealt_damage_this_turn,
             effects: w.effects,
             timestamp: w.timestamp,
@@ -1377,6 +1385,7 @@ impl Serialize for PermanentData {
             entered_this_turn: self.entered_this_turn,
             attacked_this_turn: self.attacked_this_turn,
             kicked: self.kicked,
+            cast_with: self.cast_with.clone(),
             dealt_damage_this_turn: self.dealt_damage_this_turn,
             effects: self.effects.clone(),
             timestamp: self.timestamp,
@@ -1410,6 +1419,7 @@ impl From<WireStackObjectData> for StackObjectData {
             x: w.x,
             granted_keywords: w.granted_keywords,
             kicked: w.kicked,
+            cast_with: w.cast_with,
             sneak_defender: w.sneak_defender,
             from_prepared: w.from_prepared,
             flashback: w.flashback,

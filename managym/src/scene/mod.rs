@@ -595,6 +595,14 @@ impl Projection<'_> {
             for counter in perm.counters.iter() {
                 self.nodes[node].programs.push(program(&counter)?);
             }
+            if let Some(keyword) = cast
+                .filter(|_| !object.is_face_down())
+                .and_then(|entry| entry.cast_keyword)
+            {
+                self.nodes[node]
+                    .programs
+                    .push(fact(TextTerm::CastWith, program(&keyword)?));
+            }
             // CR 122.6: kinds its controller put on this appearance this turn.
             for kind in game
                 .state

@@ -764,7 +764,7 @@ impl Game {
                     ("additional_cost", "Choose a card to exile as a cost.")
                 }
                 CostComponent::AnyOf(_) => ("additional_cost", "Choose how to pay the cost."),
-                CostComponent::ExileFromHand => (
+                CostComponent::ExileFromHand(_) => (
                     "additional_cost",
                     "Choose a card in hand to exile instead of paying the spell's mana cost.",
                 ),

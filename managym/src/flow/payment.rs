@@ -135,9 +135,9 @@ pub enum CostComponent {
     Reveal(Box<CardPredicate>),
     /// "Discard a [predicate] card" as an announced activation cost.
     DiscardMatching(Box<CardPredicate>),
-    /// Exile a matching card from hand rather than pay the mana cost
-    /// (`AdditionalCost::ExileFromHandAlternative`).
-    ExileFromHand,
+    /// Exile a matching card from hand, other than the spell it pays for
+    /// (`PaymentCost::ExileFromHand`).
+    ExileFromHand(Box<CardPredicate>),
     /// Sacrifice matching permanents; the second value is the part of the
     /// cost the sacrifice pays.
     Sacrifice(SacrificeCost, Toward),
@@ -384,9 +384,9 @@ impl CostComponent {
             | PaymentCost::SacrificeX(_)
             | PaymentCost::ExileFromGraveyardX { .. } => Vec::new(),
             PaymentCost::Reveal(predicate) => vec![Self::Reveal(Box::new(predicate.clone()))],
-            // An alternative cost's exile is owed by `spell_cost_components`,
-            // which reads the chosen alternative.
-            PaymentCost::ExileFromHand(_) => Vec::new(),
+            PaymentCost::ExileFromHand(predicate) => {
+                vec![Self::ExileFromHand(Box::new((**predicate).clone()))]
+            }
             PaymentCost::Behold {
                 predicate,
                 count,
@@ -1166,7 +1166,7 @@ impl Game {
     ) -> Vec<ObjectId> {
         match component {
             CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
-                let sneak = self.is_sneak_return(Some(component), source);
+                let sneak = self.is_sneak_return(component, source);
                 self.sacrifice_candidates(player, &cost.predicate, Asker::Frame(frame))
                     .filter(|&id| !sneak || self.is_unblocked_attacker(id))
                     .filter_map(|id| self.permanent_object(id))
@@ -1179,6 +1179,9 @@ impl Game {
                                 .any(|other| other == object)
                     })
                     .collect()
+            }
+            CostComponent::ExileFromHand(predicate) => {
+                self.hand_exile_objects(player, source, predicate)
             }
             CostComponent::Tap(cost, _) => {
                 self.tap_cost_objects(player, source, cost, frame).collect()
@@ -1490,6 +1493,7 @@ impl Game {
             CostComponent::Discard
             | CostComponent::DiscardMatching(_)
             | CostComponent::Reveal(_)
+            | CostComponent::ExileFromHand(_)
             | CostComponent::Exile { .. } => !self
                 .cost_objects(player, source, frame, component, receipt)
                 .is_empty(),
@@ -1682,7 +1686,10 @@ impl Game {
             .filter_map(|object| self.state.permanent_of(object))
             .collect();
         let source = self.payment_source_object(&payment.operation);
-        let sneak = self.is_sneak_return(payment.owed.first(), source);
+        let sneak = payment
+            .owed
+            .first()
+            .is_some_and(|component| self.is_sneak_return(component, source));
         let excluded = match payment.operation {
             Operation::Activation {
                 source: ActivationSource::Permanent(id),
@@ -1696,10 +1703,10 @@ impl Game {
             .filter(move |&id| !sneak || self.is_unblocked_attacker(id))
     }
 
-    fn is_sneak_return(&self, component: Option<&CostComponent>, source: Option<ObjectId>) -> bool {
+    fn is_sneak_return(&self, component: &CostComponent, source: Option<ObjectId>) -> bool {
         matches!(
             component,
-            Some(CostComponent::ReturnToHand(_, Toward::Printed))
+            CostComponent::ReturnToHand(_, Toward::Alternative)
         ) && source.is_some_and(|spell| self.is_sneak_cast(spell))
     }
 
@@ -1710,15 +1717,37 @@ impl Game {
             .is_some_and(|on_stack| on_stack.spent.was_cast_with(crate::state::permission::PlayKeyword::Sneak))
     }
 
+    /// The cards in hand the front component, an exile from hand, may take.
     pub(super) fn exile_payment_objects(
         &self,
         player: PlayerId,
         payment: &Payment,
     ) -> Vec<ObjectId> {
-        let Operation::Spell { object, cast, .. } = payment.operation else {
-            unreachable!("an exile alternative pays for a spell")
-        };
-        self.exile_alternative_objects(player, object, cast)
+        let source = self.payment_source_object(&payment.operation);
+        match payment.owed.first() {
+            Some(CostComponent::ExileFromHand(predicate)) => {
+                self.hand_exile_objects(player, source, predicate)
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// Cards in `player`'s hand matching `predicate`, never the spell the
+    /// exile pays for.
+    fn hand_exile_objects(
+        &self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        predicate: &CardPredicate,
+    ) -> Vec<ObjectId> {
+        self.state
+            .zone_cards(ZoneType::Hand, player)
+            .map(|card| self.state.object_of(card))
+            .filter(|&other| {
+                Some(other) != source
+                    && self.object_matches_predicate(other, predicate, Asker::if_present(source))
+            })
+            .collect()
     }
 
     /// What `player` may choose to forage with for `payment`: a Food to
@@ -2045,23 +2074,6 @@ impl Game {
         targets: &[Target],
     ) -> Vec<CostComponent> {
         let mut owed = Vec::new();
-        if self
-            .chosen_alternative(object, cast)
-            .is_some_and(|cost| cost.exile_from_hand().is_some())
-        {
-            owed.push(CostComponent::ExileFromHand);
-        }
-        if self.cast_sneaks(object, cast) {
-            owed.push(CostComponent::ReturnToHand(
-                SacrificeCost {
-                    count: 1,
-                    predicate: CardPredicate::creature(),
-                    another: false,
-                    attached_to_source: false,
-                },
-                Toward::Printed,
-            ));
-        }
         // The selected branch's mana is priced with the spell's;
         // its life is paid as the payment completes.
         let (after_mana, chosen): (Vec<_>, Vec<_>) = self
@@ -2605,7 +2617,7 @@ impl Game {
                 // the sneak spell enters attacking; it leaves combat on return.
                 let source = self.payment_source_object(&payment.operation);
                 if let Some(spell) =
-                    source.filter(|_| self.is_sneak_return(Some(&component), source))
+                    source.filter(|_| self.is_sneak_return(&component, source))
                 {
                     let defender = self
                         .state
@@ -2618,7 +2630,7 @@ impl Game {
                     payment.owed.remove(0);
                 }
             }
-            CostComponent::ExileFromHand => {
+            CostComponent::ExileFromHand(_) => {
                 if !self
                     .exile_payment_objects(player, &payment)
                     .contains(&object)

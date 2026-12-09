@@ -8,6 +8,16 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    (
+        Variant,
+        "Toward::WebSlinging",
+        Some("Toward::Alternative"),
+    ),
+    (
+        Structure,
+        "/Toward::WebSlinging",
+        Some("/Toward::Alternative"),
+    ),
     // Prefer the common "you" row when a writer predates Players.
     (
         Variant,

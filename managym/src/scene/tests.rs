@@ -3077,7 +3077,7 @@ fn scene_keeps_the_casting_choices_on_the_permanent_it_became() {
         x: 2,
         payment: Some(Default::default()),
         cast_from: Some(ZoneType::Hand),
-        cast_keyword: None,
+        cast_keyword: Some(crate::state::permission::PlayKeyword::Sneak),
     }));
     game.scenario_refresh_priority().unwrap();
     let scene = project(&game).unwrap().admit().unwrap();
@@ -3094,6 +3094,17 @@ fn scene_keeps_the_casting_choices_on_the_permanent_it_became() {
     };
     assert_eq!(cast(sneaked), (1, 2));
     assert_eq!(cast(plain), (0, 0));
+    let cast_with = |object: ObjectId| {
+        let definition = game.state[object].definition_id.0;
+        scene
+            .nodes
+            .iter()
+            .filter(|node| node.definition == Some(definition))
+            .flat_map(|node| node.programs.iter())
+            .any(|program| program.first() == Some(&TextTerm::CastWith.word()))
+    };
+    assert!(cast_with(sneaked));
+    assert!(!cast_with(plain));
 
     // The Observation record and its tensor row keep the same choice.
     let obs = crate::agent::observation::Observation::new(&game, &[]);
