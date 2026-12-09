@@ -1289,7 +1289,7 @@ announcement order, deduplicated by value (CR 702.188b). `PendingChoice::CastCos
 advances through `CastChoiceStep::Alternative(usize)` over that list (skipping
 closed, unpayable, and face-bound `Cleave` entries; web-slinging prices ordered
 first) — accepting any alternative skips all remaining alternatives and moves
-straight to `CastChoiceStep::Additional(0)`, while declining moves to the next
+straight to `CastChoiceStep::Additional`, while declining moves to the next
 alternative and then to additional costs over the base mana cost.
 
 `AlternativeCost` answers `mana()`, `nonmana()`, `condition()`, and
@@ -1308,8 +1308,8 @@ Replicate tracks its replication count separately from announced `{X}`
 (CR 702.56a). Keyword alternatives record their `PlayKeyword` on the payment
 receipt's `cast_with` (propagating through stack copies and
 `SpellEntry.cast_keyword` to `Condition::CastWithKeyword`) and project
-`cast_with` across Scene, `Experience`, `text_observation`, and continuation
-frames without setting `kicked`. Catalog `public["cast_option"]` reads
+`cast_with` across Scene, `Experience`, and `text_observation` without setting
+`kicked`. Catalog `public["cast_option"]` reads
 `PrintedCharacteristics::kicked_cost` strictly from optional additional costs
 that set `kicked` (never alternative costs or flash surcharges). Optional
 waterbend labels as `"optional cost"` and still feeds frozen `v11`

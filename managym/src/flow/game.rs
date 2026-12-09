@@ -548,6 +548,12 @@ pub enum CastChoiceStep {
     Additional,
 }
 
+impl CastChoiceStep {
+    pub(crate) fn is_additional(&self) -> bool {
+        matches!(self, Self::Additional)
+    }
+}
+
 /// The appearance a spell left and its zone when it was announced (CR
 /// 601.2a). The appearance is stale once the card is on the stack (CR
 /// 400.7); grants and exile links issued to it are still read through it.
@@ -740,6 +746,7 @@ pub enum PendingChoice {
         object: ObjectId,
         #[serde(flatten)]
         cast: CastChoices,
+        #[serde(skip_serializing_if = "CastChoiceStep::is_additional")]
         step: CastChoiceStep,
     },
     AdditionalCost {

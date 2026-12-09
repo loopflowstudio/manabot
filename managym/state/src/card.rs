@@ -2831,7 +2831,8 @@ pub enum AdditionalCost {
     /// Optional additional cost to cast as though the spell had flash.
     FlashSurcharge(ManaCost),
     /// Replicate (CR 702.56): an optional cost paid any number of times,
-    /// announced like X (the spell's announced X holds the count). When the
+    /// announced like X (stored on `CastChoices.replicate` / `SpellOnStack.replicate`,
+    /// independent of announced X). When the
     /// spell is cast, a trigger copies it once per payment; each copy may
     /// take new targets. Payments add to the total cost, not the mana value.
     Replicate(ManaCost),

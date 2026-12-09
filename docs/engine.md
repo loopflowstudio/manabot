@@ -2465,7 +2465,7 @@ Effect::GrantPlay {
 
 `PrintedCharacteristics` keeps the three Comprehensive Rules cost categories in
 separate fields, all sharing `PaymentCost` for non-mana payment elements.
-[Cost types](../managym/state/src/cost.rs) · [Payment costs](../managym/state/src/ability.rs)
+[Cost types](../managym/state/src/card.rs) · [Payment costs](../managym/state/src/ability.rs)
 
 Force of Negation defines a conditional alternative cost (CR 118.9) that
 replaces `{1}{U}{U}` with exiling another blue card from hand on an opponent's
@@ -4360,8 +4360,8 @@ sneak, evoke, or conditional alternatives) use `alternative_costs`
 `"additional_cost"` wire stage. An answer that forces a follow-up cost shows
 the resulting price. If another choice remains, Scene quotes the current route
 only if payable. A sneaked spell and the permanent it becomes carry `cast_with = Sneak`
-with `kicked = 0` across Scene, `Experience`, text observations, and
-continuation frames, so an opponent reading only the observation can still tell
+with `kicked = 0` across Scene, `Experience`, and text observations, so an
+opponent reading only the observation can still tell
 a sneaked Leonardo, Leader in Blue from a hard-cast one while its enters
 trigger is on the stack.
 
