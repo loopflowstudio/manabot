@@ -26,8 +26,9 @@ use crate::agent::observation::KeywordData;
 use crate::state::{
     ability::{Ability, PaymentCost},
     card::{
-        CardDefId, CardDefinition, CardSets, CastOption, EmblemDefinition, MeldResultDefinition,
-        ObjectDefinition, PrintedCharacteristics, SpellProfile, StaticAbility, TokenDefinition,
+        AdditionalCost, CardDefId, CardDefinition, CardSets, EmblemDefinition,
+        MeldResultDefinition, ObjectDefinition, PrintedCharacteristics, SpellProfile,
+        StaticAbility, TokenDefinition,
     },
     game_object::{
         CopiableValues, Object, ObjectKind, ObjectLki, PlayerId, PublicId, TransformingFaces,
@@ -697,11 +698,11 @@ impl ContentPack {
                         // A cost choice other than kicker names itself, so
                         // a reader of `kicked` says "bargained"; the key is
                         // absent on every other definition.
-                        if let Some(option) = card
-                            .cast_option()
-                            .filter(|option| *option != CastOption::Kicker)
+                        if let Some((taken, cost)) = card
+                            .kicked_cost()
+                            .filter(|cost| !cost.is_kicker())
+                            .and_then(AdditionalCost::kicked_words)
                         {
-                            let (taken, cost) = option.words();
                             public["cast_option"] =
                                 serde_json::json!({ "taken": taken, "cost": cost });
                         }
