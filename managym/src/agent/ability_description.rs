@@ -4066,6 +4066,29 @@ mod tests {
     }
 
     #[test]
+    fn ward_text_names_the_triggering_spell_or_ability() {
+        let becomes_targeted = |spell, abilities_only| TriggerCondition::BecomesTargeted {
+            subject: TriggerSubject::This,
+            by: Actor::Opponent,
+            spell,
+            players: false,
+            abilities_only,
+        };
+        let ward = [Effect::CounterUnlessPays {
+            what: ObjectSelector::Triggering,
+            cost: PaymentCost::Mana(ManaCost::parse("{2}")),
+            x: None,
+            exile_if: None,
+        }];
+        let text = |condition: TriggerCondition| {
+            effects_description_in(TriggerText::symbolic(triggering_noun(&condition)), &ward)
+        };
+        assert!(text(becomes_targeted(None, false))
+            .starts_with("Counter that spell or ability unless its controller pays"),);
+        assert!(text(becomes_targeted(None, true)).starts_with("Counter that ability unless"));
+    }
+
+    #[test]
     fn exile_named_description_names_its_player() {
         let text = effects_description(&[Effect::ExileNamed {
             name: "Bolt".into(),

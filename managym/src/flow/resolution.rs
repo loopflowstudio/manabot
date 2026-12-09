@@ -1997,9 +1997,9 @@ impl Game {
         players.next().is_none().then_some(first)
     }
 
-    /// The one spell or ability `what` names on the stack: a chosen target or
-    /// the triggering object. Anything else, or several, selects nothing.
-    fn select_stack_target(&self, what: &ObjectSelector, frame: &EffectFrame) -> Option<Target> {
+    /// The spells and abilities `what` names that are on the stack: chosen
+    /// targets or the triggering object. Anything else is not selected.
+    fn select_stack_targets(&self, what: &ObjectSelector, frame: &EffectFrame) -> Vec<Target> {
         let on_stack = |t: &Target| matches!(t, Target::StackSpell(_) | Target::StackAbility(_));
         let mut targets: Vec<Target> = match (what, frame.slots(what)) {
             (ObjectSelector::Triggering, _) => frame.context.into_iter().collect(),
@@ -2008,9 +2008,16 @@ impl Game {
                 .select(what, frame)
                 .into_iter()
                 .map(Target::StackSpell)
+                .filter(|spell| self.stack_index_of(*spell).is_some())
                 .collect(),
         };
         targets.retain(on_stack);
+        targets
+    }
+
+    /// The one spell or ability `what` names on the stack; several select nothing.
+    fn select_stack_target(&self, what: &ObjectSelector, frame: &EffectFrame) -> Option<Target> {
+        let targets = self.select_stack_targets(what, frame);
         let [target] = targets.as_slice() else {
             return None;
         };
@@ -3296,12 +3303,9 @@ impl Game {
                 self.choose_copy_targets(frame.context?, frame.controller, &[], departed.as_deref())
             }
             Effect::ChangeTarget { what, may_keep } => {
-                let object = match what {
-                    ObjectSelector::Triggering => frame
-                        .context
-                        .filter(|spell| self.stack_index_of(*spell).is_some())?,
-                    _ => self.present_primary_target(frame)?,
-                };
+                let object = self
+                    .select_stack_target(what, frame)
+                    .filter(|target| self.stack_index_of(*target).is_some())?;
                 self.next_retarget(
                     frame.controller,
                     super::retarget::Retargeted::Stack(object),
@@ -3346,22 +3350,7 @@ impl Game {
                 exceptions,
                 targets,
             } => {
-                // A targeted ability is not an object, so only its slot names it.
-                let ability = frame.slots(what).and_then(|mut slots| {
-                    slots.find_map(|slot| {
-                        matches!(slot.target, Target::StackAbility(_)).then_some(slot.target)
-                    })
-                });
-                let original = match what {
-                    ObjectSelector::Triggering => frame.context?,
-                    _ => match ability {
-                        Some(ability) => ability,
-                        None => Target::StackSpell(*self.select(what, frame).first()?),
-                    },
-                };
-                if !matches!(original, Target::StackSpell(_) | Target::StackAbility(_)) {
-                    return None;
-                }
+                let original = self.select_stack_target(what, frame)?;
                 let resolved = self.resolve_copy_exceptions(exceptions, frame);
                 let departed = self.frame_departed_spell(frame).cloned();
                 let selector = match targets {
@@ -4107,19 +4096,14 @@ impl Game {
             }
             Effect::Counter { what, exile_if } => {
                 let by = frame.source();
-                let spells = if let Some(slots) = frame.slots(what) {
-                    let mut spells = Vec::new();
-                    for slot in slots {
-                        match slot.target {
-                            Target::StackAbility(ability) => self.counter_ability(ability, by),
-                            Target::StackSpell(object) => spells.push(object),
-                            _ => {}
-                        }
+                let mut spells = Vec::new();
+                for target in self.select_stack_targets(what, frame) {
+                    match target {
+                        Target::StackAbility(ability) => self.counter_ability(ability, by),
+                        Target::StackSpell(object) => spells.push(object),
+                        _ => {}
                     }
-                    spells
-                } else {
-                    self.select(what, frame)
-                };
+                }
                 if !spells.is_empty() {
                     frame.batch = Some(self.counter_spells(spells, by, |object| {
                         exile_if.as_ref().is_some_and(|predicate| {
