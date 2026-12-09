@@ -833,6 +833,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             kicked: true,
             alternative: Some(CastAlternative::Cost(1)),
             x: 1,
+            replicate: 1,
             additional_cost: Some(0),
             tiered_mode: Some(0),
             hybrid: Some(hybrid),

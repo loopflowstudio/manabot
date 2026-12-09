@@ -490,6 +490,10 @@ pub struct CastChoices {
     /// The announced value of X (CR 107.3, 601.2b).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub x: u8,
+    /// How many times the replicate cost is paid (CR 702.56a), announced at
+    /// the same boundary as X.
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub replicate: u8,
     /// The selected additional-cost branch, if the spell offered a choice.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub additional_cost: Option<usize>,

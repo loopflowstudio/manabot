@@ -1125,6 +1125,7 @@ impl Game {
             target_divisions: Vec::new(),
             kicked: cast.kicked,
             x: cast.x,
+            replicate: cast.replicate,
             chosen_modes: Vec::new(),
             spent: Default::default(),
             extra_entry_counters: None,

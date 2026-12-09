@@ -2491,7 +2491,8 @@ pub enum EffectValue {
     PermanentsEnteredThisTurn(Box<CardPredicate>),
 }
 
-/// A resolving obligation, distinct from the effects chosen by its outcome.
+/// One cost to pay: a resolving obligation (ward, "unless pays"), a spell's
+/// alternative or additional cost (CR 118.8–118.9), or an activation's cost.
 /// Waterbend pays only generic mana; taps never count as mana production.
 /// Life is paid in one action by a player whose life total is at least the
 /// amount (CR 119.4); no mana is owed for it.

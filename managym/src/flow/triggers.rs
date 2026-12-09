@@ -2854,9 +2854,9 @@ impl Game {
         };
         let object = *object;
         let caster = *caster;
-        let (spent, cast_x) = self
+        let (spent, cast_x, replicate) = self
             .spell_on_stack(object)
-            .map(|spell| (spell.spent.clone(), spell.x))
+            .map(|spell| (spell.spent.clone(), spell.x, spell.replicate))
             .unwrap_or_default();
         let fired: Vec<_> = self.state[object]
             .abilities
@@ -2914,9 +2914,9 @@ impl Game {
         }
         // CR 702.56a: replicate copies the spell once per payment, each copy
         // with a chance to choose new targets.
-        if cast_x > 0 && self.state[object].replicate().is_some() {
+        if replicate > 0 {
             let copies = Effect::Repeat {
-                count: i32::from(cast_x).into(),
+                count: i32::from(replicate).into(),
                 effect: Box::new(Effect::CopyTriggeringObject),
             };
             self.enqueue_inline_trigger(

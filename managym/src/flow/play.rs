@@ -148,6 +148,7 @@ impl SpellTargeting {
             spell.spent.cast_with(PlayKeyword::Sneak);
         }
         spell.x = self.cast.x;
+        spell.replicate = self.cast.replicate;
         spell.kicked = self.cast.kicked;
         spell.chosen_modes = self.chosen_modes;
         spell.targets = self.targets.chosen;
@@ -1049,7 +1050,7 @@ impl Game {
             }
         }
         if let Some(replicate) = card_ref.replicate() {
-            for _ in 0..cast.x {
+            for _ in 0..cast.replicate {
                 cost = cost.plus(replicate);
             }
         }
@@ -1772,13 +1773,23 @@ impl Game {
         candidates
             .take_while(move |&x| {
                 usize::from(x) <= target_limit
-                    && (x == 0 || self.can_pay_cast(player, object, CastChoices { x, ..cast }))
+                    && (x == 0 || self.can_pay_cast(player, object, self.announced(object, cast, x)))
             })
             .filter(move |&x| {
                 let prohibitions = &board.play_rules[player.0].cast_prohibitions;
                 prohibitions.is_empty()
-                    || !CastChoices { x, ..cast }.prohibited_by(self, object, prohibitions)
+                    || !self.announced(object, cast, x).prohibited_by(self, object, prohibitions)
             })
+    }
+
+    /// `cast` with the announced number `n` recorded where the spell reads
+    /// it: a replicate count for a replicate spell, X otherwise.
+    fn announced(&self, object: ObjectId, cast: CastChoices, n: u8) -> CastChoices {
+        if cast.spell(&self.state[object]).replicate().is_some() {
+            CastChoices { replicate: n, ..cast }
+        } else {
+            CastChoices { x: n, ..cast }
+        }
     }
 
     /// Announce X for the pending cast, then continue the pipeline.
@@ -1808,7 +1819,7 @@ impl Game {
         self.begin_cast_cost_choice(
             player,
             object,
-            CastChoices { x, ..cast },
+            self.announced(object, cast, x),
             CastChoiceStep::Alternative(0),
         )
     }
@@ -2156,7 +2167,7 @@ impl Game {
                 return None;
             }
             self.legal_x_values(player, object, cast, 1..=u8::MAX)
-                .find_map(|x| price(CastChoices { x, ..cast }))
+                .find_map(|x| price(self.announced(object, cast, x)))
         })
     }
 
