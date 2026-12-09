@@ -10,6 +10,9 @@
 //! cares about and ignores the rest, so a new field or variant is visited
 //! without touching the reader.
 
+// Lets `#[derive(Walk)]` name this crate by one path inside and outside it.
+extern crate self as managym_state;
+
 pub mod ability;
 pub mod binding;
 pub mod card;
@@ -25,6 +28,7 @@ pub mod predicate;
 pub mod stack_object;
 pub mod subtype;
 pub mod target;
+pub mod walk;
 pub mod zone;
 
 /// Serde `skip_serializing_if` for counts whose default is omitted.

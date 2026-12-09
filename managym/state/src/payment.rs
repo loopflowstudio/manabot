@@ -18,7 +18,7 @@ use crate::{
 /// on the battlefield (or was the resolving source) as the mana was made, and
 /// what it was defined as then. The appearance may since have left; read what
 /// it was from last known information, never from a later appearance.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub struct ManaOrigin {
     #[serde(serialize_with = "exact")]
     pub object: ObjectId,
@@ -26,7 +26,7 @@ pub struct ManaOrigin {
 }
 
 /// One unit of mana as it was spent.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub struct SpentMana {
     /// W/U/B/R/G/C, as `Mana.mana` indexes it.
     pub color: u8,
@@ -39,7 +39,9 @@ pub struct SpentMana {
 }
 
 /// What was done to an object to pay with it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, crate::walk::Walk,
+)]
 pub enum How {
     Tapped,
     Sacrificed,
@@ -55,7 +57,9 @@ pub enum How {
 }
 
 /// The part of the cost an object paid.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, crate::walk::Walk,
+)]
 pub enum Toward {
     /// The spell's or ability's own stated cost.
     Printed,
@@ -94,7 +98,7 @@ pub enum Toward {
 /// is the exact appearance that paid: the permanent tapped or sacrificed, the
 /// card in hand that was discarded or exiled. It may since have left; read
 /// what it was from last known information, never from a later appearance.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub struct Contribution {
     #[serde(serialize_with = "exact")]
     pub object: ObjectId,
@@ -114,7 +118,7 @@ pub enum PaidWith<'a> {
     Object(&'a Contribution),
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 struct Paid {
     mana: Vec<SpentMana>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -408,5 +412,12 @@ impl PaymentReceipt {
 impl serde::Serialize for PaymentReceipt {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.paid().serialize(serializer)
+    }
+}
+
+impl crate::walk::Walk for PaymentReceipt {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+        self.paid().walk(v);
     }
 }
