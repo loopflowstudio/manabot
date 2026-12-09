@@ -1492,11 +1492,20 @@ a strict JSON serialization of `managym-state`'s types:
 - **Defaults are omitted.** `None`, `false`, empty collections/strings, and
   type defaults (including `CardPredicate`, `Keywords`, `ZoneSet`, `Whose`, and
   default enum variants) are left out.
-- **Tagged enums and flattened structs.** Struct-heavy enums carry an explicit
-  tag (`"effect"`, `"select"`, etc.), with unit variants as bare strings.
-  `PrintedCharacteristics` flattens into each top-level card, token, emblem, or
-  meld object; `TargetSpec.objects` (`ObjectClause`) and `ObjectClause.predicate`
-  (`CardPredicate`) flatten into their parent.
+- **Tagged enums.** Struct-heavy enums name the variant under a tag key (table
+  below). Named-field variants and single-field struct variants merge their
+  fields beside the tag (`{"select": "Target", "zones": ["Stack"]}`,
+  `{"static": "Restriction", "scope": "This", "kind": "CantBlock"}`,
+  `{"cost": "ExileFromHand", "colors_any": ["Blue"]}`). Unit variants and
+  variants wrapping an empty `Option` write as bare strings (`"This"`,
+  `"YourTurn"`). Non-struct single-field and multi-field tuple variants write
+  `{"Variant": payload}` even inside a tagged enum (`{"BlockRestriction": ...}`,
+  `{"Not": "YourTurn"}`, `{"Players": "You"}`, `{"Mana": "{2}"}`). `Keyword` and
+  `CounterKind` variants use `snake_case` (`"first_strike"`,
+  `"plus_one_plus_one"`).
+- **Flattened structs.** `PrintedCharacteristics` flattens into each top-level
+  card, token, emblem, or meld object; `TargetSpec.objects` (`ObjectClause`) and
+  `ObjectClause.predicate` (`CardPredicate`) flatten into their parent.
 - **Compact leaves.** `ManaCost` is a string (`"{1}{U}{U}"`, `"{X}{R}"`,
   `"{2/W}"`, `"{W/U}"`, `"{G/P}"`); unrestricted `Mana` is a string (`"{R}{R}"`,
   or `{"mana": "...", "classes": [...]}` when restricted or expiring);
@@ -1510,17 +1519,6 @@ a strict JSON serialization of `managym-state`'s types:
   and manually duplicated Ward/Vanishing triggers fail `cargo check -p managym-cards`
   with the file, card key, and JSON path. Run `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`
   from `managym/` to rewrite edited data files in canonical key and card order.
-
-In a tagged enum, named-field variants and single-field struct variants merge
-their fields beside the tag (`{"select": "Target", "zones": ["Stack"]}`,
-`{"static": "Restriction", "scope": "This", "kind": "CantBlock"}`,
-`{"cost": "ExileFromHand", "colors_any": ["Blue"]}`). Unit variants and
-variants wrapping an empty `Option` write as bare strings (`"This"`,
-`"YourTurn"`). Non-struct single-field and multi-field tuple variants write
-`{"Variant": payload}` even inside a tagged enum (`{"BlockRestriction": ...}`,
-`{"Not": "YourTurn"}`, `{"Players": "You"}`, `{"Mana": "{2}"}`). `Keyword` and
-`CounterKind` variants use `snake_case` (`"first_strike"`,
-`"plus_one_plus_one"`).
 
 | Tag key | Rust enum | Source |
 | --- | --- | --- |
@@ -2996,8 +2994,8 @@ equip ability (CR 702.6a).
 }
 ```
 
-Use `{"Activated": {"source": <predicate>}}` for abilities of matching sources
-(or `{"Activated": {"equip": true}}` for equip abilities). Row validation
+Use `{"Activated": {"source": <predicate>}}` for abilities of matching sources.
+Row validation
 ([`rows.rs`](../managym/state/src/authoring/rows.rs)) rejects any
 `SpendPredicate::Activated` source predicate that reads fields beyond the card
 types and subtypes captured at activation, and rejects an empty

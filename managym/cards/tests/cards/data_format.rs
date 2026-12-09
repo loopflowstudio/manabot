@@ -119,7 +119,7 @@ const TAGGED: [(&str, Read); 11] = [
 ];
 
 /// What an untagged documented value may be.
-const UNTAGGED: [Read; 10] = [
+const UNTAGGED: [Read; 8] = [
     read::<PrintedCharacteristics>,
     read::<TargetSpec>,
     read::<ActivatedAbilityDefinition>,
@@ -128,8 +128,6 @@ const UNTAGGED: [Read; 10] = [
     read::<TriggerCondition>,
     read::<EntryCopyScope>,
     read::<ManaRestriction>,
-    read::<ObjectSelector>,
-    read::<EffectValue>,
 ];
 
 fn check_documented(value: &Json) -> Result<(), String> {
