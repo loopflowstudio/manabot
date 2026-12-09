@@ -146,6 +146,7 @@ fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
         | Keyword::Nightbound
         | Keyword::Storied
         | Keyword::StartYourEngines
+        | Keyword::Wither
         | Keyword::Shroud => return None,
         Keyword::Flying => (card::FLYING, permanent::FLYING),
         Keyword::Reach => (card::REACH, permanent::REACH),

@@ -64,6 +64,50 @@ impl Game {
         totals
     }
 
+    /// CR 702.80a: the `-1/-1` counters a wither source's surviving damage to
+    /// creatures puts on them. They are proposed after damage replacements
+    /// settle, so prevention and doubling apply first and counter
+    /// replacements apply to the counters.
+    pub(super) fn wither_counter_proposals(
+        &self,
+        events: &[super::proposed_event::PendingEvent],
+    ) -> Vec<ProposedEvent> {
+        let mut proposals = Vec::new();
+        for event in events {
+            let ProposedEvent::Damage {
+                source: Some(source),
+                target: ProposedDamageTarget::Object(target),
+                amount,
+                combat,
+            } = event.event
+            else {
+                continue;
+            };
+            if amount <= 0 || !self.source_keywords(source).has(Keyword::Wither) {
+                continue;
+            }
+            let Ok(permanent_id) = self.lookup_current_permanent(target) else {
+                continue;
+            };
+            if !self.layer_view(permanent_id).is_creature() {
+                continue;
+            }
+            let cause = if combat {
+                super::proposed_event::EventCause::TurnAction
+            } else {
+                super::proposed_event::EventCause::Effect
+            };
+            proposals.push(ProposedEvent::CounterChange {
+                provenance: super::proposed_event::CounterProvenance::new(cause),
+                target,
+                kind: CounterKind::MinusOneMinusOne,
+                delta: amount,
+                by: self.source_controller(source),
+            });
+        }
+        proposals
+    }
+
     /// Excess after replacement, measured against each applicable type (CR 120.10).
     /// Deathtouch makes one remaining damage lethal (CR 120.4a).
     fn excess_for_damage(
@@ -195,7 +239,10 @@ impl Game {
                 if let Some(source) = source {
                     self.state.damage_history_mut().record(source, object_ref);
                 }
-                if view.is_creature() {
+                if view.is_creature() && keywords.has(Keyword::Wither) {
+                    self.state
+                        .mark_wither_damage(permanent_id, source_has_deathtouch);
+                } else if view.is_creature() {
                     self.state
                         .mark_damage(permanent_id, amount, source_has_deathtouch);
                 } else {

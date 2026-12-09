@@ -2780,3 +2780,108 @@ fn kindle_the_inner_flame_flashback_needs_three_distinct_elementals() {
     force_new_card_in_hand(&mut s, 0, "Changeling Wayfinder");
     assert!(castable(&mut s, kindle), "three distinct Elementals");
 }
+
+/// Player 0 flashes in Barbed Bloodletter on `attacker` (it gains wither this
+/// turn), attacks with it, and player 1 blocks with `blocker` when given. The
+/// scenario stops after combat damage.
+fn wither_combat(blocker: Option<&str>) -> (Scenario, PermanentId, Option<PermanentId>) {
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Barbed Bloodletter", "Gray Ogre", "Gigantosaurus"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, attacker);
+    let blocker = blocker.map(|name| s.force_permanent_on_battlefield(1, name));
+    s.advance_to_active_step(0, StepKind::Main);
+    let bloodletter = force_new_card_in_hand(&mut s, 0, "Barbed Bloodletter");
+    cast_card(&mut s, bloodletter);
+    crate::support::play::spend_named(&mut s, |l| l.starts_with("Spend {B}"));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(attacker)));
+    resolve_everything(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    if blocker.is_some() {
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        s.declare_block();
+    }
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    (s, attacker, blocker)
+}
+
+/// CR 702.80a: damage a wither source deals to a creature is dealt as -1/-1
+/// counters, and nothing is marked on it.
+#[test]
+fn wither_combat_damage_to_a_creature_puts_minus_counters_instead_of_marking_damage() {
+    let (s, _, blocker) = wither_combat(Some("Gigantosaurus"));
+    let blocker = blocker.unwrap();
+    let permanent = s.game().state.permanents[blocker].as_ref().unwrap();
+    assert_eq!(permanent.damage, 0, "wither marks no damage");
+    // Gray Ogre 2/2 with +1/+2 from the Bloodletter deals 3.
+    assert_eq!(counters_of(&s, blocker, CounterKind::MinusOneMinusOne), 3);
+}
+
+/// CR 120.3d: wither changes nothing about damage dealt to a player.
+#[test]
+fn wither_combat_damage_to_a_player_is_ordinary_life_loss() {
+    let (s, _, _) = wither_combat(None);
+    assert_eq!(s.game().state.players[1].life, 20 - 3);
+}
+
+/// Doubling Season doubles counters "an effect" puts; combat damage is not an
+/// effect, so wither's counters from it stay as dealt (CR 122.6, 614.16).
+#[test]
+fn doubling_season_does_not_double_wither_counters_from_combat_damage() {
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Barbed Bloodletter", "Gray Ogre", "Doubling Season", "Gigantosaurus"]);
+    s.force_permanent_on_battlefield(1, "Doubling Season");
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, attacker);
+    let blocker = s.force_permanent_on_battlefield(1, "Gigantosaurus");
+    s.advance_to_active_step(0, StepKind::Main);
+    let bloodletter = force_new_card_in_hand(&mut s, 0, "Barbed Bloodletter");
+    cast_card(&mut s, bloodletter);
+    crate::support::play::spend_named(&mut s, |l| l.starts_with("Spend {B}"));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(attacker)));
+    resolve_everything(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(counters_of(&s, blocker, CounterKind::MinusOneMinusOne), 3);
+}
+
+/// Reluctant Dounguard enters with two -1/-1 counters and sheds one for each
+/// other creature that enters under its controller (only while it has some).
+#[test]
+fn reluctant_dounguard_sheds_a_counter_per_entering_creature() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Reluctant Dounguard", "Gray Ogre"]);
+    let entered = enter_and_settle(&mut s, "Reluctant Dounguard");
+    let dounguard = s.game().state.permanent_of(entered).unwrap();
+    assert_eq!(counters_of(&s, dounguard, CounterKind::MinusOneMinusOne), 2);
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(counters_of(&s, dounguard, CounterKind::MinusOneMinusOne), 1);
+}
+
+/// Loch Mare spends a counter to draw: its cost accepts any counter kind.
+#[test]
+fn loch_mare_removes_a_counter_to_draw_a_card() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Loch Mare", "Gray Ogre"]);
+    let entered = enter_and_settle(&mut s, "Loch Mare");
+    let mare = s.game().state.permanent_of(entered).unwrap();
+    assert_eq!(counters_of(&s, mare, CounterKind::MinusOneMinusOne), 3);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "UU");
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    activate(&mut s, mare, 0);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, mare, CounterKind::MinusOneMinusOne), 2);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
+}

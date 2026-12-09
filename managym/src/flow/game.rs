@@ -1317,6 +1317,21 @@ impl TrackedState {
         }
     }
 
+    /// CR 702.80a: wither damage marks nothing, but the creature was still
+    /// dealt damage (and deathtouch damage) this turn.
+    pub(crate) fn mark_wither_damage(&mut self, permanent_id: PermanentId, deathtouch: bool) {
+        self.note_write();
+        if let Some(permanent) = self.permanent_untracked(permanent_id) {
+            let first = permanent.damage_history.record_taken();
+            if deathtouch {
+                permanent.deathtouch_damage = true;
+            }
+            if first {
+                self.revisions.history += 1;
+            }
+        }
+    }
+
     /// Expire the deathtouch record without changing marked damage or caches.
     pub(super) fn clear_deathtouch_damage(&mut self) {
         let mut cleared = false;

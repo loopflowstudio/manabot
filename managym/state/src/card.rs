@@ -279,6 +279,9 @@ macro_rules! for_each_keyword {
             /// CR 702.179a — If a player controls a permanent with start your
             /// engines! and has no speed, their speed becomes 1.
             StartYourEngines => start_your_engines,
+            /// CR 702.80a — Damage this deals to a creature is dealt as
+            /// `-1/-1` counters instead of being marked.
+            Wither => wither,
         }
     };
 }
@@ -1769,6 +1772,7 @@ impl ActivatedAbilityDefinition {
                 | PaymentCost::RemoveCountersX { .. }
                 | PaymentCost::RemoveCounters {
                     from: ObjectSelector::This,
+                    kind: Some(_),
                     ..
                 }
         )

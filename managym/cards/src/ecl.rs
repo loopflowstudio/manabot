@@ -1,14 +1,15 @@
 //! Lorwyn Eclipsed.
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, Condition, Effect, EffectValue, Modes, ObjectClause,
+        Ability, Actor, Aggregate, Condition, DamageKind, DamageRecipientFilter, DelayedEvent,
+        DelayedExpiry, DelayedFrequency, Effect, EffectValue, Modes, ObjectClause,
         ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, TargetRequirement, TargetSpec,
         TriggerCondition, TriggerSubject, TurnStep, WhenKicked,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
-        CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
-        Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope, TapCost,
+        CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords, PrintedCharacteristics,
+        ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope, TapCost,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
@@ -87,6 +88,24 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         bitterbloom_bearer(),
         dawns_light_archer(),
         thoughtweft_lieutenant(),
+        abigale_eloquent_first_year(),
+        barbed_bloodletter(),
+        brambleback_brute(),
+        bristlebane_battler(),
+        burdened_stoneback(),
+        creakwood_safewright(),
+        encumbered_reejerey(),
+        flitterwing_nuisance(),
+        glen_elendra_guardian(),
+        gnarlbark_elm(),
+        heirloom_auntie(),
+        hovel_hurler(),
+        loch_mare(),
+        moonlit_lamenter(),
+        nightmare_sower(),
+        reaping_willow(),
+        reluctant_dounguard(),
+        slumbering_walker(),
     ]
 }
 
@@ -2178,4 +2197,591 @@ fn wistfulness() -> CardDefinition {
         text_box: "When this creature enters, if {G}{G} was spent to cast it, exile target artifact or enchantment an opponent controls.\nWhen this creature enters, if {U}{U} was spent to cast it, draw two cards, then discard a card.\nEvoke {G/U}{G/U} (You may cast this spell for its evoke cost. If you do, it's sacrificed when it enters.)",
     }
     .build()
+}
+
+// ---------------------------------------------------------------------------
+// Shrunken creatures: enter with -1/-1 counters and spend counters for effects.
+
+/// "This creature enters with N -1/-1 counters on it."
+fn enters_with_minus_counters(count: i32) -> ReplacementEffect {
+    ReplacementEffect::EntersWithCounters {
+        on: EntryScope::This,
+        kind: CounterKind::MinusOneMinusOne,
+        count: count.into(),
+        condition: None,
+    }
+}
+
+/// "Remove N counters from this creature" as a cost (any kind).
+fn remove_own_counters(count: u16) -> PaymentCost {
+    PaymentCost::RemoveCounters {
+        from: ObjectSelector::This,
+        kind: None,
+        count,
+    }
+}
+
+/// "while this creature has a -1/-1 counter on it".
+fn has_minus_counter() -> Condition {
+    Condition::at_least(
+        ObjectSelector::This.property(
+            ObjectProperty::Counters(CounterKind::MinusOneMinusOne),
+            Aggregate::Sum,
+        ),
+        1,
+    )
+}
+
+/// "Remove a -1/-1 counter from this creature."
+fn remove_minus_counter() -> Effect {
+    Effect::remove_counter(ObjectSelector::This, CounterKind::MinusOneMinusOne)
+}
+
+/// A creature card with one printed body and its Oracle text.
+fn lorwyn_creature(
+    (key, scryfall_id, name): (&'static str, &'static str, &str),
+    mana_cost: &str,
+    subtypes: &[&str],
+    (power, toughness): (i32, i32),
+    mut printed: PrintedCharacteristics,
+    text_box: &str,
+) -> CardDefinition {
+    printed.name = name.into();
+    printed.mana_cost = Some(ManaCost::parse(mana_cost));
+    printed.types = CardTypes::new([CardType::Creature]);
+    printed.subtypes = subtypes.iter().map(|subtype| (*subtype).into()).collect();
+    printed.power = Some(power);
+    printed.toughness = Some(toughness);
+    printed.text_box = text_box.into();
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed,
+        ..Default::default()
+    }
+}
+
+/// A shrunken creature with an activated ability that spends counters.
+fn counter_spender(
+    id: (&'static str, &'static str, &str),
+    mana_cost: &str,
+    subtypes: &[&str],
+    stats: (i32, i32),
+    minus_counters: i32,
+    keywords: &[Keyword],
+    abilities: Vec<ActivatedAbilityDefinition>,
+    text_box: &str,
+) -> CardDefinition {
+    lorwyn_creature(
+        id,
+        mana_cost,
+        subtypes,
+        stats,
+        PrintedCharacteristics {
+            keywords: Keywords::of(keywords),
+            replacement_effects: vec![enters_with_minus_counters(minus_counters)],
+            activated_abilities: abilities,
+            ..Default::default()
+        },
+        text_box,
+    )
+}
+
+/// "{cost}, Remove N counters from this creature: [effects]" (sorcery speed
+/// when `sorcery`).
+fn spend_counters(
+    mana_cost: &str,
+    counters: u16,
+    sorcery: bool,
+    effects: Vec<Effect>,
+) -> ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse(mana_cost),
+        costs: vec![remove_own_counters(counters)],
+        restrictions: if sorcery {
+            ActivationRestrictions::sorcery()
+        } else {
+            ActivationRestrictions::default()
+        },
+        effects,
+        ..Default::default()
+    }
+}
+
+/// "Whenever another creature you control enters while this creature has a
+/// -1/-1 counter on it, remove a -1/-1 counter from this creature."
+fn unburden_on_ally_entry() -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::EntersTheBattlefield {
+            subject: TriggerSubject::another_you_control(CardPredicate::creature()),
+            per: managym_state::ability::Per::Object,
+        },
+        intervening_if: Some(has_minus_counter()),
+        program: vec![remove_minus_counter()].into(),
+    }
+}
+
+fn abigale_eloquent_first_year() -> CardDefinition {
+    let target = || ObjectSelector::Targets(TargetSpec::creature());
+    let mut card = lorwyn_creature(
+        (
+            "ecl.abigale_eloquent_first_year",
+            "bf708169-a307-494b-b8d8-baae53b2e2f2",
+            "Abigale, Eloquent First-Year",
+        ),
+        "{W/B}{W/B}",
+        &["Bird", "Bard"],
+        (1, 1),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::FirstStrike, Keyword::Lifelink]),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    another: true,
+                    ..TargetRequirement::up_to(1, TargetSpec::creature())
+                },
+                effects: vec![
+                    Effect::indefinitely(target(), Modification::LoseAllAbilities),
+                    Effect::put_counters(target(), CounterKind::Flying, 1),
+                    Effect::put_counters(target(), CounterKind::FirstStrike, 1),
+                    Effect::put_counters(target(), CounterKind::Lifelink, 1),
+                ],
+            }])],
+            ..Default::default()
+        },
+        "Flying, first strike, lifelink\nWhen Abigale enters, up to one other target creature loses all abilities. Put a flying counter, a first strike counter, and a lifelink counter on that creature.",
+    );
+    card.printed.supertypes = vec!["Legendary".into()];
+    card
+}
+
+fn barbed_bloodletter() -> CardDefinition {
+    let target = || TargetSpec::creature_you_control();
+    CardDefinition {
+        key: "ecl.barbed_bloodletter",
+        scryfall_id: "8ff1a13c-e338-42e9-8eb3-b303fabd67de",
+        printed: PrintedCharacteristics {
+            name: "Barbed Bloodletter".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Equipment".into()],
+            keywords: Keywords::of(&[Keyword::Flash]),
+            abilities: vec![Ability::enters(vec![
+                Effect::attach(ObjectSelector::Target(target())),
+                Effect::until_end_of_turn(
+                    ObjectSelector::Target(target()),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Wither])),
+                ),
+            ])],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::pump(1, 2)],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
+            text_box: "Flash\nWhen this Equipment enters, attach it to target creature you control. That creature gains wither until end of turn. (It deals damage to creatures in the form of -1/-1 counters.)\nEquipped creature gets +1/+2.\nEquip {2}".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn brambleback_brute() -> CardDefinition {
+    counter_spender(
+        ("ecl.brambleback_brute", "5ebb8365-c6e1-46e8-a242-6aa27b21e68a", "Brambleback Brute"),
+        "{2}{R}",
+        &["Giant", "Warrior"],
+        (4, 5),
+        2,
+        &[],
+        vec![spend_counters(
+            "{1}{R}",
+            1,
+            true,
+            vec![Effect::until_end_of_turn(
+                ObjectSelector::Target(TargetSpec::creature()),
+                Modification::Restriction(Restriction::CantBlock),
+            )],
+        )],
+        "This creature enters with two -1/-1 counters on it.\n{1}{R}, Remove a counter from this creature: Target creature can't block this turn. Activate only as a sorcery.",
+    )
+}
+
+fn bristlebane_battler() -> CardDefinition {
+    lorwyn_creature(
+        ("ecl.bristlebane_battler", "c857fa32-1b5d-4139-8809-b4d0df44b472", "Bristlebane Battler"),
+        "{1}{G}",
+        &["Kithkin", "Soldier"],
+        (6, 6),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{2}")))],
+            replacement_effects: vec![enters_with_minus_counters(5)],
+            abilities: vec![unburden_on_ally_entry()],
+            ..Default::default()
+        },
+        "Trample, ward {2}\nThis creature enters with five -1/-1 counters on it.\nWhenever another creature you control enters while this creature has a -1/-1 counter on it, remove a -1/-1 counter from this creature.",
+    )
+}
+
+fn burdened_stoneback() -> CardDefinition {
+    counter_spender(
+        ("ecl.burdened_stoneback", "3278b8d0-3d2b-4d3d-bbf1-fd9b714b53ed", "Burdened Stoneback"),
+        "{1}{W}",
+        &["Giant", "Warrior"],
+        (4, 4),
+        2,
+        &[],
+        vec![spend_counters(
+            "{1}{W}",
+            1,
+            true,
+            vec![Effect::until_end_of_turn(
+                ObjectSelector::Target(TargetSpec::creature()),
+                Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+            )],
+        )],
+        "This creature enters with two -1/-1 counters on it.\n{1}{W}, Remove a counter from this creature: Target creature gains indestructible until end of turn. Activate only as a sorcery. (Damage and effects that say \"destroy\" don't destroy it. If its toughness is 0 or less, it still dies.)",
+    )
+}
+
+fn creakwood_safewright() -> CardDefinition {
+    lorwyn_creature(
+        ("ecl.creakwood_safewright", "3bcc24cf-776a-4182-bf77-a611ad90b28f", "Creakwood Safewright"),
+        "{1}{B}",
+        &["Elf", "Warrior"],
+        (5, 5),
+        PrintedCharacteristics {
+            replacement_effects: vec![enters_with_minus_counters(3)],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: Some(Condition::AllOf(vec![
+                    Condition::at_least(
+                        ObjectSelector::graveyard(Actor::You, CardPredicate::subtype("Elf")).count(),
+                        1,
+                    ),
+                    has_minus_counter(),
+                ])),
+                program: vec![remove_minus_counter()].into(),
+            }],
+            ..Default::default()
+        },
+        "This creature enters with three -1/-1 counters on it.\nAt the beginning of your end step, if there is an Elf card in your graveyard and this creature has a -1/-1 counter on it, remove a -1/-1 counter from this creature.",
+    )
+}
+
+fn encumbered_reejerey() -> CardDefinition {
+    lorwyn_creature(
+        ("ecl.encumbered_reejerey", "15ff6797-f59c-4333-98ea-5711150fd5b8", "Encumbered Reejerey"),
+        "{1}{W}",
+        &["Merfolk", "Soldier"],
+        (5, 4),
+        PrintedCharacteristics {
+            replacement_effects: vec![enters_with_minus_counters(3)],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::BecomesTapped {
+                    subject: TriggerSubject::This,
+                    toward: None,
+                    per: managym_state::ability::Per::Object,
+                    first_this_turn: false,
+                },
+                intervening_if: Some(has_minus_counter()),
+                program: vec![remove_minus_counter()].into(),
+            }],
+            ..Default::default()
+        },
+        "This creature enters with three -1/-1 counters on it.\nWhenever this creature becomes tapped while it has a -1/-1 counter on it, remove a -1/-1 counter from it.",
+    )
+}
+
+fn flitterwing_nuisance() -> CardDefinition {
+    // "Whenever a creature you control deals combat damage to a player or
+    // planeswalker this turn": one watcher per kind of recipient.
+    let watch = |to: DamageRecipientFilter| Effect::CreateDelayedTrigger {
+        intervening_if: None,
+        x: None,
+        event: DelayedEvent::Whenever(Box::new(TriggerCondition::DealsDamage {
+            kind: DamageKind::Combat,
+            source: TriggerSubject::you_control(CardPredicate::creature()),
+            to,
+            per: managym_state::ability::Per::Object,
+            min_amount: None,
+        })),
+        frequency: DelayedFrequency::EachMatch,
+        expiry: DelayedExpiry::ThisTurn,
+        remember: None,
+        program: vec![Effect::draw_cards(1.into())].into(),
+    };
+    counter_spender(
+        ("ecl.flitterwing_nuisance", "ad0f6536-5295-4835-8883-35d711dfe6de", "Flitterwing Nuisance"),
+        "{U}",
+        &["Faerie", "Rogue"],
+        (2, 2),
+        1,
+        &[Keyword::Flying],
+        vec![spend_counters(
+            "{2}{U}",
+            1,
+            false,
+            vec![
+                watch(DamageRecipientFilter::Player(Actor::AnyPlayer)),
+                watch(DamageRecipientFilter::Permanent(Box::new(TriggerSubject::any(
+                    CardPredicate::card_type(CardType::Planeswalker),
+                )))),
+            ],
+        )],
+        "Flying\nThis creature enters with a -1/-1 counter on it.\n{2}{U}, Remove a counter from this creature: Whenever a creature you control deals combat damage to a player or planeswalker this turn, draw a card.",
+    )
+}
+
+fn glen_elendra_guardian() -> CardDefinition {
+    let spell = || TargetSpec::spell_matching(CardPredicate::noncreature());
+    counter_spender(
+        ("ecl.glen_elendra_guardian", "388d2e4a-0aa5-4b82-a86c-4777ca60161c", "Glen Elendra Guardian"),
+        "{2}{U}",
+        &["Faerie", "Wizard"],
+        (3, 4),
+        1,
+        &[Keyword::Flash, Keyword::Flying],
+        vec![spend_counters(
+            "{1}{U}",
+            1,
+            false,
+            vec![
+                Effect::Counter {
+                    what: ObjectSelector::Target(spell()),
+                    exile_if: None,
+                },
+                Effect::ForPlayer {
+                    player: PlayerSelector::TargetController,
+                    effects: vec![Effect::draw_cards(1.into())],
+                },
+            ],
+        )],
+        "Flash\nFlying\nThis creature enters with a -1/-1 counter on it.\n{1}{U}, Remove a counter from this creature: Counter target noncreature spell. Its controller draws a card.",
+    )
+}
+
+fn gnarlbark_elm() -> CardDefinition {
+    counter_spender(
+        ("ecl.gnarlbark_elm", "1e9d65b6-22ff-49f2-8b2a-aeaef91088d3", "Gnarlbark Elm"),
+        "{2}{B}",
+        &["Treefolk", "Warlock"],
+        (3, 4),
+        2,
+        &[],
+        vec![spend_counters(
+            "{2}{B}",
+            2,
+            true,
+            vec![Effect::until_end_of_turn(
+                ObjectSelector::Target(TargetSpec::creature()),
+                Modification::pump(-2, -2),
+            )],
+        )],
+        "This creature enters with two -1/-1 counters on it.\n{2}{B}, Remove two counters from this creature: Target creature gets -2/-2 until end of turn. Activate only as a sorcery.",
+    )
+}
+
+fn heirloom_auntie() -> CardDefinition {
+    lorwyn_creature(
+        ("ecl.heirloom_auntie", "cac251b2-d2cc-45b6-9ca8-678e0eab56ea", "Heirloom Auntie"),
+        "{2}{B}",
+        &["Goblin", "Warlock"],
+        (4, 4),
+        PrintedCharacteristics {
+            replacement_effects: vec![enters_with_minus_counters(2)],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::another_you_control(
+                    CardPredicate::creature(),
+                )),
+                intervening_if: None,
+                program: vec![Effect::surveil(1), remove_minus_counter()].into(),
+            }],
+            ..Default::default()
+        },
+        "This creature enters with two -1/-1 counters on it.\nWhenever another creature you control dies, surveil 1, then remove a -1/-1 counter from this creature. (To surveil 1, look at the top card of your library. You may put it into your graveyard.)",
+    )
+}
+
+fn hovel_hurler() -> CardDefinition {
+    let other = || TargetSpec::creature_you_control();
+    counter_spender(
+        ("ecl.hovel_hurler", "adc6a4c5-4e92-43ee-8d0c-204042965eb7", "Hovel Hurler"),
+        "{3}{R/W}{R/W}",
+        &["Giant", "Warrior"],
+        (6, 7),
+        2,
+        &[],
+        vec![spend_counters(
+            "{R/W}{R/W}",
+            1,
+            true,
+            vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    another: true,
+                    ..TargetRequirement::one(other())
+                },
+                effects: vec![
+                    Effect::until_end_of_turn(
+                        ObjectSelector::Target(other()),
+                        Modification::pump(1, 0),
+                    ),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::Target(other()),
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+                    ),
+                ],
+            }],
+        )],
+        "This creature enters with two -1/-1 counters on it.\n{R/W}{R/W}, Remove a counter from this creature: Another target creature you control gets +1/+0 and gains flying until end of turn. Activate only as a sorcery.",
+    )
+}
+
+fn loch_mare() -> CardDefinition {
+    let target = || ObjectSelector::Target(TargetSpec::creature());
+    counter_spender(
+        ("ecl.loch_mare", "ad6c4baf-a803-45e4-81ac-708a41631a28", "Loch Mare"),
+        "{1}{U}",
+        &["Horse", "Serpent"],
+        (4, 5),
+        3,
+        &[],
+        vec![
+            spend_counters("{1}{U}", 1, false, vec![Effect::draw_cards(1.into())]),
+            spend_counters(
+                "{2}{U}",
+                2,
+                false,
+                vec![
+                    Effect::tap(target()),
+                    Effect::put_counters(target(), CounterKind::Stun, 1),
+                ],
+            ),
+        ],
+        "This creature enters with three -1/-1 counters on it.\n{1}{U}, Remove a counter from this creature: Draw a card.\n{2}{U}, Remove two counters from this creature: Tap target creature. Put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)",
+    )
+}
+
+fn moonlit_lamenter() -> CardDefinition {
+    counter_spender(
+        ("ecl.moonlit_lamenter", "fb8fc509-cff6-470f-abf6-b07f6c3f94e1", "Moonlit Lamenter"),
+        "{2}{W}",
+        &["Treefolk", "Cleric"],
+        (2, 5),
+        1,
+        &[],
+        vec![spend_counters("{1}{W}", 1, true, vec![Effect::draw_cards(1.into())])],
+        "This creature enters with a -1/-1 counter on it.\n{1}{W}, Remove a counter from this creature: Draw a card. Activate only as a sorcery.",
+    )
+}
+
+fn nightmare_sower() -> CardDefinition {
+    lorwyn_creature(
+        ("ecl.nightmare_sower", "35dfa0f9-faf3-4a85-b02d-0c5830783511", "Nightmare Sower"),
+        "{3}{B}",
+        &["Faerie", "Assassin"],
+        (2, 3),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Lifelink]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::ActiveIf {
+                    active_if: Condition::not(Condition::YourTurn),
+                    condition: Box::new(TriggerCondition::casts(
+                        Actor::You,
+                        CardPredicate::default(),
+                    )),
+                },
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::Targets(TargetSpec::creature()),
+                        CounterKind::MinusOneMinusOne,
+                        1,
+                    )],
+                }]
+                .into(),
+            }],
+            ..Default::default()
+        },
+        "Flying, lifelink\nWhenever you cast a spell during an opponent's turn, put a -1/-1 counter on up to one target creature.",
+    )
+}
+
+fn reaping_willow() -> CardDefinition {
+    counter_spender(
+        ("ecl.reaping_willow", "97c33cc2-3573-410a-908b-c0392fff524b", "Reaping Willow"),
+        "{1}{W/B}{W/B}{W/B}",
+        &["Treefolk", "Cleric"],
+        (3, 6),
+        2,
+        &[Keyword::Lifelink],
+        vec![spend_counters(
+            "{1}{W/B}",
+            2,
+            true,
+            vec![Effect::return_to_owner(
+                ObjectSelector::Target(TargetSpec::graveyard_card_you_own(
+                    CardPredicate {
+                        max_mana_value: Some(3),
+                        ..CardPredicate::creature()
+                    },
+                )),
+                false,
+                None,
+            )],
+        )],
+        "Lifelink\nThis creature enters with two -1/-1 counters on it.\n{1}{W/B}, Remove two counters from this creature: Return target creature card with mana value 3 or less from your graveyard to the battlefield. Activate only as a sorcery.",
+    )
+}
+
+fn reluctant_dounguard() -> CardDefinition {
+    lorwyn_creature(
+        ("ecl.reluctant_dounguard", "dbce93c0-5efc-4b60-9cef-9d9b374d397b", "Reluctant Dounguard"),
+        "{2}{W}",
+        &["Kithkin", "Soldier"],
+        (4, 4),
+        PrintedCharacteristics {
+            replacement_effects: vec![enters_with_minus_counters(2)],
+            abilities: vec![unburden_on_ally_entry()],
+            ..Default::default()
+        },
+        "This creature enters with two -1/-1 counters on it.\nWhenever another creature you control enters while this creature has a -1/-1 counter on it, remove a -1/-1 counter from this creature.",
+    )
+}
+
+fn slumbering_walker() -> CardDefinition {
+    let back = TargetSpec::graveyard_card_you_own(CardPredicate {
+        max_power: Some(2),
+        ..CardPredicate::creature()
+    });
+    lorwyn_creature(
+        ("ecl.slumbering_walker", "81e82915-e734-4754-829f-f5da6a7c550d", "Slumbering Walker"),
+        "{3}{W}{W}",
+        &["Giant", "Warrior"],
+        (4, 7),
+        PrintedCharacteristics {
+            replacement_effects: vec![enters_with_minus_counters(2)],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: None,
+                program: vec![Effect::OptionalPayment {
+                    cost: remove_own_counters(1),
+                    if_paid: vec![Effect::WhenYouDo {
+                        x: None,
+                        program: vec![Effect::return_to_owner(
+                            ObjectSelector::Target(back),
+                            false,
+                            None,
+                        )]
+                        .into(),
+                    }],
+                    if_declined: vec![],
+                }]
+                .into(),
+            }],
+            ..Default::default()
+        },
+        "This creature enters with two -1/-1 counters on it.\nAt the beginning of your end step, you may remove a counter from this creature. When you do, return target creature card with power 2 or less from your graveyard to the battlefield.",
+    )
 }
