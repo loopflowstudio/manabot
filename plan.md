@@ -447,3 +447,8 @@ For `card-perf` (`managym/examples/bench_states/dft_third.rs`, measuring `action
 
 ## Pass 33
 - Broodheart upkeep surveil + Roadside cleanup witnesses added and pass. Agonasaur/Howler cycling independence is already witnessed by existing ledger tests (no new test). Item 6 DONE. Next: item 7 (19 cards slices 2,3,4,6a), item 8 handoff + full dft:: rerun.
+
+## Pass 34
+- Item 7 started: 8 Saddle Mounts authored with existing mechanisms (Brightfield Glider/Mustang, Dracosaur Auxiliary, Gilded Ghoda, Gloryheath Lynx, Guardian Sunmare, Unswerving Sloth, Venomsac Lagac); `saddled_mounts_apply_their_attack_triggers` covers Glider/Mustang/Lagac/Ghoda/Sloth; dft:: 227/227. Untested: Dracosaur target, Lynx search, Sunmare search+ward.
+- Remaining 11: Bulwark Ox (needs "has any counter" predicate; CardPredicate has only with_counter(kind)/no_counters), Lagorin, Back on Track, Cloudspire Coordinator, Defend the Rider, Dynamite Diver, Fearless Swashbuckler (6a needs PermanentsEnteredThisTurn / AttackedThisCombat), Skyseer's Chariot (NameFilter), Radiant Lotus, Winter, Basri. Scryfall ids/Oracle via api.scryfall.com search `set:dft`.
+- Then item 8 handoff.
