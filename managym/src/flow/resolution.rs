@@ -1,3 +1,4 @@
+use super::history_reads::PlayerHistoryFact;
 use crate::state::ability::{InlineTrigger, ObjectClause, TriggerEvent, TriggerProgram};
 use crate::state::permission::PlayDuration;
 // resolution.rs
@@ -1544,7 +1545,7 @@ impl Game {
             .filter(|_| ability.effects.iter().any(Effect::reads_resolution_count));
         let effects = ability.effects;
         let resolutions_this_turn = counted_key
-            .map(|key| self.state.turn.ability_resolutions_this_turn.increment(key))
+            .map(|key| self.state.record_ability_resolution(key))
             .unwrap_or(0);
         let program = if ability.program {
             effects.clone()
@@ -1643,8 +1644,7 @@ impl Game {
         }
 
         if let Some(key) = ability_key.filter(|_| reads_resolution_count) {
-            frame.resolutions_this_turn =
-                self.state.turn.ability_resolutions_this_turn.increment(key);
+            frame.resolutions_this_turn = self.state.record_ability_resolution(key);
         }
 
         self.run_frame(frame);
@@ -1943,13 +1943,15 @@ impl Game {
     /// only authority for coin flips: one fair bit from the game's random
     /// source, so replays and forks agree on every outcome.
     pub(crate) fn flip_coin(&mut self, player: PlayerId) -> bool {
-        let first_flip =
-            !std::mem::replace(&mut self.state.turn_history_mut(player).flipped_coin, true);
+        let first_flip = !std::mem::replace(
+            &mut self
+                .state
+                .record_player(player, PlayerHistoryFact::FlippedCoin)
+                .flipped_coin,
+            true,
+        );
         // Replaced flips draw no randomness (CR 614.1a, 705.1).
-        let won = if first_flip
-            && self.has_functioning_static(Some(player), |_, ability| {
-                matches!(ability, StaticAbility::FirstCoinFlipWins)
-            }) {
+        let won = if first_flip && self.player_has(player, &Modification::FirstCoinFlipWins) {
             true
         } else {
             self.state.rng_mut().gen_bool(0.5)
@@ -3334,27 +3336,22 @@ impl Game {
                     return None;
                 }
                 self.state
-                    .turn
-                    .additional_combats
-                    .push(crate::flow::turn::AdditionalCombat {
+                    .push_additional_combat(crate::flow::turn::AdditionalCombat {
                         attackers: attackers.clone(),
                         followed_by_main: *followed_by_main,
                     });
                 None
             }
             Effect::AdditionalEndStep => {
-                self.state.turn.additional_end_steps += 1;
+                self.state.add_additional_end_step();
                 None
             }
             Effect::TakeExtraTurn { during } => {
-                self.state
-                    .turn
-                    .extra_turns
-                    .push(crate::flow::turn::ExtraTurn {
-                        player: frame.controller,
-                        during: during.clone(),
-                        source: frame.source_identity.filter(|_| !during.is_empty()),
-                    });
+                self.state.push_extra_turn(crate::flow::turn::ExtraTurn {
+                    player: frame.controller,
+                    during: during.clone(),
+                    source: frame.source_identity.filter(|_| !during.is_empty()),
+                });
                 None
             }
             Effect::CopySpell {
@@ -3460,9 +3457,7 @@ impl Game {
             Effect::ControlPlayer { player, duration } => {
                 for player in self.selected_players(player, frame).collect::<Vec<_>>() {
                     self.state
-                        .turn
-                        .player_controls
-                        .push(crate::flow::turn::PlayerControl {
+                        .push_player_control(crate::flow::turn::PlayerControl {
                             player,
                             controller: frame.controller,
                             duration: *duration,
@@ -3685,7 +3680,7 @@ impl Game {
                         },
                         ..self.bind_play_grant(object, frame.controller, *until, (**terms).clone())
                     };
-                    self.state.cast_permissions.grant(grant);
+                    self.state.cast_permissions_mut().grant(grant);
                 }
                 None
             }
@@ -3811,7 +3806,7 @@ impl Game {
                 if let Some(source) = link_source {
                     for &object in &exiled {
                         self.state
-                            .exile_links
+                            .exile_links_mut()
                             .push(crate::flow::trigger::ExileLink {
                                 source: source.creator,
                                 ability_set: source.set,
@@ -4574,7 +4569,7 @@ impl Game {
             Effect::HaveAbilitiesOf { definition } => {
                 let id = self.source_permanent_id(frame)?;
                 let affected = self.affected_permanent(id)?;
-                let timestamp = self.state.id_gen.next_id();
+                let timestamp = self.state.id_gen_mut().next_id();
                 self.state
                     .effects
                     .push(crate::state::effect::ContinuousEffect {

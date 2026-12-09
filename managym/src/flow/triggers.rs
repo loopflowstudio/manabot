@@ -833,7 +833,7 @@ impl Game {
     ) -> Result<(), AgentError> {
         let placement = self
             .state
-            .trigger_placement
+            .trigger_placement_mut()
             .as_mut()
             .ok_or_else(|| AgentError("no trigger order pending".into()))?;
         if placement.placing.is_some() || placement.controller() != player {
@@ -2821,7 +2821,7 @@ impl Game {
         {
             return;
         }
-        self.state.turn_history_mut(active).speed_trigger_fired = true;
+        self.state.mark_speed_trigger_fired(active);
         let mut speed_trigger = InlineTrigger::new(
             TriggerEvent::Condition(TriggerCondition::LosesLife {
                 who: Actor::Opponent,
@@ -3099,18 +3099,17 @@ impl Game {
     pub(super) fn trigger_index(&self) -> Arc<TriggerIndex> {
         #[cfg(debug_assertions)]
         self.validate_derived();
-        let revisions = self.state.revisions();
         let cached = self
             .derived
             .borrow_mut()
-            .at(revisions)
+            .at(&self.state)
             .trigger_index
             .clone();
         if let Some(index) = cached {
             return index;
         }
         let index = Arc::new(self.build_trigger_index());
-        self.derived.borrow_mut().at(revisions).trigger_index = Some(index.clone());
+        self.derived.borrow_mut().at(&self.state).trigger_index = Some(index.clone());
         index
     }
 

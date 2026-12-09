@@ -3938,6 +3938,26 @@ fn continuous_description_in(
         Modification::CantCastOrActivateNonmana => {
             format!("{subject} can't cast spells or activate nonmana abilities{until}")
         }
+        Modification::FirstCoinFlipWins => {
+            format!("The first time {subject} flips a coin each turn, they win the flip{until}")
+        }
+        Modification::ReuseExhaustOnceEachTurn => format!(
+            "During their turn, {subject} may reuse an exhaust ability if they have begun none this turn{until}"
+        ),
+        Modification::ExtraPowerUpActivation => format!(
+            "{subject} may activate each power-up ability of their permanents one more time{until}"
+        ),
+        Modification::SeesOpponentsHands => {
+            format!("{subject} sees their opponents' hands{until}")
+        }
+        Modification::PayLifeForMana(color) => format!(
+            "{subject} may pay 2 life for each {} mana in a cost they pay{until}",
+            format!("{color:?}").to_lowercase()
+        ),
+        Modification::SpendAnyManaToCast(spells) => format!(
+            "{subject} may spend mana as though it were mana of any type to cast {}{until}",
+            predicate_description(spells, "spells")
+        ),
         Modification::CantLoseAndOpponentsCantWin => {
             let possessive = match affected {
                 ObjectSelector::Players(PlayerSelector::You) => "your",

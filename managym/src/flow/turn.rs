@@ -1598,3 +1598,23 @@ mod schedule_tests {
         );
     }
 }
+
+/// `PlayerTurnHistory` counters are `u16`; a long loop pins them at the
+/// maximum instead of wrapping to zero.
+pub(crate) fn saturating_bump(counter: &mut u16, by: u16) {
+    *counter = counter.saturating_add(by);
+}
+
+#[cfg(test)]
+mod saturating_bump_tests {
+    use super::saturating_bump;
+
+    #[test]
+    fn counter_at_max_stays_there() {
+        let mut counter = u16::MAX - 1;
+        saturating_bump(&mut counter, 1);
+        assert_eq!(counter, u16::MAX);
+        saturating_bump(&mut counter, 1);
+        assert_eq!(counter, u16::MAX);
+    }
+}

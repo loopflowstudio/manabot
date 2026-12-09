@@ -317,7 +317,7 @@ fn elvish_refueler() -> CardDefinition {
             subtypes: vec!["Elf".into(), "Druid".into()],
             power: Some(2),
             toughness: Some(3),
-            statics: vec![StaticAbility::ReuseExhaustOnceEachTurn],
+            statics: vec![StaticAbility::controller_has(Modification::ReuseExhaustOnceEachTurn)],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 restrictions: ActivationRestrictions { exhaust: true, ..Default::default() },
                 mana_cost: ManaCost::parse("{1}{G}"),

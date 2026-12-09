@@ -9,7 +9,7 @@ use crate::{
     zone::ZoneType,
 };
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct PlayTerms {
     #[serde(skip_serializing_if = "CardPredicate::is_default")]
     pub predicate: CardPredicate,
@@ -80,7 +80,7 @@ impl PlayTerms {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct StaticPlay {
     pub from: PlayScope,
     pub who: Actor,
@@ -118,7 +118,7 @@ impl StaticPlay {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum PlayScope {
     ThisCard(ZoneType),
     Zone { zone: ZoneType, owner: Actor },
@@ -127,7 +127,7 @@ pub enum PlayScope {
     ExiledWithCounter { counter: CounterKind, owner: Actor },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum PlayDuration {
     ThisTurn,
     ThroughYourNextTurn,
@@ -162,7 +162,9 @@ impl PlayDuration {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, crate::walk::Walk,
+)]
 pub enum PlayKeyword {
     Flashback,
     Disturb,
@@ -195,7 +197,7 @@ impl PlayKeyword {
     ];
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum PlayFace {
     #[default]
     Any,
@@ -203,7 +205,7 @@ pub enum PlayFace {
     TransformedBack,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum PlayLimit {
     #[default]
     Unlimited,
@@ -211,7 +213,7 @@ pub enum PlayLimit {
     OncePerPermanentTypeEachTurn,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum PlayCost {
     #[default]
     Normal,
@@ -239,7 +241,7 @@ impl PlayCost {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum LeaveStack {
     #[default]
     Normal,
@@ -247,6 +249,4 @@ pub enum LeaveStack {
     Exile,
     /// Exile instead of moving from the stack to a graveyard.
     ExileInsteadOfGraveyard,
-    /// Exile on resolution with permission to cast the permanent (CR 715.3d).
-    AdventureExile,
 }

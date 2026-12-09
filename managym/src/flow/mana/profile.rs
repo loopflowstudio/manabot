@@ -1,6 +1,7 @@
 //! Board facts that determine whether a frozen payment model is sufficient.
 
 use super::*;
+use crate::flow::history_reads::HistoryReads;
 use crate::flow::layers::{mana_ability_read_set, ReadSet, StateReads};
 use crate::state::card::{DamageTransform, Keyword, Keywords, StaticAbility};
 use crate::state::{
@@ -160,13 +161,9 @@ impl BoardArithmeticProfile {
                 reads = mana_ability_read_set(ability).unwrap_or_default();
                 profile.writes_non_pt = true;
             }
-            ReuseExhaustOnceEachTurn
-            | ExtraPowerUpActivation
-            | ActivateAbilitiesAsThoughHaste(_)
-            | FirstCoinFlipWins
+            ActivateAbilitiesAsThoughHaste(_)
             | HasChosenCreatureType
             | HasChosenBasicLandType
-            | PayLifeForMana { .. }
             | AttachedSetsCharacteristics(_) => {
                 profile.writes_non_pt = true;
             }
@@ -189,8 +186,6 @@ impl BoardArithmeticProfile {
             | Vanishing(_)
             | LookAtLibraryTop
             | RevealLibraryTop
-            | OpponentsRevealHands
-            | SpendAnyManaToCast(_)
             | Restriction(_)
             | CombatRule { .. }
             | AttackTax { .. }
@@ -260,6 +255,10 @@ impl BoardArithmeticProfile {
                 self.writes_non_pt |= keywords.has(Keyword::Haste);
             }
             LifeTotalCantChange | CantGainLife => self.life_replacements = true,
+            FirstCoinFlipWins
+            | ReuseExhaustOnceEachTurn
+            | ExtraPowerUpActivation
+            | PayLifeForMana(_) => self.writes_non_pt = true,
             CantActivatePowerUp => {}
             DamageCantBePrevented | ProtectionFromEverything | ProtectionFromOpponents => {
                 self.damage_replacements = true;
@@ -319,6 +318,8 @@ impl BoardArithmeticProfile {
             | CantCast(_)
             | CastOnlyFromHand
             | CantCastOrActivateNonmana
+            | SeesOpponentsHands
+            | SpendAnyManaToCast(_)
             | CantLoseAndOpponentsCantWin
             | SkipsCombatPhasesNextTurn
             | Hexproof
@@ -375,7 +376,6 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::GraveyardInstead { .. }
             | ReplacementEffect::ModifyCounters { .. } => self.counter_or_zone_replacements = true,
             ReplacementEffect::AsEntersChoose { .. }
-            | ReplacementEffect::AdventureExile
             | ReplacementEffect::DiscardedInstead { .. }
             | ReplacementEffect::DrawInstead { .. }
             | ReplacementEffect::ModifyMill { .. }
@@ -445,7 +445,7 @@ impl BoardArithmeticProfile {
             || facts.unverified_suffix
             || facts.life
                 && (reads.life
-                    || reads.history
+                    || reads.history.reads(HistoryReads::LIFE_CHANGE)
                     || self.stateful_triggers
                     || self.damage_replacements
                     || self.life_replacements)
@@ -493,6 +493,27 @@ impl Game {
                 .iter()
                 .any(|link| link.source == object)
     }
+}
+
+/// A life-cost mana ability is only worth probing when a static reads life.
+#[cfg(test)]
+#[test]
+fn life_cost_activation_ignores_speed_only_reads() {
+    let facts = ActivationFacts {
+        life: true,
+        ..Default::default()
+    };
+    let with = |reads| {
+        let mut profile = BoardArithmeticProfile::default();
+        profile.finish(reads, StateReads::default());
+        profile.activation_mutates(facts, Help::default())
+    };
+    let mut speed = StateReads::default();
+    speed.speed = true;
+    let mut life = StateReads::default();
+    life.life = true;
+    assert!(!with(speed));
+    assert!(with(life));
 }
 
 /// Exhaust abilities can be mana abilities (Loot, the Pathfinder), so their

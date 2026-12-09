@@ -2,6 +2,7 @@
 //! Quiet placement has no past rules events. Unseen cards form one seeded
 //! completion of the deck rosters, not a claim about the referee's deal.
 
+use super::history_reads::PlayerHistoryFact;
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
@@ -611,7 +612,9 @@ impl Game {
                 }
                 if card.attacked_this_turn {
                     game.state.turn.record_attack(object);
-                    game.state.turn_history_mut(controller).attacked = true;
+                    game.state
+                        .record_player(controller, PlayerHistoryFact::Attacked)
+                        .attacked = true;
                 }
                 if card.entered_this_turn {
                     game.state.record_entered(object, controller);
@@ -619,7 +622,9 @@ impl Game {
                         .definition(game.state[object].definition_id)
                         .is_some_and(|definition| definition.printed.types.is_land())
                     {
-                        game.state.turn_history_mut(controller).land_entered = true;
+                        game.state
+                            .record_player(controller, PlayerHistoryFact::LandEntered)
+                            .land_entered = true;
                     }
                 }
                 Some(id)
@@ -976,7 +981,14 @@ impl Game {
         looked: &[ObjectId],
         method: &str,
     ) -> Result<(), AgentError> {
-        let history = self.state.turn_history_mut(player);
+        let history = self.state.record_players(
+            player,
+            &[
+                PlayerHistoryFact::CardsDrawn,
+                PlayerHistoryFact::LifeLost,
+                PlayerHistoryFact::LifeGained,
+            ],
+        );
         history.cards_drawn = wire.cards_drawn;
         history.life_lost = wire.life_lost;
         history.life_gained = wire.life_gained;

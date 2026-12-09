@@ -118,7 +118,9 @@ fn vizier_of_the_menagerie() -> CardDefinition {
             statics: vec![
                 StaticAbility::LookAtLibraryTop,
                 StaticAbility::PlayPermission(Arc::new(StaticPlay::new(PlayScope::LibraryTop { owner: Actor::You }, PlayTerms { predicate: CardPredicate::creature(), ..PlayTerms::default() }))),
-                StaticAbility::SpendAnyManaToCast(CardPredicate::creature()),
+                StaticAbility::controller_has(Modification::SpendAnyManaToCast(Box::new(
+                    CardPredicate::creature(),
+                ))),
             ],
             text_box: "You may look at the top card of your library any time.\nYou may cast creature spells from the top of your library.\nYou can spend mana of any type to cast creature spells.".into(),
             ..Default::default()

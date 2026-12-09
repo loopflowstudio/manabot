@@ -167,19 +167,7 @@ pub(crate) fn spent_mana_read(id: CardDefId) -> Option<SpentManaRead> {
         .get_or_init(|| {
             default_content_pack()
                 .definitions()
-                .map(|definition| {
-                    let json = serde_json::to_string(definition).expect("serializable definition");
-                    if json.contains("ColorsSpentToCast")
-                        || json.contains("\"ColorsSpent\"")
-                        || json.contains(r#""ManaSpentToCast":{"color":"#)
-                    {
-                        Some(SpentManaRead::Colors)
-                    } else if json.contains("ManaSpentToCast") {
-                        Some(SpentManaRead::Amount)
-                    } else {
-                        None
-                    }
-                })
+                .map(crate::flow::history_reads::spent_mana_read)
                 .collect()
         })
         .get(id.0 as usize)

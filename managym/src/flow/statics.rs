@@ -11,7 +11,7 @@ use crate::{
     flow::{
         combat::AttackTarget,
         decision::EffectFrame,
-        game::{Game, Revisions},
+        game::{Game, Revisions, TrackedState},
         history_reads::HistoryReads,
         layers::{
             evaluate_board, matches_view, EnteringPermanent, EntryLayers, EntryMoment,
@@ -419,11 +419,7 @@ pub(crate) enum LibraryTopAccess {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct PlayerPlayRules {
     pub library_top: LibraryTopAccess,
-    pub pay_life_for_mana: u8,
-    reveals_opponents_hands: bool,
     pub cast_prohibitions: Vec<CastProhibition>,
-    reuse_exhaust: bool,
-    extra_power_up: u8,
     /// Creatures that pay {T} costs as though they had haste, per source.
     activation_haste: Vec<(CardPredicate, ObjectId)>,
     station_rules: Vec<(CardPredicate, ObjectId)>,
@@ -541,7 +537,6 @@ pub(super) struct StaticKinds {
     /// Grants keywords to its controller's spells.
     pub(super) spell_keyword_grant: bool,
     pub(super) spells_have: bool,
-    pub(super) spell_spending: bool,
     /// Makes triggered abilities trigger an additional time (CR 603.2d).
     pub(super) trigger_doubler: bool,
 }
@@ -556,7 +551,6 @@ impl StaticKinds {
             StaticAbility::CombatRule { .. } => self.shared_combat_rules = true,
             StaticAbility::AttackTax { .. } => self.attack_tax = true,
             StaticAbility::SuppressEntersTriggers(_) => self.entry_trigger_suppression = true,
-            StaticAbility::SpendAnyManaToCast(_) => self.spell_spending = true,
             StaticAbility::SpellsHave { .. } => self.spells_have = true,
             StaticAbility::TriggersAdditionalTime(_) => self.trigger_doubler = true,
             StaticAbility::KeywordGrant(grant)
@@ -635,7 +629,7 @@ impl LayerBoard {
             || !self.final_chapters.is_empty()
             || self.reads.mana
             || self.reads.tapped
-            || self.reads.history
+            || !self.reads.history.is_empty()
             || self
                 .player_modifications
                 .iter()
@@ -739,9 +733,10 @@ impl std::fmt::Debug for DerivedCache {
 }
 impl DerivedCache {
     #[inline]
-    pub(super) fn at(&mut self, revisions: Revisions) -> &mut Self {
+    pub(super) fn at(&mut self, state: &TrackedState) -> &mut Self {
+        let revisions = state.revisions();
         if self.revisions != revisions {
-            self.invalidate(revisions);
+            self.invalidate(state);
         }
         self
     }
@@ -750,14 +745,23 @@ impl DerivedCache {
         Arc::make_mut(self.totals.get_or_insert_default())
     }
 
-    fn invalidate(&mut self, revisions: Revisions) {
+    fn invalidate(&mut self, state: &TrackedState) {
+        let revisions = state.revisions();
+        let history = if self.revisions.history == revisions.history {
+            HistoryReads::EMPTY
+        } else {
+            state
+                .history_writes_since(self.revisions.history)
+                .unwrap_or(HistoryReads::ALL)
+        };
         let state_changed = StateReads {
             hand: self.revisions.hand != revisions.hand,
             mana: self.revisions.mana_pools != revisions.mana_pools,
             tapped: self.revisions.tapped != revisions.tapped,
             life: self.revisions.life != revisions.life,
+            speed: self.revisions.speed != revisions.speed,
             counters: self.revisions.counters != revisions.counters,
-            history: self.revisions.history != revisions.history,
+            history,
             graveyard: GraveyardReads::changed(
                 self.revisions.graveyard_and_exile != revisions.graveyard_and_exile,
             ),
@@ -937,12 +941,6 @@ impl Game {
                     StaticAbility::RevealLibraryTop => {
                         permissions.library_top = LibraryTopAccess::Public;
                     }
-                    StaticAbility::OpponentsRevealHands => {
-                        permissions.reveals_opponents_hands = true;
-                    }
-                    StaticAbility::PayLifeForMana { color } => {
-                        permissions.pay_life_for_mana |= color.bit();
-                    }
                     StaticAbility::CostModification(modifier) => {
                         for (seat, rules) in play_rules.iter_mut().enumerate() {
                             if modifier.who.includes(controller, PlayerId(seat)) {
@@ -970,13 +968,9 @@ impl Game {
                         predicate: predicate.clone(),
                         condition: condition.clone(),
                     }),
-                    StaticAbility::ReuseExhaustOnceEachTurn => permissions.reuse_exhaust = true,
                     StaticAbility::ActivateAbilitiesAsThoughHaste(predicate) => permissions
                         .activation_haste
                         .push((predicate.clone(), object_id)),
-                    StaticAbility::ExtraPowerUpActivation => {
-                        permissions.extra_power_up = permissions.extra_power_up.saturating_add(1)
-                    }
                     StaticAbility::CombatRule {
                         scope,
                         rule: CombatRule::StationWithToughnessWhenGreater,
@@ -1157,7 +1151,7 @@ impl Game {
     }
 
     pub(super) fn reveals_opponent_hand(&self, viewer: PlayerId) -> bool {
-        self.with_layer_board(|board| board.play_rules[viewer.0].reveals_opponents_hands)
+        self.player_has(viewer, &Modification::SeesOpponentsHands)
     }
 
     /// Skip layer evaluation at instruction boundaries in games with no
@@ -1166,15 +1160,22 @@ impl Game {
         let derived = self.derived.borrow();
         if derived.revisions == self.state.revisions() {
             if let Some(board) = &derived.board {
-                return board.play_rules.iter().any(|p| {
-                    p.library_top != LibraryTopAccess::Hidden || p.reveals_opponents_hands
-                });
+                return board
+                    .play_rules
+                    .iter()
+                    .any(|p| p.library_top != LibraryTopAccess::Hidden)
+                    || board
+                        .player_modifications
+                        .iter()
+                        .flatten()
+                        .any(|rule| rule.modification == Modification::SeesOpponentsHands);
             }
         }
         let grants_access = |ability: &StaticAbility| match ability {
-            StaticAbility::LookAtLibraryTop
-            | StaticAbility::RevealLibraryTop
-            | StaticAbility::OpponentsRevealHands => true,
+            StaticAbility::LookAtLibraryTop | StaticAbility::RevealLibraryTop => true,
+            StaticAbility::PlayerHas { modification, .. } => {
+                **modification == Modification::SeesOpponentsHands
+            }
             StaticAbility::Continuous(effect) => effect
                 .modifications
                 .iter()
@@ -1187,7 +1188,8 @@ impl Game {
             self.state.zones.zone_objects(ZoneType::Command, player)
                 .iter().any(|&object| self.state[object].statics.iter().any(grants_access))
         }) || self.state.effects.iter().any(|effect| {
-            matches!(&effect.modification, Modification::GrantStatic(ability) if grants_access(ability))
+            effect.modification == Modification::SeesOpponentsHands
+                || matches!(&effect.modification, Modification::GrantStatic(ability) if grants_access(ability))
         })
     }
 
@@ -1264,7 +1266,7 @@ impl Game {
         }
         let (board, index) = {
             let mut derived = self.derived.borrow_mut();
-            let derived = derived.at(self.state.revisions());
+            let derived = derived.at(&self.state);
             (derived.board.clone(), derived.trigger_index.clone())
         };
         if let Some(board) = board {
@@ -1323,14 +1325,14 @@ impl Game {
                 }
             }
         }
-        if let Some(board) = self.derived.borrow_mut().at(revisions).board.clone() {
+        if let Some(board) = self.derived.borrow_mut().at(&self.state).board.clone() {
             return board;
         }
         let mut sources = std::mem::take(&mut self.derived.borrow_mut().sources);
         let board = Arc::new(self.compute_board(Some(&mut sources)));
         self.derived.borrow_mut().sources = sources;
         debug_assert_eq!(*board, self.compute_board(None), "stale layer source plan");
-        self.derived.borrow_mut().at(revisions).board = Some(board.clone());
+        self.derived.borrow_mut().at(&self.state).board = Some(board.clone());
         board
     }
     /// Commit layer 2 before subsequent instructions, triggers or choices.
@@ -1345,11 +1347,10 @@ impl Game {
         rule: Option<crate::experience::PresentationRule>,
     ) {
         loop {
-            let revisions = self.state.revisions();
             #[cfg(not(debug_assertions))]
             {
                 let derived = self.derived.borrow();
-                if derived.revisions == revisions {
+                if derived.revisions == self.state.revisions() {
                     if let Some(board) = derived.board.as_deref() {
                         if board.control_changes.is_empty() {
                             return;
@@ -1357,7 +1358,7 @@ impl Game {
                     }
                 }
             }
-            let cached = self.derived.borrow_mut().at(revisions).board.clone();
+            let cached = self.derived.borrow_mut().at(&self.state).board.clone();
             // Most games have no layer-2 instruction. When another write
             // invalidated the board, scan permanents directly before rebuilding
             // every layer solely to check control. A phased-out control source
@@ -1412,11 +1413,10 @@ impl Game {
         if *predicate != CardPredicate::default() {
             return scan();
         }
-        let revisions = self.state.revisions();
         let cached = self
             .derived
             .borrow_mut()
-            .at(revisions)
+            .at(&self.state)
             .totals
             .as_ref()
             .and_then(|totals| totals.colors[player.0]);
@@ -1443,11 +1443,10 @@ impl Game {
         if predicate.reads_source() {
             return scan();
         }
-        let revisions = self.state.revisions();
         let cached = self
             .derived
             .borrow_mut()
-            .at(revisions)
+            .at(&self.state)
             .totals
             .as_ref()
             .and_then(|totals| totals.activation_discounts.get(predicate))
@@ -1575,7 +1574,7 @@ impl Game {
             None => self
                 .derived
                 .borrow_mut()
-                .at(revisions)
+                .at(&self.state)
                 .characteristics
                 .get(id.0)
                 .and_then(Clone::clone),
@@ -1593,7 +1592,7 @@ impl Game {
         }
         let view = self.finalize_characteristics(id, raw());
         let mut derived = self.derived.borrow_mut();
-        let cache = &mut derived.at(revisions).characteristics;
+        let cache = &mut derived.at(&self.state).characteristics;
         cache.resize(self.state.permanents.len(), None);
         if let Some(slot) = cache.get_mut(id.0) {
             *slot = Some(view.clone());
@@ -1931,15 +1930,17 @@ impl Game {
     pub(super) fn exhaust_reuse_available(&self, player: PlayerId) -> bool {
         self.active_player() == player
             && self.state.turn.history[player.0].exhaust_abilities_activated == 0
-            && self.with_layer_board(|board| board.play_rules[player.0].reuse_exhaust)
+            && self.player_has(player, &Modification::ReuseExhaustOnceEachTurn)
     }
 
     /// What stretches `player`'s per-object activation limits right now.
     pub(crate) fn activation_limits(&self, player: PlayerId) -> ActivationLimits {
         ActivationLimits {
             reuse_exhaust: self.exhaust_reuse_available(player),
-            extra_power_up: self
-                .with_layer_board(|board| board.play_rules[player.0].extra_power_up),
+            extra_power_up: u8::try_from(
+                self.static_player_rules(player, &Modification::ExtraPowerUpActivation),
+            )
+            .unwrap_or(u8::MAX),
             power_up_barred: self
                 .player_effects(player)
                 .any(|effect| effect.modification == Modification::CantActivatePowerUp),
@@ -3212,13 +3213,249 @@ mod cache_tests {
         );
     }
 
+    mod speed_and_life_reads {
+        use super::*;
+        use crate::flow::layers::ReadSet;
+        use crate::state::ability::{PlayerQuantity, PlayerSelector};
+
+        /// A game with a cached board that reads only `reads`.
+        fn watching(reads: StateReads) -> (Game, Arc<LayerBoard>) {
+            let players =
+                ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
+            let mut game = Game::new(Vec::from(players), 92, true);
+            game.keep_opening_hands();
+            let mut board = game.compute_board(None);
+            board.reads = reads;
+            let board = Arc::new(board);
+            game.derived.borrow_mut().at(&game.state).board = Some(board.clone());
+            (game, board)
+        }
+
+        fn cached(game: &Game) -> Option<Arc<LayerBoard>> {
+            game.derived.borrow_mut().at(&game.state).board.clone()
+        }
+
+        #[test]
+        fn speed_and_life_revisions_are_independent() {
+            let life = StateReads {
+                life: true,
+                ..StateReads::default()
+            };
+            let speed = StateReads {
+                speed: true,
+                ..StateReads::default()
+            };
+
+            let (mut game, board) = watching(speed);
+            *game.state.life_mut(PlayerId(0)).unwrap() -= 1;
+            assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
+            *game.state.speed_mut(PlayerId(0)) = 1;
+            assert!(cached(&game).is_none());
+
+            let (mut game, board) = watching(life);
+            *game.state.speed_mut(PlayerId(0)) = 1;
+            assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
+            *game.state.life_mut(PlayerId(0)).unwrap() -= 1;
+            assert!(cached(&game).is_none());
+        }
+
+        #[test]
+        fn speed_reads_come_from_speed_conditions_and_quantities() {
+            let mut reads = ReadSet::default();
+            reads.condition(&Condition::HasMaxSpeed);
+            assert!(reads.state.speed && !reads.state.life);
+
+            let mut reads = ReadSet::default();
+            reads.value(&EffectValue::Player {
+                who: PlayerSelector::You,
+                quantity: PlayerQuantity::Speed,
+            });
+            assert!(reads.state.speed && !reads.state.life);
+
+            let mut reads = ReadSet::default();
+            reads.value(&EffectValue::Player {
+                who: PlayerSelector::You,
+                quantity: PlayerQuantity::LifeTotal,
+            });
+            assert!(reads.state.life && !reads.state.speed);
+        }
+    }
+
+    mod history_writes {
+        use super::*;
+        use crate::flow::history_reads::HistoryReads;
+
+        /// A game with a cached board that watches only `reads`.
+        fn watching(reads: HistoryReads) -> (Game, Arc<LayerBoard>) {
+            let players =
+                ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
+            let mut game = Game::new(Vec::from(players), 91, true);
+            game.keep_opening_hands();
+            let mut board = game.compute_board(None);
+            board.reads.history = reads;
+            let board = Arc::new(board);
+            game.derived.borrow_mut().at(&game.state).board = Some(board.clone());
+            (game, board)
+        }
+
+        fn cached(game: &Game) -> Option<Arc<LayerBoard>> {
+            game.derived.borrow_mut().at(&game.state).board.clone()
+        }
+
+        fn lose_life(game: &mut Game) {
+            game.state.record_life_change(PlayerId(0), 20, 19);
+        }
+
+        #[test]
+        fn casting_evicts_only_a_cast_this_turn_reader() {
+            use crate::state::{ability::Condition, predicate::CardPredicate};
+            let condition = Condition::CastThisTurn(CardPredicate::noncreature());
+            let reads = HistoryReads::program(&condition);
+            assert!(!reads.is_empty());
+            let cast = |game: &mut Game| {
+                let object = game
+                    .state
+                    .zones
+                    .top(ZoneType::Library, PlayerId(0))
+                    .unwrap();
+                game.state.record_cast(
+                    PlayerId(0),
+                    crate::flow::turn::RecordedCast {
+                        object,
+                        profile: crate::state::card::SpellProfile::Front,
+                        outside_hand: false,
+                    },
+                );
+            };
+            let (mut game, _) = watching(reads);
+            cast(&mut game);
+            assert!(cached(&game).is_none());
+            let (mut game, board) = watching(HistoryReads::ENTRY);
+            cast(&mut game);
+            assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
+        }
+
+        #[test]
+        fn tracked_state_narrow_writes_preserve_unrelated_caches() {
+            use crate::flow::sba::SbaReads;
+            let players =
+                ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
+            let mut game = Game::new(Vec::from(players), 91, true);
+            game.keep_opening_hands();
+            let board = game.layer_board();
+            let index = game.trigger_index();
+            let player = PlayerId(0);
+            let mut other = game.clone();
+
+            game.state.record_land_play();
+            game.state.cast_permissions_mut();
+            game.state.shuffle_library_excluding(player, &[]);
+            let top = game.state.zones.top(ZoneType::Library, player).unwrap();
+            game.state.reposition_library(player, top, usize::MAX);
+            game.state.swap_library(player, 0, 1);
+            let hand = game
+                .state
+                .zones
+                .zone_objects(ZoneType::Hand, player)
+                .to_vec();
+            let library = game
+                .state
+                .zones
+                .zone_objects(ZoneType::Library, player)
+                .to_vec();
+            game.state
+                .reassign_hidden(player, hand.clone(), library.clone());
+            assert!(Arc::ptr_eq(&board, &game.layer_board()));
+            assert!(Arc::ptr_eq(&index, &game.trigger_index()));
+
+            // A pure reorder keeps the BoardOnly SBA verdict; a resized hand
+            // and exile links drop it.
+            let probe = |game: &mut Game| game.state.stable_sba = Some(SbaReads::BoardOnly);
+            probe(&mut game);
+            game.state
+                .reassign_hidden(player, hand.clone(), library.clone());
+            assert_eq!(game.state.stable_sba, Some(SbaReads::BoardOnly));
+            let mut bigger = hand;
+            let mut smaller = library;
+            bigger.push(smaller.pop().unwrap());
+            game.state.reassign_hidden(player, bigger, smaller);
+            assert_eq!(game.state.stable_sba, None);
+            probe(&mut game);
+            game.state.exile_links_mut();
+            assert_eq!(game.state.stable_sba, None);
+
+            // Drawing from an empty library arms the SBA loss check.
+            probe(&mut other);
+            other.state.set_drew_when_empty(player, true);
+            assert_eq!(other.state.stable_sba, None);
+        }
+
+        #[test]
+        fn unwatched_write_keeps_the_board() {
+            let (mut game, board) = watching(HistoryReads::ENTRY);
+            lose_life(&mut game);
+            game.state.record_draw(PlayerId(0));
+            assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
+        }
+
+        #[test]
+        fn watched_write_evicts_the_board() {
+            let (mut game, _) = watching(HistoryReads::ENTRY);
+            let object = game
+                .state
+                .zones
+                .top(ZoneType::Library, PlayerId(0))
+                .unwrap();
+            game.state.record_entered(object, PlayerId(0));
+            assert!(cached(&game).is_none());
+        }
+
+        #[test]
+        fn untyped_write_evicts_a_history_reader() {
+            let (mut game, _) = watching(HistoryReads::ENTRY);
+            game.state.turn.active_drew_this_step = true;
+            assert!(cached(&game).is_none());
+        }
+
+        #[test]
+        fn overflowing_the_log_evicts_the_board() {
+            let (mut game, board) = watching(HistoryReads::ENTRY);
+            for _ in 0..16 {
+                lose_life(&mut game);
+            }
+            assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
+            let (mut game, _) = watching(HistoryReads::ENTRY);
+            for _ in 0..17 {
+                lose_life(&mut game);
+            }
+            assert!(cached(&game).is_none());
+        }
+
+        #[test]
+        fn forks_carry_the_log() {
+            let (mut game, board) = watching(HistoryReads::ENTRY);
+            let mut fork = game.clone();
+            lose_life(&mut fork);
+            assert!(Arc::ptr_eq(&board, &cached(&fork).unwrap()));
+            let object = fork
+                .state
+                .zones
+                .top(ZoneType::Library, PlayerId(0))
+                .unwrap();
+            fork.state.record_entered(object, PlayerId(0));
+            assert!(cached(&fork).is_none());
+            lose_life(&mut game);
+            assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
+        }
+    }
+
     /// A game whose cached board disagrees with its state at the same
     /// revisions, as a write that advanced no revision would leave it.
     #[cfg(debug_assertions)]
     fn with_stale_board(game: &Game) {
         let mut board = game.compute_board(None);
         board.reads.mana = !board.reads.mana;
-        game.derived.borrow_mut().at(game.state.revisions()).board = Some(Arc::new(board));
+        game.derived.borrow_mut().at(&game.state).board = Some(Arc::new(board));
     }
 
     fn scan_fixture() -> Game {
@@ -3288,7 +3525,7 @@ mod cache_tests {
         let holder = game.create_token("token.soldier", controller).unwrap();
         let object = game.permanent_object(holder).unwrap();
         let blocked_life_gain = |game: &Game, player| !game.can_gain_life(player);
-        let rules: [(Modification, fn(&Game, PlayerId) -> bool); 4] = [
+        let rules: [(Modification, fn(&Game, PlayerId) -> bool); 5] = [
             (Modification::CantGainLife, blocked_life_gain),
             (Modification::CastOnlyFromHand, Game::casts_only_from_hand),
             (
@@ -3298,6 +3535,10 @@ mod cache_tests {
             (
                 Modification::CantLoseAndOpponentsCantWin,
                 Game::protected_from_loss,
+            ),
+            (
+                Modification::SeesOpponentsHands,
+                Game::reveals_opponent_hand,
             ),
         ];
         for (modification, restricted) in rules {
@@ -3846,11 +4087,19 @@ mod cache_tests {
         game.keep_opening_hands();
         let player = game.active_player();
         let top = game.state.zones.top(ZoneType::Library, player).unwrap();
+        let baseline = game.state.revisions();
+        let board = game.layer_board();
+        let index = game.trigger_index();
         let mut moved = game.clone();
         let in_hand = moved
             .put_library_top_in_hand(moved.latest_appearance(top).unwrap())
             .unwrap();
         let mut expected = moved.state.revisions();
+        // The zone move alone advances only the hand revision.
+        let mut hand_only = baseline;
+        hand_only.hand = expected.hand;
+        assert!(expected.hand > baseline.hand);
+        assert_eq!(expected, hand_only);
         expected.history += 1;
 
         let batch = game.event_batch(
@@ -3870,6 +4119,8 @@ mod cache_tests {
             Some(ZoneType::Hand)
         );
         assert_eq!(game.state.revisions(), expected);
+        assert!(Arc::ptr_eq(&board, &game.layer_board()));
+        assert!(Arc::ptr_eq(&index, &game.trigger_index()));
     }
 
     #[test]

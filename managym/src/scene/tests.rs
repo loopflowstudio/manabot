@@ -2109,6 +2109,63 @@ fn mill_replacement_order_projects_in_scene() {
         .any(|line| line == "Pending: player 1 mills 3 cards."));
 }
 
+#[test]
+fn adventure_replacement_order_projects_in_scene() {
+    use crate::state::{card::SpellProfile, permission::LeaveStack, stack_object::StackObject};
+    let (active, opponent) = (PlayerId(0), PlayerId(1));
+    let mut game = priority_fixture(&["Giant Killer", "Steel Hellkite"]);
+    let ogre = game
+        .scenario_force_battlefield(opponent, "Steel Hellkite", true)
+        .unwrap();
+    let killer = hand_card(&mut game, active, "Giant Killer");
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("2W"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, profile: SpellProfile::Adventure, .. } if *object == killer),
+    );
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == ogre),
+    );
+    // A competing stack-departure replacement orders against the Adventure exile (CR 616.1).
+    for item in &mut game.state.stack_objects {
+        if let StackObject::Spell(spell) = item {
+            spell.leave_stack = LeaveStack::ExileInsteadOfGraveyard;
+        }
+    }
+    for _ in 0..2 {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    assert!(matches!(
+        &game.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::OrderReplacement { candidates, .. } if candidates.len() == 2
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+    let scene = project(&game).unwrap().admit().unwrap();
+    assert_eq!(offers(&scene).count(), 2);
+    let viewer = game
+        .state
+        .suspended_decision
+        .as_ref()
+        .unwrap()
+        .decision
+        .player();
+    let mut frames = game.continuation_frames(viewer);
+    game.project_effect_execution(viewer, &mut frames, true)
+        .unwrap();
+    let token = (
+        crate::scene::TokenKind::Variant as u16,
+        crate::cards::tokens::name_value("ReplacementEffect::AdventureExile"),
+    );
+    assert!(frames
+        .iter()
+        .any(|frame| frame.effect_execution.contains(&token)));
+}
+
 pub(crate) fn check_resolving_ability(game: &Game, stack_slot: usize, definition: CardDefId) {
     let scene = project(game).unwrap().admit().unwrap();
     let [edge] = answers(&scene, "ability").collect::<Vec<_>>()[..] else {
@@ -3643,7 +3700,7 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
         .change(CounterKind::Poison, 2);
     game.state.players[player.0].enduring_story = true;
     game.state.players[player.0].speed = 3;
-    game.state.turn_history_mut(player).speed_trigger_fired = true;
+    game.state.mark_speed_trigger_fired(player);
     game.state
         .turn
         .extra_turns

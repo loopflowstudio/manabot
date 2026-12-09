@@ -7,7 +7,17 @@ use rand::seq::SliceRandom;
 use super::game_object::{CardId, Object, ObjectId, ObjectVec, PlayerId};
 
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 #[repr(u8)]
 pub enum ZoneType {
@@ -259,7 +269,7 @@ impl PartialEq for ZoneObjects<'_> {
     }
 }
 
-#[derive(Clone, Debug, Default, serde::Serialize)]
+#[derive(Clone, Debug, Default, serde::Serialize, crate::walk::Walk)]
 pub struct ZoneManager {
     library: [Vec<CardZoneEntry>; 2],
     hand: [Vec<CardZoneEntry>; 2],
@@ -273,6 +283,7 @@ pub struct ZoneManager {
     /// a slot holds (CR 400.7); the record serializes only the zones, and the
     /// state hash records the generations beside them.
     #[serde(rename = "card_zones", serialize_with = "serialize_card_zones")]
+    #[walk(skip)]
     slots: Vec<SlotState>,
     /// The second physical card of each melded battlefield appearance.
     #[serde(
@@ -720,5 +731,17 @@ impl ZoneManager {
             .into_iter()
             .map(|object| CardZoneEntry::new(objects, object))
             .collect();
+    }
+}
+
+impl crate::walk::Walk for ZoneSet {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+    }
+}
+
+impl crate::walk::Walk for CardZoneEntry {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        self.object.walk(v);
     }
 }

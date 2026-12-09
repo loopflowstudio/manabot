@@ -6,6 +6,7 @@
 // life steps; a new cost kind is one `CostComponent` variant, its line in
 // `Game::cost_components` and its arms here.
 
+use super::history_reads::PlayerHistoryFact;
 use std::borrow::Borrow;
 
 use crate::{
@@ -1086,6 +1087,27 @@ impl PaymentProgress {
     /// Whether the current cost is a waterbend cost, however it is paid.
     pub fn waterbends(&self) -> bool {
         matches!(self.current(), Some(CostComponent::Mana { help, .. }) if help.waterbend > 0)
+    }
+
+    /// Whether mana abilities may still pay: a waterbend tap already made
+    /// is a 601.2h payment (CR 608.2g), which closes them.
+    pub(crate) fn mana_abilities_open(&self) -> bool {
+        self.receipt
+            .contributed(How::Tapped, Toward::Waterbend)
+            .next()
+            .is_none()
+    }
+
+    /// The permission bundle for the mana `cost` still owes.
+    pub(crate) fn mana_permissions(&self, help: Help, cost: &ManaCost) -> CostPermissionContext {
+        CostPermissionContext {
+            stage: if self.mana_abilities_open() {
+                CostStage::ManaAbilities
+            } else {
+                CostStage::Costs
+            },
+            ..CostPermissionContext::for_receipt(help, cost, &self.receipt)
+        }
     }
 }
 
@@ -3099,9 +3121,13 @@ impl Game {
                 let cycling = ability.cycling;
                 let exhaust = ability.restrictions.exhaust;
                 if ability.equip {
-                    self.state
-                        .turn_history_mut(player)
-                        .equip_abilities_activated += 1;
+                    super::turn::saturating_bump(
+                        &mut self
+                            .state
+                            .record_player(player, PlayerHistoryFact::EquipActivations)
+                            .equip_abilities_activated,
+                        1,
+                    );
                 }
                 let mut ability = match source {
                     ActivationSource::Permanent(permanent) => self.prepare_activated_ability(
@@ -3578,10 +3604,9 @@ impl Game {
         player: PlayerId,
         tapped: PermanentId,
         cost: &mut ManaCost,
-        help: Help,
+        permissions: CostPermissionContext,
         receipt: &mut PaymentReceipt,
     ) -> Result<(), AgentError> {
-        let permissions = CostPermissionContext::for_receipt(help, cost, receipt);
         let paid = self
             .waterbend_candidates(player)
             .contains(&tapped)

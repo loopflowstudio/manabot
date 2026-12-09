@@ -9273,7 +9273,7 @@ fn edgar_king_of_figaro() -> CardDefinition {
                 ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact))
                     .count(),
             )])],
-            statics: vec![StaticAbility::FirstCoinFlipWins],
+            statics: vec![StaticAbility::controller_has(Modification::FirstCoinFlipWins)],
             text_box: "When Edgar enters, draw a card for each artifact you control.\nTwo-Headed Coin \u{2014} The first time you flip one or more coins each turn, those coins come up heads and you win those flips.".into(),
             ..Default::default()
         },

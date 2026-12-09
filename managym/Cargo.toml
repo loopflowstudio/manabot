@@ -11,7 +11,7 @@ license.workspace = true
 # This crate links the engine and its CardSets provider, managym_card_sets.
 # The engine library depends only on the rules types within this workspace.
 [workspace]
-members = ["src", "state", "cards", "cards/shared", "cards/tokens", "cards/sets/*", "tests/support"]
+members = ["src", "state", "state/derive", "cards", "cards/shared", "cards/tokens", "cards/sets/*", "tests/support"]
 default-members = [".", "src", "state", "cards"]
 
 [workspace.package]

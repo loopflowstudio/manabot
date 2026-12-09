@@ -31,7 +31,7 @@ use super::{
 };
 
 /// How a continuous effect changes a player's maximum hand size (CR 402.2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum MaxHandSize {
     Set(u8),
     Adjust(i32),
@@ -43,7 +43,14 @@ pub enum MaxHandSize {
 /// resolving instruction (locked as it resolves, CR 608.2h), and `i32` for
 /// the resulting record.
 #[derive(
-    Clone, Debug, PartialEq, Eq, serde::Serialize, strum::IntoStaticStr, strum::VariantNames,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    strum::IntoStaticStr,
+    strum::VariantNames,
+    crate::walk::Walk,
 )]
 #[strum(const_into_str)]
 pub enum Modification<N = i32> {
@@ -240,6 +247,21 @@ pub enum Modification<N = i32> {
     CantCastOrActivateNonmana,
     /// The affected player can't lose the game and their opponents can't win it.
     CantLoseAndOpponentsCantWin,
+    /// The first time the affected player flips a coin each turn, they win the flip.
+    FirstCoinFlipWins,
+    /// During their turn, the affected player may reuse an exhaust ability if
+    /// they have begun none this turn.
+    ReuseExhaustOnceEachTurn,
+    /// The affected player may activate each power-up ability of their
+    /// permanents one more time (CR 702.193). Each source stacks.
+    ExtraPowerUpActivation,
+    /// The affected player sees their opponents' hands (CR 402.3).
+    SeesOpponentsHands,
+    /// Each pip of this color in a cost the affected player pays may cost two life.
+    PayLifeForMana(Color),
+    /// The affected player may spend mana as though it were mana of any type
+    /// to cast spells matching the predicate.
+    SpendAnyManaToCast(Box<crate::predicate::CardPredicate>),
 }
 
 impl<N> Modification<N> {
@@ -308,6 +330,12 @@ impl<N> Modification<N> {
             | Self::CantGainLife
             | Self::CastOnlyFromHand
             | Self::CantCastOrActivateNonmana
+            | Self::FirstCoinFlipWins
+            | Self::ReuseExhaustOnceEachTurn
+            | Self::ExtraPowerUpActivation
+            | Self::SeesOpponentsHands
+            | Self::PayLifeForMana(_)
+            | Self::SpendAnyManaToCast(_)
             | Self::SetChosenColor
             | Self::CantLoseAndOpponentsCantWin => None,
         }
@@ -443,6 +471,12 @@ impl<N> Modification<N> {
             Self::CastOnlyFromHand => Modification::CastOnlyFromHand,
             Self::CantCastOrActivateNonmana => Modification::CantCastOrActivateNonmana,
             Self::CantLoseAndOpponentsCantWin => Modification::CantLoseAndOpponentsCantWin,
+            Self::FirstCoinFlipWins => Modification::FirstCoinFlipWins,
+            Self::ReuseExhaustOnceEachTurn => Modification::ReuseExhaustOnceEachTurn,
+            Self::ExtraPowerUpActivation => Modification::ExtraPowerUpActivation,
+            Self::SeesOpponentsHands => Modification::SeesOpponentsHands,
+            Self::PayLifeForMana(color) => Modification::PayLifeForMana(*color),
+            Self::SpendAnyManaToCast(spells) => Modification::SpendAnyManaToCast(spells.clone()),
             Self::Hexproof => Modification::Hexproof,
             Self::ProtectionFromEverything => Modification::ProtectionFromEverything,
             Self::ProtectionFromOpponents => Modification::ProtectionFromOpponents,
@@ -457,7 +491,7 @@ impl<N> Modification<N> {
 
 /// Exceptions applied to copiable characteristics (CR 707.9b). Keep the
 /// serialized vocabulary shared with continuous modifications for saved policies.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 #[serde(rename = "Modification")]
 pub enum CopyException<N = i32> {
     AddSubtypes(Vec<String>),
@@ -836,7 +870,7 @@ mod tests {
 /// A copy effect (CR 707.2) on the object it makes a copy: what it copies
 /// and the exceptions that are part of its copiable values. `Object`'s
 /// definition is the result; this keeps the inputs for observation.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct CopyEffect {
     /// The printed definition at the root of the copy chain.
     pub of: CardDefId,
@@ -846,7 +880,7 @@ pub struct CopyEffect {
 }
 
 /// How long a continuous effect lasts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum EffectDuration {
     /// Ends in the cleanup step (CR 514.2).
     EndOfTurn,
@@ -905,7 +939,7 @@ impl EffectDuration {
 }
 
 /// Whom a continuous effect record affects.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum Affected {
     Player(PlayerId),
     /// Waiting to bind to the next spell this player actually casts (CR 601.2i).
@@ -917,7 +951,7 @@ pub enum Affected {
 }
 
 /// One continuous effect from a resolved spell or ability.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct ContinuousEffect {
     /// From the game's object-id clock, shared with permanents' timestamps
     /// (CR 613.7).

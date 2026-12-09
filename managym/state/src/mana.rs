@@ -14,7 +14,17 @@ use crate::{
 };
 
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 #[repr(u8)]
 pub enum Color {
@@ -166,7 +176,7 @@ impl ManaTypeSet {
 
 pub type Colors = BTreeSet<Color>;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum CreatureManaPurpose {
     Cast,
     Activate,
@@ -174,7 +184,9 @@ pub enum CreatureManaPurpose {
 
 /// One purpose mana may be spent on (CR 106.6), as a restriction names it.
 /// Subtypes are printed names from any vocabulary; none is privileged.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+)]
 pub enum SpendPredicate {
     /// Casting a matching spell.
     Spell(CardPredicate),
@@ -315,7 +327,9 @@ impl serde::Serialize for SpendPredicates {
 /// The spending restriction that mana keeps until it is spent or lost
 /// (CR 106.6). A [`ManaClass`] can carry this restriction independently of its
 /// spend effect and expiry; ordinary mana lives in [`Mana::mana`].
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+)]
 pub enum ManaRestriction {
     /// Spend only on a purpose matching one of these ("spend this mana only
     /// to cast a Lesson spell"). Resolving costs match none of them.
@@ -474,7 +488,9 @@ impl ManaRestriction {
 
 /// What spending one mana does beyond paying (CR 106.6): the rider a mana
 /// ability attaches to the mana it produces.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+)]
 pub enum SpendEffect {
     /// "If that mana is spent to cast a non-[subtype] creature spell, that
     /// creature enters with an additional +1/+1 counter on it" (Animal
@@ -516,7 +532,19 @@ impl SpendEffect {
 }
 
 /// When unspent mana of a class empties from its pool (CR 106.4).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum ManaExpiry {
     #[default]
     Step,
@@ -542,7 +570,9 @@ impl ManaExpiry {
 /// mana of its type: a spending restriction, a spend effect, and expiry
 /// duration in the combined pool. Mana merges only within one class; its
 /// units are indistinguishable.
-#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+)]
 pub struct ManaClass {
     /// Non-step expiry remains distinct during payment search.
     #[serde(skip_serializing_if = "ManaExpiry::is_step")]
@@ -626,7 +656,7 @@ impl ManaClass {
 /// An activation's source as its cost is priced: the card types and
 /// subtypes the activation predicates read. A snapshot shared by the cost's
 /// clones, witnesses and forks; it never follows the live object.
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, crate::walk::Walk)]
 pub struct SpendingObject {
     pub types: CardTypes,
     /// Sorted and deduplicated.
@@ -754,7 +784,7 @@ impl serde::Serialize for SpellSnapshot {
 /// Why a cost is paid (CR 106.6): casting an announced spell, activating an
 /// ability of a source in a zone, or a cost an effect asks for while it
 /// resolves, which no casting or activation restriction admits.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub enum SpendingContext {
     #[default]
     Resolving,
@@ -805,7 +835,9 @@ impl SpendingContext {
 
 /// How freely a permission lets mana be spent on a cost (CR 609.4b).
 /// Ordered by freedom: any type also lets every color through.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+)]
 pub enum ManaSpending {
     /// "As though it were mana of any color": colored symbols take any mana;
     /// {C} still takes only colorless.
@@ -815,7 +847,7 @@ pub enum ManaSpending {
     AnyType,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub struct ManaCost {
     /// The payment's purpose, which decides the restricted mana it may use:
     /// set for a cast spell or an activation, never for resolving effects.
@@ -1373,7 +1405,7 @@ impl ManaCost {
 /// One class and its pooled amounts by W/U/B/R/G/C.
 pub type PooledClass = (ManaClass, [u8; 6]);
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub struct Mana {
     pub mana: [u8; 6],
     /// Mana that keeps a spending restriction or a spend effect until spent
@@ -1386,7 +1418,7 @@ pub struct Mana {
 }
 
 /// A native spending alternative, including the cost still owed afterwards.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct ManaSpendChoice {
     pub unit: Mana,
     pub remaining: ManaCost,
@@ -1863,7 +1895,7 @@ pub struct EmptySummary {
 
 /// One pooled unit: its class (`None` for ordinary mana), its color as
 /// `Mana.mana` indexes it, and the object that produced it.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 struct PooledUnit {
     #[serde(skip_serializing_if = "Option::is_none")]
     class: Option<ManaClass>,
@@ -1990,7 +2022,7 @@ impl serde::Serialize for PooledUnits {
 /// which object produced a unit. Units of one class and color are
 /// interchangeable by rule (CR 106.4), so spending takes the oldest: no
 /// choice is hidden and payment search compares `Mana` alone.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub struct ManaPool {
     #[serde(flatten)]
     mana: Mana,
@@ -2814,5 +2846,28 @@ mod tests {
             restriction.describe(),
             "artifact spells or activated abilities"
         );
+    }
+}
+
+impl crate::walk::Walk for SpendPredicates {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+        self.0.predicates.walk(v);
+    }
+}
+
+impl crate::walk::Walk for PooledUnits {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+        for unit in self.iter() {
+            unit.walk(v);
+        }
+    }
+}
+
+impl crate::walk::Walk for SpellSnapshot {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+        self.0.walk(v);
     }
 }

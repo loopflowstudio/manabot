@@ -1,6 +1,7 @@
 // zones.rs
 // Zone management, card movement, and utility methods on Game.
 
+use super::history_reads::PlayerHistoryFact;
 use std::{collections::VecDeque, sync::Arc};
 
 use crate::state::permission::{PlayDuration, PlayFace, PlayKeyword, PlayTerms};
@@ -300,10 +301,7 @@ impl Game {
                 let _ = self.renew_library_appearance(player, appearance);
             }
         }
-        let state = &mut *self.state;
-        state
-            .zones
-            .shuffle_library_excluding(player, excluded, &mut state.rng);
+        self.state.shuffle_library_excluding(player, excluded);
         self.assert_library_knowledge();
     }
 
@@ -334,9 +332,7 @@ impl Game {
         if library[index] == object {
             return appearance;
         }
-        self.state
-            .zones
-            .reposition(ZoneType::Library, owner, object, index);
+        self.state.reposition_library(owner, object, index);
         if self.was_revealed_in_library(owner, object) {
             self.renew_library_appearance(owner, appearance).arrival
         } else {
@@ -567,7 +563,7 @@ impl Game {
     pub(super) fn commit_draw(&mut self, player: PlayerId, draw_step: bool) -> Option<Transition> {
         self.refresh_visible_cards();
         let Some(object) = self.state.zones.top(ZoneType::Library, player) else {
-            self.state.players[player.0].drew_when_empty = true;
+            self.state.set_drew_when_empty(player, true);
             return None;
         };
         let appearance = self.latest_appearance(object)?;
@@ -753,7 +749,7 @@ impl Game {
         controller: PlayerId,
         exceptions: &[CopyException],
     ) -> ObjectId {
-        let id = self.state.id_gen.next_id();
+        let id = self.state.id_gen_mut().next_id();
         let copy = Object::token_with_copiable_values(id, controller, values, exceptions);
         self.add_object(copy)
     }
@@ -903,7 +899,7 @@ impl Game {
             let owner = self.state[copy.id()].owner;
             self.cease_object(copy, Some(ZoneType::Exile), owner);
         }
-        self.state.cast_permissions.grants.retain(|grant| {
+        self.state.cast_permissions_mut().grants.retain(|grant| {
             !(grant.is_keyword(PlayKeyword::Prepared) && grant.source == Some(source))
         });
     }
@@ -949,7 +945,7 @@ impl Game {
             .controller;
         let definition = face.definition_id;
         let program = program.clone();
-        let id = self.state.id_gen.next_id();
+        let id = self.state.id_gen_mut().next_id();
         let copy = Object::from_definition(
             id,
             controller,
@@ -958,7 +954,7 @@ impl Game {
             crate::state::game_object::ObjectKind::Card,
         );
         let object = self.create_spell_copy(copy, id, controller, ZoneType::Exile);
-        self.state.cast_permissions.grant(PlayGrant {
+        self.state.cast_permissions_mut().grant(PlayGrant {
             source: Some(source),
             keyword: Some(PlayKeyword::Prepared),
             ..PlayGrant::new(
@@ -1020,19 +1016,33 @@ impl Game {
         }
         match &event {
             GameEvent::LoyaltyAbilityActivated { player, .. } => {
-                self.state
-                    .turn_history_mut(*player)
-                    .loyalty_abilities_activated += 1;
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(*player, PlayerHistoryFact::LoyaltyActivations)
+                        .loyalty_abilities_activated,
+                    1,
+                );
             }
-            GameEvent::Scried { player } => self.state.turn_history_mut(*player).scried = true,
+            GameEvent::Scried { player } => {
+                self.state
+                    .record_player(*player, PlayerHistoryFact::Scried)
+                    .scried = true;
+            }
             GameEvent::Surveilled { player } => {
-                self.state.turn_history_mut(*player).surveilled = true;
+                self.state
+                    .record_player(*player, PlayerHistoryFact::Surveilled)
+                    .surveilled = true;
             }
             GameEvent::Proliferated { player } => {
-                self.state.turn_history_mut(*player).proliferated = true;
+                self.state
+                    .record_player(*player, PlayerHistoryFact::Proliferated)
+                    .proliferated = true;
             }
             GameEvent::LibrarySearched { player } => {
-                self.state.turn_history_mut(*player).searched_library = true;
+                self.state
+                    .record_player(*player, PlayerHistoryFact::SearchedLibrary)
+                    .searched_library = true;
             }
             _ => {}
         }
@@ -1254,9 +1264,7 @@ impl Game {
         let last = self.state.zones.size(ZoneType::Library, owner) - 1;
         let to = last.saturating_sub(index);
         self.state.known_library_mut(owner).move_position(from, to);
-        self.state
-            .zones
-            .reposition(ZoneType::Library, owner, object, index);
+        self.state.reposition_library(owner, object, index);
         self.assert_library_knowledge();
     }
 
@@ -1495,9 +1503,13 @@ impl Game {
         });
         if object.is_card() && old_zone == Some(ZoneType::Library) && to_zone == ZoneType::Graveyard
         {
-            self.state
-                .turn_history_mut(owner)
-                .cards_from_library_to_graveyard += 1;
+            super::turn::saturating_bump(
+                &mut self
+                    .state
+                    .record_player(owner, PlayerHistoryFact::CardsFromLibraryToGraveyard)
+                    .cards_from_library_to_graveyard,
+                1,
+            );
         }
         let known_top = self.forget_zone_departure(prior_object, old_zone, to_zone, &entry);
         let holder = match (to_zone, entry.controller) {
@@ -1507,11 +1519,23 @@ impl Game {
         let entry_face_down = entry.is_face_down();
         let event_controller = departing_lki.as_ref().map_or(holder, |lki| lki.controller);
         let second = departing_lki.and_then(|lki| {
-            let history = self.state.turn_history_mut(lki.controller);
-            history.permanents_left += 1;
-            history.nonland_permanents_left += u16::from(!lki.was_land());
-            history.creatures_died +=
-                u16::from(to_zone == ZoneType::Graveyard && lki.was_creature());
+            let history = self.state.record_players(
+                lki.controller,
+                &[
+                    PlayerHistoryFact::PermanentsLeft,
+                    PlayerHistoryFact::NonlandPermanentsLeft,
+                    PlayerHistoryFact::CreaturesDied,
+                ],
+            );
+            super::turn::saturating_bump(&mut history.permanents_left, 1);
+            super::turn::saturating_bump(
+                &mut history.nonland_permanents_left,
+                u16::from(!lki.was_land()),
+            );
+            super::turn::saturating_bump(
+                &mut history.creatures_died,
+                u16::from(to_zone == ZoneType::Graveyard && lki.was_creature()),
+            );
             if to_zone == ZoneType::Graveyard && self.state.combat.is_some() {
                 if let Some(exposure) = self.exposure_mut() {
                     exposure.combat.deaths.insert(lki.permanent);
@@ -1550,13 +1574,9 @@ impl Game {
             .mint_appearance(prior, holder, to_zone, entry.entry_copy);
         let departed = transition.departed;
         let object_id = transition.arrival.id();
-        // A front-face spell from hand already shows its cast profile.
-        // mint_appearance recorded the hand change. A mutable object borrow
-        // here would also invalidate every battlefield characteristic.
-        if !(old_zone == Some(ZoneType::Hand)
-            && to_zone == ZoneType::Stack
-            && entry.profile.is_front())
-        {
+        // Showing the front face is a no-op; a mutable object borrow would
+        // invalidate every battlefield characteristic.
+        if !entry.profile.is_front() {
             entry.show_profile(&mut self.state[object_id]);
         }
         if let Some(player) = entry.adventure_player {
@@ -1564,7 +1584,7 @@ impl Game {
                 // CR 716.3d: "play", so a land face is playable from exile.
                 let play_lands = self.state[object_id].types.is_land();
                 self.state
-                    .cast_permissions
+                    .cast_permissions_mut()
                     .grant(crate::flow::cast_permission::PlayGrant {
                         keyword: Some(PlayKeyword::Adventure),
                         ..crate::flow::cast_permission::PlayGrant::new(
@@ -1608,14 +1628,14 @@ impl Game {
                 .or_default() += 1;
         }
         if to_zone == ZoneType::Graveyard {
-            self.state.turn.record_graveyard_arrival(
+            self.state.record_graveyard_arrival(
                 object_id,
                 GraveyardArrival::from_move(old_zone, entry.discard.is_some()),
             );
         }
         if to_zone == ZoneType::Exile && entry_face_down {
             self.state
-                .cast_permissions
+                .cast_permissions_mut()
                 .face_down
                 .push(FaceDownExile::new(object_id));
         }
@@ -1668,7 +1688,7 @@ impl Game {
             for exiled_object in linked_exiles {
                 if self.state.zones.zone_of(exiled_object) == Some(ZoneType::Exile) {
                     let ability_set = self.linked_to_printed(object_id).set;
-                    self.state.exile_links.push(ExileLink {
+                    self.state.exile_links_mut().push(ExileLink {
                         source: object_id,
                         ability_set,
                         exiled_object,
@@ -1698,7 +1718,9 @@ impl Game {
             }
             self.state.record_entered(object_id, holder);
             if is_land {
-                self.state.turn_history_mut(holder).land_entered = true;
+                self.state
+                    .record_player(holder, PlayerHistoryFact::LandEntered)
+                    .land_entered = true;
             }
             if prepared {
                 self.prepare(permanent_id);
@@ -1756,7 +1778,6 @@ impl Game {
             }
             if to_zone == ZoneType::Graveyard {
                 self.state
-                    .turn
                     .record_graveyard_arrival(object, GraveyardArrival::from_move(old_zone, false));
                 // CR 713.8: a second physical card arrives, with no second
                 // permanent departing. The primary move represents both in
@@ -1783,7 +1804,9 @@ impl Game {
     /// `player` bent: record the kind in their turn history and emit the
     /// event "whenever you waterbend, earthbend, firebend, or airbend" reads.
     pub(crate) fn record_bending(&mut self, player: PlayerId, kind: crate::flow::turn::Bending) {
-        self.state.turn_history_mut(player).bent |= kind as u8;
+        self.state
+            .record_player(player, PlayerHistoryFact::Bent)
+            .bent |= kind as u8;
         self.emit(GameEvent::Bent { player, kind });
     }
 
@@ -2017,7 +2040,7 @@ impl Game {
         };
         if self.state.delayed_triggers.iter().any(watches) {
             let (watching, kept): (Vec<_>, Vec<_>) =
-                std::mem::take(&mut self.state.delayed_triggers)
+                std::mem::take(self.state.delayed_triggers_mut())
                     .into_iter()
                     .partition(watches);
             *self.state.delayed_triggers_mut() = kept;
@@ -2040,10 +2063,17 @@ impl Game {
 
         // "Until this creature leaves the battlefield" durations end now:
         // linked exiled cards return under their owners' control.
-        let (ended, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.state.exile_links)
-            .into_iter()
-            .partition(|link| link.source == departing_object && link.return_to.is_some());
-        self.state.exile_links = kept;
+        let departs = |link: &crate::flow::trigger::ExileLink| {
+            link.source == departing_object && link.return_to.is_some()
+        };
+        let ended: Vec<_> = if self.state.exile_links.iter().any(departs) {
+            let links = self.state.exile_links_mut();
+            let (ended, kept) = std::mem::take(links).into_iter().partition(departs);
+            *links = kept;
+            ended
+        } else {
+            Vec::new()
+        };
         for link in ended {
             let Ok(exiled_object) = self.state.object(link.exiled_object) else {
                 continue;

@@ -469,11 +469,15 @@ impl Game {
             .cast_play_permission(object, cast)
             .and_then(|permission| permission.terms().spending)
             .or(cast.spending);
-        let spending = if board.static_kinds.spell_spending
-            && self.has_functioning_static(Some(player), |source, ability| {
-                matches!(ability, StaticAbility::SpendAnyManaToCast(predicate)
-                if cast.matches_spell(self, object, predicate, Asker::Source(source.object)))
-            }) {
+        let spends_any_type = board.player_modifications[player.0].iter().any(|rule| {
+            matches!(&rule.modification, Modification::SpendAnyManaToCast(predicate)
+                if rule.applies(self)
+                    && cast.matches_spell(self, object, predicate, Asker::Source(rule.source)))
+        }) || self.player_effects(player).any(|effect| {
+            matches!(&effect.modification, Modification::SpendAnyManaToCast(predicate)
+                if cast.matches_spell(self, object, predicate, Asker::if_present(effect.source_object)))
+        });
+        let spending = if spends_any_type {
             Some(ManaSpending::AnyType)
         } else {
             route_spending
@@ -481,7 +485,7 @@ impl Game {
         let Some(spending) = spending else {
             return cost;
         };
-        let colors = board.play_rules[player.0].pay_life_for_mana;
+        let colors = self.life_payment_colors_on(&board, player);
         if colors == 0 {
             return cost.spent_as(spending);
         }

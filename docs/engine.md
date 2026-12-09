@@ -2587,8 +2587,8 @@ ActivatedAbilityDefinition {
   Grounds leaves that cost at `{1}`.
 - **Boundaries and validation.** Rules outside CR 601.2f / 602.2b / 606.5
   stay outside `CostModification`: mana-spending permissions
-  (`StaticAbility::SpendAnyManaToCast` and `PlayTerms.spending`, CR 601.2h),
-  life-for-mana payment substitution (`StaticAbility::PayLifeForMana`, CR
+  (`Modification::SpendAnyManaToCast` and `PlayTerms.spending`, CR 601.2h),
+  life-for-mana payment substitution (`Modification::PayLifeForMana`, CR
   118.3), attack taxes (`StaticAbility::AttackTax`, CR 508.1d), granted payment
   keywords (`StaticAbility::SpellsHave`), and the once-per-object
   `ActivationRestrictions::power_up` keyword. The catalog definition test
@@ -2627,14 +2627,14 @@ appear in `pooled_mana_classes` facts.
 ### Phyrexian mana and life-for-mana substitution
 
 `ManaCost::parse` accepts monocolored Phyrexian mana symbols (`{W/P}`, `{U/P}`,
-`{B/P}`, `{R/P}`, `{G/P}`, CR 107.4f), and `StaticAbility::PayLifeForMana {
-color }` lets its controller pay 2 life for each mana symbol of that color in
+`{B/P}`, `{R/P}`, `{G/P}`, CR 107.4f), and `Modification::PayLifeForMana(color)`
+(carried by `StaticAbility::PlayerHas`) lets its controller pay 2 life for each mana symbol of that color in
 any cost. K'rrik, Son of Yawgmoth ([`managym/cards/src/c19.rs`](../managym/cards/src/c19.rs))
 uses both:
 
 ```rust
 mana_cost: Some(ManaCost::parse("{4}{B/P}{B/P}{B/P}")),
-statics: vec![StaticAbility::PayLifeForMana { color: Color::Black }],
+statics: vec![StaticAbility::controller_has(Modification::PayLifeForMana(Color::Black))],
 ```
 
 K'rrik has mana value 7, is black, and contributes 3 to devotion to black even
@@ -2655,7 +2655,7 @@ up) and attack taxes; generic `{1}` and colorless `{C}` pips still require mana.
   `[0, 0, 0, 0, 0]`); Python exposes it as `ManaCost.phyrexian: list[int]`.
   `phyrexian_any` counts pips payable with any mana or 2 life and defaults to
   zero. Payment prompts display them as `{P}`.
-- **Static rule (`StaticAbility::PayLifeForMana { color }`).** Functions on the
+- **Static rule (`Modification::PayLifeForMana(color)` in `StaticAbility::PlayerHas`).** Functions on the
   battlefield for its controller and obeys Layer 6 ability loss, phasing and
   control changes. Because it changes how a pip may be paid rather than
   modifying the cost (CR 118.3), it does not reduce mana value or interact with
@@ -2670,7 +2670,7 @@ up) and attack taxes; generic `{1}` and colorless `{C}` pips still require mana.
   `PayLifeForMana` before completion; sacrificing K'rrik as part of the spell's
   own CR 601.2h cost remains legal.
 - **Spending relaxations and scope limits.** Under "spend mana as though it
-  were mana of any color/type" grants (`StaticAbility::SpendAnyManaToCast` /
+  were mana of any color/type" grants (`Modification::SpendAnyManaToCast` /
   `PlayTerms.spending`), Phyrexian pips and colors covered by `PayLifeForMana`
   keep their 2-life option alongside any-mana payment. Pricing locks in that
   option for the converted pips, even if K'rrik leaves during mana production.

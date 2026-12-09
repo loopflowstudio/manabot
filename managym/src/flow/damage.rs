@@ -1,6 +1,7 @@
 // damage.rs
 // Damage application, life changes, and cleanup.
 
+use super::history_reads::PlayerHistoryFact;
 use crate::{
     flow::{
         event::{CombatPlayerHit, DamageTarget, EventSubject, GameEvent},
@@ -152,7 +153,14 @@ impl Game {
                     *life = life.saturating_sub(amount);
                 }
                 let new_life = *life;
-                let history = self.state.turn_history_mut(player);
+                let history = self.state.record_player(
+                    player,
+                    if combat {
+                        PlayerHistoryFact::CombatDamageTaken
+                    } else {
+                        PlayerHistoryFact::NoncombatDamageTaken
+                    },
+                );
                 if combat {
                     history.combat_damage_taken += amount as u32;
                 } else {

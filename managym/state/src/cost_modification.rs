@@ -14,7 +14,7 @@ use crate::{
     zone::ZoneType,
 };
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct CostModification {
     pub subject: CostSubject,
     #[serde(skip_serializing_if = "Actor::is_you")]
@@ -179,7 +179,7 @@ impl From<CostModification> for StaticAbility {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum CostSubject {
     /// The spell or activated ability with this text.
     This,
@@ -200,7 +200,7 @@ pub enum CostSubject {
 }
 
 /// A keyword activated ability that cost effects name.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum ActivatedKind {
     /// Equip (CR 702.6a).
     Equip,
@@ -244,7 +244,7 @@ impl CostSubject {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum CastOrigin {
     Any,
     OutsideHand,
@@ -254,7 +254,7 @@ pub enum CastOrigin {
 // Cost modifications live in shared statics or ability lists. Keep the
 // predicate inline so constructing a targeted modifier needs no extra box.
 #[allow(clippy::large_enum_variant)]
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum CostTarget {
     /// The permanent granting this modifier.
     This,
@@ -270,7 +270,7 @@ pub enum CostTarget {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum ManaAmount {
     Generic(EffectValue),
     Mana(ManaCost),
@@ -294,7 +294,7 @@ impl From<ManaCost> for ManaAmount {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum CostChange {
     Increase(ManaAmount),
     Reduce {

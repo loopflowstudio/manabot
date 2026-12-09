@@ -4021,7 +4021,7 @@ impl Game {
         if let Some(PendingChoice::Pay { player, payment }) = &self.pending_choice {
             self.reserve_announced_payment(*player, payment, &mut model);
         }
-        self.reserve_mana_callers(&mut model);
+        self.reserve_mana_callers(player, &mut model);
         self.mark_help_taps(&mut model, help);
         if !choosing_sacrifice
             && model
@@ -4046,7 +4046,22 @@ impl Game {
         }
     }
 
-    fn reserve_mana_callers(&self, model: &mut PaymentModel) {
+    /// Whether `player`'s pending payment has left CR 601.2g for CR 601.2h,
+    /// announced or made during resolution (CR 608.2g).
+    pub(crate) fn mana_abilities_closed(&self, player: PlayerId) -> bool {
+        let announced = self.paying().is_some_and(|(payer, payment, _)| {
+            payer == player && !payment.stage.mana_abilities_open()
+        });
+        let resolving = self.state.suspended_decision.as_ref().is_some_and(|s| {
+            s.decisions().any(|decision| {
+                matches!(decision, Decision::Payment(progress)
+                    if progress.player == player && !progress.mana_abilities_open())
+            })
+        });
+        announced || resolving
+    }
+
+    fn reserve_mana_callers(&self, player: PlayerId, model: &mut PaymentModel) {
         if let Some(suspended) = &self.state.suspended_decision {
             for decision in suspended.decisions().rev() {
                 match decision {
@@ -4056,6 +4071,15 @@ impl Game {
                         if let SpendCompletion::Announced(payment) = completion.as_ref() {
                             self.reserve_announced_payment(*player, payment, model);
                         }
+                    }
+                    Decision::Payment(progress)
+                        if progress.player == player && !progress.mana_abilities_open() =>
+                    {
+                        model.close_mana_abilities(
+                            self,
+                            self.with_layer_board(|board| board.arithmetic),
+                            false,
+                        );
                     }
                     Decision::ManaUpfront {
                         permanent,
@@ -4418,7 +4442,7 @@ impl Game {
                         life: life_cost > 0
                             || LifePayment::available(
                                 &ability.mana_cost,
-                                board.play_rules[player.0].pay_life_for_mana,
+                                self.life_payment_colors_on(&board, player),
                             )
                             || !is_payment_inert_mana_suffix(suffix),
                         sacrifices: source_departure.is_some() || ability.sacrifice().is_some(),
@@ -4601,7 +4625,25 @@ impl Game {
     }
 
     pub(super) fn life_payment_colors(&self, player: PlayerId) -> u8 {
-        self.with_layer_board(|board| board.play_rules[player.0].pay_life_for_mana)
+        self.life_payment_colors_on(&self.layer_board(), player)
+    }
+
+    /// Colors whose pips `player` may pay two life for, from every
+    /// functioning rule and effect.
+    pub(super) fn life_payment_colors_on(&self, board: &LayerBoard, player: PlayerId) -> u8 {
+        use crate::state::effect::Modification;
+        let color = |modification: &Modification| match modification {
+            Modification::PayLifeForMana(color) => color.bit(),
+            _ => 0,
+        };
+        let from_rules = board.player_modifications[player.0]
+            .iter()
+            .filter(|rule| rule.applies(self))
+            .fold(0, |colors, rule| colors | color(&rule.modification));
+        self.player_effects(player)
+            .fold(from_rules, |colors, effect| {
+                colors | color(&effect.modification)
+            })
     }
 
     pub(crate) fn offers_life_for_mana(&self, player: PlayerId, cost: &ManaCost) -> bool {
@@ -4738,8 +4780,7 @@ impl Game {
                 Decision::Payment(progress) if !progress.can_decline() => {
                     if let Some(CostComponent::Mana { cost, help }) = progress.owed.first() {
                         if coupled {
-                            let permissions =
-                                CostPermissionContext::for_receipt(*help, cost, &progress.receipt);
+                            let permissions = progress.mana_permissions(*help, cost);
                             result.extend(self.cost_obligations(
                                 player,
                                 cost,
@@ -5092,15 +5133,16 @@ impl Game {
                 SourcePolicy::All,
             )
             .ok_or_else(|| AgentError("committed cost has no payment witness".into()))?;
-        let waterbending = self
-            .paying()
-            .is_some_and(|(_, payment, _)| payment.waterbends())
-            && self.state.suspended_decision.is_none()
-            || matches!(
-                self.state.suspended_decision.as_ref().map(|s| &s.decision),
-                Some(Decision::Payment(progress)) if progress.waterbends()
-            );
-        let next = if waterbending {
+        let waterbends = match &self.state.suspended_decision {
+            Some(suspended) => matches!(
+                &suspended.decision,
+                Decision::Payment(progress) if progress.waterbends()
+            ),
+            None => self
+                .paying()
+                .is_some_and(|(_, payment, _)| payment.waterbends()),
+        };
+        let next = if waterbends {
             // Mana abilities are activated before a tap pays (CR 601.2g-h),
             // wherever the witness names them.
             path.iter()
@@ -5393,7 +5435,7 @@ impl Game {
         if let Some(CostComponent::Mana { cost, help }) = payment.current() {
             if self.can_pay_remaining_tail(payment, frame) {
                 let player = payment.player;
-                let permissions = CostPermissionContext::for_receipt(*help, cost, &payment.receipt);
+                let permissions = payment.mana_permissions(*help, cost);
                 if let Some(choice) = self
                     .resolution_life_payments(
                         payment,
@@ -5442,7 +5484,7 @@ impl Game {
                 let mut obligations = self.cost_obligations(
                     player,
                     cost,
-                    CostPermissionContext::for_receipt(help, cost, &payment.receipt),
+                    payment.mana_permissions(help, cost),
                     payment.tail_life_cost(),
                     model.coupled.is_some(),
                 );

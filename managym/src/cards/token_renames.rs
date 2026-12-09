@@ -89,6 +89,8 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/Modification::MultiplyTokens", None),
     (Variant, "Modification::EntersWithCounters", None),
     (Structure, "/Modification::EntersWithCounters", None),
+    (Variant, "LeaveStack::AdventureExile", None),
+    (Structure, "/LeaveStack::AdventureExile", None),
     (Variant, "ReplacementEffect::PreventCombatDamage", None),
     (Structure, "/ReplacementEffect::PreventCombatDamage", None),
     // PlayerHas keeps the former controller rule, and also carries other seats.
@@ -146,6 +148,38 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "ProhibitedAction::CastOrActivateNonmana",
         Some("Modification::CantCastOrActivateNonmana"),
     ),
+    (
+        Variant,
+        "StaticAbility::FirstCoinFlipWins",
+        Some("Modification::FirstCoinFlipWins"),
+    ),
+    (
+        Variant,
+        "StaticAbility::ReuseExhaustOnceEachTurn",
+        Some("Modification::ReuseExhaustOnceEachTurn"),
+    ),
+    (
+        Variant,
+        "StaticAbility::ExtraPowerUpActivation",
+        Some("Modification::ExtraPowerUpActivation"),
+    ),
+    (
+        Variant,
+        "StaticAbility::OpponentsRevealHands",
+        Some("Modification::SeesOpponentsHands"),
+    ),
+    (
+        Variant,
+        "StaticAbility::PayLifeForMana",
+        Some("Modification::PayLifeForMana"),
+    ),
+    (Structure, "/StaticAbility::PayLifeForMana", None),
+    (
+        Variant,
+        "StaticAbility::SpendAnyManaToCast",
+        Some("Modification::SpendAnyManaToCast"),
+    ),
+    (Structure, "/StaticAbility::SpendAnyManaToCast", None),
     (Variant, "StaticAbility::AdditionalLandPlayEachPlayer", None),
     (Variant, "StaticAbility::CantCast", None),
     (Structure, "/StaticAbility::CantCast", None),

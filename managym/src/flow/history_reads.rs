@@ -1,19 +1,20 @@
 //! Turn history and spell payment facts that can affect rules in this match.
 
-use std::sync::LazyLock;
-
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use std::{any::Any, sync::LazyLock};
 
 use crate::{
-    cards::content_pack::default_content_pack,
+    cards::content_pack::{default_content_pack, SpentManaRead},
     flow::{statics::Characteristics, turn::TurnState},
     state::{
-        ability::{HistoryTurn, TurnCount},
+        ability::{
+            AttackSize, Condition, EffectValue, HistoryTurn, KeywordAction, TriggerCondition,
+            TurnCount, TurnOccurrence,
+        },
         card::{CardDefId, Keyword},
         game_object::ObjectId,
-        permanent::PermanentHistoryFlag,
+        permanent::{CounterKind, PermanentHistoryFlag},
         predicate::{CardPredicate, GraveyardArrival},
+        walk::{Visitor, Walk},
     },
 };
 
@@ -72,7 +73,7 @@ impl PlayerHistoryFact {
         }
     }
 
-    const fn bit(self, turn: HistoryTurn) -> HistoryReads {
+    pub(crate) const fn bit(self, turn: HistoryTurn) -> HistoryReads {
         HistoryReads::from_bit((Self::offset(turn) + self as u32) as usize)
     }
 
@@ -92,45 +93,46 @@ impl PlayerHistoryFact {
         self.bit(turn)
     }
 
-    fn count_reads(count: &Value, turn: HistoryTurn) -> HistoryReads {
-        (match TurnCount::deserialize(count) {
-            Ok(TurnCount::PermanentsSacrificed) => Self::PermanentsSacrificed,
-            Ok(TurnCount::CardsDrawn) => Self::CardsDrawn,
-            Ok(TurnCount::LifeLost) => Self::LifeLost,
-            Ok(TurnCount::LifeGained) => Self::LifeGained,
-            Ok(TurnCount::CreaturesDied) => Self::CreaturesDied,
-            Ok(TurnCount::LoyaltyActivations) => Self::LoyaltyActivations,
-            Ok(TurnCount::CardsDiscarded) => Self::CardsDiscarded,
-            Ok(TurnCount::CardsFromLibraryToGraveyard) => Self::CardsFromLibraryToGraveyard,
-            Ok(TurnCount::NoncombatDamageTaken) => Self::NoncombatDamageTaken,
-            Ok(TurnCount::PlusOneCountersPutOnCreatures) => Self::PlusOneCountersPutOnCreatures,
-            Ok(TurnCount::CombatDamageTaken) => Self::CombatDamageTaken,
-            Ok(TurnCount::EquipActivations) => Self::EquipActivations,
-            Ok(TurnCount::SpellsCast) => Self::SpellsCast,
-            Ok(TurnCount::PlaysOutsideHand) => Self::PlaysOutsideHand,
-            Ok(TurnCount::DamageTaken) => {
+    /// Facts a `TurnHistory` value of `count` reads on `turn`.
+    pub(crate) fn count_reads(count: TurnCount, turn: HistoryTurn) -> HistoryReads {
+        (match count {
+            TurnCount::PermanentsSacrificed => Self::PermanentsSacrificed,
+            TurnCount::CardsDrawn => Self::CardsDrawn,
+            TurnCount::LifeLost => Self::LifeLost,
+            TurnCount::LifeGained => Self::LifeGained,
+            TurnCount::CreaturesDied => Self::CreaturesDied,
+            TurnCount::LoyaltyActivations => Self::LoyaltyActivations,
+            TurnCount::CardsDiscarded => Self::CardsDiscarded,
+            TurnCount::CardsFromLibraryToGraveyard => Self::CardsFromLibraryToGraveyard,
+            TurnCount::NoncombatDamageTaken => Self::NoncombatDamageTaken,
+            TurnCount::PlusOneCountersPutOnCreatures => Self::PlusOneCountersPutOnCreatures,
+            TurnCount::CombatDamageTaken => Self::CombatDamageTaken,
+            TurnCount::EquipActivations => Self::EquipActivations,
+            TurnCount::SpellsCast => Self::SpellsCast,
+            TurnCount::PlaysOutsideHand => Self::PlaysOutsideHand,
+            TurnCount::DamageTaken => {
                 return Self::CombatDamageTaken
                     .bit(turn)
                     .union(Self::NoncombatDamageTaken.bit(turn))
             }
-            Err(_) => return HistoryReads::EMPTY,
         })
         .bit(turn)
     }
 
-    fn performed_reads(actions: &Value) -> HistoryReads {
+    fn performed_reads(actions: &[KeywordAction]) -> HistoryReads {
         actions
-            .as_array()
-            .into_iter()
-            .flatten()
+            .iter()
             .filter_map(|action| {
-                Some(match action.as_str()? {
-                    "Scry" => Self::Scried,
-                    "Surveil" => Self::Surveilled,
-                    "Search" => Self::SearchedLibrary,
-                    "Proliferate" => Self::Proliferated,
-                    "Discard" => Self::CardsDiscarded,
-                    "Waterbend" | "Earthbend" | "Firebend" | "Airbend" => Self::Bent,
+                Some(match action {
+                    KeywordAction::Scry => Self::Scried,
+                    KeywordAction::Surveil => Self::Surveilled,
+                    KeywordAction::Search => Self::SearchedLibrary,
+                    KeywordAction::Proliferate => Self::Proliferated,
+                    KeywordAction::Discard => Self::CardsDiscarded,
+                    KeywordAction::Waterbend
+                    | KeywordAction::Earthbend
+                    | KeywordAction::Firebend
+                    | KeywordAction::Airbend => Self::Bent,
                     _ => return None,
                 })
             })
@@ -139,6 +141,46 @@ impl PlayerHistoryFact {
             })
     }
 }
+
+/// One committed turn-history write: the bit it changed in the `HistoryReads`
+/// space, or every bit for an untyped write or a turn rollover.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(transparent)]
+pub(crate) struct HistoryWrite(u8);
+
+impl HistoryWrite {
+    pub(crate) const ALL: Self = Self(u8::MAX);
+
+    /// The write of a single object fact such as `HistoryReads::ENTRY`.
+    pub(crate) const fn object(fact: HistoryReads) -> Self {
+        let mut word = 0;
+        while word < WORDS {
+            if fact.0[word] != 0 {
+                assert!(
+                    fact.0[word].is_power_of_two() && word == 0,
+                    "one object fact"
+                );
+                return Self(fact.0[word].trailing_zeros() as u8);
+            }
+            word += 1;
+        }
+        panic!("empty history fact")
+    }
+
+    pub(crate) const fn player(fact: PlayerHistoryFact, turn: HistoryTurn) -> Self {
+        Self((PlayerHistoryFact::offset(turn) + fact as u32) as u8)
+    }
+
+    pub(crate) fn reads(self) -> HistoryReads {
+        if self == Self::ALL {
+            HistoryReads::ALL
+        } else {
+            HistoryReads::from_bit(usize::from(self.0))
+        }
+    }
+}
+
+const _: () = assert!(BIT_COUNT < u8::MAX as usize);
 
 const BIT_COUNT: usize = HistoryReads::OBJECT_COUNT + 2 * PlayerHistoryFact::ALL.len();
 const WORDS: usize = if BIT_COUNT.div_ceil(64) > 3 {
@@ -188,7 +230,7 @@ object_history_bits! {
 
 impl HistoryReads {
     pub(crate) const EMPTY: Self = Self([0; WORDS]);
-    pub(super) const ALL: Self = Self([u64::MAX; WORDS]);
+    pub(crate) const ALL: Self = Self([u64::MAX; WORDS]);
     const SOURCE_FACTS: Self = Self::SOURCE_COMBAT_DAMAGE.union(Self::SOURCE_COUNTERS_PUT);
 
     const fn from_bit(bit: usize) -> Self {
@@ -213,6 +255,16 @@ impl HistoryReads {
             word += 1;
         }
         self
+    }
+
+    /// Facts a committed life change writes (CR 119).
+    pub(super) const LIFE_CHANGE: Self = PlayerHistoryFact::LifeLost
+        .bit(HistoryTurn::ThisTurn)
+        .union(PlayerHistoryFact::LifeGained.bit(HistoryTurn::ThisTurn))
+        .union(PlayerHistoryFact::LifeGains.bit(HistoryTurn::ThisTurn));
+
+    pub(crate) fn is_empty(self) -> bool {
+        self == Self::EMPTY
     }
 
     /// Whether any fact in `facts` is read.
@@ -278,17 +330,17 @@ impl HistoryReads {
         READS.get(id.0 as usize).copied().unwrap_or(Self::ALL)
     }
 
-    pub(super) fn program(program: &impl Serialize) -> Self {
+    pub(super) fn program(program: &impl Walk) -> Self {
         Self::scan(program, |_, _| {})
     }
 
-    fn scan(program: &impl Serialize, mut dependency: impl FnMut(&str, &str)) -> Self {
-        let Ok(value) = serde_json::to_value(program) else {
-            return Self::ALL;
+    fn scan(program: &impl Walk, dependency: impl FnMut(&str, &str)) -> Self {
+        let mut reader = Reader {
+            reads: Self::EMPTY,
+            dependency,
         };
-        let mut reads = Self::default();
-        reads.walk(&value, &mut dependency);
-        reads
+        program.walk(&mut reader);
+        reader.reads
     }
 
     pub(super) fn source_abilities(view: &Characteristics, possible: Self) -> Self {
@@ -318,136 +370,185 @@ impl HistoryReads {
         }
         self
     }
+}
 
-    /// Walk the rules tree also used by the content digest. This visits
-    /// predicates under costs, selectors, grants, replacements, inset spells
-    /// and nested programs without maintaining a second tree traversal.
-    fn walk(&mut self, value: &Value, dependency: &mut impl FnMut(&str, &str)) {
-        static ANY_PREDICATE: LazyLock<Value> =
-            LazyLock::new(|| serde_json::to_value(CardPredicate::default()).unwrap());
-        static LAND_PREDICATE: LazyLock<Value> =
-            LazyLock::new(|| serde_json::to_value(CardPredicate::land()).unwrap());
+/// How a definition's rules read the mana spent to cast: by color or amount.
+pub(crate) fn spent_mana_read(program: &impl Walk) -> Option<SpentManaRead> {
+    #[derive(Default)]
+    struct Spent {
+        colors: bool,
+        amount: bool,
+    }
+    impl Visitor for Spent {
+        fn field(&mut self, owner: &'static str, field: &'static str, value: &dyn Any) {
+            self.colors |= owner.ends_with("::ManaSpentToCast")
+                && field == "color"
+                && value
+                    .downcast_ref::<Option<crate::state::mana::Color>>()
+                    .is_some_and(Option::is_some);
+        }
+        fn variant(&mut self, _ty: &'static str, name: &'static str) {
+            match name {
+                "ColorsSpentToCast" | "ColorsSpent" => self.colors = true,
+                "ManaSpentToCast" => self.amount = true,
+                _ => {}
+            }
+        }
+    }
+    let mut spent = Spent::default();
+    program.walk(&mut spent);
+    if spent.colors {
+        Some(SpentManaRead::Colors)
+    } else if spent.amount {
+        Some(SpentManaRead::Amount)
+    } else {
+        None
+    }
+}
 
+/// Reads the facts a program's nodes ask about. Each handler downcasts one
+/// AST node type or names one variant or field; everything else is ignored.
+struct Reader<F> {
+    reads: HistoryReads,
+    dependency: F,
+}
+
+impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
+    fn node(&mut self, node: &dyn Any) {
+        use HistoryTurn::ThisTurn;
+        use PlayerHistoryFact as Player;
+
+        let reads = if let Some(trigger) = node.downcast_ref::<TriggerCondition>() {
+            match trigger {
+                TriggerCondition::BecomesTapped {
+                    first_this_turn: true,
+                    ..
+                } => HistoryReads::FIRST_TAP,
+                TriggerCondition::Attacks {
+                    nth: Some(_),
+                    attackers,
+                    ..
+                } => {
+                    if matches!(attackers, AttackSize::TotalPowerAtLeast(_)) {
+                        HistoryReads::ATTACKS.union(Player::MaxAttackBatchPower.bit(ThisTurn))
+                    } else {
+                        HistoryReads::ATTACKS
+                    }
+                }
+                TriggerCondition::Draws { nth: Some(_), .. } => Player::CardsDrawn.bit(ThisTurn),
+                TriggerCondition::Casts { nth: Some(_), .. } => Player::SpellsCast.bit(ThisTurn),
+                TriggerCondition::GainsLife { nth: Some(_), .. } => Player::LifeGains.bit(ThisTurn),
+                _ => return,
+            }
+        } else if let Some(value) = node.downcast_ref::<EffectValue>() {
+            match value {
+                EffectValue::TurnHistory { count, turn, .. } => Player::count_reads(*count, *turn),
+                _ => return,
+            }
+        } else if let Some(condition) = node.downcast_ref::<Condition>() {
+            match condition {
+                Condition::PermanentLeftThisTurn { nonland, .. } => if *nonland {
+                    Player::NonlandPermanentsLeft
+                } else {
+                    Player::PermanentsLeft
+                }
+                .bit(ThisTurn),
+                Condition::PerformedThisTurn { any_of, .. } => Player::performed_reads(any_of),
+                Condition::FirstOfTurn(TurnOccurrence::CombatPhase) => {
+                    Player::CombatPhases.bit(ThisTurn)
+                }
+                Condition::FirstOfTurn(TurnOccurrence::EndStep) => Player::EndSteps.bit(ThisTurn),
+                Condition::AttackedThisTurn(predicate) => {
+                    if *predicate == CardPredicate::default() {
+                        Player::Attacked.bit(ThisTurn)
+                    } else {
+                        HistoryReads::ATTACKS
+                    }
+                }
+                Condition::PermanentEnteredThisTurn(predicate) => {
+                    if *predicate == CardPredicate::land() {
+                        Player::LandEntered.bit(ThisTurn)
+                    } else {
+                        HistoryReads::ENTERED_PERMANENTS
+                    }
+                }
+                _ => return,
+            }
+        } else {
+            return;
+        };
+        self.reads.include(reads);
+    }
+
+    fn field(&mut self, _owner: &'static str, field: &'static str, value: &dyn Any) {
+        let set = value.downcast_ref::<bool>() == Some(&true);
+        let reads = match field {
+            "dealt_damage_this_turn" if set => HistoryReads::DAMAGE_TAKEN,
+            "has_dealt_damage_this_turn" if set => HistoryReads::DAMAGE_DEALT,
+            "counter_put_by_you_this_turn"
+                if value
+                    .downcast_ref::<Option<CounterKind>>()
+                    .is_some_and(Option::is_some) =>
+            {
+                HistoryReads::COUNTERS_PUT
+            }
+            "crewed_source_this_turn" | "attacked_this_turn" if set => {
+                if field == "attacked_this_turn" {
+                    HistoryReads::ATTACKS
+                } else {
+                    HistoryReads::CREWED
+                }
+            }
+            "entered_this_turn" if set => HistoryReads::ENTRY,
+            "from_battlefield_this_turn" | "put_into_graveyard_this_turn" if set => {
+                HistoryReads::GRAVEYARD_ARRIVAL
+            }
+            "discarded_this_turn" if set => HistoryReads::DISCARDED,
+            "token_name" | "emblem_key" | "back_face" | "result" => {
+                let name = value
+                    .downcast_ref::<String>()
+                    .or_else(|| value.downcast_ref::<Option<String>>()?.as_ref());
+                if let Some(name) = name {
+                    (self.dependency)(field, name);
+                }
+                return;
+            }
+            _ => return,
+        };
+        self.reads.include(reads);
+    }
+
+    fn variant(&mut self, _ty: &'static str, name: &'static str) {
         use HistoryTurn::{LastTurn, ThisTurn};
         use PlayerHistoryFact as Player;
 
-        match value {
-            Value::Object(fields) => {
-                for (field, value) in fields {
-                    self.include(match (field.as_str(), value) {
-                        ("BecomesTapped", body) if body["first_this_turn"] == true => {
-                            Self::FIRST_TAP
-                        }
-                        ("Attacks", body) if !body["nth"].is_null() => {
-                            if body["attackers"].get("TotalPowerAtLeast").is_some() {
-                                Self::ATTACKS.union(Player::MaxAttackBatchPower.bit(ThisTurn))
-                            } else {
-                                Self::ATTACKS
-                            }
-                        }
-                        ("TurnHistory", body) => {
-                            let turn = if body["turn"] == "LastTurn" {
-                                LastTurn
-                            } else {
-                                ThisTurn
-                            };
-                            Player::count_reads(&body["count"], turn)
-                        }
-                        ("Draws", body) if !body["nth"].is_null() => {
-                            Player::CardsDrawn.bit(ThisTurn)
-                        }
-                        ("Casts", body) if !body["nth"].is_null() => {
-                            Player::SpellsCast.bit(ThisTurn)
-                        }
-                        ("GainsLife", body) if !body["nth"].is_null() => {
-                            Player::LifeGains.bit(ThisTurn)
-                        }
-                        ("Expend", _) => Player::ManaSpentCasting.bit(ThisTurn),
-                        ("ManaSpentToCast", _) => Self::MANA_SPENT,
-                        ("CastThisTurn", _) => Player::SpellsCast.bit(ThisTurn),
-                        ("WarpedThisTurn", _) => Player::Warped.bit(ThisTurn),
-                        ("PermanentLeftThisTurn", body) => if body["nonland"] == true {
-                            Player::NonlandPermanentsLeft
-                        } else {
-                            Player::PermanentsLeft
-                        }
-                        .bit(ThisTurn),
-                        ("PerformedThisTurn", body) => Player::performed_reads(&body["any_of"]),
-                        ("FirstOfTurn", Value::String(occurrence)) => match occurrence.as_str() {
-                            "CombatPhase" => Player::CombatPhases.bit(ThisTurn),
-                            "EndStep" => Player::EndSteps.bit(ThisTurn),
-                            _ => Self::EMPTY,
-                        },
-                        ("SetDayNight", _) => Player::SpellsCast.bit(LastTurn),
-                        ("dealt_damage_this_turn", Value::Bool(true)) => Self::DAMAGE_TAKEN,
-                        ("has_dealt_damage_this_turn", Value::Bool(true)) => Self::DAMAGE_DEALT,
-                        ("counter_put_by_you_this_turn", value) if !value.is_null() => {
-                            Self::COUNTERS_PUT
-                        }
-                        ("crewed_source_this_turn", Value::Bool(true)) => Self::CREWED,
-                        ("attacked_this_turn", Value::Bool(true)) => Self::ATTACKS,
-                        ("AttackedThisCombat", _) => Self::ATTACKS,
-                        ("AttackedThisTurn", predicate) => {
-                            if *predicate == *ANY_PREDICATE {
-                                Player::Attacked.bit(ThisTurn)
-                            } else {
-                                Self::ATTACKS
-                            }
-                        }
-                        ("entered_this_turn", Value::Bool(true)) => Self::ENTRY,
-                        ("PermanentsEnteredThisTurnAtLeast" | "PermanentsEnteredThisTurn", _) => {
-                            Self::ENTERED_PERMANENTS
-                        }
-                        ("PermanentEnteredThisTurn", predicate) => {
-                            if *predicate == *LAND_PREDICATE {
-                                Player::LandEntered.bit(ThisTurn)
-                            } else {
-                                Self::ENTERED_PERMANENTS
-                            }
-                        }
-                        (
-                            "from_battlefield_this_turn" | "put_into_graveyard_this_turn",
-                            Value::Bool(true),
-                        ) => Self::GRAVEYARD_ARRIVAL,
-                        ("discarded_this_turn", Value::Bool(true)) => Self::DISCARDED,
-                        ("DealtCombatDamageBy", _) => Self::COMBAT_HITS,
-                        ("CrewedByThis", _) => Self::CREWED,
-                        ("PutCounterOnSourceThisTurn", _) => Self::SOURCE_COUNTERS_PUT,
-                        (
-                            "token_name" | "emblem_key" | "back_face" | "result",
-                            Value::String(name),
-                        ) => {
-                            dependency(field, name);
-                            Self::EMPTY
-                        }
-                        _ => Self::EMPTY,
-                    });
-                    self.walk(value, dependency);
-                }
+        const DAYBOUND: &str = Keyword::Daybound.name();
+        const NIGHTBOUND: &str = Keyword::Nightbound.name();
+        let reads = match name {
+            "Expend" => Player::ManaSpentCasting.bit(ThisTurn),
+            "ManaSpentToCast" => HistoryReads::MANA_SPENT,
+            "CastThisTurn" => Player::SpellsCast.bit(ThisTurn),
+            "WarpedThisTurn" => Player::Warped.bit(ThisTurn),
+            "SetDayNight" => Player::SpellsCast.bit(LastTurn),
+            "AttackedThisCombat" => HistoryReads::ATTACKS,
+            "PermanentsEnteredThisTurnAtLeast" | "PermanentsEnteredThisTurn" => {
+                HistoryReads::ENTERED_PERMANENTS
             }
-            Value::Array(items) => {
-                for item in items {
-                    self.walk(item, dependency);
-                }
-            }
-            Value::String(variant) => {
-                const DAYBOUND: &str = Keyword::Daybound.name();
-                const NIGHTBOUND: &str = Keyword::Nightbound.name();
-                self.include(match variant.as_str() {
-                    "CreatureDamagedByThis" => Self::DAMAGE_PAIRS,
-                    "DamagedBySourceInCombat" => Self::COMBAT_HITS,
-                    "CreaturesAttackedThisTurn" => Self::ATTACKS,
-                    "SourceDealtCombatDamage" => Self::SOURCE_COMBAT_DAMAGE,
-                    "ManaSpent" | "ColorsSpent" | "ColorsSpentToCast" => Self::MANA_SPENT,
-                    "BentAllFourThisTurn" => Player::Bent.bit(ThisTurn),
-                    "FirstCoinFlipWins" => Player::FlippedCoin.bit(ThisTurn),
-                    "ReuseExhaustOnceEachTurn" => Player::ExhaustActivations.bit(ThisTurn),
-                    DAYBOUND | NIGHTBOUND => Player::SpellsCast.bit(LastTurn),
-                    _ => Self::EMPTY,
-                });
-            }
-            _ => {}
-        }
+            "DealtCombatDamageBy" => HistoryReads::COMBAT_HITS,
+            "CrewedByThis" => HistoryReads::CREWED,
+            "PutCounterOnSourceThisTurn" => HistoryReads::SOURCE_COUNTERS_PUT,
+            "CreatureDamagedByThis" => HistoryReads::DAMAGE_PAIRS,
+            "DamagedBySourceInCombat" => HistoryReads::COMBAT_HITS,
+            "CreaturesAttackedThisTurn" => HistoryReads::ATTACKS,
+            "SourceDealtCombatDamage" => HistoryReads::SOURCE_COMBAT_DAMAGE,
+            "ManaSpent" | "ColorsSpent" | "ColorsSpentToCast" => HistoryReads::MANA_SPENT,
+            "BentAllFourThisTurn" => Player::Bent.bit(ThisTurn),
+            "FirstCoinFlipWins" => Player::FlippedCoin.bit(ThisTurn),
+            "ReuseExhaustOnceEachTurn" => Player::ExhaustActivations.bit(ThisTurn),
+            DAYBOUND | NIGHTBOUND => Player::SpellsCast.bit(LastTurn),
+            _ => return,
+        };
+        self.reads.include(reads);
     }
 }
 
@@ -487,7 +588,6 @@ fn catalog_reads() -> Vec<HistoryReads> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::ability::Condition;
 
     #[test]
     fn catalog_history_readers() {
@@ -615,6 +715,70 @@ mod tests {
         }
         let forest = pack.definition_id("Forest").unwrap();
         assert_eq!(HistoryReads::definition(forest), HistoryReads::default());
+    }
+
+    /// Every key `Serialize` writes for a catalog row must be a field or
+    /// variant the walk visited, so a type with a hand-written `Serialize`
+    /// that forgets its `Walk` mirror fails here instead of hiding reads.
+    #[test]
+    fn walk_visits_what_serialize_names() {
+        use std::collections::BTreeSet;
+
+        #[derive(Default)]
+        struct Names(BTreeSet<&'static str>);
+        impl Visitor for Names {
+            fn field(&mut self, _: &'static str, field: &'static str, _: &dyn Any) {
+                self.0.insert(field);
+            }
+            fn variant(&mut self, _: &'static str, name: &'static str) {
+                self.0.insert(name);
+            }
+        }
+        fn keys<'a>(value: &'a serde_json::Value, out: &mut BTreeSet<&'a str>) {
+            match value {
+                serde_json::Value::Object(fields) => {
+                    for (key, value) in fields {
+                        out.insert(key);
+                        keys(value, out);
+                    }
+                }
+                serde_json::Value::Array(items) => items.iter().for_each(|v| keys(v, out)),
+                _ => {}
+            }
+        }
+
+        // Keys a serializer renames or derives: `Exact` object ids,
+        // `TriggerRuleBody`'s `effects` for its `program`, and the row wire
+        // shape's inset-spell and kind keys (their payloads are walked).
+        const SERIALIZE_ONLY: &[&str] = &[
+            "entity",
+            "incarnation",
+            "effects",
+            "adventure",
+            "omen",
+            "prepared",
+            "cleave",
+            "is_token",
+            "is_emblem",
+        ];
+        let pack = default_content_pack();
+        let mut missing = std::collections::BTreeMap::new();
+        for definition in pack.definitions() {
+            let mut walked = Names::default();
+            definition.walk(&mut walked);
+            let value = serde_json::to_value(definition).unwrap();
+            let mut written = BTreeSet::new();
+            keys(&value, &mut written);
+            for key in written {
+                if !walked.0.contains(key) && !SERIALIZE_ONLY.contains(&key) {
+                    missing.entry(key.to_string()).or_insert(definition.key);
+                }
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "Serialize names not walked: {missing:#?}"
+        );
     }
 
     #[test]

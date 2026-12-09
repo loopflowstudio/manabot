@@ -1,8 +1,11 @@
 // game.rs
 // Core game structs: GameState and Game.
 
+use super::history_reads::{HistoryReads, HistoryWrite, PlayerHistoryFact};
+use crate::state::ability::HistoryTurn;
 use crate::state::card::SpellProfile;
 use crate::state::player::{ManaFloats, ManaPayment};
+use crate::state::predicate::GraveyardArrival;
 use std::{
     borrow::Borrow,
     cell::{Cell, RefCell},
@@ -825,7 +828,7 @@ impl PendingChoice {
 /// - `life`: life totals, which a static condition may read ("as long as
 ///   you have 25 or more life"); compared like `mana_pools`.
 /// - `history`: committed turn facts (`PlayerTurnHistory`, written only
-///   through `turn_history_mut`, life gained and lost and noncombat damage
+///   through `record_player`, life gained and lost and noncombat damage
 ///   taken included) and combat damage dealt by a battlefield incarnation,
 ///   checked by history-dependent layers.
 /// - `hand`: changes to hand sizes, read by effects such as Maro.
@@ -847,10 +850,14 @@ pub(crate) struct Revisions {
     pub tapped: u32,
     pub triggers: u32,
     pub life: u32,
+    pub speed: u32,
     pub counters: u32,
     pub history: u32,
     pub graveyard_and_exile: u32,
 }
+
+const HISTORY_LOG_LEN: usize = 16;
+const _: () = assert!(HISTORY_LOG_LEN.is_power_of_two());
 
 /// `GameState` with the `Revisions` its derived caches key on. State can
 /// change only through `DerefMut`, which advances every revision (a mutable
@@ -864,6 +871,9 @@ pub(crate) struct Revisions {
 pub struct TrackedState {
     state: GameState,
     revisions: Revisions,
+    /// Facts written at each of the last `HISTORY_LOG_LEN` history revisions;
+    /// revision `n` lives at slot `n % HISTORY_LOG_LEN`.
+    history_log: [HistoryWrite; HISTORY_LOG_LEN],
     /// Inputs to the last stable SBA check. A rules write clears it by default.
     pub(super) stable_sba: Option<SbaReads>,
     /// Every token and spell copy was in its ordinary zone (or had ceased).
@@ -894,6 +904,7 @@ impl TrackedState {
         Self {
             state: self.state.clone_with_events(keep_observation_events),
             revisions: self.revisions,
+            history_log: self.history_log,
             stable_sba: self.stable_sba.clone(),
             transients_checked: self.transients_checked,
             graveyard_triggers_absent: self.graveyard_triggers_absent.clone(),
@@ -910,6 +921,7 @@ impl TrackedState {
         Self {
             state,
             revisions: Revisions::default(),
+            history_log: [HistoryWrite::ALL; HISTORY_LOG_LEN],
             stable_sba: None,
             transients_checked: false,
             graveyard_triggers_absent: Cell::new(false),
@@ -926,6 +938,27 @@ impl TrackedState {
 
     pub(super) fn mark_graveyard_triggers_absent(&self) {
         self.graveyard_triggers_absent.set(true);
+    }
+
+    /// Advance the history revision, recording the fact it changed.
+    fn log_history(&mut self, write: HistoryWrite) {
+        self.revisions.history += 1;
+        self.history_log[self.revisions.history as usize % HISTORY_LOG_LEN] = write;
+    }
+
+    /// Union of the facts written after history revision `since`, or `None`
+    /// when more than `HISTORY_LOG_LEN` writes (or a revision from another
+    /// state) leave the log unable to say.
+    pub(super) fn history_writes_since(&self, since: u32) -> Option<HistoryReads> {
+        let now = self.revisions.history;
+        let count = now.wrapping_sub(since);
+        if count as usize > HISTORY_LOG_LEN {
+            return None;
+        }
+        Some((0..count).fold(HistoryReads::EMPTY, |reads, back| {
+            let slot = now.wrapping_sub(back) as usize % HISTORY_LOG_LEN;
+            reads.union(self.history_log[slot].reads())
+        }))
     }
 
     pub(crate) fn revisions(&self) -> Revisions {
@@ -1165,6 +1198,68 @@ impl TrackedState {
         }
     }
 
+    /// Queue the creatures that may answer a declaration (CR 508.1, 509.1).
+    /// Like `next_declarer`, the queue is read only by declaration offers, so
+    /// it is not a write; the first attacker batch also marks the prefix
+    /// already in combat (CR 508.4).
+    pub(crate) fn begin_declaration(&mut self, role: DeclarationKind, eligible: Vec<PermanentId>) {
+        let combat = self.state.combat.get_or_insert_default();
+        match role {
+            DeclarationKind::Attackers => {
+                combat.already_attacking = combat.attack_targets.len();
+                combat.attackers_to_declare = eligible;
+                combat.declined_attackers.clear();
+            }
+            DeclarationKind::Blockers => {
+                combat.blockers_to_declare = eligible;
+                combat.declined_blockers.clear();
+            }
+        }
+    }
+
+    /// Drop the per-declaration scratch once a declaration finishes. Ending an
+    /// attacker declaration returns the length of the prefix that was already
+    /// attacking, which the declaration consumed.
+    pub(crate) fn finish_declaration(&mut self, role: DeclarationKind) -> usize {
+        let combat = self.state.combat.get_or_insert_default();
+        let already_attacking = match role {
+            DeclarationKind::Attackers => {
+                combat.attack_tax_charged = false;
+                combat.declined_attackers.clear();
+                std::mem::take(&mut combat.already_attacking)
+            }
+            DeclarationKind::Blockers => {
+                combat.declined_blockers.clear();
+                0
+            }
+        };
+        combat.detached_declarers.clear();
+        already_attacking
+    }
+
+    /// Remember that the attack tax was paid for this declaration.
+    pub(crate) fn mark_attack_tax_charged(&mut self) {
+        if let Some(combat) = self.state.combat.as_mut() {
+            combat.attack_tax_charged = true;
+        }
+    }
+
+    /// CR 510.4: remember which combatants had first or double strike when
+    /// the first damage step began.
+    pub(crate) fn set_first_strikers(&mut self, strikers: Vec<PermanentId>) {
+        if let Some(combat) = self.state.combat.as_mut() {
+            combat.first_strikers = strikers;
+        }
+    }
+
+    /// Start the regular damage pass after a first-strike pass.
+    pub(crate) fn begin_regular_damage_step(&mut self) {
+        if let Some(combat) = self.state.combat.as_mut() {
+            combat.regular_damage_step = true;
+        }
+        self.state.turn.reset_step();
+    }
+
     /// At stable priority with an empty stack only delayed instructions can
     /// still refer to a departed form. Pending decisions never reach this point.
     pub(crate) fn release_resolved_forms(&mut self) {
@@ -1218,10 +1313,10 @@ impl TrackedState {
             .map(|player| &mut player.life)
     }
 
-    /// Speed (CR 702.179) shares the `life` read slot.
+    /// Speed (CR 702.179) feeds `speed` only.
     pub(crate) fn speed_mut(&mut self, player: PlayerId) -> &mut u8 {
         self.note_write();
-        self.revisions.life += 1;
+        self.revisions.speed += 1;
         &mut self.state.players[player.0].speed
     }
 
@@ -1237,13 +1332,17 @@ impl TrackedState {
         if new == old {
             return None;
         }
-        let history = self.turn_history_mut(player);
         if new > old {
+            let history = self.record_players(
+                player,
+                &[PlayerHistoryFact::LifeGained, PlayerHistoryFact::LifeGains],
+            );
             history.life_gained += old.abs_diff(new);
-            history.life_gains += 1;
+            super::turn::saturating_bump(&mut history.life_gains, 1);
             Some(u32::from(history.life_gains))
         } else {
-            history.life_lost += old.abs_diff(new);
+            self.record_player(player, PlayerHistoryFact::LifeLost)
+                .life_lost += old.abs_diff(new);
             None
         }
     }
@@ -1277,7 +1376,9 @@ impl TrackedState {
             self.stable_sba = None;
             self.revisions.characteristics += 1;
             self.revisions.triggers += 1;
-            self.revisions.history += 1;
+            // Rollover resets every ThisTurn fact and shifts LastTurn, so it
+            // is also the only write that changes the turn number `TurnsTaken` reads.
+            self.log_history(HistoryWrite::ALL);
         }
     }
 
@@ -1349,15 +1450,34 @@ impl TrackedState {
         }
     }
 
-    /// The one write path for this turn's `PlayerTurnHistory`, advancing
-    /// `history` only. Every reader of these facts declares `history`.
-    pub(crate) fn turn_history_mut(
+    /// Write one fact of this turn's `PlayerTurnHistory`; only boards reading
+    /// that fact are evicted.
+    pub(crate) fn record_player(
         &mut self,
         player: PlayerId,
+        fact: PlayerHistoryFact,
+    ) -> &mut super::turn::PlayerTurnHistory {
+        self.record_players(player, &[fact])
+    }
+
+    /// `record_player` for a site that writes several facts at once.
+    pub(crate) fn record_players(
+        &mut self,
+        player: PlayerId,
+        facts: &[PlayerHistoryFact],
     ) -> &mut super::turn::PlayerTurnHistory {
         self.note_turn_or_stack_write();
-        self.revisions.history += 1;
+        for &fact in facts {
+            self.log_history(HistoryWrite::player(fact, HistoryTurn::ThisTurn));
+        }
         &mut self.state.turn.history[player.0]
+    }
+
+    /// The speed trigger's once-a-turn latch; no layer reads it, so no board
+    /// is evicted.
+    pub(crate) fn mark_speed_trigger_fired(&mut self, player: PlayerId) {
+        self.note_turn_or_stack_write();
+        self.state.turn.history[player.0].speed_trigger_fired = true;
     }
 
     /// Record a completed draw and return its ordinal for draw triggers.
@@ -1366,7 +1486,7 @@ impl TrackedState {
         if player == self.state.turn.active_player {
             self.state.turn.active_drew_this_step = true;
         }
-        let history = self.turn_history_mut(player);
+        let history = self.record_player(player, PlayerHistoryFact::CardsDrawn);
         history.cards_drawn += 1;
         history.cards_drawn
     }
@@ -1374,7 +1494,8 @@ impl TrackedState {
     /// Record a battlefield entry for "entered under your control this turn".
     pub(crate) fn record_entered(&mut self, object: ObjectId, controller: PlayerId) {
         self.note_turn_or_stack_write();
-        self.revisions.history += 1;
+        self.log_history(HistoryWrite::object(HistoryReads::ENTRY));
+        self.log_history(HistoryWrite::object(HistoryReads::ENTERED_PERMANENTS));
         self.state.turn.entered_this_turn.push((object, controller));
     }
 
@@ -1382,7 +1503,7 @@ impl TrackedState {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent) {
             if permanent.damage_history.record_dealt() {
-                self.revisions.history += 1;
+                self.log_history(HistoryWrite::object(HistoryReads::DAMAGE_DEALT));
             }
         }
     }
@@ -1391,7 +1512,7 @@ impl TrackedState {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent) {
             if permanent.damage_history.record_dealt_combat() {
-                self.revisions.history += 1;
+                self.log_history(HistoryWrite::object(HistoryReads::SOURCE_COMBAT_DAMAGE));
             }
         }
     }
@@ -1403,12 +1524,220 @@ impl TrackedState {
         &mut self.state.turn.damage_pairs
     }
 
+    /// Play grants and spent-route records are read by legality and the
+    /// action space, never by layered characteristics or trigger sources.
+    pub(crate) fn cast_permissions_mut(
+        &mut self,
+    ) -> &mut crate::flow::cast_permission::CastPermissions {
+        self.note_turn_or_stack_write();
+        &mut self.state.cast_permissions
+    }
+
+    /// Links from a source to the cards it exiled. Layers read them through
+    /// `ExiledWithSource*` watches on the graveyard/exile revision and the
+    /// SBA pass through the same slot, so a write advances it.
+    pub(crate) fn exile_links_mut(&mut self) -> &mut Vec<crate::flow::trigger::ExileLink> {
+        self.note_write();
+        self.revisions.graveyard_and_exile += 1;
+        &mut self.state.exile_links
+    }
+
+    /// Library order is read by draws, scry and search, never by layered
+    /// characteristics or trigger sources.
+    pub(crate) fn shuffle_library_excluding(&mut self, player: PlayerId, excluded: &[ObjectId]) {
+        self.note_turn_or_stack_write();
+        let state = &mut self.state;
+        state
+            .zones
+            .shuffle_library_excluding(player, excluded, &mut state.rng);
+    }
+
+    /// Move `object` to `index` within its library without a rules move.
+    pub(crate) fn reposition_library(&mut self, owner: PlayerId, object: ObjectId, index: usize) {
+        self.note_turn_or_stack_write();
+        self.state
+            .zones
+            .reposition(ZoneType::Library, owner, object, index);
+    }
+
+    pub(crate) fn swap_library(&mut self, owner: PlayerId, a: usize, b: usize) {
+        self.note_turn_or_stack_write();
+        self.state.zones.swap(ZoneType::Library, owner, a, b);
+    }
+
+    pub(crate) fn shuffle_library_canonical(&mut self, owner: PlayerId, rng: &mut impl rand::Rng) {
+        self.note_turn_or_stack_write();
+        self.state
+            .zones
+            .shuffle_canonical(ZoneType::Library, owner, rng);
+    }
+
+    /// Deal `player`'s hand and library to new physical cards. A changed hand
+    /// size moves `CardsInHand` readers and the SBA pass; a pure reorder
+    /// keeps both.
+    pub(crate) fn reassign_hidden(
+        &mut self,
+        player: PlayerId,
+        hand: Vec<ObjectId>,
+        library: Vec<ObjectId>,
+    ) {
+        if self.state.zones.size(ZoneType::Hand, player) == hand.len() {
+            self.note_turn_or_stack_write();
+        } else {
+            self.note_write();
+            self.revisions.hand += 1;
+        }
+        self.state.reassign_hidden(player, hand, library);
+    }
+
+    /// Objects remembered by pending, placing, stacked and delayed triggers.
+    pub(super) fn trigger_bindings_mut(
+        &mut self,
+    ) -> impl Iterator<Item = &mut crate::state::binding::ObjectBinding> {
+        self.note_turn_or_stack_write();
+        self.state.trigger_bindings_mut()
+    }
+
+    /// CR 704.5b: a draw from an empty library, until the next SBA check.
+    /// Read only by the SBA pass.
+    pub(crate) fn set_drew_when_empty(&mut self, player: PlayerId, drew: bool) {
+        self.note_write();
+        self.state.players[player.0].drew_when_empty = drew;
+    }
+
+    /// Change a player's counters; reports whether the total moved.
+    pub(crate) fn change_player_counters(
+        &mut self,
+        player: PlayerId,
+        kind: CounterKind,
+        delta: i32,
+    ) -> bool {
+        self.note_write();
+        let changed = self.state.players[player.0].counters.change(kind, delta);
+        if changed {
+            self.revisions.counters += 1;
+        }
+        changed
+    }
+
+    /// The active player played a land this turn.
+    pub(crate) fn record_land_play(&mut self) {
+        self.note_turn_or_stack_write();
+        self.state.turn.lands_played += 1;
+    }
+
+    /// The exact source took its ability's once-each-turn option.
+    pub(crate) fn record_ability_trigger(&mut self, key: crate::state::ability::AbilityKey) {
+        self.note_turn_or_stack_write();
+        self.state.turn.ability_triggers_this_turn.increment(key);
+    }
+
+    /// Count a resolution of `key` this turn and return the new total.
+    pub(crate) fn record_ability_resolution(
+        &mut self,
+        key: crate::state::ability::AbilityKey,
+    ) -> u32 {
+        self.note_turn_or_stack_write();
+        self.state.turn.ability_resolutions_this_turn.increment(key)
+    }
+
+    /// CR 514.3a: a further cleanup step of the same turn.
+    pub(crate) fn repeat_cleanup_step(&mut self) {
+        debug_assert_eq!(
+            self.state.turn.current_step_kind(),
+            crate::flow::turn::StepKind::Cleanup
+        );
+        self.note_turn_or_stack_write();
+        self.state.turn.start_cleanup();
+    }
+
+    pub(crate) fn push_additional_combat(&mut self, combat: crate::flow::turn::AdditionalCombat) {
+        self.note_turn_or_stack_write();
+        self.state.turn.additional_combats.push(combat);
+    }
+
+    pub(crate) fn add_additional_end_step(&mut self) {
+        self.note_turn_or_stack_write();
+        self.state.turn.additional_end_steps += 1;
+    }
+
+    pub(crate) fn push_extra_turn(&mut self, turn: crate::flow::turn::ExtraTurn) {
+        self.note_turn_or_stack_write();
+        self.state.turn.extra_turns.push(turn);
+    }
+
+    pub(crate) fn push_player_control(&mut self, control: crate::flow::turn::PlayerControl) {
+        self.note_turn_or_stack_write();
+        self.state.turn.player_controls.push(control);
+    }
+
+    pub(crate) fn take_turn_beginning(&mut self) -> Option<Box<crate::flow::turn::ExtraTurn>> {
+        self.state.turn.beginning.as_ref()?;
+        self.note_turn_or_stack_write();
+        self.state.turn.beginning.take()
+    }
+
+    pub(crate) fn start_control_interval(&mut self) {
+        self.note_turn_or_stack_write();
+        self.state.turn.start_control_interval();
+    }
+
+    /// An appearance arrived in a graveyard this turn.
+    pub(crate) fn record_graveyard_arrival(&mut self, object: ObjectId, origin: GraveyardArrival) {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::object(HistoryReads::GRAVEYARD_ARRIVAL));
+        if origin == GraveyardArrival::Discarded {
+            self.log_history(HistoryWrite::object(HistoryReads::DISCARDED));
+        }
+        self.state.turn.record_graveyard_arrival(object, origin);
+    }
+
+    /// `by` put a counter of `kind` on `object` this turn.
+    pub(crate) fn record_counter_put(
+        &mut self,
+        object: ObjectId,
+        by: PlayerId,
+        kind: crate::state::permanent::CounterKind,
+    ) {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::object(HistoryReads::COUNTERS_PUT));
+        self.log_history(HistoryWrite::object(HistoryReads::SOURCE_COUNTERS_PUT));
+        self.state.turn.record_counter_put(object, by, kind);
+    }
+
+    /// `crewer` was tapped to crew `vehicle` this turn.
+    pub(crate) fn record_crew(&mut self, crewer: ObjectId, vehicle: ObjectId) {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::object(HistoryReads::CREWED));
+        self.state.turn.record_crew(crewer, vehicle);
+    }
+
+    /// `player` cast a spell this turn.
+    pub(crate) fn record_cast(&mut self, player: PlayerId, cast: super::turn::RecordedCast) {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::player(
+            PlayerHistoryFact::SpellsCast,
+            HistoryTurn::ThisTurn,
+        ));
+        self.state.turn.casts_mut().this_turn[player.0].push(cast);
+    }
+
+    /// `object` was declared as an attacker this turn and this combat.
+    pub(crate) fn record_attack(&mut self, object: ObjectId) {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::object(HistoryReads::ATTACKS));
+        self.state.turn.record_attack(object);
+        if let Some(combat) = self.state.combat.as_mut() {
+            combat.attacked.push(object);
+        }
+    }
+
     /// Record a distinct source appearance that dealt combat damage to a
     /// player.
     pub(crate) fn record_combat_hit_source(&mut self, hit: super::turn::CombatHitSource) {
         if !self.state.turn.combat_hit_sources.contains(&hit) {
             self.note_turn_or_stack_write();
-            self.revisions.history += 1;
+            self.log_history(HistoryWrite::object(HistoryReads::COMBAT_HITS));
             self.state.turn.combat_hit_sources.push(hit);
         }
     }
@@ -1422,7 +1751,7 @@ impl TrackedState {
                 permanent.deathtouch_damage = true;
             }
             if first {
-                self.revisions.history += 1;
+                self.log_history(HistoryWrite::object(HistoryReads::DAMAGE_TAKEN));
             }
         }
     }
@@ -1437,7 +1766,7 @@ impl TrackedState {
                 permanent.deathtouch_damage = true;
             }
             if first {
-                self.revisions.history += 1;
+                self.log_history(HistoryWrite::object(HistoryReads::DAMAGE_TAKEN));
             }
         }
     }
@@ -1460,7 +1789,7 @@ impl TrackedState {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             if permanent.damage_history.record_taken() {
-                self.revisions.history += 1;
+                self.log_history(HistoryWrite::object(HistoryReads::DAMAGE_TAKEN));
             }
         }
     }
@@ -1647,8 +1976,9 @@ impl DerefMut for TrackedState {
         self.revisions.tapped += 1;
         self.revisions.triggers += 1;
         self.revisions.life += 1;
+        self.revisions.speed += 1;
         self.revisions.counters += 1;
-        self.revisions.history += 1;
+        self.log_history(HistoryWrite::ALL);
         self.revisions.hand += 1;
         self.revisions.graveyard_and_exile += 1;
         self.note_write();
@@ -1810,8 +2140,9 @@ const _: () = {
     assert!(size_of::<GameState>() <= 4096);
     assert!(size_of::<TrackedState>() <= 4136);
     assert!(size_of::<Game>() <= 5248);
-    // Debug's validated write count fits in the padding after the nine revisions.
-    assert!(size_of::<DerivedCache>() <= 112);
+    // Debug's validated write count adds 4 bytes after the ten revisions.
+    let cache_limit = if cfg!(debug_assertions) { 120 } else { 112 };
+    assert!(size_of::<DerivedCache>() <= cache_limit);
     // Cloned on every stack object, event, and departure; box rare fields.
     assert!(size_of::<crate::state::ability::Effect>() <= 904);
     assert!(size_of::<super::proposed_event::ProposedEvent>() <= 248);
