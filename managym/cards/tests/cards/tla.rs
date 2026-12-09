@@ -18725,7 +18725,7 @@ fn koh_the_face_stealer_keeps_independent_resolution_counts_for_each_grant() {
     assert_eq!(counts.len(), 2);
     assert!(counts
         .iter()
-        .all(|(key, &count)| matches!(key.set, AbilitySet::Acquired(_)) && count == 2));
+        .all(|(key, count)| matches!(key.set, AbilitySet::Acquired(_)) && count == 2));
 }
 
 #[test]

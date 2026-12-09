@@ -319,6 +319,24 @@ body):
 pub fn fork(&self) -> Result<Env, AgentError> {
 ```
 
+Inside the engine, a branch is cheap because a clone shares what a branch
+cannot change. Player decks, sideboards and names, effect records, turn logs,
+the published decision and object-candidate bindings are reference-counted and
+copied only when a branch writes to them. Three named clones choose what else
+carries over:
+
+- `Game::clone` is exact: it keeps pending observation events, candidate
+  bindings, viewer history and the published decision.
+- `Game::fork_observed` starts a branch whose observations begin at the fork.
+  It drops events and candidate bindings from before it. Previews and
+  presentation cuts use it.
+- `Game::fork_unobserved` also stops recording viewer history. Rollouts, flat
+  Monte Carlo and the payment, mana-pricing and attack-completion probes use
+  it, so a hypothetical step writes no events, policy history or viewer state.
+
+`cargo run --release --features benchmark --example bench_footprint -- exact`
+in `managym/` reports allocation requests and bytes per field for one clone.
+
 Full clone is the only branching strategy. Undo journals and copy-on-write
 pages were tried, failed their preregistered thresholds and were kept out of
 production; their drivers have since been deleted

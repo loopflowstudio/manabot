@@ -99,7 +99,7 @@ impl LossCauses {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct GameState {
     pub procedure: GameProcedure,
     pub disclosure: crate::state::player::DecklistDisclosure,
@@ -156,6 +156,91 @@ pub struct GameState {
     pub trigger_enqueue_counter: u64,
     pub rng: ChaCha8Rng,
     pub id_gen: IdGenerator,
+}
+
+impl Clone for GameState {
+    fn clone(&self) -> Self {
+        self.clone_with_events(true)
+    }
+}
+
+impl GameState {
+    /// Exhaustive on purpose: a new field must choose how a fork copies it.
+    /// `observation_events` is a pre-fork viewer projection, so search forks omit it.
+    pub(crate) fn clone_with_events(&self, keep_observation_events: bool) -> Self {
+        let Self {
+            procedure,
+            disclosure,
+            cards,
+            objects,
+            permanents,
+            object_to_permanent,
+            object_lki,
+            spell_lki,
+            players,
+            zones,
+            library_order_pins,
+            library_top_exposure,
+            library_top_announcement,
+            turn,
+            priority,
+            stack_objects,
+            combat,
+            events,
+            pending_events,
+            observation_events,
+            pending_triggers,
+            trigger_placement,
+            delayed_triggers,
+            exile_links,
+            object_counters,
+            effects,
+            cast_permissions,
+            suspended_decision,
+            cast_caller,
+            trigger_enqueue_counter,
+            rng,
+            id_gen,
+        } = self;
+        Self {
+            procedure: procedure.clone(),
+            disclosure: disclosure.clone(),
+            cards: cards.clone(),
+            objects: objects.clone(),
+            permanents: permanents.clone(),
+            object_to_permanent: object_to_permanent.clone(),
+            object_lki: object_lki.clone(),
+            spell_lki: spell_lki.clone(),
+            players: players.clone(),
+            zones: zones.clone(),
+            library_order_pins: library_order_pins.clone(),
+            library_top_exposure: library_top_exposure.clone(),
+            library_top_announcement: library_top_announcement.clone(),
+            turn: turn.clone(),
+            priority: priority.clone(),
+            stack_objects: stack_objects.clone(),
+            combat: combat.clone(),
+            events: events.clone(),
+            pending_events: pending_events.clone(),
+            observation_events: if keep_observation_events {
+                observation_events.clone()
+            } else {
+                Vec::new()
+            },
+            pending_triggers: pending_triggers.clone(),
+            trigger_placement: trigger_placement.clone(),
+            delayed_triggers: delayed_triggers.clone(),
+            exile_links: exile_links.clone(),
+            object_counters: object_counters.clone(),
+            effects: effects.clone(),
+            cast_permissions: cast_permissions.clone(),
+            suspended_decision: suspended_decision.clone(),
+            cast_caller: cast_caller.clone(),
+            trigger_enqueue_counter: trigger_enqueue_counter.clone(),
+            rng: rng.clone(),
+            id_gen: id_gen.clone(),
+        }
+    }
 }
 
 impl GameState {
@@ -776,7 +861,6 @@ pub(crate) struct Revisions {
 /// accessors that may leave some revision behind. Derived reads revalidate the
 /// cached board and trigger index only when `writes` has moved since they
 /// last did.
-#[derive(Clone)]
 pub struct TrackedState {
     state: GameState,
     revisions: Revisions,
@@ -793,6 +877,32 @@ pub struct TrackedState {
     pub(super) help_taps: super::payment::RetainedHelpTaps,
     #[cfg(debug_assertions)]
     writes: std::num::NonZeroU32,
+}
+
+impl Clone for TrackedState {
+    fn clone(&self) -> Self {
+        self.fork(true)
+    }
+}
+
+impl TrackedState {
+    pub(crate) fn clone_without_observation_events(&self) -> Self {
+        self.fork(false)
+    }
+
+    fn fork(&self, keep_observation_events: bool) -> Self {
+        Self {
+            state: self.state.clone_with_events(keep_observation_events),
+            revisions: self.revisions,
+            stable_sba: self.stable_sba.clone(),
+            transients_checked: self.transients_checked,
+            graveyard_triggers_absent: self.graveyard_triggers_absent.clone(),
+            payment_sources: self.payment_sources.clone(),
+            help_taps: self.help_taps.clone(),
+            #[cfg(debug_assertions)]
+            writes: self.writes,
+        }
+    }
 }
 
 impl TrackedState {
@@ -1562,6 +1672,37 @@ pub(crate) struct PublishedDecision {
     pub(crate) aliases: crate::flow::interchangeable::ActionAliases,
 }
 
+/// Exact object bindings issued through semantic decision frames. Empty is
+/// always `None`, so a fresh game allocates nothing and clones share one map.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct CandidateBindings(Option<Arc<BTreeMap<ObjectCandidateAddress, ObjectId>>>);
+
+impl CandidateBindings {
+    pub(crate) fn get(&self, address: &ObjectCandidateAddress) -> Option<&ObjectId> {
+        self.0.as_ref()?.get(address)
+    }
+
+    pub(crate) fn insert(&mut self, address: ObjectCandidateAddress, object: ObjectId) {
+        Arc::make_mut(self.0.get_or_insert_with(Default::default)).insert(address, object);
+    }
+
+    pub(crate) fn retain(&mut self, mut keep: impl FnMut(&ObjectCandidateAddress) -> bool) {
+        let Some(map) = self.0.as_mut() else { return };
+        if map.keys().all(&mut keep) {
+            return;
+        }
+        let map = Arc::make_mut(map);
+        map.retain(|address, _| keep(address));
+        if map.is_empty() {
+            self.0 = None;
+        }
+    }
+
+    pub(crate) fn keys(&self) -> impl Iterator<Item = &ObjectCandidateAddress> {
+        self.0.iter().flat_map(|map| map.keys())
+    }
+}
+
 impl Game {
     /// Clear the published external decision and its folded-object aliases.
     pub fn clear_published_decision(&mut self) {
@@ -1572,16 +1713,18 @@ impl Game {
     /// folded aliases so edited actions never carry stale alias pairs.
     #[doc(hidden)]
     pub fn action_space_mut(&mut self) -> Option<&mut ActionSpace> {
-        let decision = self.published_decision.as_mut()?;
+        let decision = Arc::make_mut(self.published_decision.as_mut()?);
         decision.aliases = None;
         Some(&mut decision.space)
     }
 
     #[cfg(test)]
     pub(crate) fn set_unfolded_action_space(&mut self, space: Option<ActionSpace>) {
-        self.published_decision = space.map(|space| PublishedDecision {
-            space,
-            aliases: None,
+        self.published_decision = space.map(|space| {
+            Arc::new(PublishedDecision {
+                space,
+                aliases: None,
+            })
         });
     }
 }
@@ -1620,7 +1763,7 @@ pub struct Game {
     /// hashing like other projections. Ordinary observation reads share it.
     pub(crate) decision_memory_enabled: bool,
     pub(crate) decision_memory_include_own: bool,
-    /// Only the private, winner-only Monte Carlo playout may omit viewer history.
+    /// Cleared on unobserved forks and playouts, which never show a viewer.
     pub(crate) record_viewer_history: bool,
     /// Viewer who supplied the opponent deck for this hypothesized branch.
     pub(crate) hypothesized_for: crate::known_decklist::HypothesisSeat,
@@ -1633,7 +1776,7 @@ pub struct Game {
     pub mana_payment: [ManaPayment; 2],
     /// Published external decision and its folded-object aliases. Aliases stay
     /// outside the rules-state witness and cannot outlive their action space.
-    pub(crate) published_decision: Option<PublishedDecision>,
+    pub(crate) published_decision: Option<Arc<PublishedDecision>>,
     /// Monotonic identity for the currently published external decision.
     ///
     /// This is deliberately narrower than the Game protocol's match revision
@@ -1644,7 +1787,7 @@ pub struct Game {
     /// Authority-private exact bindings for object candidates already
     /// published through semantic DecisionFrames. This derived index is not
     /// part of the rules-state witness or client wire representation.
-    pub(crate) semantic_object_candidates: RefCell<BTreeMap<ObjectCandidateAddress, ObjectId>>,
+    pub(crate) semantic_object_candidates: RefCell<CandidateBindings>,
     pub pending_choice: Option<PendingChoice>,
     /// Collapsed action spaces. Historical replay digests include this count.
     pub skip_trivial_count: usize,
@@ -1676,10 +1819,52 @@ const _: () = {
     assert!(size_of::<crate::state::game_object::ObjectLki>() <= 192);
 };
 
+/// What a [`Game`] fork keeps of its parent's presentation-side state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BranchClone {
+    /// Everything but diagnostic sinks.
+    Exact,
+    /// A search branch that will read fresh observations: drops the parent's
+    /// undrained observation events and issued candidate bindings.
+    Observed,
+    /// A private rules probe or playout: also records no viewer history.
+    Unobserved,
+}
+
 impl Clone for Game {
     fn clone(&self) -> Self {
+        self.clone_branch(BranchClone::Exact)
+    }
+}
+
+impl Game {
+    /// Fork for a search branch that reads fresh observations.
+    pub(crate) fn fork_observed(&self) -> Self {
+        self.clone_branch(BranchClone::Observed)
+    }
+
+    /// Fork for a private playout or rules probe that never shows a viewer.
+    pub(crate) fn fork_unobserved(&self) -> Self {
+        self.clone_branch(BranchClone::Unobserved)
+    }
+
+    /// Stop recording viewer history on a fork that will only be played out.
+    pub(crate) fn enter_unobserved_playout(&mut self) {
+        self.record_viewer_history = false;
+        self.seen = None;
+        self.state.observation_events_mut().clear();
+        *self.semantic_object_candidates.get_mut() = Default::default();
+    }
+
+    fn clone_branch(&self, mode: BranchClone) -> Self {
+        let exact = mode == BranchClone::Exact;
+        let unobserved = mode == BranchClone::Unobserved;
         Self {
-            state: self.state.clone(),
+            state: if exact {
+                self.state.clone()
+            } else {
+                self.state.clone_without_observation_events()
+            },
             pool_history_reads: self.pool_history_reads,
             derived: RefCell::new(self.derived.borrow().clone()),
             payment_cache: self.payment_cache.clone(),
@@ -1689,15 +1874,19 @@ impl Clone for Game {
             // Search branches retain past facts but never record hypothetical choices.
             decision_memory_enabled: false,
             decision_memory_include_own: self.decision_memory_include_own,
-            record_viewer_history: self.record_viewer_history,
+            record_viewer_history: self.record_viewer_history && !unobserved,
             hypothesized_for: self.hypothesized_for,
-            seen: self.seen.clone(),
+            seen: if unobserved { None } else { self.seen.clone() },
             skip_trivial: self.skip_trivial,
             mana_floats: self.mana_floats,
             mana_payment: self.mana_payment,
             published_decision: self.published_decision.clone(),
             decision_epoch: self.decision_epoch,
-            semantic_object_candidates: self.semantic_object_candidates.clone(),
+            semantic_object_candidates: if exact {
+                self.semantic_object_candidates.clone()
+            } else {
+                Default::default()
+            },
             pending_choice: self.pending_choice.clone(),
             skip_trivial_count: self.skip_trivial_count,
             skipped_priority_passes: self.skipped_priority_passes,

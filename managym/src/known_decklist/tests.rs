@@ -995,7 +995,7 @@ fn known_decklist_preserves_rosters_when_manifest_backings_cross_them() {
     let cards: BTreeSet<_> = player
         .deck
         .iter()
-        .chain(&player.sideboard)
+        .chain(player.sideboard.iter())
         .copied()
         .collect();
     source.manifest(lesson, OWNER);
@@ -1021,7 +1021,7 @@ fn known_decklist_preserves_rosters_when_manifest_backings_cross_them() {
             player
                 .deck
                 .iter()
-                .chain(&player.sideboard)
+                .chain(player.sideboard.iter())
                 .copied()
                 .collect::<BTreeSet<_>>(),
             cards
