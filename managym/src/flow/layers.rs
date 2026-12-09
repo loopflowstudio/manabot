@@ -3608,8 +3608,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         .permanent
                         .spell_entry
                         .as_ref()
-                        .and_then(|spell| spell.payment.as_ref())
-                        .is_some_and(|paid| paid.was_cast_with(*keyword))
+                        .is_some_and(|spell| spell.was_cast_with(*keyword))
                 }
                 Condition::Kicked => {
                     return entry

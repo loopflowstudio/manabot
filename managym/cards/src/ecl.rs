@@ -1096,11 +1096,13 @@ fn champion_of_the_path() -> CardDefinition {
         PrintedCharacteristics {
             abilities: vec![Ability::when_enters(
                 TriggerSubject::another_you_control(CardPredicate::subtype("Elemental")),
-                vec![Effect::deal_damage(
-                    ObjectSelector::Triggering
+                vec![Effect::DealDamage {
+                    amount: ObjectSelector::Triggering
                         .property(ObjectProperty::Power, Aggregate::Sum),
-                    ObjectSelector::Players(PlayerSelector::EachOpponent),
-                )],
+                    what: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                    // The entering Elemental, not Champion of the Path, is the source.
+                    by: Some(ObjectSelector::Triggering),
+                }],
             )],
             ..Default::default()
         },

@@ -1088,9 +1088,11 @@ impl Game {
             .filter_map(|id| self.permanent_object(id))
     }
 
-    pub(crate) fn behold_label(&self, object: ObjectId) -> String {
+    pub(crate) fn behold_label(&self, object: ObjectId, exile: bool) -> String {
         let name = self.observed_object_name(object);
-        if self.state.zones.zone_of(object) == Some(ZoneType::Hand) {
+        if exile {
+            format!("Exile {name} to behold")
+        } else if self.state.zones.zone_of(object) == Some(ZoneType::Hand) {
             format!("Reveal {name} to behold")
         } else {
             format!("Behold {name}")

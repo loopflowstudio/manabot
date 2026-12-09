@@ -3523,15 +3523,26 @@ impl Game {
         x: i32,
         tap: bool,
     ) -> Result<ActivatedAbilityOnStack, AgentError> {
-        let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
-            return Err(AgentError("source permanent does not exist".to_string()));
-        };
-        let source_object = self
-            .permanent_object(permanent_id)
-            .ok_or_else(|| AgentError("missing activation source identity".into()))?;
-        let source_transforms = permanent.transforms;
-        let source_definition_id = self.state[source_object].definition_id;
-        let inherited_from = self.inherited_definition_id(permanent_id);
+        // CR 602.2a, 113.7a: the ability exists apart from its source, so a
+        // source that left the battlefield while mana was paid (sacrificed to
+        // another mana ability) still stacks the ability from its last known
+        // information. A tap cost cannot be paid by a source that is gone.
+        let (source_object, source_transforms, source_definition_id, inherited_from) =
+            match self.permanent_object(permanent_id) {
+                Some(source_object) => (
+                    source_object,
+                    self.live_permanent(permanent_id).transforms,
+                    self.state[source_object].definition_id,
+                    self.inherited_definition_id(permanent_id),
+                ),
+                None => {
+                    let lki = self
+                        .departed_permanent_lki(permanent_id)
+                        .filter(|_| !tap)
+                        .ok_or_else(|| AgentError("source permanent does not exist".into()))?;
+                    (lki.object, lki.transforms, lki.definition_id, lki.inherited_from)
+                }
+            };
         let program = !self.activation_catalog_program(
             source_object,
             source_definition_id,

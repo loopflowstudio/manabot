@@ -1154,7 +1154,13 @@ impl Game {
                         frame.waterbend = payment.waterbends();
                         self.project_payment_cost(&mut frame, *player, payment.mana().0);
                     }
-                    CostComponent::Behold { .. } => frame.decision = obligation::BEHOLD,
+                    // Several beholds show how many picks are still owed.
+                    CostComponent::Behold { remaining, .. } => {
+                        frame.decision = obligation::BEHOLD;
+                        if *remaining > 1 {
+                            frame.mode = Some(usize::from(*remaining));
+                        }
+                    }
                     CostComponent::Blight(_) => {}
                     // A cost of several taps shows how many are still owed.
                     CostComponent::Tap(cost, _)

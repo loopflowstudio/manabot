@@ -2448,6 +2448,7 @@ impl Game {
                                         .is_card()
                                         .then(|| frame.spent.clone()),
                                     cast_from,
+                                    cast_keyword: frame.spent.cast_keyword(),
                                 };
                                 (
                                     ZoneType::Battlefield,

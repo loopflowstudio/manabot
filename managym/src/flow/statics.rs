@@ -2823,8 +2823,7 @@ impl Game {
                 || {
                     source
                         .and_then(|object| self.state.spell_entry(object))
-                        .and_then(|entry| entry.payment.as_ref())
-                        .is_some_and(|paid| paid.was_cast_with(*keyword))
+                        .is_some_and(|entry| entry.was_cast_with(*keyword))
                 },
                 |frame| frame.spent.was_cast_with(*keyword),
             ),

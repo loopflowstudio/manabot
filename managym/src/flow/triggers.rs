@@ -1564,6 +1564,10 @@ impl Game {
                     if let Some(spell) = self.state.spell_entry(source_object) {
                         trigger.x = i32::from(spell.x);
                         trigger.spent = spell.payment.clone().unwrap_or_default();
+                        // CR 707.10: a copy was never cast but copies the cast choice.
+                        if let (None, Some(keyword)) = (&spell.payment, spell.cast_keyword) {
+                            trigger.spent.cast_with(keyword);
+                        }
                     }
                 }
                 GameEvent::Simultaneous { events }
@@ -1581,6 +1585,10 @@ impl Game {
                     if let Some(spell) = self.state.spell_entry(source_object) {
                         trigger.x = i32::from(spell.x);
                         trigger.spent = spell.payment.clone().unwrap_or_default();
+                        // CR 707.10: a copy was never cast but copies the cast choice.
+                        if let (None, Some(keyword)) = (&spell.payment, spell.cast_keyword) {
+                            trigger.spent.cast_with(keyword);
+                        }
                     }
                 }
                 _ => {}

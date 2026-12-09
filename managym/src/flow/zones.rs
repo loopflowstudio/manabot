@@ -1514,6 +1514,7 @@ impl Game {
                     cast_from: self.state[spell.object]
                         .is_card()
                         .then_some(spell.cast_from),
+                    cast_keyword: lki.spent.cast_keyword(),
                 });
                 let object = spell.object;
                 self.retain_departed_spell(spell);

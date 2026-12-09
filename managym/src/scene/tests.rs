@@ -641,6 +641,69 @@ fn scene_binds_each_force_of_negation_payment_and_keeps_the_hand_private() {
     }
 }
 
+/// A behold-and-exile pick is linked to the permanent, not revealed, and a
+/// multi-behold cost shows how many distinct picks are still owed.
+#[test]
+fn scene_projects_behold_exile_and_remaining_picks() {
+    let mut game = priority_fixture(&[
+        "Champion of the Clachan",
+        "Kindle the Inner Flame",
+        "Changeling Wayfinder",
+    ]);
+    let champion = hand_card(&mut game, PlayerId(0), "Champion of the Clachan");
+    let wayfinder = hand_card(&mut game, PlayerId(0), "Changeling Wayfinder");
+    game.state.players[0].mana_pool.add(&Mana::parse("3W"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == champion),
+    );
+    let scene = project(&game).unwrap().admit().unwrap();
+    assert!(ask_text(&scene).contains(&AskTerm::Behold.word()));
+    assert!(offers(&scene).count() >= 1);
+    assert!(offers(&scene).all(|offer| offer.literal.contains(&AskTerm::ExileLinked.word())));
+    assert!(offers(&scene).all(|offer| !offer.literal.contains(&TextTerm::Revealed.word())));
+    assert!(!ask_text(&scene).contains(&TextTerm::Revealed.word()));
+    let pick = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .find(|a| matches!(a, Action::SelectCard { object, .. } if *object == wayfinder))
+        .unwrap();
+    assert_eq!(
+        game.action_description(pick).as_deref(),
+        Some("Exile Changeling Wayfinder to behold")
+    );
+
+    // Kindle the Inner Flame's flashback owes three distinct picks.
+    let mut game = priority_fixture(&[
+        "Kindle the Inner Flame",
+        "Changeling Wayfinder",
+        "Changeling Wayfinder",
+        "Changeling Wayfinder",
+    ]);
+    for _ in 0..3 {
+        hand_card(&mut game, PlayerId(0), "Changeling Wayfinder");
+    }
+    let kindle = hand_card(&mut game, PlayerId(0), "Kindle the Inner Flame");
+    let kindle = game.move_object(kindle, ZoneType::Graveyard);
+    game.state.players[0].mana_pool.add(&Mana::parse("3R"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == kindle),
+    );
+    while game.action_space().is_some_and(|space| {
+        !space.actions.iter().any(|a| matches!(a, Action::SelectCard { .. }))
+    }) {
+        game.step(0).unwrap();
+    }
+    let scene = project(&game).unwrap().admit().unwrap();
+    let three = (TokenKind::Integer as u16, 3);
+    assert!(ask_text(&scene).contains(&three), "three picks owed: {:?}", ask_text(&scene));
+}
+
 #[test]
 fn scene_hideaway_shares_the_exiled_card_with_each_controller() {
     use crate::{
@@ -2944,6 +3007,7 @@ fn scene_keeps_the_casting_choices_on_the_permanent_it_became() {
         x: 2,
         payment: Some(Default::default()),
         cast_from: Some(ZoneType::Hand),
+        cast_keyword: None,
     }));
     game.scenario_refresh_priority().unwrap();
     let scene = project(&game).unwrap().admit().unwrap();

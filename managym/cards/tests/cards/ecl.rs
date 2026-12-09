@@ -2644,6 +2644,26 @@ fn catharsis_evoked_with_white_makes_kithkin_then_is_sacrificed() {
     assert!(s.battlefield_permanents_named(0, "Catharsis").is_empty());
 }
 
+/// CR 707.10, 702.74a: a copy of an evoked spell is evoked too, so the token
+/// copy is sacrificed on entry; it was never cast, so no mana was spent on it
+/// and neither colored trigger fires.
+#[test]
+fn a_copy_of_an_evoked_incarnation_is_sacrificed_without_colored_triggers() {
+    use crate::support::game::{put_onto_battlefield, set_counters};
+    let mut s = five_color_setup(&["Jackal, Genius Geneticist", "Catharsis"]);
+    let jackal = put_onto_battlefield(&mut s, 0, "Jackal, Genius Geneticist");
+    // Catharsis has mana value 6; Jackal copies creature spells of its power.
+    set_counters(&mut s, jackal, CounterKind::PlusOnePlusOne, 5);
+    cast_incarnation(&mut s, "Catharsis", true, "WW");
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Catharsis").is_empty(), "both copies sacrificed");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Kithkin Token").len(),
+        2,
+        "only the cast spell's {{W}}{{W}} trigger fired; the copy spent no mana"
+    );
+}
+
 /// Evoke is an alternative cost, so the spell keeps its printed mana value
 /// (CR 118.9c) while only the two evoke pips are paid.
 #[test]
@@ -2764,6 +2784,19 @@ fn champion_of_the_path_deals_the_entering_elementals_power() {
         .power;
     assert!(power > 0);
     assert_eq!(s.game().state.players[1].life, before - power);
+}
+
+/// The entering Elemental is the damage source (CR 120.3): a lifelink Elemental
+/// gains its controller life, and a noncreature Elemental deals 0.
+#[test]
+fn champion_of_the_path_damage_comes_from_the_entering_elemental() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_unfunded_setup(&["Champion of the Path", "Prideful Feastling"]);
+    s.force_permanent_on_battlefield(0, "Champion of the Path");
+    let (mine, theirs) = (s.game().state.players[0].life, s.game().state.players[1].life);
+    enter_and_settle(&mut s, "Prideful Feastling");
+    assert_eq!(s.game().state.players[1].life, theirs - 2);
+    assert_eq!(s.game().state.players[0].life, mine + 2, "Feastling's lifelink applies");
 }
 
 /// Kindle the Inner Flame's flashback needs three distinct Elementals to behold.
