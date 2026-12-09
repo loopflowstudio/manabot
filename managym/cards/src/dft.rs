@@ -3,7 +3,7 @@ use managym_state::ability::{Except, ObjectClause, Whose};
 use managym_state::card::Keyword as Kw;
 use managym_state::{
     ability::{
-        Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
+        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector, PaymentCost,
         Per, PlayerQuantity, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
         TriggerSubject, TurnStep,
     },
@@ -12,9 +12,9 @@ use managym_state::{
         CardType, CardTypes, CombatRule, Keyword, Keywords, PrintedCharacteristics,
         ReplacementEffect, Restriction, StaticAbility, StaticRestriction, StaticScope,
     },
-    cost_modification::{ActivatedKind, CostModification, CostSubject},
+    cost_modification::{ActivatedKind, CastOrigin, CostModification, CostSubject, CostTarget},
     effect::{EffectDuration, Modification},
-    mana::{Mana, ManaCost},
+    mana::{Mana, ManaCost, ManaRestriction, SpendPredicate},
     payment::How,
     permanent::CounterKind,
     permission::{PlayDuration, PlayScope, PlayTerms, StaticPlay},
@@ -126,6 +126,17 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         rocky_roads(),
         wild_roads(),
         night_market(),
+        memory_guardian(),
+        voyage_home(),
+        voyager_quickwelder(),
+        boommobile(),
+        guidelight_optimizer(),
+        redshift_rocketeer_chief(),
+        veloheart_bike(),
+        chitin_gravestalker(),
+        rides_end(),
+        roadside_blowout(),
+        run_over(),
     ]
 }
 
@@ -3047,4 +3058,327 @@ fn night_market() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+fn artifacts_you_control_affinity() -> StaticAbility {
+    CostModification::reduce(
+        CostSubject::This,
+        ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact)).count(),
+    )
+    .into()
+}
+
+fn memory_guardian() -> CardDefinition {
+    card(
+        "dft.memory_guardian",
+        "6b199ce2-0ea0-47e5-a36c-36373be53fec",
+        "Memory Guardian",
+        "{4}{U}",
+        &[CardType::Artifact, CardType::Creature],
+        &["Robot", "Artificer"],
+        Some((3, 4)),
+        "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\nFlying",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Flying]);
+            p.statics = vec![artifacts_you_control_affinity()];
+        },
+    )
+}
+
+fn voyage_home() -> CardDefinition {
+    card(
+        "dft.voyage_home",
+        "4ba835da-0247-4716-9079-1b605297f6d5",
+        "Voyage Home",
+        "{5}{W}{U}",
+        &[CardType::Sorcery],
+        &[],
+        None,
+        "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\nYou draw three cards and gain 3 life.",
+        |p| {
+            p.statics = vec![artifacts_you_control_affinity()];
+            p.spell_effects = vec![Effect::draw_cards(3.into()), Effect::gain_life(3)];
+        },
+    )
+}
+
+fn voyager_quickwelder() -> CardDefinition {
+    card(
+        "dft.voyager_quickwelder",
+        "f6dcdc8c-fba1-4ea1-bf93-65072d10f0da",
+        "Voyager Quickwelder",
+        "{2}{W}",
+        &[CardType::Artifact, CardType::Creature],
+        &["Robot", "Artificer"],
+        Some((2, 4)),
+        "Artifact spells you cast cost {1} less to cast.",
+        |p| {
+            p.statics = vec![CostModification::reduce(
+                CostSubject::Spells {
+                    predicate: CardPredicate::card_type(CardType::Artifact),
+                    origin: CastOrigin::Any,
+                },
+                1,
+            )
+            .into()];
+        },
+    )
+}
+
+fn activated_only() -> ManaRestriction {
+    ManaRestriction::only_predicates([SpendPredicate::activated(CardPredicate::default())].into())
+}
+
+fn boommobile() -> CardDefinition {
+    card(
+        "dft.boommobile",
+        "930c8289-4043-401a-8a7f-22349b7148b4",
+        "Boommobile",
+        "{2}{R}{R}",
+        &[CardType::Artifact],
+        &["Vehicle"],
+        Some((5, 5)),
+        "When this Vehicle enters, add four mana of any one color. Spend this mana only to activate abilities.\nExhaust \u{2014} {X}{2}{R}: This Vehicle deals X damage to any target. Put a +1/+1 counter on this Vehicle. (Activate each exhaust ability only once.)\nCrew 2",
+        |p| {
+            p.abilities = vec![Ability::enters(vec![Effect::AddOneColorManaValue {
+                amount: 4.into(),
+                chosen_color: false,
+                restriction: Some(activated_only()),
+                creature_purposes: vec![],
+            }])];
+            p.activated_abilities = vec![
+                exhaust_ability(
+                    "{X}{2}{R}",
+                    vec![
+                        Effect::deal_damage(
+                            EffectValue::X,
+                            ObjectSelector::Target(TargetSpec::any_target()),
+                        ),
+                        Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
+                    ],
+                ),
+                ActivatedAbilityDefinition::crew(2),
+            ];
+        },
+    )
+}
+
+fn guidelight_optimizer() -> CardDefinition {
+    card(
+        "dft.guidelight_optimizer",
+        "e9fc07dd-05b1-49ed-a3ee-46c31b8e0a3d",
+        "Guidelight Optimizer",
+        "{1}{U}",
+        &[CardType::Artifact, CardType::Creature],
+        &["Robot"],
+        Some((2, 1)),
+        "{T}: Add {U}. Spend this mana only to cast an artifact spell or activate an ability.",
+        |p| {
+            let restriction = ManaRestriction::only_predicates(
+                [
+                    SpendPredicate::Spell(CardPredicate::card_type(CardType::Artifact)),
+                    SpendPredicate::activated(CardPredicate::default()),
+                ]
+                .into(),
+            );
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::add_mana(Mana::restricted_to(
+                    restriction,
+                    [0, 1, 0, 0, 0, 0],
+                ))],
+                ..Default::default()
+            }];
+        },
+    )
+}
+
+fn redshift_rocketeer_chief() -> CardDefinition {
+    card(
+        "dft.redshift_rocketeer_chief",
+        "5fba3820-32ba-47e9-9fa8-f985ff471b3f",
+        "Redshift, Rocketeer Chief",
+        "{R}{G}",
+        &[CardType::Creature],
+        &["Goblin", "Pilot"],
+        Some((2, 3)),
+        "Vigilance\n{T}: Add X mana of any one color, where X is Redshift's power. Spend this mana only to activate abilities.\nExhaust \u{2014} {10}{R}{G}: Put any number of permanent cards from your hand onto the battlefield. (Activate each exhaust ability only once.)",
+        |p| {
+            p.supertypes = vec!["Legendary".into()];
+            p.keywords = Keywords::of(&[Keyword::Vigilance]);
+            p.activated_abilities = vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::AddOneColorManaValue {
+                        amount: ObjectSelector::This
+                            .property(ObjectProperty::Power, Aggregate::Sum)
+                            .non_negative(),
+                        chosen_color: false,
+                        restriction: Some(activated_only()),
+                        creature_purposes: vec![],
+                    }],
+                    ..Default::default()
+                },
+                exhaust_ability(
+                    "{10}{R}{G}",
+                    vec![Effect::select_cards(
+                        ObjectSelector::Zone(ZoneType::Hand),
+                        CardPredicate::permanent(),
+                        0,
+                        ObjectSelector::Zone(ZoneType::Hand).count(),
+                        vec![Effect::put_onto_battlefield(ObjectSelector::Selected, false)],
+                        vec![],
+                    )],
+                ),
+            ];
+        },
+    )
+}
+
+fn veloheart_bike() -> CardDefinition {
+    card(
+        "dft.veloheart_bike",
+        "85edde1a-f05c-4ce8-bedd-88359647aa0d",
+        "Veloheart Bike",
+        "{2}{G}",
+        &[CardType::Artifact],
+        &["Vehicle"],
+        Some((4, 2)),
+        "When this Vehicle enters, you gain 2 life.\n{T}: Add one mana of any color.\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)",
+        |p| {
+            p.abilities = vec![Ability::enters(vec![Effect::gain_life(2)])];
+            p.activated_abilities = vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::AddOneColorManaValue {
+                        amount: 1.into(),
+                        chosen_color: false,
+                        restriction: None,
+                        creature_purposes: vec![],
+                    }],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition::crew(2),
+            ];
+        },
+    )
+}
+
+fn chitin_gravestalker() -> CardDefinition {
+    card(
+        "dft.chitin_gravestalker",
+        "903b4141-04a3-44c4-9d3e-aa2a773d9883",
+        "Chitin Gravestalker",
+        "{5}{B}",
+        &[CardType::Creature],
+        &["Insect", "Warrior"],
+        Some((5, 4)),
+        "This spell costs {1} less to cast for each artifact and/or creature card in your graveyard.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+        |p| {
+            let artifact_or_creature = CardPredicate {
+                any_of: vec![
+                    CardPredicate::card_type(CardType::Artifact),
+                    CardPredicate::creature(),
+                ],
+                ..Default::default()
+            };
+            p.statics = vec![CostModification::reduce(
+                CostSubject::This,
+                ObjectSelector::graveyard(Actor::You, artifact_or_creature).count(),
+            )
+            .into()];
+            p.activated_abilities = vec![cycling("{2}")];
+        },
+    )
+}
+
+fn rides_end() -> CardDefinition {
+    card(
+        "dft.rides_end",
+        "2f96b33b-c952-45ac-9626-40169b2bd4ef",
+        "Ride's End",
+        "{4}{W}",
+        &[CardType::Instant],
+        &[],
+        None,
+        "This spell costs {3} less to cast if it targets a tapped permanent.\nExile target creature or Vehicle.",
+        |p| {
+            let spec = || TargetSpec::permanent(vehicle_or_creature());
+            p.targeting = vec![TargetRequirement::one(spec())];
+            p.spell_effects = vec![Effect::exile(ObjectSelector::Target(spec()))];
+            p.statics = vec![CostModification::reduce(CostSubject::This, 3)
+                .if_targets(CostTarget::Matching {
+                    whose: Default::default(),
+                    predicate: CardPredicate {
+                        tapped: true,
+                        ..Default::default()
+                    },
+                    per_counter: None,
+                })
+                .into()];
+        },
+    )
+}
+
+fn roadside_blowout() -> CardDefinition {
+    card(
+        "dft.roadside_blowout",
+        "d6153a76-56f7-46ee-bba5-b62c0143388a",
+        "Roadside Blowout",
+        "{2}{U}",
+        &[CardType::Sorcery],
+        &[],
+        None,
+        "This spell costs {2} less to cast if it targets a permanent with mana value 1.\nReturn target creature or Vehicle an opponent controls to its owner's hand.\nDraw a card.",
+        |p| {
+            let spec = || TargetSpec::permanent_opponent_controls(vehicle_or_creature());
+            p.targeting = vec![TargetRequirement::one(spec())];
+            p.spell_effects = vec![
+                Effect::return_to_hand(ObjectSelector::Target(spec())),
+                Effect::draw_cards(1.into()),
+            ];
+            p.statics = vec![CostModification::reduce(CostSubject::This, 2)
+                .if_targets(CostTarget::Matching {
+                    whose: Default::default(),
+                    predicate: CardPredicate {
+                        min_mana_value: Some(1),
+                        max_mana_value: Some(1),
+                        ..Default::default()
+                    },
+                    per_counter: None,
+                })
+                .into()];
+        },
+    )
+}
+
+fn run_over() -> CardDefinition {
+    card(
+        "dft.run_over",
+        "642f8fdd-6c58-49a3-904c-27f717cae980",
+        "Run Over",
+        "{1}{G}",
+        &[CardType::Instant],
+        &[],
+        None,
+        "This spell costs {1} less to cast if it targets a Mount or Vehicle you control.\nTarget creature you control deals damage equal to its power to target creature an opponent controls.",
+        |p| {
+            p.targeting = vec![
+                TargetRequirement::one(TargetSpec::creature_you_control()),
+                TargetRequirement::one(TargetSpec::creature_opponent_controls()),
+            ];
+            p.spell_effects = vec![Effect::DealDamage {
+                amount: ObjectSelector::Affected.property(ObjectProperty::Power, Aggregate::Sum),
+                what: ObjectSelector::ClauseTarget(1),
+                by: Some(ObjectSelector::ClauseTarget(0)),
+            }];
+            p.statics = vec![CostModification::reduce(CostSubject::This, 1)
+                .if_targets(CostTarget::Matching {
+                    whose: Whose::controlled_by(Actor::You),
+                    predicate: mount_or_vehicle(),
+                    per_counter: None,
+                })
+                .into()];
+        },
+    )
 }

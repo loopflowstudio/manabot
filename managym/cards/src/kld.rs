@@ -6,11 +6,12 @@ use managym_state::ability::{
 use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords,
-    PrintedCharacteristics, ReplacementEffect,
+    PrintedCharacteristics, ReplacementEffect, Restriction,
 };
 use managym_state::effect::Modification;
 use managym_state::mana::{Mana, ManaCost};
 use managym_state::payment::How;
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -25,6 +26,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         authority_of_the_consuls(),
         veteran_motorist(),
         smugglers_copter(),
+        gearseeker_serpent(),
     ]
 }
 
@@ -319,6 +321,38 @@ fn smugglers_copter() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition::crew(1)],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn gearseeker_serpent() -> CardDefinition {
+    CardDefinition {
+        key: "kld.gearseeker_serpent",
+        scryfall_id: "d32d8327-6ec2-4d43-b254-b04407612715",
+        printed: PrintedCharacteristics {
+            name: "Gearseeker Serpent".into(),
+            mana_cost: Some(ManaCost::parse("{5}{U}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Serpent".into()],
+            power: Some(5),
+            toughness: Some(6),
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
+                ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact))
+                    .count(),
+            )
+            .into()],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{5}{U}"),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::Restriction(Restriction::CantBeBlocked),
+                )],
+                ..Default::default()
+            }],
+            text_box: "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\n{5}{U}: This creature can't be blocked this turn.".into(),
             ..Default::default()
         },
         ..Default::default()

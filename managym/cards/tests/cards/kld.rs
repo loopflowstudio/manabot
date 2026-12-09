@@ -1356,3 +1356,33 @@ fn smugglers_copter_loots_when_it_blocks() {
     select_card(&mut s, offered[0]);
     assert_eq!(hand(&s, 1).len(), before);
 }
+
+/// Gearseeker Serpent's affinity lowers its cost to the {U}{U} floor.
+#[test]
+fn gearseeker_serpent_affinity_stops_at_the_colored_floor() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::castable,
+    };
+    for (artifacts, cheap) in [(4, false), (5, true), (7, true)] {
+        let mut s = five_color_unfunded_setup(&[
+            "Gearseeker Serpent",
+            "Phoenix Fleet Airship",
+            "Smuggler's Copter",
+        ]);
+        for i in 0..artifacts {
+            s.force_permanent_on_battlefield(
+                0,
+                if i < 4 {
+                    "Phoenix Fleet Airship"
+                } else {
+                    "Smuggler's Copter"
+                },
+            );
+        }
+        let serpent = move_to_hand(&mut s, "Gearseeker Serpent");
+        s.set_player_mana_pool(0, "UU");
+        s.allow_priority_floats();
+        assert_eq!(castable(&mut s, serpent), cheap, "{artifacts} artifacts");
+    }
+}

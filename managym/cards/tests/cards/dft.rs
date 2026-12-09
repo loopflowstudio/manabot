@@ -2861,10 +2861,7 @@ fn perilous_snare_exiles_until_it_leaves_and_adds_counters_at_max_speed() {
 /// the two basic land types.
 #[test]
 fn verge_lands_offer_their_second_color_only_with_a_matching_basic_land_type() {
-    use crate::support::{
-        game::move_to_hand,
-        play::castable,
-    };
+    use crate::support::{game::move_to_hand, play::castable};
     for (extra, white) in [("Forest", false), ("Swamp", true)] {
         let mut s = five_color_unfunded_setup(&["Bleachbone Verge", extra, "Healer's Hawk"]);
         put_onto_battlefield(&mut s, 0, "Bleachbone Verge");
@@ -2899,4 +2896,141 @@ fn roads_lands_enter_tapped_without_a_mount_or_vehicle_and_make_a_pilot() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Pilot Token").len(), 1);
     assert!(s.battlefield_permanents_named(0, "Wild Roads").is_empty());
+}
+
+/// Run Over's discount needs the targeted Mount or Vehicle to be yours: an
+/// opposing Mount does not earn it (`CostTarget::Matching.whose`).
+#[test]
+fn run_over_costs_one_less_only_when_targeting_your_mount_or_vehicle() {
+    use crate::support::{game::move_to_hand, play::castable};
+    for (mine, theirs, cheap) in [
+        ("Alacrian Jaguar", "Gray Ogre", true),
+        ("Gray Ogre", "Alacrian Jaguar", false),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Run Over", "Gray Ogre", "Alacrian Jaguar"]);
+        put_onto_battlefield(&mut s, 0, mine);
+        put_onto_battlefield(&mut s, 1, theirs);
+        let spell = move_to_hand(&mut s, "Run Over");
+        s.set_player_mana_pool(0, "G");
+        s.allow_priority_floats();
+        assert_eq!(
+            castable(&mut s, spell),
+            cheap,
+            "mine {mine}, theirs {theirs}"
+        );
+    }
+}
+
+/// Ride's End costs {3} less targeting a tapped permanent; Roadside Blowout
+/// costs {2} less targeting a mana value 1 permanent.
+#[test]
+fn rides_end_and_roadside_blowout_discount_by_their_target() {
+    use crate::support::{game::move_to_hand, play::castable};
+    for (spell, pool, target, tapped, cheap) in [
+        ("Ride's End", "1W", "Gray Ogre", true, true),
+        ("Ride's End", "1W", "Gray Ogre", false, false),
+        ("Roadside Blowout", "U", "Healer's Hawk", false, true),
+        ("Roadside Blowout", "U", "Gray Ogre", false, false),
+    ] {
+        let mut s = five_color_unfunded_setup(&[spell, target]);
+        let foe = put_onto_battlefield(&mut s, 1, target);
+        if tapped {
+            s.game_mut().state.permanents[foe].as_mut().unwrap().tapped = true;
+        }
+        let card = move_to_hand(&mut s, spell);
+        s.set_player_mana_pool(0, pool);
+        s.allow_priority_floats();
+        assert_eq!(
+            castable(&mut s, card),
+            cheap,
+            "{spell} on {target} tapped={tapped}"
+        );
+    }
+}
+
+/// Affinity, Chitin Gravestalker's graveyard count (floor {B}) and Voyager
+/// Quickwelder's artifact discount all lower the price of the spell itself.
+#[test]
+fn affinity_graveyard_count_and_quickwelder_reduce_costs() {
+    use crate::support::{
+        game::{move_to_hand, plant_in_graveyard},
+        play::castable,
+    };
+    let affordable = |s: &mut crate::support::game::Scenario, name: &str, pool: &str| {
+        let card = move_to_hand(s, name);
+        s.set_player_mana_pool(0, pool);
+        s.allow_priority_floats();
+        castable(s, card)
+    };
+    // Memory Guardian {4}{U}: two artifacts make it {2}{U}.
+    for (artifacts, cheap) in [(1, false), (2, true)] {
+        let mut s = five_color_unfunded_setup(&["Memory Guardian", "Phoenix Fleet Airship"]);
+        for _ in 0..artifacts {
+            s.force_permanent_on_battlefield(0, "Phoenix Fleet Airship");
+        }
+        assert_eq!(
+            affordable(&mut s, "Memory Guardian", "2U"),
+            cheap,
+            "{artifacts}"
+        );
+    }
+    // Chitin Gravestalker {5}{B}: four creature cards leave {1}{B}, five {B}.
+    for (graveyard, cheap) in [(4, false), (5, true), (7, true)] {
+        let mut s =
+            five_color_unfunded_setup(&["Chitin Gravestalker", "Gray Ogre", "Healer's Hawk"]);
+        for i in 0..graveyard {
+            plant_in_graveyard(&mut s, 0, if i < 4 { "Gray Ogre" } else { "Healer's Hawk" });
+        }
+        assert_eq!(
+            affordable(&mut s, "Chitin Gravestalker", "B"),
+            cheap,
+            "{graveyard}"
+        );
+    }
+    // Voyager Quickwelder makes Veloheart Bike {1}{G}, but not a creature.
+    for (welder, cheap) in [(false, false), (true, true)] {
+        let mut s = five_color_unfunded_setup(&["Voyager Quickwelder", "Veloheart Bike"]);
+        if welder {
+            put_onto_battlefield(&mut s, 0, "Voyager Quickwelder");
+        }
+        assert_eq!(
+            affordable(&mut s, "Veloheart Bike", "1G"),
+            cheap,
+            "{welder}"
+        );
+    }
+}
+
+/// Boommobile's four mana pays only for abilities; Guidelight Optimizer's
+/// {U} pays for artifact spells and abilities but not other spells.
+#[test]
+fn restricted_mana_pays_only_for_its_allowed_uses() {
+    use crate::support::{
+        game::{enters_battlefield_with_triggers, move_to_hand},
+        play::{activate, castable},
+    };
+    let mut s = five_color_unfunded_setup(&["Boommobile", "Lightning Bolt"]);
+    enters_battlefield_with_triggers(&mut s, 0, "Boommobile");
+    settle(&mut s);
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    s.allow_priority_floats();
+    assert!(
+        !castable(&mut s, bolt),
+        "activation-only mana cannot cast a spell"
+    );
+
+    let mut s = five_color_unfunded_setup(&["Guidelight Optimizer", "Rangers' Refueler", "Opt"]);
+    let optimizer = put_onto_battlefield(&mut s, 0, "Guidelight Optimizer");
+    crate::support::game::clear_summoning_sickness(&mut s, optimizer);
+    let refueler = move_to_hand(&mut s, "Rangers' Refueler");
+    let opt = move_to_hand(&mut s, "Opt");
+    s.set_player_mana_pool(0, "1");
+    s.allow_priority_floats();
+    activate(&mut s, optimizer, 0);
+    settle(&mut s);
+    assert!(
+        castable(&mut s, refueler),
+        "restricted U pays for an artifact spell"
+    );
+    assert!(!castable(&mut s, opt), "but not for a nonartifact spell");
 }
