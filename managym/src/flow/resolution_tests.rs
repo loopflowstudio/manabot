@@ -1368,6 +1368,92 @@ fn counter_counters_a_triggering_stack_ability() {
     assert!(game.state.stack_objects.is_empty());
 }
 
+/// A declined optional spell target does nothing: it never falls back to the triggering spell.
+#[test]
+fn counter_unless_pays_with_a_declined_target_ignores_the_triggering_spell() {
+    let (mut game, first, _) = fixture(PlayerId(0));
+    stack(
+        &mut game,
+        Entry::Spell,
+        PlayerId(1),
+        vec![damage()],
+        vec![Target::Permanent(first)],
+        vec![0],
+    );
+    let spell = game.state.stack_objects[0].as_target();
+    let spec = TargetSpec::spell();
+    stack(
+        &mut game,
+        Entry::Triggered,
+        PlayerId(0),
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::up_to(1, spec.clone()),
+            effects: vec![Effect::CounterUnlessPays {
+                what: ObjectSelector::Target(spec),
+                cost: PaymentCost::Mana(crate::state::mana::ManaCost::parse("{1}")),
+                x: None,
+                exile_if: None,
+            }],
+        }],
+        Vec::new(),
+        Vec::new(),
+    );
+    let Some(StackObject::TriggeredAbility(trigger)) = game.state.stack_objects.last_mut() else {
+        panic!("the trigger is on the stack");
+    };
+    trigger.context = Some(spell);
+    game.resolve_top_of_stack();
+    assert!(game.state.suspended_decision.is_none());
+    assert_eq!(game.state.stack_objects.len(), 1);
+    assert_eq!(game.state.stack_objects[0].as_target(), spell);
+}
+
+/// `ClauseTarget(1)` retargets clause 1's stack object, not clause 0's.
+#[test]
+fn change_target_acts_on_the_named_clause() {
+    use crate::flow::{decision::Decision, retarget::Retargeted};
+    let (mut game, first, _) = fixture(PlayerId(0));
+    for _ in 0..2 {
+        stack(
+            &mut game,
+            Entry::Triggered,
+            PlayerId(1),
+            vec![damage()],
+            vec![Target::Permanent(first)],
+            vec![0],
+        );
+    }
+    let [zero, one] = [0, 1].map(|i| game.state.stack_objects[i].as_target());
+    let spec = TargetSpec::spell_or_ability();
+    stack(
+        &mut game,
+        Entry::Spell,
+        PlayerId(0),
+        vec![
+            clause(spec.clone(), vec![]),
+            Effect::TargetClause {
+                requirement: TargetRequirement::one(spec),
+                effects: vec![Effect::ChangeTarget {
+                    what: ObjectSelector::ClauseTarget(1),
+                    may_keep: false,
+                }],
+            },
+        ],
+        vec![zero, one],
+        vec![0, 1],
+    );
+    game.resolve_top_of_stack();
+    let suspended = game
+        .state
+        .suspended_decision
+        .as_ref()
+        .expect("retarget offered");
+    let Decision::Retarget { object, .. } = &suspended.decision else {
+        panic!("expected retarget, got {:?}", suspended.decision);
+    };
+    assert_eq!(*object, Retargeted::Stack(one));
+}
+
 #[test]
 fn except_target_excludes_the_whole_active_legal_clause_only() {
     use crate::state::ability::Except;

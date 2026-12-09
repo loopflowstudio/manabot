@@ -4086,6 +4086,15 @@ mod tests {
         assert!(text(becomes_targeted(None, false))
             .starts_with("Counter that spell or ability unless its controller pays"),);
         assert!(text(becomes_targeted(None, true)).starts_with("Counter that ability unless"));
+        assert!(
+            text(becomes_targeted(Some(CardPredicate::default()), false))
+                .starts_with("Counter that spell unless its controller pays")
+        );
+        let Ability::Triggered {
+            condition, program, ..
+        } = Ability::ward(PaymentCost::Mana(ManaCost::parse("{2}")));
+        assert_eq!(program, ward.to_vec().into());
+        assert!(text(condition).starts_with("Counter that spell or ability unless"));
     }
 
     #[test]
