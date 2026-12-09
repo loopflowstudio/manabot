@@ -57,6 +57,10 @@ fn life_change(player: PlayerId, delta: i32) -> ProposedEvent {
     }
 }
 
+fn mill(player: PlayerId, count: i32) -> ProposedEvent {
+    ProposedEvent::Mill { player, count }
+}
+
 fn player_counters(player: PlayerId, delta: i32) -> ProposedEvent {
     ProposedEvent::PlayerCounterChange {
         player,
@@ -126,6 +130,7 @@ fn check_noop_write_silence(game: &Game) -> Result<BTreeSet<&'static str>, Strin
             damage(None, ProposedDamageTarget::Player(player), 0, false),
         ),
         ("zero tokens", tokens(player, 0)),
+        ("zero mill", mill(player, 0)),
     ] {
         check!(name, |g| {
             g.apply_immediate_event(event);
@@ -334,6 +339,7 @@ fn check_replacements(game: &Game, seed: u64) -> Result<ReplacementChecks, Strin
         ("LifeChange", life_change(player, 1)),
         ("PlayerCounterChange", player_counters(player, 1)),
         ("CreateTokens", tokens(player, 1)),
+        ("Mill", mill(player, 1)),
         (
             "Draw",
             ProposedEvent::Draw {
@@ -510,6 +516,7 @@ mod tests {
                 "zero player counters",
                 "zero damage",
                 "zero tokens",
+                "zero mill",
                 "same-zone move",
                 "same day/night",
                 "tap already tapped",
@@ -661,6 +668,7 @@ mod tests {
                 "ZoneMove",
                 "Enter battlefield",
                 "Draw",
+                "Mill",
             ])
         );
         assert!(checked.candidates >= 4);
@@ -717,6 +725,30 @@ mod tests {
         )
         .unwrap();
         // Folding hides the second copy from the prompt, not from the audit.
+        assert_eq!(checked.candidates, 6);
+        assert_eq!(checked.applied, 2);
+        assert_eq!(checked.choices, 0);
+    }
+
+    #[test]
+    fn audit_sees_both_duplicate_mill_replacements_before_folding() {
+        let (mut game, _, object) = fixture();
+        game.state[object]
+            .replacement_effects
+            .extend([(), ()].map(|()| ReplacementEffect::ModifyMill {
+                who: Actor::AnyPlayer,
+                multiplier: 1,
+                additional: 1,
+            }));
+        let mut checked = ReplacementChecks::default();
+        audit_proposal(
+            &game,
+            "Mill",
+            mill(PlayerId(0), 1),
+            &mut ChaCha8Rng::seed_from_u64(1),
+            &mut checked,
+        )
+        .unwrap();
         assert_eq!(checked.candidates, 6);
         assert_eq!(checked.applied, 2);
         assert_eq!(checked.choices, 0);

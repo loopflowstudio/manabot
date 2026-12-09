@@ -1979,6 +1979,60 @@ fn two_leaders_keep_a_departed_conniver_in_the_scene() {
         if card.zone == 0 && (card.power, card.toughness) == (1, 2)));
 }
 
+#[test]
+fn mill_replacement_order_projects_in_scene() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{
+            ability::{Actor, Effect},
+            card::ReplacementEffect,
+        },
+    };
+    let mut game = priority_fixture(&["The Water Crystal"]);
+    let crystal = game
+        .scenario_force_battlefield(PlayerId(0), "The Water Crystal", true)
+        .unwrap();
+    let object = game.permanent_object(crystal).unwrap();
+    game.state[object]
+        .replacement_effects
+        .push(ReplacementEffect::ModifyMill {
+            who: Actor::AnyPlayer,
+            multiplier: 2,
+            additional: 0,
+        });
+    game.process_game_events();
+    let opponent = PlayerId(1);
+    let mut frame = EffectFrame::new(opponent, vec![Effect::mill(3)]);
+    frame.bind_source(Some(object), Some(object));
+    game.run_frame(frame);
+    assert!(matches!(
+        &game.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::OrderReplacement { player, candidates }
+            if *player == opponent && candidates.len() == 2
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+    let scene = project(&game).unwrap().admit().unwrap();
+    assert!(ask_text(&scene).contains(&EventWord::Mill.word()));
+    assert_eq!(offers(&scene).count(), 2);
+    let viewer = opponent;
+    let mut frames = game.continuation_frames(viewer);
+    game.project_effect_execution(viewer, &mut frames, true)
+        .unwrap();
+    let mill = (
+        crate::scene::TokenKind::Text as u16,
+        crate::cards::tokens::name_value("mill"),
+    );
+    let frame = frames
+        .iter()
+        .find(|frame| frame.effect_execution.contains(&mill))
+        .expect("a frame projects the pending mill");
+    assert!(frame
+        .effect_execution_summary
+        .iter()
+        .any(|line| line == "Pending: player 1 mills 3 cards."));
+}
+
 pub(crate) fn check_resolving_ability(game: &Game, stack_slot: usize, definition: CardDefId) {
     let scene = project(game).unwrap().admit().unwrap();
     let [edge] = answers(&scene, "ability").collect::<Vec<_>>()[..] else {

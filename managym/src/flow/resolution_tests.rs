@@ -10397,3 +10397,126 @@ fn unrestricted_ability_target_admits_the_source_less_speed_trigger() {
     let opponent = TargetingSource::printed(PlayerId(1), &Default::default());
     assert!(game.target_is_legal(Target::StackAbility(id), &spec, &opponent, Asker::Rules));
 }
+
+fn mill_modifiers_on_opponents_ogre(
+    game: &mut Game,
+    ogre: PermanentId,
+    modifiers: &[(i32, i32)],
+    exile_instead: bool,
+) {
+    use crate::state::{
+        ability::Actor,
+        card::{GraveyardMover, Redirect, ReplacementEffect},
+    };
+    let object = game.permanent_object(ogre).unwrap();
+    for &(multiplier, additional) in modifiers {
+        game.state[object]
+            .replacement_effects
+            .push(ReplacementEffect::ModifyMill {
+                who: Actor::You,
+                multiplier,
+                additional,
+            });
+    }
+    if exile_instead {
+        game.state[object]
+            .replacement_effects
+            .push(ReplacementEffect::GraveyardInstead {
+                what: GraveyardMover::all_cards(CardPredicate::default()),
+                to: Redirect::Exile,
+            });
+    }
+    game.process_game_events();
+}
+
+#[test]
+fn each_player_mill_orders_one_seat_and_names_no_card_until_all_orders_finish() {
+    use super::EffectFrame;
+    use crate::state::ability::PlayerSelector;
+
+    let you = PlayerId(0);
+    let opponent = PlayerId(1);
+    let zone = |game: &Game, zone, player| game.state.zones.zone_objects(zone, player).len();
+    let (mut root, ogre, _) = fixture(you);
+    mill_modifiers_on_opponents_ogre(&mut root, ogre, &[(2, 0), (1, 4)], true);
+    root.run_frame(EffectFrame::new(
+        you,
+        vec![Effect::MillCards {
+            player: PlayerSelector::EachPlayer,
+            count: 2.into(),
+        }],
+    ));
+    // The seat with competing modifiers chooses; the other seat's exile
+    // replacement has not run, so no card has moved anywhere.
+    let Some(suspended) = root.state.suspended_decision.as_ref() else {
+        panic!("competing mill modifiers must prompt");
+    };
+    assert!(matches!(
+        &suspended.decision,
+        crate::flow::decision::Decision::OrderReplacement { player, candidates }
+            if *player == opponent && candidates.len() == 2
+    ));
+    root.publish_action_space(root.suspended_decision_action_space().unwrap());
+    let library = [you, opponent].map(|p| zone(&root, ZoneType::Library, p));
+    for player in [you, opponent] {
+        assert_eq!(zone(&root, ZoneType::Graveyard, player), 0);
+        assert_eq!(zone(&root, ZoneType::Exile, player), 0);
+    }
+    root.determinize(you, 11).unwrap();
+
+    let mut milled = std::collections::BTreeSet::new();
+    for mode in 0..2 {
+        let mut game = root.clone();
+        checked_command(
+            &mut game,
+            Action::ChooseMode {
+                player: opponent,
+                mode,
+            },
+        );
+        assert!(game.state.suspended_decision.is_none());
+        // CR 616.1g: each expanded move still meets the exile replacement.
+        assert_eq!(zone(&game, ZoneType::Exile, you), 2);
+        assert_eq!(zone(&game, ZoneType::Library, you), library[0] - 2);
+        let count = zone(&game, ZoneType::Exile, opponent);
+        assert_eq!(zone(&game, ZoneType::Library, opponent), library[1] - count);
+        for player in [you, opponent] {
+            assert_eq!(zone(&game, ZoneType::Graveyard, player), 0);
+        }
+        milled.insert(count);
+    }
+    assert_eq!(milled, std::collections::BTreeSet::from([8, 12]));
+}
+
+#[test]
+fn milled_cards_bind_this_way_and_a_zeroed_mill_stays_zero() {
+    use super::EffectFrame;
+
+    let you = PlayerId(1);
+    let hand = |game: &Game| game.state.zones.zone_objects(ZoneType::Hand, you).len();
+    let (mut root, ogre, _) = fixture(PlayerId(0));
+    // The fixture's ogres sit on the other seat, which therefore mills.
+    mill_modifiers_on_opponents_ogre(&mut root, ogre, &[(1, -2), (1, 4)], false);
+    let before = hand(&root);
+    root.run_frame(EffectFrame::new(
+        you,
+        vec![
+            Effect::mill(2),
+            Effect::return_to_hand(ObjectSelector::CardsThisWay),
+        ],
+    ));
+    assert!(matches!(
+        &root.state.suspended_decision.as_ref().unwrap().decision,
+        crate::flow::decision::Decision::OrderReplacement { candidates, .. } if candidates.len() == 2
+    ));
+    root.publish_action_space(root.suspended_decision_action_space().unwrap());
+    let mut returned = std::collections::BTreeSet::new();
+    for mode in 0..2 {
+        let mut game = root.clone();
+        checked_command(&mut game, Action::ChooseMode { player: you, mode });
+        assert!(game.state.suspended_decision.is_none());
+        returned.insert(hand(&game) - before);
+    }
+    // -2 first leaves nothing for +4 to revive (CR 614.7); +4 first leaves 4.
+    assert_eq!(returned, std::collections::BTreeSet::from([0, 4]));
+}
