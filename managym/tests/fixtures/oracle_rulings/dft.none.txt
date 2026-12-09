@@ -87,3 +87,9 @@ dft.wastewood_verge
 dft.willowrush_verge
 dft.wretched_doll
 dft.zahur_glorys_past
+dft.back_on_track
+dft.basri_tomorrows_champion
+dft.cloudspire_coordinator
+dft.defend_the_rider
+dft.radiant_lotus
+dft.skyseers_chariot

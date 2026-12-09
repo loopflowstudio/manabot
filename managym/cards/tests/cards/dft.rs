@@ -6200,7 +6200,7 @@ mod slice_3_witnesses {
         assert!(!offers_ability(&mut s, winter, 0), "exhaust is once only");
     }
 
-    /// Ruling 83b6d0db4543: X = 0 is legal; it still uses the exhaust.
+    /// X = 0 is legal for Winter's exhaust; it still uses the exhaust.
     #[test]
     fn winter_exhaust_may_announce_zero_and_still_exhausts() {
         let mut s = five_color_unfunded_setup(&["Winter, Cursed Rider", "Hill Giant"]);
@@ -6403,4 +6403,47 @@ mod skyseers_chariot {
         s.game_mut().scenario_refresh_priority().unwrap();
         assert!(has_action(&s, cycles));
     }
+}
+
+/// Rulings 6e6281d45489 and 83b6d0db4543: an artifact Winter has its own ward
+/// plus the one its second ability grants, and each instance triggers apart.
+#[test]
+fn winter_as_an_artifact_has_a_second_ward_and_each_instance_triggers() {
+    use crate::support::play::cast;
+    use managym::state::target::Target;
+    for artifact in [false, true] {
+        let mut s = five_color_setup(&["Winter, Cursed Rider", "Shock"]);
+        let winter = s.force_permanent_on_battlefield(1, "Winter, Cursed Rider");
+        if artifact {
+            crate::support::game::until_end_of_turn(
+                &mut s,
+                winter,
+                managym::state::effect::Modification::AddTypes(vec![
+                    managym::state::card::CardType::Artifact,
+                ]),
+            );
+        }
+        cast(&mut s, "Shock");
+        assert!(s.choose_target(Target::Permanent(winter)));
+        if artifact {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers, "two wards trigger together");
+            s.step_action(0);
+        }
+        let wards = s.game().state.stack_objects.len() - 1;
+        assert_eq!(wards, if artifact { 2 } else { 1 }, "artifact: {artifact}");
+    }
+}
+
+/// Ruling 0c0f70f7e10a: saddling or crewing leaves Dynamite Diver's own power alone.
+#[test]
+fn dynamite_diver_keeps_its_own_power_while_it_saddles_and_crews() {
+    use crate::support::game::clear_summoning_sickness;
+    let mut s = five_color_unfunded_setup(&["Gloryheath Lynx", "Dynamite Diver"]);
+    let mount = s.force_permanent_on_battlefield(0, "Gloryheath Lynx");
+    let diver = s.force_permanent_on_battlefield(0, "Dynamite Diver");
+    clear_summoning_sickness(&mut s, mount);
+    clear_summoning_sickness(&mut s, diver);
+    assert_eq!(s.game().characteristics(diver).power, 1);
+    saddle_and_attack(&mut s, mount, &[diver]);
+    assert_eq!(s.game().characteristics(diver).power, 1, "saddling does not pump the Diver");
 }
