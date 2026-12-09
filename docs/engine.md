@@ -2146,12 +2146,36 @@ it without a choice between the two abilities. When several `PreventAll`
 effects apply, the first represents them in the choice and applies automatically
 if it is the only option. [Absolute Virtue and Ancient Adamantoise](../managym/cards/src/fin.rs) · [Teferi's Protection](../managym/cards/src/c17.rs)
 
-When several `Double` or equal `Prevent(n)` effects apply, the first copy
-represents the group. The other copies apply in later rounds while damage
-remains. Two Twinflame Tyrants turn 2 damage into 8 without a prompt, and two
-Daunting Defenders reduce 3 damage to a Cleric you control to 1. An available
-redirect keeps these copies separate because changing the recipient can change
-which effects still apply. Conformance inspects every candidate before folding. [Daunting Defender](../managym/cards/src/ons.rs)
+### Duplicate replacement folding
+
+When several identical commutative replacements apply to the same proposed event,
+the first copy represents the group before `Decision::OrderReplacement` is built.
+If only one option remains after folding, it applies automatically and the
+remaining copies apply in later rounds while the event still qualifies. Two
+Twinflame Tyrants turn 2 damage into 8, two Daunting Defenders reduce 3 damage
+to a Cleric you control to 1, two fixed `+1` damage replacements (such as
+non-legendary copies of Tomik, Izzet Sparkmage) turn 2 noncombat damage into 4,
+two Angels of Vitality turn 2 life gained into 4, two Anointed Processions
+create 4 tokens instead of 1, and Doubling Season plus The Earth Crystal put
+4 +1/+1 counters on a creature from an effect — all with no prompt. Genuine
+non-commuting choices still appear: two Angels of Vitality with The Wind Crystal
+offer two initial choices instead of three and preserve all three outcomes
+(6, 7, and 8 life from a 2-life gain), and two Doubling Seasons with Quina, Qu
+Gourmet still prompt between multiplying and adding a Frog token.
+
+| Event | Folding rule | Pool guard and key |
+| --- | --- | --- |
+| `ProposedEvent::Damage` | `PreventAll`, `Double`, equal `Prevent(n)`, and equal `DamageTransform::Add(EffectValue::Fixed(n))` (keyed on `n.max(0)`). | Every eligible candidate must be `ModifyDamage`. `PreventAll` folds even when a redirect is available; `Double`, `Prevent(n)`, and fixed `Add` fold only when no unapplied redirect (`RedirectToSource` or `RedirectToAttached`) is in the pool, because changing the recipient can change which effects still apply (folding resumes once the redirect applies). Dynamic `Add(EffectValue::*)` and other damage transforms never fold. |
+| `ProposedEvent::LifeChange` | Equal `ModifyLifeGain` candidates. | Every eligible candidate must be `ModifyLifeGain`; keyed on `(multiplier, additional)`. |
+| `ProposedEvent::CreateTokens` | Equal `MultiplyTokens` candidates. | Every eligible candidate must be `MultiplyTokens`, `AddTokens`, or `ReplaceTokenCreation`; keyed on `multiplier.max(0)`. `AddTokens` and `ReplaceTokenCreation` never fold. |
+| `ProposedEvent::CounterChange`, battlefield `ProposedEvent::ZoneMove` | Equal `ModifyCounters` candidates (on entry, after non-counter entry replacements finish per CR 616.1g). | Every eligible candidate must be `ModifyCounters`; keyed on `(multiplier, additional)` when one counter kind is affected. On `CounterChange` from a cost or turn action, round 1 still folds equal `effects_only: false` copies: applying one marks the event replaced so round 2 collects any newly applicable `effects_only: true` replacement (such as Doubling Season) alongside the remaining copy. On a `ZoneMove` placing more than one positive counter kind, `kind: Option<CounterKind>` joins the key so a wildcard modifier (`kind: None`) stays separate from a single-kind modifier (`kind: Some(k)`). |
+
+Distinct parameters (such as `+1` with `+2`, or `*2` with `*3`) and all other
+replacement variants stay unfolded. Differential conformance inspects every raw
+candidate before filtering or folding. [Daunting Defender](../managym/cards/src/ons.rs) ·
+[Tomik, Izzet Sparkmage](../managym/cards/src/fra.rs) · [Angel of Vitality](../managym/cards/src/m20.rs) ·
+[Anointed Procession](../managym/cards/src/akh.rs) · [Doubling Season](../managym/cards/src/rav.rs) ·
+[The Earth Crystal, The Wind Crystal, and Quina, Qu Gourmet](../managym/cards/src/fin.rs)
 
 ### Continuous restrictions, replacements, and player statics
 
