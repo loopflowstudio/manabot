@@ -1529,16 +1529,7 @@ impl Game {
             .filter(|_| ability.effects.iter().any(Effect::reads_resolution_count));
         let effects = ability.effects;
         let resolutions_this_turn = counted_key
-            .map(|key| {
-                let count = self
-                    .state
-                    .turn
-                    .ability_resolutions_this_turn
-                    .entry(key)
-                    .or_default();
-                *count += 1;
-                *count
-            })
+            .map(|key| self.state.turn.ability_resolutions_this_turn.increment(key))
             .unwrap_or(0);
         let program = if ability.program {
             effects.clone()
@@ -1637,14 +1628,8 @@ impl Game {
         }
 
         if let Some(key) = ability_key.filter(|_| reads_resolution_count) {
-            let count = self
-                .state
-                .turn
-                .ability_resolutions_this_turn
-                .entry(key)
-                .or_default();
-            *count += 1;
-            frame.resolutions_this_turn = *count;
+            frame.resolutions_this_turn =
+                self.state.turn.ability_resolutions_this_turn.increment(key);
         }
 
         self.run_frame(frame);

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use super::{
     card::CardDefId,
@@ -109,14 +109,14 @@ fn is_default_starting_life(life: &i32) -> bool {
 pub struct Player {
     pub id: PublicId,
     pub index: usize,
-    pub deck: Vec<CardId>,
+    pub deck: Arc<[CardId]>,
     /// Immutable owned outside-game roster; availability is derived from zones.
-    pub sideboard: Vec<CardId>,
+    pub sideboard: Arc<[CardId]>,
     /// Public minimum counts in hand, without physical-copy or slot identity.
     pub known_hand: BTreeMap<CardDefId, u32>,
     #[serde(skip_serializing_if = "super::knowledge::LibraryKnowledge::is_empty")]
     pub known_library: super::knowledge::LibraryKnowledge,
-    pub name: String,
+    pub name: Arc<str>,
     pub life: i32,
     /// The life total this player began the game with (CR 103.4); omitted
     /// from the state record at the default 20.
@@ -139,12 +139,12 @@ pub struct Player {
 impl Player {
     pub const STARTING_LIFE: i32 = 20;
 
-    pub fn new(id: PublicId, index: usize, name: impl Into<String>) -> Self {
+    pub fn new(id: PublicId, index: usize, name: impl Into<Arc<str>>) -> Self {
         Self {
             id,
             index,
-            deck: Vec::new(),
-            sideboard: Vec::new(),
+            deck: Arc::from([]),
+            sideboard: Arc::from([]),
             known_hand: BTreeMap::new(),
             known_library: Default::default(),
             name: name.into(),

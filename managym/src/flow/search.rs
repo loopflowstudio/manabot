@@ -329,11 +329,31 @@ impl Game {
             {
                 self.publish_folded_action_space(space, aliases);
             } else if let Some(decision) = self.published_decision.as_mut() {
-                decision.aliases = aliases;
+                if decision.aliases != aliases {
+                    std::sync::Arc::make_mut(decision).aliases = aliases;
+                }
             }
         } else if opponent_chooses {
-            let current = self.published_decision.clone().expect("active chooser");
-            self.publish_folded_action_space(current.space, current.aliases);
+            self.assert_library_knowledge();
+            self.decision_epoch = self
+                .decision_epoch
+                .checked_add(1)
+                .expect("decision epoch exhausted");
+            let player = self
+                .published_decision
+                .as_ref()
+                .expect("active chooser")
+                .space
+                .actions
+                .first()
+                .map(|action| action.player())
+                .map(|player| self.decision_controller(player));
+            self.remember_player_information(self.state.suspended_decision.is_some());
+            if let Some(decision) = self.published_decision.as_mut() {
+                if decision.space.player != player {
+                    std::sync::Arc::make_mut(decision).space.player = player;
+                }
+            }
         }
     }
 
@@ -524,8 +544,7 @@ impl Game {
         seed: u64,
         max_steps: usize,
     ) -> Result<(Option<usize>, bool), AgentError> {
-        let mut sim = self.clone();
-        sim.record_viewer_history = false;
+        let mut sim = self.fork_unobserved();
         sim.reseed(seed);
         sim.step(action)?;
         let mut hit_cap = false;

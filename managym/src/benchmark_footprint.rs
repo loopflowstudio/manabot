@@ -59,8 +59,16 @@ fn measure_clone<'a, T: Clone>(
     field: &'static str,
     value: &T,
 ) -> CloneTraffic<'a> {
+    measure_with(fixture, field, || value.clone())
+}
+
+fn measure_with<'a, T>(
+    fixture: &'a str,
+    field: &'static str,
+    make: impl FnOnce() -> T,
+) -> CloneTraffic<'a> {
     allocator::start();
-    let copy = black_box(value.clone());
+    let copy = black_box(make());
     let (calls, bytes) = allocator::stop();
     drop(copy);
     CloneTraffic {
@@ -100,6 +108,9 @@ pub fn measure_fixture(id: &str, cold_caches: bool) -> Result<FixtureFootprint<'
         measure_clone(id, "permanents", &state.permanents),
         measure_clone(id, "zones", &state.zones),
         measure_clone(id, "players", &state.players),
+        measure_clone(id, "turn", &state.turn),
+        measure_clone(id, "published_decision", &root.published_decision),
+        measure_with(id, "fork_unobserved", || root.fork_unobserved()),
         measure_clone(id, "suspended_decision", &state.suspended_decision),
         measure_clone(id, "trigger_placement", &state.trigger_placement),
         measure_clone(id, "cast_permissions", &state.cast_permissions),

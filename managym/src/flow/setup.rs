@@ -151,12 +151,13 @@ impl Game {
                     objects
                         .card_id(object_id)
                         .expect("deck entries must be cards")
-                });
+                })
+                .into();
             }
         }
 
         for player in [PlayerId(0), PlayerId(1)] {
-            for &card in &players[player.0].deck {
+            for &card in players[player.0].deck.iter() {
                 zones.place(&objects, zones.object_of(card), player, ZoneType::Library);
             }
         }

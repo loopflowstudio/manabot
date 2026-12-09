@@ -1,4 +1,7 @@
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    ops::{Bound, RangeBounds},
+    sync::Arc,
+};
 
 use ecow::EcoVec;
 
@@ -356,9 +359,98 @@ struct DamagePair(
     #[serde(serialize_with = "crate::state::game_object::exact")] ObjectId,
 );
 
+/// Per-turn counts by ability key, sorted by key so equal logs serialize and
+/// hash identically. Clones share storage until written.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TurnAbilityCounts(EcoVec<(AbilityKey, u32)>);
+
+impl serde::Serialize for TurnAbilityCounts {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_map(self.0.iter().map(|(key, count)| (key, count)))
+    }
+}
+
+impl TurnAbilityCounts {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn get(&self, key: &AbilityKey) -> Option<u32> {
+        self.0
+            .binary_search_by(|(k, _)| k.cmp(key))
+            .ok()
+            .map(|i| self.0[i].1)
+    }
+
+    /// Adds one to `key`'s count and returns the new count.
+    pub fn increment(&mut self, key: AbilityKey) -> u32 {
+        match self.0.binary_search_by(|(k, _)| k.cmp(&key)) {
+            Ok(i) => {
+                let entry = &mut self.0.make_mut()[i];
+                entry.1 += 1;
+                entry.1
+            }
+            Err(i) => {
+                self.0.insert(i, (key, 1));
+                1
+            }
+        }
+    }
+
+    pub fn clear(&mut self) {
+        if !self.0.is_empty() {
+            self.0 = EcoVec::new();
+        }
+    }
+
+    /// Sets `key`'s count outright.
+    pub fn insert(&mut self, key: AbilityKey, count: u32) {
+        match self.0.binary_search_by(|(k, _)| k.cmp(&key)) {
+            Ok(i) => self.0.make_mut()[i].1 = count,
+            Err(i) => self.0.insert(i, (key, count)),
+        }
+    }
+
+    pub fn contains_key(&self, key: &AbilityKey) -> bool {
+        self.get(key).is_some()
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&AbilityKey, u32)> + '_ {
+        self.0.iter().map(|(key, count)| (key, *count))
+    }
+
+    pub fn keys(&self) -> impl Iterator<Item = &AbilityKey> + '_ {
+        self.0.iter().map(|(key, _)| key)
+    }
+
+    /// Entries whose key lies in `bounds`, ascending.
+    pub fn range(
+        &self,
+        bounds: impl RangeBounds<AbilityKey>,
+    ) -> impl Iterator<Item = (&AbilityKey, u32)> + '_ {
+        let start = match bounds.start_bound() {
+            Bound::Included(k) => self.0.partition_point(|(e, _)| e < k),
+            Bound::Excluded(k) => self.0.partition_point(|(e, _)| e <= k),
+            Bound::Unbounded => 0,
+        };
+        let end = match bounds.end_bound() {
+            Bound::Included(k) => self.0.partition_point(|(e, _)| e <= k),
+            Bound::Excluded(k) => self.0.partition_point(|(e, _)| e < k),
+            Bound::Unbounded => self.0.len(),
+        };
+        self.0[start..end.max(start)]
+            .iter()
+            .map(|(key, count)| (key, *count))
+    }
+}
+
 /// Sorted by source then recipient, so each source's hits form one slice.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
-pub struct DamageHistory(Vec<DamagePair>);
+pub struct DamageHistory(EcoVec<DamagePair>);
 
 impl DamageHistory {
     pub fn record(&mut self, source: ObjectId, recipient: ObjectId) {
@@ -476,8 +568,8 @@ fn no_unidentified_casts(counts: &[u32; 2]) -> bool {
 
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct TurnState {
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub player_controls: Vec<PlayerControl>,
+    #[serde(skip_serializing_if = "EcoVec::is_empty")]
+    pub player_controls: EcoVec<PlayerControl>,
     pub active_player: PlayerId,
     pub turn_number: u32,
     /// Completed turns by seat, used only for training trace lengths.
@@ -493,9 +585,9 @@ pub struct TurnState {
     pub history: [PlayerTurnHistory; 2],
     /// Each graveyard arrival this turn, in order, with its origin and exact
     /// appearance. Leaving the graveyard mints a new object (CR 400.7).
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
-    pub graveyard_arrivals: Vec<(ObjectId, GraveyardArrival)>,
+    #[serde(skip_serializing_if = "EcoVec::is_empty")]
+    #[serde(serialize_with = "crate::state::game_object::exact::<[_], _>")]
+    pub graveyard_arrivals: EcoVec<(ObjectId, GraveyardArrival)>,
     /// Each permanent that entered the battlefield this turn, as the exact
     /// appearance and the controller it entered under (CR 400.7). Its
     /// characteristics are read through the live object or its LKI
@@ -512,43 +604,43 @@ pub struct TurnState {
     pub damage_pairs: DamageHistory,
     /// Each distinct appearance of a source dealing combat damage to a
     /// player this turn, in the order dealt.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub combat_hit_sources: Vec<CombatHitSource>,
+    #[serde(skip_serializing_if = "EcoVec::is_empty")]
+    pub combat_hit_sources: EcoVec<CombatHitSource>,
     /// Sorted by exact battlefield appearance, incremented only at declaration commit.
     #[serde(
-        skip_serializing_if = "Vec::is_empty",
-        serialize_with = "crate::state::game_object::exact"
+        skip_serializing_if = "EcoVec::is_empty",
+        serialize_with = "crate::state::game_object::exact::<[_], _>"
     )]
-    pub attacks_this_turn: Vec<(ObjectId, u32)>,
+    pub attacks_this_turn: EcoVec<(ObjectId, u32)>,
     /// Exact `(crewer, vehicle)` appearances paired by a crew cost paid this
     /// turn, sorted and deduplicated. Paying the cost crews the Vehicle even
     /// if the ability is countered (CR 702.122d), and a new appearance of
     /// either is a new object with no crew history (CR 400.7).
     #[serde(
-        skip_serializing_if = "Vec::is_empty",
-        serialize_with = "crate::state::game_object::exact"
+        skip_serializing_if = "EcoVec::is_empty",
+        serialize_with = "crate::state::game_object::exact::<[_], _>"
     )]
-    pub crewed_this_turn: Vec<(ObjectId, ObjectId)>,
+    pub crewed_this_turn: EcoVec<(ObjectId, ObjectId)>,
     /// Exact battlefield appearances each player put a lore counter on this
     /// `(permanent_object, by_player, kind)` for counters put on permanents this
     /// turn, sorted and deduplicated; entry counters included (CR 122.6).
     #[serde(
-        skip_serializing_if = "Vec::is_empty",
-        serialize_with = "crate::state::game_object::exact"
+        skip_serializing_if = "EcoVec::is_empty",
+        serialize_with = "crate::state::game_object::exact::<[_], _>"
     )]
-    pub counters_put_this_turn: Vec<(ObjectId, PlayerId, crate::state::permanent::CounterKind)>,
+    pub counters_put_this_turn: EcoVec<(ObjectId, PlayerId, crate::state::permanent::CounterKind)>,
     /// Once-each-turn uses by exact source, ability set and slot. A
     /// `TriggerCondition::OnceEachTurn` is recorded as it fires, an
     /// `Effect::MayOnceEachTurn` option as it is taken.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub ability_triggers_this_turn: BTreeMap<AbilityKey, u32>,
+    #[serde(skip_serializing_if = "TurnAbilityCounts::is_empty")]
+    pub ability_triggers_this_turn: TurnAbilityCounts,
     /// Resolution counts for rules that check the Nth resolution this turn.
     /// Resets every turn.
-    pub ability_resolutions_this_turn: BTreeMap<AbilityKey, u32>,
+    pub ability_resolutions_this_turn: TurnAbilityCounts,
     /// Extra turns still to be taken (CR 500.7), the most recently created
     /// last: it is taken first.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub extra_turns: Vec<ExtraTurn>,
+    #[serde(skip_serializing_if = "EcoVec::is_empty")]
+    pub extra_turns: EcoVec<ExtraTurn>,
     /// The extra turn now beginning, until the game runs its `during`
     /// instructions at the start of its untap step.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -559,8 +651,8 @@ pub struct TurnState {
     pub resume_with: Option<PlayerId>,
     /// Additional combat phases to follow the current one this turn (CR
     /// 500.8), the most recently created last; each may limit its attackers.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub additional_combats: Vec<AdditionalCombat>,
+    #[serde(skip_serializing_if = "EcoVec::is_empty")]
+    pub additional_combats: EcoVec<AdditionalCombat>,
     /// Additional end steps to follow the current end step (CR 500.8).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub additional_end_steps: u32,
@@ -705,7 +797,7 @@ impl TurnState {
             .attacks_this_turn
             .binary_search_by_key(&object, |entry| entry.0)
         {
-            Ok(index) => self.attacks_this_turn[index].1 += 1,
+            Ok(index) => self.attacks_this_turn.make_mut()[index].1 += 1,
             Err(index) => self.attacks_this_turn.insert(index, (object, 1)),
         }
     }
@@ -793,7 +885,7 @@ impl TurnState {
 
     pub fn new(active_player: PlayerId) -> Self {
         Self {
-            player_controls: Vec::new(),
+            player_controls: EcoVec::new(),
             active_player,
             turn_number: 1,
             turns_completed: [0; 2],
@@ -801,20 +893,20 @@ impl TurnState {
             lands_played: 0,
             casts: Default::default(),
 
-            attacks_this_turn: Vec::new(),
-            crewed_this_turn: Vec::new(),
-            counters_put_this_turn: Vec::new(),
+            attacks_this_turn: EcoVec::new(),
+            crewed_this_turn: EcoVec::new(),
+            counters_put_this_turn: EcoVec::new(),
             damage_pairs: Default::default(),
-            combat_hit_sources: Vec::new(),
+            combat_hit_sources: EcoVec::new(),
             history: Default::default(),
-            graveyard_arrivals: Vec::new(),
+            graveyard_arrivals: EcoVec::new(),
             entered_this_turn: EcoVec::new(),
-            ability_resolutions_this_turn: BTreeMap::new(),
-            ability_triggers_this_turn: BTreeMap::new(),
-            extra_turns: Vec::new(),
+            ability_resolutions_this_turn: TurnAbilityCounts::default(),
+            ability_triggers_this_turn: TurnAbilityCounts::default(),
+            extra_turns: EcoVec::new(),
             beginning: None,
             resume_with: None,
-            additional_combats: Vec::new(),
+            additional_combats: EcoVec::new(),
             combat_followed_by_main: false,
             extra_main_resume: None,
             additional_end_steps: 0,
@@ -919,14 +1011,18 @@ impl TurnState {
     }
 
     fn end_control_interval(&mut self, ended: StepKind) {
-        self.player_controls.retain(|control| {
-            !control.active
-                || ended
-                    != match control.duration {
+        let ends = |control: &PlayerControl| {
+            control.active
+                && ended
+                    == match control.duration {
                         PlayerControlDuration::NextCombat => StepKind::EndOfCombat,
                         PlayerControlDuration::NextTurn => StepKind::Cleanup,
                     }
-        });
+        };
+        // Probe first so a shared log is never copied for an unrelated step.
+        if self.player_controls.iter().any(ends) {
+            self.player_controls.retain(|control| !ends(control));
+        }
     }
 
     /// CR 725.1d and 514.3a both start a new cleanup step of this turn.
@@ -964,13 +1060,19 @@ impl TurnState {
     /// Begin pending intervals only after the game commits to taking this step.
     pub(super) fn start_control_interval(&mut self) {
         let started = self.current_step_kind();
-        for control in &mut self.player_controls {
-            if control.player == self.active_player && !control.active {
-                control.active = started
+        let active_player = self.active_player;
+        let begins = |control: &PlayerControl| {
+            control.player == active_player
+                && !control.active
+                && started
                     == match control.duration {
                         PlayerControlDuration::NextCombat => StepKind::BeginningOfCombat,
                         PlayerControlDuration::NextTurn => StepKind::Untap,
-                    };
+                    }
+        };
+        if self.player_controls.iter().any(begins) {
+            for control in self.player_controls.make_mut() {
+                control.active |= begins(control);
             }
         }
     }
@@ -1025,7 +1127,10 @@ impl TurnState {
         if matches!(ended, StepKind::Main | StepKind::PostcombatMain) {
             if let Some(combat) = self
                 .additional_combats
-                .pop_if(|combat| combat.followed_by_main)
+                .last()
+                .is_some_and(|combat| combat.followed_by_main)
+                .then(|| self.additional_combats.pop())
+                .flatten()
             {
                 let resume = position_after(from.0, from.1);
                 self.extra_main_resume
@@ -1215,9 +1320,11 @@ mod schedule_tests {
     #[test]
     fn public_schedule_preserves_opposite_queues_and_normal_resume() {
         let mut turn = TurnState::new(PlayerId(0));
-        turn.extra_turns = vec![ExtraTurn::plain(PlayerId(0)), ExtraTurn::plain(PlayerId(1))];
+        turn.extra_turns = [ExtraTurn::plain(PlayerId(0)), ExtraTurn::plain(PlayerId(1))]
+            .into_iter()
+            .collect();
         assert_eq!(turn.public_schedule().extra_turns, vec![1, 0]);
-        turn.extra_turns.reverse();
+        turn.extra_turns.make_mut().reverse();
         assert_eq!(turn.public_schedule().extra_turns, vec![0, 1]);
         assert_eq!(turn.next_turn_player(&|_| false), PlayerId(0));
         let schedule = turn.public_schedule();
@@ -1235,7 +1342,7 @@ mod schedule_tests {
         let mut turn = TurnState::new(PlayerId(0));
         turn.current_phase = PhaseKind::Combat as usize;
         turn.current_step = 4; // End of combat.
-        turn.additional_combats = vec![
+        turn.additional_combats = EcoVec::from(vec![
             AdditionalCombat {
                 attackers: None,
                 followed_by_main: false,
@@ -1247,7 +1354,7 @@ mod schedule_tests {
                 }),
                 followed_by_main: false,
             },
-        ];
+        ]);
         let schedule = turn.public_schedule();
         assert_eq!(
             schedule.additional_combats[0].attackers.as_deref(),
