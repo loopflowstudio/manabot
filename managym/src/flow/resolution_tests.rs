@@ -10425,7 +10425,12 @@ fn zone_of_library_search_counts_only_the_controllers_own_library() {
         let suspended = game.state.suspended_decision.is_some();
         if suspended {
             game.publish_action_space(game.suspended_decision_action_space().unwrap());
-            checked_command(game, Action::Decline { player: PlayerId(0) });
+            checked_command(
+                game,
+                Action::Decline {
+                    player: PlayerId(0),
+                },
+            );
         }
         let searched = game
             .state

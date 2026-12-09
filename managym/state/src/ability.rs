@@ -7215,7 +7215,9 @@ mod tests {
             Effect::CounterUnlessPays {
                 cost: PaymentCost::All(vec![
                     PaymentCost::Life(1),
-                    PaymentCost::AnyOf(vec![PaymentCost::Mana(crate::mana::ManaCost::parse("{X}"))]),
+                    PaymentCost::AnyOf(vec![PaymentCost::Mana(crate::mana::ManaCost::parse(
+                        "{X}",
+                    ))]),
                 ]),
                 x: None,
                 exile_if: None,
