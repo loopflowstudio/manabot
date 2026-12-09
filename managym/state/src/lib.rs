@@ -4,6 +4,11 @@
 //! (`managym-cards`) depend only on this crate, and the engine (`managym`)
 //! re-exports it as `managym::state`, adding the players and decks it binds to
 //! Python and the canonical match-state hash over its own flow state.
+//!
+//! Definition types derive `Walk` (`walk::Walk`) for exhaustive typed
+//! traversal: a reader implements `walk::Visitor`, downcasts the nodes it
+//! cares about and ignores the rest, so a new field or variant is visited
+//! without touching the reader.
 
 pub mod ability;
 pub mod binding;
