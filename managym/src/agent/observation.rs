@@ -3643,7 +3643,11 @@ pub(crate) fn visit_visible_cards(
             }
         }
         for object in game.inspected_library_movers(agent_player) {
-            if game.state.zones.contains(object, ZoneType::Library, perspective) {
+            if game
+                .state
+                .zones
+                .contains(object, ZoneType::Library, perspective)
+            {
                 add_object(object, ZoneType::Library);
             }
         }

@@ -501,7 +501,9 @@ impl Game {
             .into_iter()
             .filter(|object| self.state.zones.contains(*object, ZoneType::Library, owner))
             .collect();
-        facts.extend(self.library_positions_of(owner, &pending));
+        if !pending.is_empty() {
+            facts.extend(self.library_positions_of(owner, &pending));
+        }
         if let Some(suspended) = &self.state.suspended_decision {
             for decision in suspended.decisions() {
                 if let Decision::ChoosePile {

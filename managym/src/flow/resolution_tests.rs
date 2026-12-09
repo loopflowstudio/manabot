@@ -4310,7 +4310,10 @@ fn forced_manifest_dread_entry_replacement_allows_opponent_sampling() {
         }
     }
     let definition = game.state[only].definition_id;
-    game.state.players[0].known_library.public.insert(0, definition);
+    game.state.players[0]
+        .known_library
+        .public
+        .insert(0, definition);
     for (controller, on) in [
         (you, EntryScope::other_you_control(CardPredicate::default())),
         (

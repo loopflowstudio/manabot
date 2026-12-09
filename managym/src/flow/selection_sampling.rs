@@ -826,21 +826,26 @@ impl Game {
         let Some(suspended) = &self.state.suspended_decision else {
             return Vec::new();
         };
-        let movers = suspended
-            .continuation()
-            .into_iter()
-            .filter_map(|part| match part {
-                ResolutionRef::Frame(frame) if self.shares_information(viewer, frame.controller) => {
-                    frame.batch.as_ref()
+        let mut movers = Vec::new();
+        suspended.for_each_frame(&mut |frame| {
+            let Some(batch) = frame.batch.as_ref() else {
+                return;
+            };
+            if !self.shares_information(viewer, frame.controller) {
+                return;
+            }
+            for (object, from, _, entry) in batch.pending_movers() {
+                if from == ZoneType::Library
+                    && entry.library_departure == LibraryDeparture::Inspected
+                {
+                    movers.push(object);
                 }
-                _ => None,
-            })
-            .flat_map(EventBatch::pending_movers)
-            .filter(|(_, from, _, entry)| {
-                *from == ZoneType::Library && entry.library_departure == LibraryDeparture::Inspected
-            })
-            .map(|(object, ..)| object);
-        self.live_sorted(movers)
+            }
+        });
+        if movers.is_empty() {
+            return movers;
+        }
+        self.live_sorted(movers.into_iter())
     }
 
     /// Objects outside public zones that every player sees: prospective

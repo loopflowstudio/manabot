@@ -1749,6 +1749,46 @@ impl SuspendedResolution {
         decision_chain(&self.decision, chain);
     }
 
+    /// Visit every retained `EffectFrame` in the caller chain without allocating.
+    pub(crate) fn for_each_frame<'a>(&'a self, visit: &mut impl FnMut(&'a EffectFrame)) {
+        fn walk_completion<'a>(
+            completion: &'a FrameCompletion,
+            visit: &mut impl FnMut(&'a EffectFrame),
+        ) {
+            match completion {
+                FrameCompletion::Frame(parent)
+                | FrameCompletion::Selection(parent)
+                | FrameCompletion::Pass(parent)
+                | FrameCompletion::ResolutionPayment(parent)
+                | FrameCompletion::Connive { frame: parent, .. }
+                | FrameCompletion::Event { frame: parent, .. } => walk_frame(parent, visit),
+                FrameCompletion::Decision(caller)
+                | FrameCompletion::DiscardDuringResolution(caller) => {
+                    walk_frame(&caller.frame, visit);
+                }
+                FrameCompletion::ManaOutput(output) => {
+                    walk_frame(&output.caller, visit);
+                }
+                FrameCompletion::StateBased { next } => walk_completion(next, visit),
+                FrameCompletion::CostStep { .. }
+                | FrameCompletion::Paid { .. }
+                | FrameCompletion::Activated { .. }
+                | FrameCompletion::EndTurn
+                | FrameCompletion::Priority
+                | FrameCompletion::Ability(_)
+                | FrameCompletion::TurnFaceUp(_)
+                | FrameCompletion::PlayLand { .. }
+                | FrameCompletion::Continue
+                | FrameCompletion::Spell { .. } => {}
+            }
+        }
+        fn walk_frame<'a>(frame: &'a EffectFrame, visit: &mut impl FnMut(&'a EffectFrame)) {
+            walk_completion(&frame.completion, visit);
+            visit(frame);
+        }
+        walk_frame(&self.frame, visit);
+    }
+
     /// A child's chooser does not end the retained caller's inspection rights.
     pub(crate) fn decisions(&self) -> impl DoubleEndedIterator<Item = &Decision> {
         self.continuation()
