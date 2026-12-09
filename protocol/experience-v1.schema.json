@@ -1545,6 +1545,13 @@
           "format": "uint32",
           "minimum": 0
         },
+        "cast_with": {
+          "description": "The keyword whose alternative cost paid for the cast, such as `Sneak`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "chosen": {
           "type": [
             "string",
@@ -1724,7 +1731,7 @@
           }
         },
         "kicked": {
-          "description": "Cast with an additional or alternative cost such as kicker or sneak.",
+          "description": "Cast with an optional additional cost such as kicker (CR 118.8).",
           "type": "boolean"
         },
         "loyalty_activated_this_turn": {

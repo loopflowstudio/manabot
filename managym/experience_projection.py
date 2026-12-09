@@ -251,6 +251,7 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "used_abilities": list(permanent.used_abilities) or None,
         "attacked_this_turn": bool(permanent.attacked_this_turn) or None,
         "kicked": bool(permanent.kicked) or None,
+        "cast_with": permanent.cast_with,
         "entered_this_turn": bool(permanent.entered_this_turn) or None,
         "dealt_damage_this_turn": bool(permanent.dealt_damage_this_turn) or None,
         "effects": _effects(permanent.effects) or None,
