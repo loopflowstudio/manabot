@@ -556,7 +556,7 @@ impl<'a> ReferenceCensus<'a> {
             first_strikers,
             regular_damage_step: _,
             attack_targets,
-            attacked,
+            attacked: _, // per-object membership compared in `same_permanent_state_cheap`
             attacker_removed: _,
             orphaned_blockers,
             attacker_to_blockers,
@@ -571,10 +571,6 @@ impl<'a> ReferenceCensus<'a> {
         } = combat;
         for &id in first_strikers {
             self.mark_permanent(id);
-        }
-        // `AttackedThisCombat` reads these objects after they leave combat.
-        for &object in attacked {
-            self.mark_object(object);
         }
         // Attackers already in combat before declaration (CR 508.4) do not fire
         // `AttackersDeclared` triggers at the end of declaration; mark them so
@@ -2696,10 +2692,15 @@ impl Game {
             return false;
         }
         let turn = &self.state.turn;
-        if reads.reads(HistoryReads::ATTACKS)
-            && turn.attack_count(left.object) != turn.attack_count(right.object)
-        {
-            return false;
+        if reads.reads(HistoryReads::ATTACKS) {
+            if turn.attack_count(left.object) != turn.attack_count(right.object) {
+                return false;
+            }
+            if self.state.combat.as_deref().is_some_and(|combat| {
+                combat.attacked.contains(&left.object) != combat.attacked.contains(&right.object)
+            }) {
+                return false;
+            }
         }
         if reads.reads(HistoryReads::ENTRY)
             && left.entered_this_turn(turn.turn_number) != right.entered_this_turn(turn.turn_number)
