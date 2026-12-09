@@ -4502,6 +4502,27 @@ fn sunderflock_pays_its_reduced_total_even_by_tapping_the_reducing_elemental() {
     );
 }
 
+/// CR 202.3e: an {X} in the mana cost of a permanent counts as 0, so a
+/// battlefield Magma Pummeler ({X}{R}{R}) is an Elemental of mana value 2 and
+/// reduces Sunderflock by {2}.
+#[test]
+fn sunderflock_counts_x_as_zero_for_an_elemental_on_the_battlefield() {
+    use crate::support::game::move_to_hand;
+    let mut s = five_color_unfunded_setup(&["Sunderflock", "Magma Pummeler"]);
+    // Entered with X=0 counters it would die as a 0/0; one counter keeps it alive.
+    let pummeler = s.force_permanent_on_battlefield(0, "Magma Pummeler");
+    crate::support::game::set_counters(&mut s, pummeler, CounterKind::PlusOnePlusOne, 1);
+    // {7}{U}{U} less 2 is 7 mana: six Islands are one short, seven suffice.
+    for _ in 0..6 {
+        s.force_permanent_on_battlefield(0, "Island");
+    }
+    let short = move_to_hand(&mut s, "Sunderflock");
+    assert!(!can_cast(&s, short));
+    s.force_permanent_on_battlefield(0, "Island");
+    let flock = move_to_hand(&mut s, "Sunderflock");
+    assert!(can_cast(&s, flock));
+}
+
 /// CR 510.1c, 616: damage a blocked attacker assigns is divided first and
 /// Collective Inferno doubles each assigned amount afterward: a 2-power Ogre
 /// kills the 3/3 it is blocked by.
