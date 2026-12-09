@@ -21,7 +21,7 @@ use coupled::{CoupledPayment, HelpedCost, PaymentCandidate};
 use matcher::{CountedTaps, Demand, SupplyIndex};
 pub use preview::PaymentPreview;
 use profile::ActivationFacts;
-pub(super) use profile::BoardArithmeticProfile;
+pub(super) use profile::{keywords_payment_inert, BoardArithmeticProfile};
 use smallvec::SmallVec;
 
 use crate::state::player::{ManaFloats, ManaPayment};
@@ -4781,35 +4781,18 @@ impl Game {
             return Vec::new();
         }
         let pending_obligations = self.payment_obligations_for(player, base);
-        let independent = base
-            .coupled
-            .as_ref()
-            .filter(|coupled| coupled.taps_are_independent(&pending_obligations))
-            .map(|_| PaymentModel {
-                coupled: None,
-                ..base.clone()
-            });
-        let model = independent.as_ref().unwrap_or(base);
         let multiple = active_sources.next().is_some();
         let rules_reps = base
             .coupled
             .as_ref()
             .filter(|_| multiple)
             .and_then(|coupled| coupled.graveyard_source_reps(&base.sources, include_simple_taps));
-        let dedup = multiple && (model.coupled.is_none() || rules_reps.is_some());
+        let dedup = multiple && (base.coupled.is_none() || rules_reps.is_some());
         let pool = self.pooled_mana(player);
         let check_ability = |source_index, pos| {
-            let check = |model: &PaymentModel<'_>| {
-                model.payable(
-                    PaymentQuery::new(&pool, &pending_obligations).activating(source_index, pos),
-                )
-            };
-            let payable = check(model);
-            debug_assert!(
-                independent.is_none() || check(base) == payable,
-                "independent tap differs from native payment"
-            );
-            payable
+            base.payable(
+                PaymentQuery::new(&pool, &pending_obligations).activating(source_index, pos),
+            )
         };
         let mut cache = dedup.then(|| SourceClassCache::new(base, &pending_obligations, &[]));
         let mut actions = Vec::new();
@@ -6458,7 +6441,7 @@ impl Game {
             return false;
         }
         if self.offers_extra_payment_taps(player)
-            || self.with_layer_board(|board| board.arithmetic.reads.mana)
+            || self.with_layer_board(|board| board.arithmetic.reads().mana)
         {
             return false;
         }

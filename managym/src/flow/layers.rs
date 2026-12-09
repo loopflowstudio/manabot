@@ -433,7 +433,10 @@ pub(super) struct EvaluatedBoard<'a> {
     pub removes_abilities: bool,
     pub has_layer_effects: bool,
     pub command_static_sources: [Vec<ObjectId>; 2],
+    /// Reads of every node except those in `keyword_reads`.
     pub reads: StateReads,
+    /// Reads of nodes that only add or remove payment-inert keywords.
+    pub keyword_reads: StateReads,
 }
 
 pub(super) struct EvaluatedSlot<'a> {
@@ -880,6 +883,8 @@ pub(super) struct SourceSeed {
     nodes: Vec<SeedNode>,
     nodes_layers: u16,
     nodes_reads: StateReads,
+    /// Reads of nodes that only add or remove payment-inert keywords.
+    nodes_keyword_reads: StateReads,
     pub(super) is_aura: bool,
     pub(super) has_dynamic_activations: bool,
     pub(super) arithmetic: BoardArithmeticProfile,
@@ -894,6 +899,11 @@ pub(super) struct ReadSet {
 }
 
 impl ReadSet {
+    /// Whether a keyword or ability another static grants can change the result.
+    pub(super) fn reads_keywords(&self) -> bool {
+        self.fields & (KEYWORDS | ABILITIES) != 0
+    }
+
     pub(super) fn predicate(&mut self, p: &CardPredicate) {
         self.selector_predicate(p, false);
     }
@@ -1259,6 +1269,10 @@ impl ReadSet {
 /// Reads by a mana ability are evaluated at its actual payment step, outside
 /// the layer plans that build its source's characteristics.
 pub(super) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> Option<StateReads> {
+    mana_ability_read_set(ability).map(|reads| reads.state)
+}
+
+pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Option<ReadSet> {
     fn effect_reads(reads: &mut ReadSet, effect: &Effect) {
         match effect {
             Effect::If {
@@ -1313,7 +1327,7 @@ pub(super) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> Option
     for effect in &ability.effects {
         effect_reads(&mut reads, effect);
     }
-    Some(reads.state)
+    Some(reads)
 }
 
 impl SourcePlan {
@@ -1327,6 +1341,21 @@ impl SourcePlan {
             parts: Vec::new(),
             reads: ReadSet::default(),
         }
+    }
+
+    /// Whether every part only adds or removes payment-inert keywords, so its
+    /// reads matter to payment only through a keyword predicate.
+    fn writes_only_inert_keywords(&self) -> bool {
+        !self.cda
+            && !self.parts.is_empty()
+            && self.parts.iter().all(|(_, operation)| {
+                matches!(
+                    operation,
+                    Operation::Modify(
+                        Modification::AddKeywords(keywords) | Modification::LoseKeywords(keywords)
+                    ) if crate::flow::mana::keywords_payment_inert(*keywords)
+                )
+            })
     }
 
     /// Whether this plan's `layer` part removes abilities from permanents a
@@ -1964,6 +1993,7 @@ pub(super) fn evaluate_board<T>(
     nodes.clear();
     let mut removes_abilities = false;
     let mut reads = StateReads::default();
+    let mut keyword_reads = StateReads::default();
     let mut command_static_sources: [Vec<ObjectId>; 2] = Default::default();
     let mut active_layers = 0u16;
     let mut has_pt_counters = false;
@@ -2019,6 +2049,7 @@ pub(super) fn evaluate_board<T>(
             && (input.entry(id).is_some() || game.permanent_abilities_function(id))
         {
             reads.merge(seed.nodes_reads);
+            keyword_reads.merge(seed.nodes_keyword_reads);
             active_layers |= seed.nodes_layers;
             for node_index in 0..seed.nodes.len() {
                 nodes.push(EvalNode::Seed {
@@ -2351,6 +2382,7 @@ pub(super) fn evaluate_board<T>(
         has_layer_effects: active_layers != 0 || has_pt_counters,
         command_static_sources,
         reads,
+        keyword_reads,
     })
 }
 
@@ -2442,9 +2474,14 @@ fn build_seed(
         .collect();
     let mut nodes_layers = 0u16;
     let mut nodes_reads = StateReads::default();
+    let mut nodes_keyword_reads = StateReads::default();
     for node in &nodes {
         nodes_layers |= node.plan.layers;
-        nodes_reads.merge(node.plan.reads.state);
+        if node.plan.writes_only_inert_keywords() {
+            nodes_keyword_reads.merge(node.plan.reads.state);
+        } else {
+            nodes_reads.merge(node.plan.reads.state);
+        }
     }
     let has_dynamic_activations = view.has_dynamic_activations();
     let arithmetic = BoardArithmeticProfile::of(&view, &source.replacement_effects);
@@ -2460,6 +2497,7 @@ fn build_seed(
         nodes,
         nodes_layers,
         nodes_reads,
+        nodes_keyword_reads,
         has_dynamic_activations,
         arithmetic,
     }
@@ -2998,8 +3036,13 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             .distinct_permanent_names(self.controller, predicate, self.source, usize::MAX)
     }
 
-    fn atom(&self, _: &EffectValue) -> Option<i32> {
-        None
+    fn atom(&self, value: &EffectValue) -> Option<i32> {
+        match value {
+            EffectValue::ManaSpentToCast { .. } | EffectValue::ColorsSpentToCast => {
+                Some(self.game().source_spent_to_cast(self.source?.object, value))
+            }
+            _ => None,
+        }
     }
 }
 

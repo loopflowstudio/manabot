@@ -1,8 +1,8 @@
 //! Board facts that determine whether a frozen payment model is sufficient.
 
 use super::*;
-use crate::flow::layers::{mana_ability_reads, ReadSet, StateReads};
-use crate::state::card::{DamageTransform, Keyword, StaticAbility};
+use crate::flow::layers::{mana_ability_read_set, mana_ability_reads, ReadSet, StateReads};
+use crate::state::card::{DamageTransform, Keyword, Keywords, StaticAbility};
 use crate::state::{
     cost_modification::{ActivatedKind, CostChange, CostSubject},
     effect::Modification,
@@ -18,7 +18,36 @@ pub(in crate::flow) struct BoardArithmeticProfile {
     damage_replacements: bool,
     life_replacements: bool,
     counter_or_zone_replacements: bool,
-    pub(in crate::flow) reads: StateReads,
+    /// A payment rule (mana ability, triggered mana, replacement or static)
+    /// inspects keywords or abilities.
+    reads_keywords: bool,
+    reads: StateReads,
+    /// Reads of statics that only add or remove payment-inert keywords. A
+    /// tap that changes their output matters only when `reads_keywords`.
+    keyword_reads: StateReads,
+}
+
+/// Keywords no payment step consults except through a keyword or ability
+/// predicate: combat, evasion, targeting and destruction rules. Mana
+/// abilities never target (CR 605.1a) and sacrifice ignores indestructible.
+pub(in crate::flow) fn keywords_payment_inert(keywords: Keywords) -> bool {
+    use Keyword::*;
+    keywords.iter().all(|keyword| {
+        matches!(
+            keyword,
+            Flying
+                | Reach
+                | Vigilance
+                | Trample
+                | FirstStrike
+                | DoubleStrike
+                | Defender
+                | Menace
+                | Hexproof
+                | Shroud
+                | Indestructible
+        )
+    })
 }
 
 impl BoardArithmeticProfile {
@@ -33,10 +62,16 @@ impl BoardArithmeticProfile {
             }),
             ..Default::default()
         };
+        for trigger in &view.triggered_mana_abilities {
+            let mut reads = ReadSet::default();
+            reads.predicate(&trigger.predicate);
+            profile.reads_keywords |= reads.reads_keywords();
+        }
         for ability in &view.activated_abilities {
-            if let Some(reads) = mana_ability_reads(ability) {
+            if let Some(reads) = mana_ability_read_set(ability) {
                 profile.stateful_abilities |= ability_reads_board(ability);
-                profile.reads.merge(reads);
+                profile.reads_keywords |= reads.reads_keywords();
+                profile.reads.merge(reads.state);
             }
         }
         for ability in &view.static_abilities {
@@ -59,18 +94,26 @@ impl BoardArithmeticProfile {
 
         let mut profile = Self::default();
         let mut reads = ReadSet::default();
+        let mut inert_keywords = false;
         match ability {
             Continuous(effect) => {
                 reads.scope(&effect.scope, effect.condition.as_ref());
+                inert_keywords = !effect.modifications.is_empty();
                 for modification in &effect.modifications {
                     reads.modification(modification);
                     profile.add_static_modification(modification);
+                    inert_keywords &= matches!(
+                        modification,
+                        Modification::AddKeywords(keywords) | Modification::LoseKeywords(keywords)
+                            if keywords_payment_inert(*keywords)
+                    );
                 }
             }
             PlayerHas { modification, .. } => profile.add_static_modification(modification),
             KeywordGrant(grant) => {
                 reads.scope(&grant.scope, grant.condition.as_ref());
                 profile.writes_non_pt = grant.keywords.has(Keyword::Haste);
+                inert_keywords = keywords_payment_inert(grant.keywords);
             }
             TypeGrant(grant) => {
                 reads.scope(&grant.scope, grant.condition.as_ref());
@@ -114,7 +157,7 @@ impl BoardArithmeticProfile {
                 profile.writes_non_pt = true;
             }
             AttachedHas(ability) => {
-                reads.state = mana_ability_reads(ability).unwrap_or_default();
+                reads = mana_ability_read_set(ability).unwrap_or_default();
                 profile.writes_non_pt = true;
             }
             ReuseExhaustOnceEachTurn
@@ -158,12 +201,47 @@ impl BoardArithmeticProfile {
             | UntapsDuringOtherUntapSteps
             | SpellsHave { .. } => return None,
         }
-        profile.reads = reads.state;
+        profile.reads_keywords |= reads.reads_keywords();
+        if inert_keywords {
+            profile.keyword_reads = reads.state;
+        } else {
+            profile.reads = reads.state;
+        }
         Some(profile)
     }
 
+    /// Every state read of the static, including keyword-only grants.
     pub(in crate::flow) fn payment_reads(ability: &StaticAbility) -> Option<StateReads> {
-        Self::for_static(ability).map(|profile| profile.reads)
+        Self::for_static(ability).map(|profile| {
+            let mut reads = profile.reads;
+            reads.merge(profile.keyword_reads);
+            reads
+        })
+    }
+
+    /// State that can change what a payment step sees.
+    pub(in crate::flow) fn reads(self) -> StateReads {
+        let mut reads = self.reads;
+        if self.reads_keywords {
+            reads.merge(self.keyword_reads);
+        }
+        reads
+    }
+
+    /// Merge a layer pass's reads, split as [`Self::reads`] and keyword-only.
+    pub(in crate::flow) fn merge_reads(&mut self, reads: StateReads, keyword_reads: StateReads) {
+        self.reads.merge(reads);
+        self.keyword_reads.merge(keyword_reads);
+    }
+
+    /// Keep a layer-suppressed ability's zone and keyword dependencies: a
+    /// payment step may restore it.
+    pub(in crate::flow) fn keep_suppressed(&mut self, seed: Self) {
+        self.reads_keywords |= seed.reads_keywords;
+        self.reads.graveyard.merge(seed.reads.graveyard);
+        self.keyword_reads
+            .graveyard
+            .merge(seed.keyword_reads.graveyard);
     }
 
     fn add_static_modification<N>(&mut self, modification: &Modification<N>) {
@@ -270,9 +348,13 @@ impl BoardArithmeticProfile {
                 if let DamageTransform::Add(value) = transform {
                     reads.value(value);
                 }
+                self.reads_keywords |= reads.reads_keywords();
                 self.reads.merge(reads.state);
             }
             ReplacementEffect::MultiplyTappedMana { predicate, .. } => {
+                let mut reads = ReadSet::default();
+                reads.predicate(predicate);
+                self.reads_keywords |= reads.reads_keywords();
                 self.mana_multipliers = true;
                 self.stateful_triggers |= *predicate
                     != (CardPredicate {
@@ -322,11 +404,14 @@ impl BoardArithmeticProfile {
         self.damage_replacements |= other.damage_replacements;
         self.life_replacements |= other.life_replacements;
         self.counter_or_zone_replacements |= other.counter_or_zone_replacements;
+        self.reads_keywords |= other.reads_keywords;
         self.reads.merge(other.reads);
+        self.keyword_reads.merge(other.keyword_reads);
     }
 
     pub(super) fn stateful_tap(self) -> bool {
-        self.reads.tapped || self.reads.mana
+        let reads = self.reads();
+        reads.tapped || reads.mana
     }
 
     pub(super) fn sensitive_tap(self) -> bool {
@@ -334,7 +419,7 @@ impl BoardArithmeticProfile {
     }
 
     pub(super) fn stateful_delve(self) -> bool {
-        self.reads.graveyard.any
+        self.reads().graveyard.any
     }
 
     /// The profile covers every layered mana ability before output and cost finalization.
@@ -345,20 +430,21 @@ impl BoardArithmeticProfile {
     }
 
     pub(super) fn activation_mutates(self, facts: ActivationFacts, help: Help) -> bool {
+        let reads = self.reads();
         facts.exhaust_closes_reuse
             || facts.funded_tap_cost
             || facts.counters
             || facts.unverified_suffix
             || facts.life
-                && (self.reads.life
-                    || self.reads.history
+                && (reads.life
+                    || reads.history
                     || self.stateful_triggers
                     || self.damage_replacements
                     || self.life_replacements)
             || facts.sacrifices
                 && (facts.rule_source
                     || self.stateful_abilities
-                    || self.reads.graveyard.any
+                    || reads.graveyard.any
                     || self.sensitive_tap()
                     || self.counter_or_zone_replacements
                     || help.delve.is_some())
