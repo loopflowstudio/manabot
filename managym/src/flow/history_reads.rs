@@ -72,7 +72,7 @@ impl PlayerHistoryFact {
         }
     }
 
-    const fn bit(self, turn: HistoryTurn) -> HistoryReads {
+    pub(crate) const fn bit(self, turn: HistoryTurn) -> HistoryReads {
         HistoryReads::from_bit((Self::offset(turn) + self as u32) as usize)
     }
 
@@ -92,28 +92,33 @@ impl PlayerHistoryFact {
         self.bit(turn)
     }
 
-    fn count_reads(count: &Value, turn: HistoryTurn) -> HistoryReads {
-        (match TurnCount::deserialize(count) {
-            Ok(TurnCount::PermanentsSacrificed) => Self::PermanentsSacrificed,
-            Ok(TurnCount::CardsDrawn) => Self::CardsDrawn,
-            Ok(TurnCount::LifeLost) => Self::LifeLost,
-            Ok(TurnCount::LifeGained) => Self::LifeGained,
-            Ok(TurnCount::CreaturesDied) => Self::CreaturesDied,
-            Ok(TurnCount::LoyaltyActivations) => Self::LoyaltyActivations,
-            Ok(TurnCount::CardsDiscarded) => Self::CardsDiscarded,
-            Ok(TurnCount::CardsFromLibraryToGraveyard) => Self::CardsFromLibraryToGraveyard,
-            Ok(TurnCount::NoncombatDamageTaken) => Self::NoncombatDamageTaken,
-            Ok(TurnCount::PlusOneCountersPutOnCreatures) => Self::PlusOneCountersPutOnCreatures,
-            Ok(TurnCount::CombatDamageTaken) => Self::CombatDamageTaken,
-            Ok(TurnCount::EquipActivations) => Self::EquipActivations,
-            Ok(TurnCount::SpellsCast) => Self::SpellsCast,
-            Ok(TurnCount::PlaysOutsideHand) => Self::PlaysOutsideHand,
-            Ok(TurnCount::DamageTaken) => {
+    /// Facts a `TurnHistory` value of `count` reads on `turn`.
+    pub(crate) fn count_reads(count: &Value, turn: HistoryTurn) -> HistoryReads {
+        Self::turn_count_reads(TurnCount::deserialize(count).ok(), turn)
+    }
+
+    pub(crate) fn turn_count_reads(count: Option<TurnCount>, turn: HistoryTurn) -> HistoryReads {
+        (match count {
+            Some(TurnCount::PermanentsSacrificed) => Self::PermanentsSacrificed,
+            Some(TurnCount::CardsDrawn) => Self::CardsDrawn,
+            Some(TurnCount::LifeLost) => Self::LifeLost,
+            Some(TurnCount::LifeGained) => Self::LifeGained,
+            Some(TurnCount::CreaturesDied) => Self::CreaturesDied,
+            Some(TurnCount::LoyaltyActivations) => Self::LoyaltyActivations,
+            Some(TurnCount::CardsDiscarded) => Self::CardsDiscarded,
+            Some(TurnCount::CardsFromLibraryToGraveyard) => Self::CardsFromLibraryToGraveyard,
+            Some(TurnCount::NoncombatDamageTaken) => Self::NoncombatDamageTaken,
+            Some(TurnCount::PlusOneCountersPutOnCreatures) => Self::PlusOneCountersPutOnCreatures,
+            Some(TurnCount::CombatDamageTaken) => Self::CombatDamageTaken,
+            Some(TurnCount::EquipActivations) => Self::EquipActivations,
+            Some(TurnCount::SpellsCast) => Self::SpellsCast,
+            Some(TurnCount::PlaysOutsideHand) => Self::PlaysOutsideHand,
+            Some(TurnCount::DamageTaken) => {
                 return Self::CombatDamageTaken
                     .bit(turn)
                     .union(Self::NoncombatDamageTaken.bit(turn))
             }
-            Err(_) => return HistoryReads::EMPTY,
+            None => return HistoryReads::EMPTY,
         })
         .bit(turn)
     }
@@ -139,6 +144,46 @@ impl PlayerHistoryFact {
             })
     }
 }
+
+/// One committed turn-history write: the bit it changed in the `HistoryReads`
+/// space, or every bit for an untyped write or a turn rollover.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(transparent)]
+pub(crate) struct HistoryWrite(u8);
+
+impl HistoryWrite {
+    pub(crate) const ALL: Self = Self(u8::MAX);
+
+    /// The write of a single object fact such as `HistoryReads::ENTRY`.
+    pub(crate) const fn object(fact: HistoryReads) -> Self {
+        let mut word = 0;
+        while word < WORDS {
+            if fact.0[word] != 0 {
+                assert!(
+                    fact.0[word].is_power_of_two() && word == 0,
+                    "one object fact"
+                );
+                return Self(fact.0[word].trailing_zeros() as u8);
+            }
+            word += 1;
+        }
+        panic!("empty history fact")
+    }
+
+    pub(crate) const fn player(fact: PlayerHistoryFact, turn: HistoryTurn) -> Self {
+        Self((PlayerHistoryFact::offset(turn) + fact as u32) as u8)
+    }
+
+    pub(crate) fn reads(self) -> HistoryReads {
+        if self == Self::ALL {
+            HistoryReads::ALL
+        } else {
+            HistoryReads::from_bit(usize::from(self.0))
+        }
+    }
+}
+
+const _: () = assert!(BIT_COUNT < u8::MAX as usize);
 
 const BIT_COUNT: usize = HistoryReads::OBJECT_COUNT + 2 * PlayerHistoryFact::ALL.len();
 const WORDS: usize = if BIT_COUNT.div_ceil(64) > 3 {
@@ -188,7 +233,7 @@ object_history_bits! {
 
 impl HistoryReads {
     pub(crate) const EMPTY: Self = Self([0; WORDS]);
-    pub(super) const ALL: Self = Self([u64::MAX; WORDS]);
+    pub(crate) const ALL: Self = Self([u64::MAX; WORDS]);
     const SOURCE_FACTS: Self = Self::SOURCE_COMBAT_DAMAGE.union(Self::SOURCE_COUNTERS_PUT);
 
     const fn from_bit(bit: usize) -> Self {
@@ -213,6 +258,16 @@ impl HistoryReads {
             word += 1;
         }
         self
+    }
+
+    /// Facts a committed life change writes (CR 119).
+    pub(super) const LIFE_CHANGE: Self = PlayerHistoryFact::LifeLost
+        .bit(HistoryTurn::ThisTurn)
+        .union(PlayerHistoryFact::LifeGained.bit(HistoryTurn::ThisTurn))
+        .union(PlayerHistoryFact::LifeGains.bit(HistoryTurn::ThisTurn));
+
+    pub(crate) fn is_empty(self) -> bool {
+        self == Self::EMPTY
     }
 
     /// Whether any fact in `facts` is read.

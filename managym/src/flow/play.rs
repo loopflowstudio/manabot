@@ -11,6 +11,7 @@
 // ability functions from its owner's hand or graveyard (cycling, "return
 // this card from your graveyard").
 
+use super::history_reads::PlayerHistoryFact;
 use crate::state::card::{EntryScope, ReplacementEffect};
 use smallvec::SmallVec;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
@@ -1168,7 +1169,13 @@ impl Game {
         self.start_public_land_play(player, object);
         self.state.turn.lands_played += 1;
         if from != ZoneType::Hand {
-            self.state.turn_history_mut(player).plays_outside_hand += 1;
+            super::turn::saturating_bump(
+                &mut self
+                    .state
+                    .record_player(player, PlayerHistoryFact::PlaysOutsideHand)
+                    .plays_outside_hand,
+                1,
+            );
         }
         if crate::cards::content_pack::spell_face(&self.state[object], profile)
             .is_some_and(|face| face.types.is_creature())
@@ -2872,7 +2879,13 @@ impl Game {
         };
         let outside_hand = self.announced_spell(object)?.cast_from != ZoneType::Hand;
         if outside_hand {
-            self.state.turn_history_mut(player).plays_outside_hand += 1;
+            super::turn::saturating_bump(
+                &mut self
+                    .state
+                    .record_player(player, PlayerHistoryFact::PlaysOutsideHand)
+                    .plays_outside_hand,
+                1,
+            );
         }
         self.state.turn.casts_mut().this_turn[player.0].push(crate::flow::turn::RecordedCast {
             object,
@@ -2931,7 +2944,13 @@ impl Game {
         let paid = u32::from(receipt.total());
         let targets = spell.targets.clone();
         spell.spent = receipt;
-        let history = self.state.turn_history_mut(player);
+        let history = self.state.record_players(
+            player,
+            &[
+                PlayerHistoryFact::Warped,
+                PlayerHistoryFact::ManaSpentCasting,
+            ],
+        );
         history.warped_this_turn |= warped;
         let total = &mut history.mana_spent_casting;
         let spend_before = *total;
@@ -3115,9 +3134,13 @@ impl Game {
         ability: &ActivatedAbilityDefinition,
     ) {
         if ability.restrictions.exhaust {
-            self.state
-                .turn_history_mut(player)
-                .exhaust_abilities_activated += 1;
+            super::turn::saturating_bump(
+                &mut self
+                    .state
+                    .record_player(player, PlayerHistoryFact::ExhaustActivations)
+                    .exhaust_abilities_activated,
+                1,
+            );
         }
     }
 

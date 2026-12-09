@@ -1,6 +1,7 @@
 // zones.rs
 // Zone management, card movement, and utility methods on Game.
 
+use super::history_reads::PlayerHistoryFact;
 use std::{collections::VecDeque, sync::Arc};
 
 use crate::state::permission::{PlayDuration, PlayFace, PlayKeyword, PlayTerms};
@@ -1020,19 +1021,33 @@ impl Game {
         }
         match &event {
             GameEvent::LoyaltyAbilityActivated { player, .. } => {
-                self.state
-                    .turn_history_mut(*player)
-                    .loyalty_abilities_activated += 1;
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(*player, PlayerHistoryFact::LoyaltyActivations)
+                        .loyalty_abilities_activated,
+                    1,
+                );
             }
-            GameEvent::Scried { player } => self.state.turn_history_mut(*player).scried = true,
+            GameEvent::Scried { player } => {
+                self.state
+                    .record_player(*player, PlayerHistoryFact::Scried)
+                    .scried = true;
+            }
             GameEvent::Surveilled { player } => {
-                self.state.turn_history_mut(*player).surveilled = true;
+                self.state
+                    .record_player(*player, PlayerHistoryFact::Surveilled)
+                    .surveilled = true;
             }
             GameEvent::Proliferated { player } => {
-                self.state.turn_history_mut(*player).proliferated = true;
+                self.state
+                    .record_player(*player, PlayerHistoryFact::Proliferated)
+                    .proliferated = true;
             }
             GameEvent::LibrarySearched { player } => {
-                self.state.turn_history_mut(*player).searched_library = true;
+                self.state
+                    .record_player(*player, PlayerHistoryFact::SearchedLibrary)
+                    .searched_library = true;
             }
             _ => {}
         }
@@ -1495,9 +1510,13 @@ impl Game {
         });
         if object.is_card() && old_zone == Some(ZoneType::Library) && to_zone == ZoneType::Graveyard
         {
-            self.state
-                .turn_history_mut(owner)
-                .cards_from_library_to_graveyard += 1;
+            super::turn::saturating_bump(
+                &mut self
+                    .state
+                    .record_player(owner, PlayerHistoryFact::CardsFromLibraryToGraveyard)
+                    .cards_from_library_to_graveyard,
+                1,
+            );
         }
         let known_top = self.forget_zone_departure(prior_object, old_zone, to_zone, &entry);
         let holder = match (to_zone, entry.controller) {
@@ -1507,11 +1526,23 @@ impl Game {
         let entry_face_down = entry.is_face_down();
         let event_controller = departing_lki.as_ref().map_or(holder, |lki| lki.controller);
         let second = departing_lki.and_then(|lki| {
-            let history = self.state.turn_history_mut(lki.controller);
-            history.permanents_left += 1;
-            history.nonland_permanents_left += u16::from(!lki.was_land());
-            history.creatures_died +=
-                u16::from(to_zone == ZoneType::Graveyard && lki.was_creature());
+            let history = self.state.record_players(
+                lki.controller,
+                &[
+                    PlayerHistoryFact::PermanentsLeft,
+                    PlayerHistoryFact::NonlandPermanentsLeft,
+                    PlayerHistoryFact::CreaturesDied,
+                ],
+            );
+            super::turn::saturating_bump(&mut history.permanents_left, 1);
+            super::turn::saturating_bump(
+                &mut history.nonland_permanents_left,
+                u16::from(!lki.was_land()),
+            );
+            super::turn::saturating_bump(
+                &mut history.creatures_died,
+                u16::from(to_zone == ZoneType::Graveyard && lki.was_creature()),
+            );
             if to_zone == ZoneType::Graveyard && self.state.combat.is_some() {
                 if let Some(exposure) = self.exposure_mut() {
                     exposure.combat.deaths.insert(lki.permanent);
@@ -1698,7 +1729,9 @@ impl Game {
             }
             self.state.record_entered(object_id, holder);
             if is_land {
-                self.state.turn_history_mut(holder).land_entered = true;
+                self.state
+                    .record_player(holder, PlayerHistoryFact::LandEntered)
+                    .land_entered = true;
             }
             if prepared {
                 self.prepare(permanent_id);
@@ -1783,7 +1816,9 @@ impl Game {
     /// `player` bent: record the kind in their turn history and emit the
     /// event "whenever you waterbend, earthbend, firebend, or airbend" reads.
     pub(crate) fn record_bending(&mut self, player: PlayerId, kind: crate::flow::turn::Bending) {
-        self.state.turn_history_mut(player).bent |= kind as u8;
+        self.state
+            .record_player(player, PlayerHistoryFact::Bent)
+            .bent |= kind as u8;
         self.emit(GameEvent::Bent { player, kind });
     }
 

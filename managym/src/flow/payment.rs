@@ -6,6 +6,7 @@
 // life steps; a new cost kind is one `CostComponent` variant, its line in
 // `Game::cost_components` and its arms here.
 
+use super::history_reads::PlayerHistoryFact;
 use std::borrow::Borrow;
 
 use crate::{
@@ -3094,9 +3095,13 @@ impl Game {
                 let cycling = ability.cycling;
                 let exhaust = ability.restrictions.exhaust;
                 if ability.equip {
-                    self.state
-                        .turn_history_mut(player)
-                        .equip_abilities_activated += 1;
+                    super::turn::saturating_bump(
+                        &mut self
+                            .state
+                            .record_player(player, PlayerHistoryFact::EquipActivations)
+                            .equip_abilities_activated,
+                        1,
+                    );
                 }
                 let mut ability = match source {
                     ActivationSource::Permanent(permanent) => self.prepare_activated_ability(
