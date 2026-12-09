@@ -23293,6 +23293,9 @@ fn watery_grasp_automatic_waterbend_never_strands_the_payment() {
                     continue;
                 }
                 activate(&mut s, grasp, 0);
+                // Search rollouts pay on a fork of the live game.
+                let fork = s.game().clone();
+                *s.game_mut() = fork;
                 for step in 0..16 {
                     let space = s.action_space();
                     assert!(
