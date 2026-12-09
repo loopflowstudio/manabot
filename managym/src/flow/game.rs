@@ -4,6 +4,7 @@
 use super::history_reads::{HistoryReads, HistoryWrite, PlayerHistoryFact};
 use crate::state::ability::HistoryTurn;
 use crate::state::card::SpellProfile;
+use crate::state::predicate::GraveyardArrival;
 use crate::state::player::{ManaFloats, ManaPayment};
 use std::{
     borrow::Borrow,
@@ -1459,6 +1460,56 @@ impl TrackedState {
     pub(crate) fn damage_history_mut(&mut self) -> &mut DamageHistory {
         self.note_turn_or_stack_write();
         &mut self.state.turn.damage_pairs
+    }
+
+    /// An appearance arrived in a graveyard this turn.
+    pub(crate) fn record_graveyard_arrival(&mut self, object: ObjectId, origin: GraveyardArrival) {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::object(HistoryReads::GRAVEYARD_ARRIVAL));
+        if origin == GraveyardArrival::Discarded {
+            self.log_history(HistoryWrite::object(HistoryReads::DISCARDED));
+        }
+        self.state.turn.record_graveyard_arrival(object, origin);
+    }
+
+    /// `by` put a counter of `kind` on `object` this turn.
+    pub(crate) fn record_counter_put(
+        &mut self,
+        object: ObjectId,
+        by: PlayerId,
+        kind: crate::state::permanent::CounterKind,
+    ) {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::object(HistoryReads::COUNTERS_PUT));
+        self.log_history(HistoryWrite::object(HistoryReads::SOURCE_COUNTERS_PUT));
+        self.state.turn.record_counter_put(object, by, kind);
+    }
+
+    /// `crewer` was tapped to crew `vehicle` this turn.
+    pub(crate) fn record_crew(&mut self, crewer: ObjectId, vehicle: ObjectId) {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::object(HistoryReads::CREWED));
+        self.state.turn.record_crew(crewer, vehicle);
+    }
+
+    /// `player` cast a spell this turn.
+    pub(crate) fn record_cast(&mut self, player: PlayerId, cast: super::turn::RecordedCast) {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::player(
+            PlayerHistoryFact::SpellsCast,
+            HistoryTurn::ThisTurn,
+        ));
+        self.state.turn.casts_mut().this_turn[player.0].push(cast);
+    }
+
+    /// `object` was declared as an attacker this turn and this combat.
+    pub(crate) fn record_attack(&mut self, object: ObjectId) {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::object(HistoryReads::ATTACKS));
+        self.state.turn.record_attack(object);
+        if let Some(combat) = self.state.combat.as_mut() {
+            combat.attacked.push(object);
+        }
     }
 
     /// Record a distinct source appearance that dealt combat damage to a

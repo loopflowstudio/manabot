@@ -754,7 +754,7 @@ impl Game {
         controller: PlayerId,
         exceptions: &[CopyException],
     ) -> ObjectId {
-        let id = self.state.id_gen.next_id();
+        let id = self.state.id_gen_mut().next_id();
         let copy = Object::token_with_copiable_values(id, controller, values, exceptions);
         self.add_object(copy)
     }
@@ -950,7 +950,7 @@ impl Game {
             .controller;
         let definition = face.definition_id;
         let program = program.clone();
-        let id = self.state.id_gen.next_id();
+        let id = self.state.id_gen_mut().next_id();
         let copy = Object::from_definition(
             id,
             controller,
@@ -1581,13 +1581,9 @@ impl Game {
             .mint_appearance(prior, holder, to_zone, entry.entry_copy);
         let departed = transition.departed;
         let object_id = transition.arrival.id();
-        // A front-face spell from hand already shows its cast profile.
-        // mint_appearance recorded the hand change. A mutable object borrow
-        // here would also invalidate every battlefield characteristic.
-        if !(old_zone == Some(ZoneType::Hand)
-            && to_zone == ZoneType::Stack
-            && entry.profile.is_front())
-        {
+        // Showing the front face is a no-op; a mutable object borrow would
+        // invalidate every battlefield characteristic.
+        if !entry.profile.is_front() {
             entry.show_profile(&mut self.state[object_id]);
         }
         if let Some(player) = entry.adventure_player {
@@ -1639,7 +1635,7 @@ impl Game {
                 .or_default() += 1;
         }
         if to_zone == ZoneType::Graveyard {
-            self.state.turn.record_graveyard_arrival(
+            self.state.record_graveyard_arrival(
                 object_id,
                 GraveyardArrival::from_move(old_zone, entry.discard.is_some()),
             );
@@ -1789,7 +1785,6 @@ impl Game {
             }
             if to_zone == ZoneType::Graveyard {
                 self.state
-                    .turn
                     .record_graveyard_arrival(object, GraveyardArrival::from_move(old_zone, false));
                 // CR 713.8: a second physical card arrives, with no second
                 // permanent departing. The primary move represents both in
@@ -2052,7 +2047,7 @@ impl Game {
         };
         if self.state.delayed_triggers.iter().any(watches) {
             let (watching, kept): (Vec<_>, Vec<_>) =
-                std::mem::take(&mut self.state.delayed_triggers)
+                std::mem::take(self.state.delayed_triggers_mut())
                     .into_iter()
                     .partition(watches);
             *self.state.delayed_triggers_mut() = kept;

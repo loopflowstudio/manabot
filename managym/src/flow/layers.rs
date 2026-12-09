@@ -1248,7 +1248,8 @@ impl ReadSet {
             Condition::PermanentEnteredThisTurn(predicate)
             | Condition::PermanentsEnteredThisTurnAtLeast { predicate, .. }
             | Condition::AttackedThisTurn(predicate)
-            | Condition::AttackedThisCombat(predicate) => {
+            | Condition::AttackedThisCombat(predicate)
+            | Condition::CastThisTurn(predicate) => {
                 self.condition_history(condition);
                 self.predicate(predicate);
             }
@@ -1272,7 +1273,36 @@ impl ReadSet {
                 }
                 self.fields |= COLORS;
             }
-            _ => {}
+            // Phase, global, and resolution-context conditions: no layer
+            // board reads them, so none is a `StateReads` flag.
+            Condition::DayNight { .. } |
+            Condition::OwnsMeldPair { .. } |
+            Condition::YourTurn { .. } |
+            Condition::DuringCombat { .. } |
+            Condition::DuringMainPhase { .. } |
+            Condition::Always { .. } |
+            Condition::HasEnduringStory { .. } |
+            Condition::Kicked { .. } |
+            Condition::PaidToward { .. } |
+            Condition::CastWithKeyword { .. } |
+            Condition::CastFrom { .. } |
+            Condition::TargetMatches { .. } |
+            Condition::AllTargetsLegal { .. } |
+            Condition::SourceAttackingAlone { .. } |
+            Condition::SourceUnprepared { .. } |
+            Condition::SourceHarnessed { .. } |
+            Condition::SourceSaddled { .. } |
+            Condition::SourceClassLevel { .. } |
+            Condition::SourceClassLevelAtLeast { .. } |
+            Condition::TriggeringHadCounters { .. } |
+            Condition::TriggeringMatches { .. } |
+            Condition::CardsThisWayMatch { .. } |
+            Condition::TriggeringSpellMatches { .. } |
+            Condition::TriggeringSpellManaFrom { .. } |
+            Condition::TargetCardExiled { .. } |
+            Condition::Moved { .. } |
+            Condition::WonFlip { .. } |
+            Condition::CountersPut { .. } => {}
         }
     }
 

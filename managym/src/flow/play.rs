@@ -2887,11 +2887,14 @@ impl Game {
                 1,
             );
         }
-        self.state.turn.casts_mut().this_turn[player.0].push(crate::flow::turn::RecordedCast {
-            object,
-            profile: cast.profile,
-            outside_hand,
-        });
+        self.state.record_cast(
+            player,
+            crate::flow::turn::RecordedCast {
+                object,
+                profile: cast.profile,
+                outside_hand,
+            },
+        );
         if cast.spell(&self.state[object]).types.is_creature() {
             self.end_next_creature_cast_flash(player);
         }

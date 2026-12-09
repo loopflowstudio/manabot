@@ -4005,11 +4005,19 @@ mod cache_tests {
         game.keep_opening_hands();
         let player = game.active_player();
         let top = game.state.zones.top(ZoneType::Library, player).unwrap();
+        let baseline = game.state.revisions();
+        let board = game.layer_board();
+        let index = game.trigger_index();
         let mut moved = game.clone();
         let in_hand = moved
             .put_library_top_in_hand(moved.latest_appearance(top).unwrap())
             .unwrap();
         let mut expected = moved.state.revisions();
+        // The zone move alone advances only the hand revision.
+        let mut hand_only = baseline;
+        hand_only.hand = expected.hand;
+        assert!(expected.hand > baseline.hand);
+        assert_eq!(expected, hand_only);
         expected.history += 1;
 
         let batch = game.event_batch(
@@ -4029,6 +4037,8 @@ mod cache_tests {
             Some(ZoneType::Hand)
         );
         assert_eq!(game.state.revisions(), expected);
+        assert!(Arc::ptr_eq(&board, &game.layer_board()));
+        assert!(Arc::ptr_eq(&index, &game.trigger_index()));
     }
 
     #[test]

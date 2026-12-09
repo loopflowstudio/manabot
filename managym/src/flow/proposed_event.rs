@@ -4685,7 +4685,7 @@ impl Game {
                 .plus_one_counters_put_on_creatures += count.unsigned_abs();
         }
         if let Some(object) = self.permanent_object(permanent) {
-            self.state.turn.record_counter_put(object, by, kind);
+            self.state.record_counter_put(object, by, kind);
         }
         self.emit(GameEvent::CountersPut {
             permanent,

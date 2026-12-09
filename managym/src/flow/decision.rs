@@ -2403,7 +2403,7 @@ impl Game {
                                     // CR 702.122d, 702.171c: paying the cost crews or
                                     // saddles the permanent.
                                     if toward == Toward::Crew {
-                                        self.state.turn.record_crew(object, ability.source_object);
+                                        self.state.record_crew(object, ability.source_object);
                                     }
                                     if let Some(creature) = self.state.permanent_of(object) {
                                         self.emit_trigger_event(GameEvent::CrewsOrSaddles {

@@ -4580,7 +4580,7 @@ impl Game {
             Effect::HaveAbilitiesOf { definition } => {
                 let id = self.source_permanent_id(frame)?;
                 let affected = self.affected_permanent(id)?;
-                let timestamp = self.state.id_gen.next_id();
+                let timestamp = self.state.id_gen_mut().next_id();
                 self.state
                     .effects
                     .push(crate::state::effect::ContinuousEffect {
