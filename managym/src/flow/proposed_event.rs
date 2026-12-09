@@ -1518,11 +1518,20 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<Replace
     }
     let pool_is_safe = match event {
         // A redirect can change which copies still match the new recipient.
-        ProposedEvent::Damage { .. } => !candidates.iter().any(|candidate| {
-            matches!(
-                candidate.damage_transform(),
-                Some(DamageTransform::RedirectToSource | DamageTransform::RedirectToAttached)
-            )
+        ProposedEvent::Damage { .. } => candidates.iter().all(|candidate| {
+            use DamageTransform::*;
+            match candidate.damage_transform() {
+                Some(RedirectToSource | RedirectToAttached) | None => false,
+                Some(
+                    Double
+                    | Add(_)
+                    | Prevent(_)
+                    | PreventAll
+                    | HealPriorDamage
+                    | PreventAndAddCounters { .. }
+                    | PreventAndRemoveCounters { .. },
+                ) => true,
+            }
         }),
         ProposedEvent::LifeChange { .. } => candidates
             .iter()
@@ -6097,6 +6106,107 @@ mod tests {
                 "{cause:?} {effects:?}"
             );
         }
+    }
+
+    fn folded_len(
+        event: &ProposedEvent,
+        object: ObjectId,
+        effects: Vec<ReplacementEffect>,
+    ) -> usize {
+        let mut candidates: Vec<_> = effects
+            .into_iter()
+            .enumerate()
+            .map(|(i, e)| ReplacementCandidate::printed(object, i, e))
+            .collect();
+        super::fold_duplicate_candidates(event, &mut candidates);
+        candidates.len()
+    }
+
+    #[test]
+    fn battlefield_entry_counter_modifiers_fold_by_kind_only_when_several_kinds() {
+        use crate::state::predicate::CardPredicate;
+        let (game, ogre) = game_with_ogre();
+        let object = game.permanent_object(ogre).unwrap();
+        let modify = |kind| ReplacementEffect::ModifyCounters {
+            effects_only: false,
+            kind,
+            predicate: CardPredicate::default(),
+            multiplier: 1,
+            additional: 1,
+            who: Actor::AnyPlayer,
+        };
+        let entering = |kinds: &[CounterKind]| {
+            let mut entry = ZoneEntry::default();
+            for kind in kinds {
+                entry.counters.change(*kind, 1);
+            }
+            ProposedEvent::ZoneMove {
+                object_id: object,
+                from: None,
+                to: ZoneType::Battlefield,
+                entry,
+            }
+        };
+        let single = entering(&[CounterKind::PlusOnePlusOne]);
+        let several = entering(&[CounterKind::PlusOnePlusOne, CounterKind::Shield]);
+        let plus = Some(CounterKind::PlusOnePlusOne);
+        // One kind: a wildcard and a +1/+1 modifier touch the same counters.
+        assert_eq!(
+            folded_len(&single, object, vec![modify(None), modify(plus)]),
+            1
+        );
+        // Several kinds: they touch different subsets and stay distinct.
+        assert_eq!(
+            folded_len(&several, object, vec![modify(None), modify(plus)]),
+            2
+        );
+        assert_eq!(
+            folded_len(&several, object, vec![modify(plus), modify(plus)]),
+            1
+        );
+    }
+
+    #[test]
+    fn dynamic_damage_add_never_folds() {
+        let property = || {
+            DamageTransform::add(crate::state::ability::EffectValue::Property {
+                of: Box::new(crate::state::ability::ObjectSelector::This),
+                property: crate::state::ability::ObjectProperty::Power,
+                aggregate: crate::state::ability::Aggregate::Sum,
+            })
+        };
+        let (mut game, mut batch) =
+            damage_order_fixture([property(), property()].map(|t| (t, DamageRecipient::any())));
+        assert_eq!(damage_choices(&mut game, &mut batch).len(), 2);
+    }
+
+    #[test]
+    fn unapplied_redirect_blocks_fixed_adds_with_distinct_recipients() {
+        let player_only = || DamageRecipient::player(Actor::You);
+        let (mut game, mut batch) = damage_order_fixture([
+            (DamageTransform::add(1.into()), player_only()),
+            (DamageTransform::add(1.into()), DamageRecipient::any()),
+            (DamageTransform::RedirectToSource, DamageRecipient::any()),
+        ]);
+        assert_eq!(damage_choices(&mut game, &mut batch).len(), 3);
+    }
+
+    #[test]
+    fn token_multipliers_fold_beside_replacement_of_creation() {
+        use crate::state::predicate::CardPredicate;
+        let (game, ogre) = game_with_ogre();
+        let object = game.permanent_object(ogre).unwrap();
+        let (_, batch) = token_fixture(vec![]);
+        let event = batch.events[0].event.clone();
+        let multiply = || ReplacementEffect::MultiplyTokens { multiplier: 2 };
+        let replace = ReplacementEffect::ReplaceTokenCreation {
+            predicate: CardPredicate::default(),
+            token: "token.soldier".into(),
+        };
+        assert_eq!(
+            folded_len(&event, object, vec![multiply(), multiply(), replace]),
+            2
+        );
     }
 
     #[test]
