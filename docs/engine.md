@@ -2034,14 +2034,43 @@ applies the same rule to a player's graveyard cards. Retargeting emits
 `PermanentTargeted` once for each permanent newly targeted by the whole
 spell or ability (CR 115.7d).
 
+Stack-object verbs select their spell or ability through an explicit
+`what: ObjectSelector` field, inferring their target requirement from
+`ObjectSelector::Target` so cards need no separate `targeting` entry or
+single-mode `Effect::TargetClause` wrapper.
+
+```rust
+// Spell Pierce: infers one noncreature spell target from `what`; on resolution,
+// prompts its controller to pay {2} or counters the spell, and does nothing if
+// the target is absent or has left the stack.
+Effect::CounterUnlessPays {
+    what: ObjectSelector::Target(TargetSpec::spell_matching(
+        CardPredicate::noncreature(),
+    )),
+    cost: PaymentCost::Mana(ManaCost::parse("{2}")),
+    x: None,
+    exile_if: None,
+}
+```
+
+`Effect::Counter` counters every live stack spell or ability that `what` names
+(including a triggering stack ability via `ObjectSelector::Triggering`).
+`Effect::CounterUnlessPays`, `Effect::CopySpell`, and `Effect::ChangeTarget`
+act only when `what` selects a single stack object; an absent, departed, or
+multi-target selection does nothing (with `CopySpell` keeping last known
+information when a triggering spell leaves the stack before copying). Ward
+(`Ability::ward`) uses `Effect::CounterUnlessPays` with
+`what: ObjectSelector::Triggering` rather than falling back from empty targets,
+so its triggering-object read is visible to `Effect::reads()` and a declined
+optional spell target never falls back to trigger context.
+[Spell Pierce definition](../managym/cards/src/zen.rs) · [It'll Quench Ya! definition](../managym/cards/src/tla.rs)
+
 The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests/cards/definitions.rs)
 
 - Place `Effect::TargetClause` at the top level of a spell, ability or selected
   mode. Use explicit clauses for independent targets across selected modes.
 - Use target reads only in programs with target requirements. Keep indexed
   reads within the placed clauses and outside `ForEachTarget`.
-- Reserve the triggering-context fallback in `CounterUnlessPays` for Ward.
-  A spell or activation using it needs one mandatory stack target.
 - At most one mandatory later clause may depend on an earlier one.
   A mandatory `DistinctFromEarlier` clause requires every earlier clause
   to have a minimum of at most one.
