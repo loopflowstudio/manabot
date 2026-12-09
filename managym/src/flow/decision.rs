@@ -7038,6 +7038,10 @@ mod payment_tests {
             apply_payment_action(&mut game, |a| matches!(a, Action::PayCost { .. }));
             assert!(game.state.suspended_decision.is_none());
             assert_eq!(game.state.zones.size(ZoneType::Hand, player), before + 5);
+            assert!(
+                !game.state.permanents[swamp].as_ref().unwrap().tapped,
+                "PayCost after a waterbend tap must not tap the Swamp"
+            );
         }
     }
 

@@ -901,11 +901,7 @@ impl CoupledSearch<'_, '_> {
         game.reserve_mana_callers(self.payment.player, &mut model);
         game.mark_help_taps(&mut model, self.payment.help);
         let profile = game.with_layer_board(|board| board.arithmetic);
-        if self
-            .payment
-            .game
-            .paying()
-            .is_some_and(|(_, payment, _)| !payment.stage.mana_abilities_open())
+        if self.payment.game.mana_abilities_closed(self.payment.player)
             || matches!(obligations.first(), Some(Obligation::Helped(helped))
                 if !helped.permissions.stage.mana_abilities_open())
         {

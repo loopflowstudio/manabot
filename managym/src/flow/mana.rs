@@ -4003,6 +4003,21 @@ impl Game {
         }
     }
 
+    /// Whether `player`'s pending payment has left CR 601.2g for CR 601.2h,
+    /// announced or made during resolution (CR 608.2g).
+    pub(crate) fn mana_abilities_closed(&self, player: PlayerId) -> bool {
+        let announced = self
+            .paying()
+            .is_some_and(|(payer, payment, _)| payer == player && !payment.stage.mana_abilities_open());
+        let resolving = self.state.suspended_decision.as_ref().is_some_and(|s| {
+            s.decisions().any(|decision| {
+                matches!(decision, Decision::Payment(progress)
+                    if progress.player == player && !progress.mana_abilities_open())
+            })
+        });
+        announced || resolving
+    }
+
     fn reserve_mana_callers(&self, player: PlayerId, model: &mut PaymentModel) {
         if let Some(suspended) = &self.state.suspended_decision {
             for decision in suspended.decisions().rev() {
