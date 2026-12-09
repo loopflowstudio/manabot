@@ -1121,6 +1121,70 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/AdditionalCost::Delve", None),
     (Variant, "StaticAbility::SpellsHave", None),
     (Structure, "/StaticAbility::SpellsHave", None),
+    // Alternative costs left `AdditionalCost` for `AlternativeCost`; the
+    // runtime cast slot renamed `AlternativeCost` to `CastAlternative`.
+    (
+        Variant,
+        "AdditionalCost::Evoke",
+        Some("AlternativeCost::Evoke"),
+    ),
+    (
+        Structure,
+        "/AdditionalCost::Evoke",
+        Some("/AlternativeCost::Evoke"),
+    ),
+    (
+        Variant,
+        "AdditionalCost::Sneak",
+        Some("AlternativeCost::Sneak"),
+    ),
+    (
+        Structure,
+        "/AdditionalCost::Sneak",
+        Some("/AlternativeCost::Sneak"),
+    ),
+    (
+        Variant,
+        "AdditionalCost::WebSlinging",
+        Some("AlternativeCost::WebSlinging"),
+    ),
+    (
+        Structure,
+        "/AdditionalCost::WebSlinging",
+        Some("/AlternativeCost::WebSlinging"),
+    ),
+    (
+        Variant,
+        "AdditionalCost::Cleave",
+        Some("AlternativeCost::Cleave"),
+    ),
+    (
+        Structure,
+        "/AdditionalCost::Cleave",
+        Some("/AlternativeCost::Cleave"),
+    ),
+    (Variant, "AdditionalCost::AlternativeMana", None),
+    (Structure, "/AdditionalCost::AlternativeMana", None),
+    (Variant, "AdditionalCost::ExileFromHandAlternative", None),
+    (Structure, "/AdditionalCost::ExileFromHandAlternative", None),
+    (Field, "not_your_turn", None),
+    (
+        Variant,
+        "AlternativeCost::Free",
+        Some("CastAlternative::Free"),
+    ),
+    (
+        Variant,
+        "AlternativeCost::Permission",
+        Some("CastAlternative::Permission"),
+    ),
+    (
+        Variant,
+        "AlternativeCost::Warp",
+        Some("CastAlternative::Warp"),
+    ),
+    (Variant, "AlternativeCost::AlternativeMana", None),
+    (Variant, "AlternativeCost::ExileFromHand", None),
     (Variant, "StaticAbility::CastFromHandWithoutManaCost", None),
     (
         Structure,
@@ -2176,5 +2240,82 @@ mod tests {
         assert!(
             token_renames().any(|entry| entry == (Text, "Elf Warrior", Some("Elf Warrior Token")))
         );
+    }
+
+    #[test]
+    fn alternative_cost_tokens_keep_their_checkpoint_dispositions() {
+        for (kind, old, successor) in [
+            (
+                Variant,
+                "AdditionalCost::Evoke",
+                Some("AlternativeCost::Evoke"),
+            ),
+            (
+                Structure,
+                "/AdditionalCost::Evoke",
+                Some("/AlternativeCost::Evoke"),
+            ),
+            (
+                Variant,
+                "AdditionalCost::Sneak",
+                Some("AlternativeCost::Sneak"),
+            ),
+            (
+                Structure,
+                "/AdditionalCost::Sneak",
+                Some("/AlternativeCost::Sneak"),
+            ),
+            (
+                Variant,
+                "AdditionalCost::WebSlinging",
+                Some("AlternativeCost::WebSlinging"),
+            ),
+            (
+                Structure,
+                "/AdditionalCost::WebSlinging",
+                Some("/AlternativeCost::WebSlinging"),
+            ),
+            (
+                Variant,
+                "AdditionalCost::Cleave",
+                Some("AlternativeCost::Cleave"),
+            ),
+            (
+                Structure,
+                "/AdditionalCost::Cleave",
+                Some("/AlternativeCost::Cleave"),
+            ),
+            (Variant, "AdditionalCost::AlternativeMana", None),
+            (Structure, "/AdditionalCost::AlternativeMana", None),
+            (Variant, "AdditionalCost::ExileFromHandAlternative", None),
+            (Structure, "/AdditionalCost::ExileFromHandAlternative", None),
+            (Field, "not_your_turn", None),
+            (
+                Variant,
+                "AlternativeCost::Free",
+                Some("CastAlternative::Free"),
+            ),
+            (
+                Variant,
+                "AlternativeCost::Permission",
+                Some("CastAlternative::Permission"),
+            ),
+            (
+                Variant,
+                "AlternativeCost::Warp",
+                Some("CastAlternative::Warp"),
+            ),
+            (Variant, "AlternativeCost::AlternativeMana", None),
+            (Variant, "AlternativeCost::ExileFromHand", None),
+        ] {
+            assert!(
+                !PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))),
+                "{old}"
+            );
+            assert!(
+                token_renames().any(|entry| entry == (kind, old, successor)),
+                "{old}"
+            );
+        }
     }
 }
