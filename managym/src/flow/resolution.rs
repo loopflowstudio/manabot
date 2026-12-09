@@ -1960,7 +1960,11 @@ impl Game {
             .expect("a resolution frame supplies every player selector")
     }
 
-    pub(crate) fn selected_player(&self, who: &PlayerSelector, frame: &EffectFrame) -> Option<PlayerId> {
+    pub(crate) fn selected_player(
+        &self,
+        who: &PlayerSelector,
+        frame: &EffectFrame,
+    ) -> Option<PlayerId> {
         let mut players = self.selected_players(who, frame);
         let first = players.next()?;
         players.next().is_none().then_some(first)

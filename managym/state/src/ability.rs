@@ -5092,9 +5092,9 @@ impl Effect {
             _ => false,
         };
         match self {
-            Self::MayExileTriggeringWithSource
-            | Self::CopyTriggeringObject
-            => read == ContextRead::TriggeringObject,
+            Self::MayExileTriggeringWithSource | Self::CopyTriggeringObject => {
+                read == ContextRead::TriggeringObject
+            }
             Self::ChooseExiledWithSource { .. } | Self::HaveAbilitiesOf { .. } => {
                 read == ContextRead::SourceRecordedState
             }
@@ -6824,8 +6824,8 @@ mod tests {
     #[test]
     fn player_only_verbs_and_attach_hosts_share_selector_walkers() {
         use super::{
-            AttachHost, ContextRead, Effect, ObjectSelector, PlayerControlDuration,
-            PlayerSelector, TargetSpec,
+            AttachHost, ContextRead, Effect, ObjectSelector, PlayerControlDuration, PlayerSelector,
+            TargetSpec,
         };
         use crate::predicate::CardPredicate;
 
