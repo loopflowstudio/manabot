@@ -16,7 +16,7 @@ use managym_state::{
     payment::{How, Toward},
     permanent::CounterKind,
     permission::PlayDuration,
-    predicate::CardPredicate,
+    predicate::{CardPredicate, SourceRelation},
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -108,6 +108,13 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         reaping_willow(),
         reluctant_dounguard(),
         slumbering_walker(),
+        disruptor_of_currents(),
+        lofty_dreams(),
+        merrow_skyswimmer(),
+        protective_response(),
+        sun_dappled_celebrant(),
+        unexpected_assistance(),
+        selfless_safewright(),
     ]
 }
 
@@ -2855,4 +2862,173 @@ fn shimmerwilds_growth() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+fn convoke_creature(
+    id: (&'static str, &'static str, &str),
+    mana_cost: &str,
+    subtypes: &[&str],
+    stats: (i32, i32),
+    keywords: &[Keyword],
+    abilities: Vec<Ability>,
+    text_box: &str,
+) -> CardDefinition {
+    lorwyn_creature(
+        id,
+        mana_cost,
+        subtypes,
+        stats,
+        PrintedCharacteristics {
+            keywords: Keywords::of(keywords),
+            additional_costs: vec![AdditionalCost::Convoke],
+            abilities,
+            ..Default::default()
+        },
+        text_box,
+    )
+}
+
+fn disruptor_of_currents() -> CardDefinition {
+    convoke_creature(
+        ("ecl.disruptor_of_currents", "4c6dbbaa-6844-4d7c-abbb-472a83bb99ab", "Disruptor of Currents"),
+        "{3}{U}{U}",
+        &["Merfolk", "Wizard"],
+        (3, 3),
+        &[Keyword::Flash],
+        vec![Ability::enters(vec![Effect::TargetClause {
+            requirement: TargetRequirement {
+                min: 0,
+                another: true,
+                ..TargetRequirement::one(TargetSpec::permanent(CardPredicate::nonland()))
+            },
+            effects: vec![Effect::return_to_hand(ObjectSelector::Target(
+                TargetSpec::permanent(CardPredicate::nonland()),
+            ))],
+        }])],
+        "Flash\nConvoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nWhen this creature enters, return up to one other target nonland permanent to its owner's hand.",
+    )
+}
+
+fn lofty_dreams() -> CardDefinition {
+    CardDefinition {
+        key: "ecl.lofty_dreams",
+        scryfall_id: "a2908ed1-517e-4f1a-94e5-b06fb033c1a6",
+        printed: PrintedCharacteristics {
+            name: "Lofty Dreams".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}{U}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Aura".into()],
+            additional_costs: vec![AdditionalCost::Convoke],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
+            abilities: vec![Ability::enters(vec![Effect::draw_cards(EffectValue::Fixed(1))])],
+            statics: vec![
+                StaticAbility::continuous(
+                    StaticScope::Attached,
+                    None,
+                    vec![Modification::pump(2, 2)],
+                ),
+                StaticAbility::KeywordGrant(StaticKeywordGrant {
+                    scope: StaticScope::Attached,
+                    condition: None,
+                    keywords: Keywords::of(&[Keyword::Flying]),
+                }),
+            ],
+            text_box: "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nEnchant creature\nWhen this Aura enters, draw a card.\nEnchanted creature gets +2/+2 and has flying.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn merrow_skyswimmer() -> CardDefinition {
+    convoke_creature(
+        ("ecl.merrow_skyswimmer", "075b419a-fd44-4a9a-8c40-474562b7e11a", "Merrow Skyswimmer"),
+        "{3}{W/U}{W/U}",
+        &["Merfolk", "Soldier"],
+        (2, 2),
+        &[Keyword::Flying, Keyword::Vigilance],
+        vec![Ability::enters(vec![Effect::create_tokens(
+            "token.merfolk_1_1_wu",
+            1,
+        )])],
+        "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nFlying, vigilance\nWhen this creature enters, create a 1/1 white and blue Merfolk creature token.",
+    )
+}
+
+fn protective_response() -> CardDefinition {
+    let target = TargetSpec::permanent(CardPredicate {
+        in_combat: true,
+        ..CardPredicate::creature()
+    });
+    CardDefinition {
+        key: "ecl.protective_response",
+        scryfall_id: "113975e1-7712-4760-96ad-405f8b4e41e3",
+        printed: PrintedCharacteristics {
+            name: "Protective Response".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Instant]),
+            additional_costs: vec![AdditionalCost::Convoke],
+            spell_effects: vec![Effect::Destroy {
+                what: ObjectSelector::Target(target.clone()),
+            }],
+            targeting: vec![TargetRequirement::one(target)],
+            text_box: "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nDestroy target attacking or blocking creature.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn sun_dappled_celebrant() -> CardDefinition {
+    convoke_creature(
+        ("ecl.sun_dappled_celebrant", "91c715a5-6643-4064-a8a8-3e05dce15979", "Sun-Dappled Celebrant"),
+        "{4}{W}{W}",
+        &["Treefolk", "Cleric"],
+        (5, 6),
+        &[Keyword::Vigilance],
+        vec![],
+        "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nVigilance",
+    )
+}
+
+fn unexpected_assistance() -> CardDefinition {
+    CardDefinition {
+        key: "ecl.unexpected_assistance",
+        scryfall_id: "7b540a5f-7f1b-421a-864f-5af469556fc6",
+        printed: PrintedCharacteristics {
+            name: "Unexpected Assistance".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            additional_costs: vec![AdditionalCost::Convoke],
+            spell_effects: vec![
+                Effect::draw_cards(EffectValue::Fixed(3)),
+                Effect::discard(),
+            ],
+            text_box: "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nDraw three cards, then discard a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn selfless_safewright() -> CardDefinition {
+    let chosen = CardPredicate::default().with_source(SourceRelation::ChosenSubtype);
+    convoke_creature(
+        ("ecl.selfless_safewright", "ac95b1c3-9eb2-4f80-bb32-72b36817d622", "Selfless Safewright"),
+        "{3}{G}{G}",
+        &["Elf", "Warrior"],
+        (4, 2),
+        &[Keyword::Flash],
+        vec![Ability::enters(vec![Effect::ChooseValue {
+            kind: EntryChoiceKind::CreatureType,
+            effects: vec![Effect::until_end_of_turn(
+                ObjectSelector::each_other_you_control(chosen),
+                Modification::AddKeywords(Keywords::of(&[
+                    Keyword::Hexproof,
+                    Keyword::Indestructible,
+                ])),
+            )],
+        }])],
+        "Flash\nConvoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nWhen this creature enters, choose a creature type. Other permanents you control of that type gain hexproof and indestructible until end of turn.",
+    )
 }

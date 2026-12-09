@@ -2942,3 +2942,21 @@ fn pucas_eye_draws_then_becomes_the_chosen_color() {
     assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
     assert_eq!(s.game().characteristics(eye).colors.len(), 1);
 }
+
+/// Merrow Skyswimmer's enters trigger makes one 1/1 white and blue Merfolk token.
+#[test]
+fn merrow_skyswimmer_creates_a_white_blue_merfolk_token() {
+    use crate::support::play::enter_and_settle;
+
+    let mut s = five_color_unfunded_setup(&["Merrow Skyswimmer"]);
+    enter_and_settle(&mut s, "Merrow Skyswimmer");
+    resolve_everything(&mut s);
+    crate::assert_creature_tokens(
+        &s,
+        "Merfolk",
+        1,
+        (1, 1),
+        &[Color::White, Color::Blue],
+        &[],
+    );
+}
