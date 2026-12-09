@@ -2193,3 +2193,94 @@ mod mobility_witnesses {
         assert_eq!(counters_of(&s, mako, CounterKind::PlusOnePlusOne), 2);
     }
 }
+
+/// Max speed — {3}, exile this card from your graveyard: draw a card. The four
+/// Surveyors offer it from the graveyard only at speed 4.
+#[test]
+fn surveyors_draw_from_the_graveyard_only_at_max_speed() {
+    use crate::support::{
+        game::{plant_in_graveyard, set_speed},
+        inspect::can_activate_card,
+    };
+    for name in [
+        "Glitch Ghost Surveyor",
+        "Goblin Surveyor",
+        "Loxodon Surveyor",
+        "Mutant Surveyor",
+    ] {
+        let mut s = five_color_unfunded_setup(&[name]);
+        let surveyor = plant_in_graveyard(&mut s, 0, name);
+        s.set_player_mana_pool(0, "3");
+        s.allow_priority_floats();
+        for (speed, works) in [(3u8, false), (4, true)] {
+            set_speed(&mut s, 0, speed);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert_eq!(can_activate_card(&s, surveyor), works, "{name} at {speed}");
+        }
+    }
+}
+
+/// Nesting Bot gets +1/+0 at max speed and leaves a Servo when it dies.
+#[test]
+fn nesting_bot_leaves_a_servo_and_grows_at_max_speed() {
+    use crate::support::{
+        game::{five_color_setup, set_speed},
+        play::bolt,
+    };
+    let mut s = five_color_setup(&["Nesting Bot", "Lightning Bolt"]);
+    let bot = s.force_permanent_on_battlefield(0, "Nesting Bot");
+    assert_eq!(s.game().characteristics(bot).pt(), (1, 1));
+    set_speed(&mut s, 0, 4);
+    assert_eq!(s.game().characteristics(bot).pt(), (2, 1));
+    bolt(&mut s, bot);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Nesting Bot").is_empty());
+    let servos = s.battlefield_permanents_named(0, "Servo Token");
+    assert_eq!(servos.len(), 1);
+    assert_eq!(s.game().characteristics(servos[0]).pt(), (1, 1));
+}
+
+/// Embalmed Ascendant drains for each creature of yours that dies, but only at
+/// max speed.
+#[test]
+fn embalmed_ascendant_drains_on_deaths_at_max_speed() {
+    use crate::support::{
+        game::{five_color_setup, set_speed},
+        play::bolt,
+    };
+    for (speed, drained) in [(3u8, false), (4, true)] {
+        let mut s = five_color_setup(&["Embalmed Ascendant", "Gray Ogre", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Embalmed Ascendant");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        set_speed(&mut s, 0, speed);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let (mine, theirs) = (s.life(0), s.life(1));
+        bolt(&mut s, ogre);
+        settle(&mut s);
+        let delta = i32::from(drained);
+        assert_eq!((s.life(0) - mine, theirs - s.life(1)), (delta, delta), "speed {speed}");
+    }
+}
+
+/// Burnout Bashtronaut has double strike at max speed; Endrider Catalyzer
+/// taps for {R}{R} only then.
+#[test]
+fn bashtronaut_and_catalyzer_gain_abilities_at_max_speed() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, set_speed},
+        inspect::keywords,
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Burnout Bashtronaut", "Endrider Catalyzer"]);
+    let bashtronaut = put_onto_battlefield(&mut s, 0, "Burnout Bashtronaut");
+    let catalyzer = put_onto_battlefield(&mut s, 0, "Endrider Catalyzer");
+    for (speed, expected) in [(3u8, false), (4, true)] {
+        set_speed(&mut s, 0, speed);
+        assert_eq!(keywords(&s, bashtronaut).has(Keyword::DoubleStrike), expected);
+        assert!(keywords(&s, bashtronaut).has(Keyword::Menace));
+        assert_eq!(
+            s.game().characteristics(catalyzer).activated_abilities.len(),
+            usize::from(expected)
+        );
+    }
+}

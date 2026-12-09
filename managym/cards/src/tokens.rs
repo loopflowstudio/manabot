@@ -24,6 +24,7 @@ use managym_state::{
 pub(super) fn tokens() -> Vec<TokenDefinition> {
     vec![
         ally(),
+        servo_1_1_c(),
         zabu(),
         moloid(),
         axe(),
@@ -473,6 +474,19 @@ fn ally() -> TokenDefinition {
         "token.ally",
         "f842c52a-04b6-4625-ba58-45b043ada340",
         creature(base, 1, 1, [Color::White]),
+    )
+}
+
+fn servo_1_1_c() -> TokenDefinition {
+    token(
+        "token.servo_1_1_c",
+        "60842b1a-6ae7-4b3b-a23f-0d94a3d89884",
+        creature(
+            face([CardType::Artifact, CardType::Creature], &["Servo"], ""),
+            1,
+            1,
+            [],
+        ),
     )
 }
 

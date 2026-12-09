@@ -87,6 +87,14 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         tyrox_saurid_tyrant(),
         unstoppable_plan(),
         veteran_beastrider(),
+        endrider_catalyzer(),
+        glitch_ghost_surveyor(),
+        goblin_surveyor(),
+        loxodon_surveyor(),
+        mutant_surveyor(),
+        burnout_bashtronaut(),
+        nesting_bot(),
+        embalmed_ascendant(),
     ]
 }
 
@@ -1922,6 +1930,214 @@ fn veteran_beastrider() -> CardDefinition {
                 )],
                 ..Default::default()
             }];
+        },
+    )
+}
+
+fn endrider_catalyzer() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.endrider_catalyzer",
+            "55a5a67b-d969-4ba4-9dcc-32d0c2e5c04a",
+            "Endrider Catalyzer",
+            Some("{1}{R}"),
+            &[CardType::Creature],
+            &["Human", "Warrior"],
+            Some((3, 1)),
+            "{SYE}\nMax speed — {T}: Add {R}{R}.",
+        ),
+        |p| {
+            p.statics = vec![max_speed(Modification::GrantActivated(Box::new(
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::add_mana(Mana::parse("RR"))],
+                    ..Default::default()
+                },
+            )))];
+        },
+    )
+}
+
+/// "Max speed — {3}, Exile this card from your graveyard: Draw a card."
+fn surveyor_graveyard_draw() -> ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition {
+        zone: ActivationZone::Graveyard,
+        restrictions: ActivationRestrictions {
+            condition: Some(Condition::HasMaxSpeed),
+            ..Default::default()
+        },
+        costs: vec![PaymentCost::source(How::Exiled)],
+        mana_cost: ManaCost::parse("{3}"),
+        effects: vec![Effect::draw_cards(1.into())],
+        ..Default::default()
+    }
+}
+
+const SURVEYOR_DRAW: &str = "Max speed — {3}, Exile this card from your graveyard: Draw a card.";
+
+fn surveyor(
+    key: &'static str,
+    id: &'static str,
+    name: &str,
+    cost: &str,
+    subtypes: &[&str],
+    stats: (i32, i32),
+    keyword: Option<Keyword>,
+    text: &str,
+) -> CardDefinition {
+    with(
+        engine_card(key, id, name, Some(cost), &[CardType::Creature], subtypes, Some(stats), text),
+        |p| {
+            if let Some(k) = keyword {
+                p.keywords = Keywords::of(&[k, Keyword::StartYourEngines]);
+            }
+            p.activated_abilities.push(surveyor_graveyard_draw());
+        },
+    )
+}
+
+fn glitch_ghost_surveyor() -> CardDefinition {
+    surveyor(
+        "dft.glitch_ghost_surveyor",
+        "b9bb89b9-50dd-4b36-aa10-aba585e50246",
+        "Glitch Ghost Surveyor",
+        "{2}{U}",
+        &["Spirit", "Scout"],
+        (2, 2),
+        Some(Keyword::Flying),
+        &format!("Flying\n{{SYE}}\n{SURVEYOR_DRAW}"),
+    )
+}
+
+fn goblin_surveyor() -> CardDefinition {
+    surveyor(
+        "dft.goblin_surveyor",
+        "e1efffe9-00f8-4177-a9e6-4ad62887d32f",
+        "Goblin Surveyor",
+        "{2}{R}",
+        &["Goblin", "Scout"],
+        (3, 2),
+        Some(Keyword::Trample),
+        &format!("Trample\n{{SYE}}\n{SURVEYOR_DRAW}"),
+    )
+}
+
+fn loxodon_surveyor() -> CardDefinition {
+    surveyor(
+        "dft.loxodon_surveyor",
+        "cd1cecb1-6776-4495-be56-b7dde65453f1",
+        "Loxodon Surveyor",
+        "{2}{G}",
+        &["Elephant", "Scout"],
+        (3, 3),
+        None,
+        &format!("{{SYE}}\n{SURVEYOR_DRAW}"),
+    )
+}
+
+fn mutant_surveyor() -> CardDefinition {
+    let mut card = surveyor(
+        "dft.mutant_surveyor",
+        "7cec5105-3907-40d2-8e46-95acfaaaa0cc",
+        "Mutant Surveyor",
+        "{2}{B}",
+        &["Mutant", "Scout"],
+        (2, 3),
+        None,
+        &format!("{{SYE}}\n{{2}}: This creature gets +1/+1 until end of turn.\n{SURVEYOR_DRAW}"),
+    );
+    card.printed.activated_abilities.insert(
+        0,
+        ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("{2}"),
+            effects: vec![Effect::until_end_of_turn(
+                ObjectSelector::This,
+                Modification::pump(1, 1),
+            )],
+            ..Default::default()
+        },
+    );
+    card
+}
+
+fn burnout_bashtronaut() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.burnout_bashtronaut",
+            "4db66e7b-cb7a-4d86-a563-d570946aeb0d",
+            "Burnout Bashtronaut",
+            Some("{R}"),
+            &[CardType::Creature],
+            &["Goblin", "Warrior"],
+            Some((1, 1)),
+            "Menace\n{SYE}\n{2}: This creature gets +1/+0 until end of turn.\nMax speed — This creature has double strike.",
+        ),
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Menace, Keyword::StartYourEngines]);
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}"),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::pump(1, 0),
+                )],
+                ..Default::default()
+            }];
+            p.statics = vec![max_speed(Modification::AddKeywords(Keywords::of(&[
+                Keyword::DoubleStrike,
+            ])))];
+        },
+    )
+}
+
+fn nesting_bot() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.nesting_bot",
+            "7829c0ae-f72f-4195-ad43-775d7218565c",
+            "Nesting Bot",
+            Some("{W}"),
+            &[CardType::Artifact, CardType::Creature],
+            &["Robot"],
+            Some((1, 1)),
+            "{SYE}\nWhen this creature dies, create a 1/1 colorless Servo artifact creature token.\nMax speed — This creature gets +1/+0.",
+        ),
+        |p| {
+            p.abilities = vec![Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::This),
+                intervening_if: None,
+                program: vec![Effect::create_tokens("token.servo_1_1_c", 1)].into(),
+            }];
+            p.statics = vec![max_speed(Modification::pump(1, 0))];
+        },
+    )
+}
+
+fn embalmed_ascendant() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.embalmed_ascendant",
+            "5cf181ae-daa7-42f9-b667-5e679d80cf34",
+            "Embalmed Ascendant",
+            Some("{1}{W}{B}"),
+            &[CardType::Creature],
+            &["Zombie"],
+            Some((1, 2)),
+            "{SYE}\nWhen this creature enters, create a 2/2 black Zombie creature token.\nMax speed — Whenever a creature you control dies, each opponent loses 1 life and you gain 1 life.",
+        ),
+        |p| {
+            p.abilities = vec![Ability::enters(vec![Effect::create_tokens(
+                "token.zombie_2_2_b",
+                1,
+            )])];
+            p.statics = vec![max_speed(Modification::GrantTriggered(Box::new(
+                Ability::Triggered {
+                    condition: TriggerCondition::dies(TriggerSubject::you_control(
+                        CardPredicate::creature(),
+                    )),
+                    intervening_if: None,
+                    program: vec![Effect::DrainLife { amount: 1.into() }].into(),
+                },
+            )))];
         },
     )
 }
