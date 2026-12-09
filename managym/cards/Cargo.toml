@@ -27,6 +27,8 @@ managym-cards-tle = { path = "sets/tle" }
 managym-cards-vow = { path = "sets/vow" }
 
 [dev-dependencies]
+blake3 = "1"
+managym-state = { path = "../state", features = ["authoring"] }
 strum.workspace = true
 managym = { path = "..", features = ["fixtures"] }
 managym-test-support = { path = "../tests/support", features = ["fixtures"] }

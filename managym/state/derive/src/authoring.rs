@@ -71,6 +71,11 @@ fn named(fields: &Fields) -> syn::Result<Body> {
     Ok(body)
 }
 
+fn is_option(ty: &syn::Type) -> bool {
+    matches!(ty, syn::Type::Path(path)
+        if path.path.segments.last().is_some_and(|segment| segment.ident == "Option"))
+}
+
 pub fn expand(input: &DeriveInput) -> syn::Result<Tokens> {
     let name = &input.ident;
     let owner = name.to_string();
@@ -244,6 +249,11 @@ pub fn expand(input: &DeriveInput) -> syn::Result<Tokens> {
                     }
                     Fields::Unnamed(unnamed) if unnamed.unnamed.len() == 1 => {
                         let ty = &unnamed.unnamed[0].ty;
+                        // `Variant(None)` is the bare name; JSON has no null here.
+                        if is_option(ty) {
+                            writes.push(quote!(Self::#ident(None) => Json::str(#vname)));
+                            units.push(quote!(#vname => Ok(Self::#ident(None)),));
+                        }
                         if attrs.integer {
                             integer = Some(quote! {
                                 Json::Int(n) => <#ty as Authoring>::from_json(Json::Int(n), at)

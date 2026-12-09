@@ -8,7 +8,8 @@
 //!   empty, and every `#[author(default)]` type's `Default`).
 //!   `#[author(default = ...)]` names a default that depends on the owner.
 //! - A unit variant is its name. A data variant is `{"Variant": payload}`, or,
-//!   in an `#[author(tag = "...")]` enum, its fields beside the tag.
+//!   in an `#[author(tag = "...")]` enum, its fields beside the tag. A variant
+//!   holding an empty `Option` is its name.
 //! - `#[author(flatten)]` merges a struct field's keys into its parent.
 //! - An unknown or duplicate key is an error naming its path, and so is
 //!   `null`.

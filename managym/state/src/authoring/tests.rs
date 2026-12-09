@@ -8,6 +8,7 @@ use crate::{
         StaticScope,
     },
     catalog_bin::{CatalogBin, Reader},
+    permission::PlayCost,
     predicate::CardPredicate,
 };
 
@@ -72,6 +73,19 @@ fn a_card_survives_json_and_the_catalog_unchanged() {
         read::<Authored<CardDefinition>>(&authored.to_json().pretty()),
         authored
     );
+}
+
+#[test]
+fn a_variant_holding_nothing_is_its_name() {
+    for cost in [
+        PlayCost::Sneak(None),
+        PlayCost::Sneak(Some(ManaCost::parse("{1}"))),
+    ] {
+        let text = cost.to_json().to_string();
+        assert_eq!(read::<PlayCost>(&text), cost);
+        assert_eq!(binary(&cost), cost);
+    }
+    assert_eq!(PlayCost::Sneak(None).to_json().to_string(), r#""Sneak""#);
 }
 
 #[test]

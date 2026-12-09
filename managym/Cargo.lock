@@ -209,6 +209,7 @@ dependencies = [
 name = "managym-cards"
 version = "0.3.2"
 dependencies = [
+ "blake3",
  "managym",
  "managym-cards-a-c",
  "managym-cards-d-g",
