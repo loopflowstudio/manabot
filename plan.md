@@ -335,3 +335,6 @@ For `card-perf` (`managym/examples/bench_states/dft_third.rs`, measuring `action
 
 ## Pass 6 log
 - Committed Hazard of the Dunes, Pacesetter Paragon, Skystreak Engineer (153/271); 168 dft:: tests pass. Next: Scrap Compactor, Marshals' Pathcruiser, Rocketeer Boostbuggy, Mindspring Merfolk, Earthrumbler (Vehicle w/ graveyard-exile cost), then Slice 6b Vehicles. Molt Tender (M1) deferred.
+
+## Pass 7 log
+- Added Scrap Compactor, Marshals' Pathcruiser, Rocketeer Boostbuggy, Mindspring Merfolk, Earthrumbler (158/271); 174 dft:: tests pass (`dft::batch_c_vehicles_and_sacrifice`). Not tested: Boostbuggy attack Treasure, Earthrumbler end-of-turn expiry. Next: Slice 6b Vehicles (15 cards listed in plan) + remaining Batch C (Adrenaline Jockey, Agonasaur Rex, Camera Launcher, Cryptcaller Chariot, Diversion Unit, Gastal Blockbuster, Howler's Heavy, Rangers' Aetherhive, Riverchurn Monument, Sabotage Strategist, Scrounging Skyray, Sita Varma, Thunderhead Gunner). Molt Tender (M1) deferred.
