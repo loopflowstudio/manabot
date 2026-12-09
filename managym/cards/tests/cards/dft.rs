@@ -4555,3 +4555,131 @@ mod batch_c_exhaust_counters {
         assert!(keywords(&s, id).has(Keyword::Flying));
     }
 }
+
+mod batch_c_vehicles_and_sacrifice {
+    //! Scrap Compactor, Marshals' Pathcruiser, Rocketeer Boostbuggy, Mindspring Merfolk
+    //! and Earthrumbler.
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, plant_in_graveyard},
+        inspect::{counters_of, hand, offered_cards},
+        play::{activate, cast, choose_mode, offers_ability, select_card, settle},
+    };
+    use managym::state::{
+        game_object::Target, permanent::CounterKind, player::ManaPayment, zone::ZoneType,
+    };
+
+    fn is_creature(
+        s: &crate::support::game::Scenario,
+        id: managym::state::game_object::PermanentId,
+    ) -> bool {
+        s.game().characteristics(id).is_creature()
+    }
+
+    #[test]
+    fn scrap_compactor_deals_three_then_sacrifices_itself() {
+        let mut s = five_color_unfunded_setup(&["Scrap Compactor", "Hill Giant"]);
+        let compactor = s.force_permanent_on_battlefield(0, "Scrap Compactor");
+        clear_summoning_sickness(&mut s, compactor);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "3");
+        activate(&mut s, compactor, 0);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert!(
+            s.game().state.permanents[giant].is_none(),
+            "3 damage kills the 3/3"
+        );
+        assert!(s
+            .battlefield_permanents_named(0, "Scrap Compactor")
+            .is_empty());
+    }
+
+    #[test]
+    fn scrap_compactor_destroys_a_vehicle_for_six() {
+        let mut s = five_color_unfunded_setup(&["Scrap Compactor", "Earthrumbler"]);
+        let compactor = s.force_permanent_on_battlefield(0, "Scrap Compactor");
+        clear_summoning_sickness(&mut s, compactor);
+        let vehicle = s.force_permanent_on_battlefield(1, "Earthrumbler");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "6");
+        activate(&mut s, compactor, 1);
+        assert!(s.choose_target(Target::Permanent(vehicle)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Earthrumbler").is_empty());
+    }
+
+    #[test]
+    fn marshals_pathcruiser_fetches_a_basic_and_exhausts_into_a_creature() {
+        let mut s = crate::support::game::five_color_setup(&["Marshals' Pathcruiser", "Forest"]);
+        cast(&mut s, "Marshals' Pathcruiser");
+        crate::support::play::spend_colorless(&mut s);
+        crate::support::play::resolve_top(&mut s);
+        crate::support::play::resolve_top(&mut s);
+        let candidates = offered_cards(&s);
+        assert!(!candidates.is_empty());
+        select_card(&mut s, candidates[0]);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 1, "the basic land goes to hand");
+        let id = s.battlefield_permanents_named(0, "Marshals' Pathcruiser")[0];
+        assert!(!is_creature(&s, id));
+        s.set_player_mana_pool(0, "WUBRG");
+        activate(&mut s, id, 0);
+        settle(&mut s);
+        assert!(is_creature(&s, id), "exhaust animates it with no end date");
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 2);
+        s.set_player_mana_pool(0, "WUBRG");
+        assert!(!offers_ability(&mut s, id, 0), "exhaust is once only");
+    }
+
+    #[test]
+    fn rocketeer_boostbuggy_exhausts_into_a_permanent_creature_with_a_counter() {
+        let mut s = five_color_unfunded_setup(&["Rocketeer Boostbuggy"]);
+        let id = s.force_permanent_on_battlefield(0, "Rocketeer Boostbuggy");
+        assert!(!is_creature(&s, id));
+        s.set_player_mana_pool(0, "3");
+        activate(&mut s, id, 0);
+        settle(&mut s);
+        assert!(is_creature(&s, id));
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 1);
+        s.set_player_mana_pool(0, "3");
+        assert!(!offers_ability(&mut s, id, 0), "exhaust is once only");
+    }
+
+    #[test]
+    fn mindspring_merfolk_draws_x_and_counters_every_merfolk() {
+        let mut s = five_color_unfunded_setup(&["Mindspring Merfolk"]);
+        let first = s.force_permanent_on_battlefield(0, "Mindspring Merfolk");
+        let second = s.force_permanent_on_battlefield(0, "Mindspring Merfolk");
+        clear_summoning_sickness(&mut s, first);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2UU");
+        let before = s.zone_size(0, ZoneType::Hand);
+        activate(&mut s, first, 0);
+        choose_mode(&mut s, 2);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 2);
+        assert_eq!(counters_of(&s, first, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters_of(&s, second, CounterKind::PlusOnePlusOne), 1);
+        s.set_player_mana_pool(0, "UU");
+        assert!(!offers_ability(&mut s, first, 0), "exhaust is once only");
+    }
+
+    #[test]
+    fn earthrumbler_exiles_a_graveyard_card_to_animate_until_end_of_turn() {
+        let mut s = five_color_unfunded_setup(&["Earthrumbler", "Gray Ogre"]);
+        let id = s.force_permanent_on_battlefield(0, "Earthrumbler");
+        assert!(
+            !offers_ability(&mut s, id, 0),
+            "needs a creature or artifact card"
+        );
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        activate(&mut s, id, 0);
+        settle(&mut s);
+        assert!(is_creature(&s, id));
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, ogre),
+            Some(ZoneType::Exile)
+        );
+    }
+}

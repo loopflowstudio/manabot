@@ -166,6 +166,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         hazard_of_the_dunes(),
         pacesetter_paragon(),
         skystreak_engineer(),
+        scrap_compactor(),
+        marshals_pathcruiser(),
+        rocketeer_boostbuggy(),
+        mindspring_merfolk(),
+        earthrumbler(),
     ]
 }
 
@@ -4156,7 +4161,11 @@ fn wretched_doll() -> CardDefinition {
 }
 
 fn put_counters_on_this(count: i32) -> Vec<Effect> {
-    vec![Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, count)]
+    vec![Effect::put_counters(
+        ObjectSelector::This,
+        CounterKind::PlusOnePlusOne,
+        count,
+    )]
 }
 
 fn aetherjacket() -> CardDefinition {
@@ -4302,6 +4311,168 @@ fn skystreak_engineer() -> CardDefinition {
         |p| {
             p.keywords = Keywords::of(&[Keyword::Flying]);
             p.activated_abilities = vec![exhaust_ability("{4}{U}", put_counters_on_this(2))];
+        },
+    )
+}
+
+fn scrap_compactor() -> CardDefinition {
+    card(
+        "dft.scrap_compactor",
+        "12ccd555-60d4-49a1-b022-1e119344172a",
+        "Scrap Compactor",
+        "{1}",
+        &[CardType::Artifact],
+        &[],
+        None,
+        "{3}, {T}, Sacrifice this artifact: It deals 3 damage to target creature.\n{6}, {T}, Sacrifice this artifact: Destroy target creature or Vehicle.",
+        |p| {
+            let costs = || vec![PaymentCost::source(How::Tapped), PaymentCost::source(How::Sacrificed)];
+            let creature = TargetSpec::creature();
+            let creature_or_vehicle = TargetSpec::permanent(vehicle_or_creature());
+            p.activated_abilities = vec![
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{3}"),
+                    costs: costs(),
+                    effects: vec![target_clause(
+                        creature.clone(),
+                        vec![Effect::deal_damage(3, ObjectSelector::Target(creature))],
+                    )],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{6}"),
+                    costs: costs(),
+                    effects: vec![target_clause(
+                        creature_or_vehicle.clone(),
+                        vec![Effect::destroy(ObjectSelector::Target(creature_or_vehicle))],
+                    )],
+                    ..Default::default()
+                },
+            ];
+        },
+    )
+}
+
+fn become_creature_with_counters(counters: i32) -> Vec<Effect> {
+    let mut effects = vec![Effect::indefinitely(
+        ObjectSelector::This,
+        Modification::BecomeCreature,
+    )];
+    effects.extend(put_counters_on_this(counters));
+    effects
+}
+
+fn marshals_pathcruiser() -> CardDefinition {
+    card(
+        "dft.marshals_pathcruiser",
+        "8f920f83-6380-4e4f-be68-6bf9df3110d8",
+        "Marshals' Pathcruiser",
+        "{3}",
+        &[CardType::Artifact],
+        &["Vehicle"],
+        Some((6, 5)),
+        "When this Vehicle enters, search your library for a basic land card, reveal it, put it into your hand, then shuffle.\nExhaust \u{2014} {W}{U}{B}{R}{G}: This Vehicle becomes an artifact creature. Put two +1/+1 counters on it. (Activate each exhaust ability only once.)\nCrew 5",
+        |p| {
+            p.abilities = vec![Ability::when_enters(
+                TriggerSubject::This,
+                vec![Effect::search_library(
+                    CardPredicate::basic_land(),
+                    1.into(),
+                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                )],
+            )];
+            p.activated_abilities = vec![
+                exhaust_ability("{W}{U}{B}{R}{G}", become_creature_with_counters(2)),
+                ActivatedAbilityDefinition::crew(5),
+            ];
+        },
+    )
+}
+
+fn rocketeer_boostbuggy() -> CardDefinition {
+    card(
+        "dft.rocketeer_boostbuggy",
+        "4c80c91e-dd3d-4c7b-89e4-bfb253eeaee2",
+        "Rocketeer Boostbuggy",
+        "{R}{G}",
+        &[CardType::Artifact],
+        &["Vehicle"],
+        Some((3, 2)),
+        "Whenever this Vehicle attacks, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nExhaust \u{2014} {3}: This Vehicle becomes an artifact creature. Put a +1/+1 counter on it. (Activate each exhaust ability only once.)\nCrew 1",
+        |p| {
+            p.abilities = vec![Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                program: vec![Effect::create_tokens("token.treasure", 1)].into(),
+            }];
+            p.activated_abilities = vec![
+                exhaust_ability("{3}", become_creature_with_counters(1)),
+                ActivatedAbilityDefinition::crew(1),
+            ];
+        },
+    )
+}
+
+fn mindspring_merfolk() -> CardDefinition {
+    card(
+        "dft.mindspring_merfolk",
+        "b6250b8b-1943-445f-ada9-30b41eb6d29b",
+        "Mindspring Merfolk",
+        "{U}",
+        &[CardType::Creature],
+        &["Merfolk", "Wizard"],
+        Some((1, 1)),
+        "Exhaust \u{2014} {X}{U}{U}, {T}: Draw X cards. Put a +1/+1 counter on each Merfolk creature you control. (Activate each exhaust ability only once.)",
+        |p| {
+            let mut exhaust = exhaust_ability(
+                "{X}{U}{U}",
+                vec![
+                    Effect::draw_cards(EffectValue::X),
+                    Effect::put_counters(
+                        ObjectSelector::each_you_control(CardPredicate::subtype("Merfolk")),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    ),
+                ],
+            );
+            exhaust.costs = vec![PaymentCost::source(How::Tapped)];
+            p.activated_abilities = vec![exhaust];
+        },
+    )
+}
+
+fn earthrumbler() -> CardDefinition {
+    card(
+        "dft.earthrumbler",
+        "ee386cd0-934a-4b33-9db3-0a9033ab577e",
+        "Earthrumbler",
+        "{4}{G}",
+        &[CardType::Artifact],
+        &["Vehicle"],
+        Some((7, 6)),
+        "Vigilance, trample\nExile an artifact or creature card from your graveyard: This Vehicle becomes an artifact creature until end of turn.\nCrew 3 (Tap any number of creatures you control with total power 3 or more: This Vehicle becomes an artifact creature until end of turn.)",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Vigilance, Keyword::Trample]);
+            p.activated_abilities = vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::ExileFromGraveyard {
+                        predicate: CardPredicate {
+                            any_of: vec![
+                                CardPredicate::creature(),
+                                CardPredicate::card_type(CardType::Artifact),
+                            ],
+                            ..Default::default()
+                        },
+                        count: 1,
+                    }],
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::BecomeCreature,
+                    )],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition::crew(3),
+            ];
         },
     )
 }
