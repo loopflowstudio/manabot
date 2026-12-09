@@ -4346,6 +4346,58 @@ fn forced_manifest_dread_entry_replacement_allows_opponent_sampling() {
 }
 
 #[test]
+fn two_card_manifest_dread_entry_replacement_pins_owner_and_rejects_opponent_sampling() {
+    use super::EffectFrame;
+    use crate::flow::resolution::Decision;
+    use crate::state::card::ReplacementEffect;
+    let you = PlayerId(0);
+    let opponent = PlayerId(1);
+    let (mut game, _, _) = fixture(you);
+    let name = |game: &Game, wanted: &str| {
+        game.library_from_top(you)
+            .find(|&object| game.state[object].name == wanted)
+            .unwrap()
+    };
+    let entering = name(&game, "Gray Ogre");
+    let milled = name(&game, "Lightning Bolt");
+    let looked = [entering, milled];
+    for object in game.library_top_objects(you, usize::MAX) {
+        if !looked.contains(&object) {
+            game.move_object(object, ZoneType::Exile);
+        }
+    }
+    for (controller, on) in [
+        (you, EntryScope::other_you_control(CardPredicate::default())),
+        (
+            opponent,
+            EntryScope::opponents_control(CardPredicate::default()),
+        ),
+    ] {
+        let source = game
+            .scenario_force_battlefield(controller, "Mountain", true)
+            .unwrap();
+        let source = game.permanent_object(source).unwrap();
+        game.state[source].replacement_effects = vec![ReplacementEffect::EntersTapped { on }];
+    }
+    game.run_frame(EffectFrame::new(you, vec![Effect::ManifestDread]));
+    game.tick().unwrap();
+    checked_command(
+        &mut game,
+        Action::SelectCard {
+            player: you,
+            object: looked[0],
+        },
+    );
+    assert!(matches!(
+        game.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::OrderReplacement { .. }
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    assert!(game.clone().determinize(opponent, 3).is_err());
+    assert!(game.clone().determinize(you, 3).is_ok());
+}
+
+#[test]
 fn mill_preserves_known_library() {
     use super::EffectFrame;
     let you = PlayerId(0);
