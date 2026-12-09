@@ -2939,7 +2939,7 @@ fn scene_prices_each_web_slinging_answer() {
         if third_price {
             let source = game.permanent_object(ogre).unwrap();
             game.state[source].statics = ["{G}{W}{U}", "{W}"]
-                .map(|price| StaticAbility::SpellsHave {
+                .map(|price| StaticAbility::SpellsHaveAlternative {
                     predicate: CardPredicate::default(),
                     cost: AdditionalCost::WebSlinging(ManaCost::parse(price)),
                 })

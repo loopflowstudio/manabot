@@ -1,4 +1,5 @@
 //! Tarkir: Dragonstorm.
+use managym_state::card::ManaPaymentAssist;
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, Effect, EffectValue, ObjectProperty, ObjectSelector,
@@ -6,8 +7,8 @@ use managym_state::{
         TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
-        InsetSpell, Keyword, Keywords, PrintedCharacteristics, StaticAbility,
+        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, InsetSpell, Keyword,
+        Keywords, PrintedCharacteristics, StaticAbility,
     },
     effect::Modification,
     mana::ManaCost,
@@ -170,9 +171,9 @@ fn teval_arbiter_of_virtue() -> CardDefinition {
             power: Some(6),
             toughness: Some(6),
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Lifelink]),
-            statics: vec![StaticAbility::SpellsHave {
+            statics: vec![StaticAbility::SpellsHaveAssist {
                 predicate: CardPredicate::default(),
-                cost: AdditionalCost::Delve,
+                assist: ManaPaymentAssist::Delve,
             }],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,

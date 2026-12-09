@@ -429,9 +429,6 @@ impl Game {
                         | AdditionalCost::Optional(_)
                         | AdditionalCost::Pay(_)
                         | AdditionalCost::Replicate(_)
-                        | AdditionalCost::Convoke
-                        | AdditionalCost::Improvise
-                        | AdditionalCost::Delve
                         | AdditionalCost::Cleave(_) => None,
                     })
                 }

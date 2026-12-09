@@ -1102,6 +1102,17 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "StaticAbility::PlayExiledWithSource", None),
     (Variant, "StaticAbility::PlayGraveyardByPermanentType", None),
     (Variant, "StaticAbility::GraveyardSpellsHaveFlashback", None),
+    // Convoke, improvise and delve left `AdditionalCost` for
+    // `mana_assists`; the grant split into `SpellsHaveAssist` and
+    // `SpellsHaveAlternative`.
+    (Variant, "AdditionalCost::Convoke", None),
+    (Structure, "/AdditionalCost::Convoke", None),
+    (Variant, "AdditionalCost::Improvise", None),
+    (Structure, "/AdditionalCost::Improvise", None),
+    (Variant, "AdditionalCost::Delve", None),
+    (Structure, "/AdditionalCost::Delve", None),
+    (Variant, "StaticAbility::SpellsHave", None),
+    (Structure, "/StaticAbility::SpellsHave", None),
     (Variant, "StaticAbility::CastFromHandWithoutManaCost", None),
     (
         Structure,

@@ -726,7 +726,7 @@ impl Game {
                 Some(AdditionalCost::Sneak(cost)) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
                 Some(AdditionalCost::Kicker(_)) => "Choose whether to pay the kicker cost.".into(),
                 Some(AdditionalCost::Optional(_)) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
-                Some(AdditionalCost::Pay(_) | AdditionalCost::Replicate(_) | AdditionalCost::Convoke | AdditionalCost::Improvise | AdditionalCost::Delve | AdditionalCost::Cleave(_)) | None => String::new(),
+                Some(AdditionalCost::Pay(_) | AdditionalCost::Replicate(_) | AdditionalCost::Cleave(_)) | None => String::new(),
             }),
             _ => String::new(),
         };

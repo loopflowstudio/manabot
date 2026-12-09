@@ -2548,8 +2548,14 @@ pub enum StaticAbility {
     /// untaps in its controller's opponents' untap steps as well as theirs.
     UntapsDuringOtherUntapSteps,
     /// "[Predicate] spells you cast have [convoke, improvise or delve]": the
-    /// spell is paid as though it printed `cost`.
-    SpellsHave {
+    /// spell is paid as though it printed `assist`.
+    SpellsHaveAssist {
+        predicate: crate::predicate::CardPredicate,
+        assist: ManaPaymentAssist,
+    },
+    /// "[Predicate] spells you cast have web-slinging {cost}": the spell may
+    /// be cast for `cost` as though it printed it.
+    SpellsHaveAlternative {
         predicate: crate::predicate::CardPredicate,
         cost: AdditionalCost,
     },
@@ -2823,21 +2829,12 @@ pub enum AdditionalCost {
     /// spell is cast, a trigger copies it once per payment; each copy may
     /// take new targets. Payments add to the total cost, not the mana value.
     Replicate(ManaCost),
-    /// Convoke (CR 702.51): each creature its caster taps while casting it
-    /// pays for {1} or one mana of that creature's color.
-    Convoke,
-    /// Improvise (CR 702.126): each artifact its caster taps while casting
-    /// it pays for {1}.
-    Improvise,
     /// Sneak (CR 702.190a): "You may cast this spell for [cost] if you also
     /// return an unblocked attacker you control to its owner's hand during
     /// the declare blockers step." Chosen like kicker, which marks the spell
     /// kicked; the cost replaces the mana cost (CR 118.9). Not a yes-or-no
     /// choice: the cast is forced to sneak exactly when timing needs it.
     Sneak(ManaCost),
-    /// Delve (CR 702.66): each card its caster exiles from their graveyard
-    /// while casting it pays for {1}.
-    Delve,
     /// Bargain (CR 702.166): "You may sacrifice an artifact, enchantment, or
     /// token as you cast this spell." Chosen like kicker, which marks the
     /// spell kicked ("if this spell was bargained").
@@ -2868,6 +2865,55 @@ pub enum AdditionalCost {
     /// [`InsetSpell::Cleave`] text, which keeps this ability; its mana cost,
     /// and so its mana value, are unchanged (CR 118.9c).
     Cleave(ManaCost),
+}
+
+/// A way to help pay a spell's mana cost without mana (CR 702.51, 702.66,
+/// 702.126), applied to the total cost (CR 601.2f) as it is paid (CR 601.2h).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[repr(u8)]
+pub enum ManaPaymentAssist {
+    /// Convoke: each creature its caster taps pays for {1} or one mana of
+    /// that creature's color.
+    Convoke = 1,
+    /// Improvise: each artifact its caster taps pays for {1}.
+    Improvise = 2,
+    /// Delve: each card its caster exiles from their graveyard pays for {1}.
+    Delve = 4,
+}
+
+impl ManaPaymentAssist {
+    pub const ALL: [Self; 3] = [Self::Convoke, Self::Improvise, Self::Delve];
+}
+
+/// A spell's mana payment assists as an inline bitset (no allocation on the
+/// casting path). Serializes as a sequence in [`ManaPaymentAssist::ALL`] order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ManaPaymentAssists(u8);
+
+impl ManaPaymentAssists {
+    pub fn new(assists: impl IntoIterator<Item = ManaPaymentAssist>) -> Self {
+        Self(assists.into_iter().fold(0, |bits, a| bits | a as u8))
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0 == 0
+    }
+
+    pub fn has(self, assist: ManaPaymentAssist) -> bool {
+        self.0 & assist as u8 != 0
+    }
+
+    pub fn iter(self) -> impl Iterator<Item = ManaPaymentAssist> {
+        ManaPaymentAssist::ALL
+            .into_iter()
+            .filter(move |assist| self.has(*assist))
+    }
+}
+
+impl serde::Serialize for ManaPaymentAssists {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.iter())
+    }
 }
 
 /// The printed spell chosen at announcement and retained through resolution.
@@ -2964,6 +3010,8 @@ pub struct PrintedCharacteristics {
     pub targeting: Vec<TargetRequirement>,
     /// Additional costs of casting this spell (CR 601.2b, 601.2f).
     pub additional_costs: Vec<AdditionalCost>,
+    /// Convoke, improvise and delve (CR 601.2h).
+    pub mana_assists: ManaPaymentAssists,
     pub keywords: Keywords,
     /// Explicit color identity for objects without a mana cost (tokens).
     pub color_override: Option<Colors>,
@@ -3138,6 +3186,8 @@ struct DefinitionWire<'a> {
     targeting: &'a Vec<TargetRequirement>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     additional_costs: &'a Vec<AdditionalCost>,
+    #[serde(skip_serializing_if = "ManaPaymentAssists::is_empty")]
+    mana_assists: ManaPaymentAssists,
     keywords: &'a Keywords,
     color_override: &'a Option<Colors>,
     is_token: bool,
@@ -3228,6 +3278,7 @@ impl PrintedCharacteristics {
             spell_effects: &self.spell_effects,
             targeting: &self.targeting,
             additional_costs: &self.additional_costs,
+            mana_assists: self.mana_assists,
             keywords: &self.keywords,
             color_override: &self.color_override,
             is_token: matches!(
@@ -3331,13 +3382,7 @@ impl AdditionalCost {
             Self::Bargain => Some(6),
             Self::Gift(_) => Some(7),
             Self::Kicker(_) | Self::Optional(_) => Some(8),
-            Self::WebSlinging(_)
-            | Self::Pay(_)
-            | Self::Replicate(_)
-            | Self::Convoke
-            | Self::Improvise
-            | Self::Delve
-            | Self::Cleave(_) => None,
+            Self::WebSlinging(_) | Self::Pay(_) | Self::Replicate(_) | Self::Cleave(_) => None,
         }
     }
 
@@ -3361,9 +3406,6 @@ impl AdditionalCost {
             | Self::Gift(_)
             | Self::Pay(_)
             | Self::Replicate(_)
-            | Self::Convoke
-            | Self::Improvise
-            | Self::Delve
             | Self::Cleave(_) => false,
         }
     }
@@ -3380,12 +3422,7 @@ impl AdditionalCost {
             | Self::Cleave(cost)
             | Self::Replicate(cost)
             | Self::AlternativeMana { cost, .. } => spends(cost),
-            Self::ExileFromHandAlternative { .. }
-            | Self::Bargain
-            | Self::Gift(_)
-            | Self::Convoke
-            | Self::Improvise
-            | Self::Delve => false,
+            Self::ExileFromHandAlternative { .. } | Self::Bargain | Self::Gift(_) => false,
         }
     }
 
@@ -3405,10 +3442,7 @@ impl AdditionalCost {
             | Self::Evoke(_)
             | Self::Cleave(_)
             | Self::Pay(_)
-            | Self::Replicate(_)
-            | Self::Convoke
-            | Self::Improvise
-            | Self::Delve => false,
+            | Self::Replicate(_) => false,
         }
     }
 
@@ -3434,10 +3468,7 @@ impl AdditionalCost {
             | Self::Evoke(_)
             | Self::Cleave(_)
             | Self::Pay(_)
-            | Self::Replicate(_)
-            | Self::Convoke
-            | Self::Improvise
-            | Self::Delve => return None,
+            | Self::Replicate(_) => return None,
         })
     }
 
@@ -3756,6 +3787,7 @@ impl PrintedCharacteristics {
             spell_effects,
             targeting: _,
             additional_costs: _,
+            mana_assists: _,
             keywords,
             color_override: _,
             replacement_effects,

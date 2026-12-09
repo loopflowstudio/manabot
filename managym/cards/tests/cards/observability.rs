@@ -94,9 +94,9 @@ use managym::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost,
             AdditionalTriggerEvent, AdditionalTriggers, BlockRestriction, CardType,
             DamageRecipient, DamageSource, DamageTransform, EntryScope, GiftKind,
-            InheritedAbilitySource, InsetSpell, Keyword, Keywords, ObjectDefinition,
-            PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost,
-            SetCharacteristics, StaticAbility, StaticKeywordGrant, StaticLandType,
+            InheritedAbilitySource, InsetSpell, Keyword, Keywords, ManaPaymentAssist,
+            ObjectDefinition, PrintedCharacteristics, ReplacementEffect, Restriction,
+            SacrificeCost, SetCharacteristics, StaticAbility, StaticKeywordGrant, StaticLandType,
             StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
             TriggeredManaAbility, TriggeredManaOutput,
         },
@@ -2260,12 +2260,19 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         StaticAbility::CastOnlyIf(_) => witnessed(
             "StaticAbility::CastOnlyIf", Seen::Actions("threshold opens the cast"), "Proft, Sinister Mastermind", "fra", "proft_needs_threshold_to_cast_but_not_to_activate",
         ),
-        StaticAbility::SpellsHave { .. } => witnessed(
-            "StaticAbility::SpellsHave",
+        StaticAbility::SpellsHaveAssist { .. } => witnessed(
+            "StaticAbility::SpellsHaveAssist",
             Seen::Actions("a spell castable only with the granted help is offered; then its taps or exiles, each a receipt reference"),
             "Teval, Arbiter of Virtue",
             "tdm",
             "teval_grants_delve_and_takes_life_equal_to_mana_value",
+        ),
+        StaticAbility::SpellsHaveAlternative { .. } => witnessed(
+            "StaticAbility::SpellsHaveAlternative",
+            Seen::Actions("the granted alternative cost is offered as a cast choice for matching spells"),
+            "Amazing Spider-Man",
+            "spm",
+            "amazing_spider_man_grants_web_slinging_to_colored_legendary_spells",
         ),
         StaticAbility::UntapsDuringOtherUntapSteps => witnessed(
             "StaticAbility::UntapsDuringOtherUntapSteps",
@@ -2396,27 +2403,6 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "gpt",
             "shattering_spree_replicated_twice_destroys_three_artifacts",
         ),
-        AdditionalCost::Convoke => witnessed(
-            "AdditionalCost::Convoke",
-            Seen::Actions("the cast is offered when creatures can pay; each convoke tap is an action and a receipt reference"),
-            "Appeal to Eirdu",
-            "ecl",
-            "appeal_to_eirdu_convokes_for_generic_and_for_white",
-        ),
-        AdditionalCost::Improvise => witnessed(
-            "AdditionalCost::Improvise",
-            Seen::Actions("the cast is offered when artifacts can pay; each improvise tap is an action and a receipt reference"),
-            "Ironheart, Clever Champion",
-            "msh",
-            "ironheart_improvises_with_artifacts_and_grants_it_to_noncreature_spells",
-        ),
-        AdditionalCost::Delve => witnessed(
-            "AdditionalCost::Delve",
-            Seen::Actions("the cast is offered when the graveyard can pay; each exiled card is an action and a receipt reference"),
-            "Teval, Arbiter of Virtue",
-            "tdm",
-            "teval_grants_delve_and_takes_life_equal_to_mana_value",
-        ),
         AdditionalCost::Gift(_) => witnessed(
             "AdditionalCost::Gift",
             Seen::Actions("promising the gift is a cast choice; the promise is the spell's kicked flag"),
@@ -2529,9 +2515,13 @@ fn static_witnesses() -> Vec<StaticAbility> {
             unless: None,
         }),
         StaticAbility::UntapsDuringOtherUntapSteps,
-        StaticAbility::SpellsHave {
+        StaticAbility::SpellsHaveAssist {
             predicate: CardPredicate::default(),
-            cost: AdditionalCost::Delve,
+            assist: ManaPaymentAssist::Delve,
+        },
+        StaticAbility::SpellsHaveAlternative {
+            predicate: CardPredicate::default(),
+            cost: AdditionalCost::WebSlinging(ManaCost::parse("{W}")),
         },
         StaticAbility::CastOnlyIf(Condition::YourTurn),
         StaticAbility::TypeGrant(StaticTypeGrant {
@@ -2607,9 +2597,6 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
         AdditionalCost::Optional(PaymentCost::Blight(1)),
         AdditionalCost::Pay(PaymentCost::Waterbend { generic: 0, x: 1 }),
         AdditionalCost::Replicate(ManaCost::parse("{R}")),
-        AdditionalCost::Convoke,
-        AdditionalCost::Improvise,
-        AdditionalCost::Delve,
         AdditionalCost::Pay(PaymentCost::AnyOf(vec![
             PaymentCost::Life(5),
             PaymentCost::Mana(ManaCost::parse("{2}")),
@@ -3719,7 +3706,7 @@ fn function_body<'a>(source: &'a str, name: &str) -> Option<&'a str> {
 /// delve"): its card prints that cost as much as a spell with the keyword.
 fn granted_cost(ability: &StaticAbility) -> Option<&AdditionalCost> {
     match ability {
-        StaticAbility::SpellsHave { cost, .. } => Some(cost),
+        StaticAbility::SpellsHaveAlternative { cost, .. } => Some(cost),
         _ => None,
     }
 }

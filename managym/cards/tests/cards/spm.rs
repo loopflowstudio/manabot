@@ -241,7 +241,8 @@ fn amazing_spider_man_grants_web_slinging_to_colored_legendary_spells() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(
         can_cast(&s, teval),
-        "web-slinging {{G}}{{W}}{{U}} returning the tapped Gray Ogre"
+        "{} grants web-slinging {{G}}{{W}}{{U}} returning the tapped Gray Ogre",
+        "Amazing Spider-Man"
     );
 
     s.game_mut()
@@ -2950,14 +2951,25 @@ fn web_slinging_taps_a_non_mana_creature_by_convoke_or_waterbend() {
         play::{cast_card, pay_rest},
     };
     use managym::state::{
-        ability::PaymentCost, card::AdditionalCost, mana::ManaCost, player::ManaPayment,
+        ability::PaymentCost,
+        card::{AdditionalCost, ManaPaymentAssist, ManaPaymentAssists},
+        mana::ManaCost,
+        player::ManaPayment,
     };
     let spider = "Spider-Man, Web-Slinger";
     for mode in [ManaPayment::Manual, ManaPayment::Auto] {
-        for (help, mana) in [
-            (AdditionalCost::Convoke, "{1}{W}"),
+        for (assists, help, mana) in [
             (
-                AdditionalCost::Pay(PaymentCost::Waterbend { generic: 1, x: 0 }),
+                ManaPaymentAssists::new([ManaPaymentAssist::Convoke]),
+                None,
+                "{1}{W}",
+            ),
+            (
+                ManaPaymentAssists::default(),
+                Some(AdditionalCost::Pay(PaymentCost::Waterbend {
+                    generic: 1,
+                    x: 0,
+                })),
                 "{W}",
             ),
         ] {
@@ -2973,8 +2985,11 @@ fn web_slinging_taps_a_non_mana_creature_by_convoke_or_waterbend() {
             let ogre_object = s.game().permanent_object(ogre).unwrap();
             let lantern = s.force_permanent_on_battlefield(0, "Soul-Guide Lantern");
             let spell = force_new_card_in_hand(&mut s, 0, spider);
+            s.game_mut().state[spell].mana_assists = assists;
             s.game_mut().state[spell].additional_costs =
-                vec![AdditionalCost::WebSlinging(ManaCost::parse(mana)), help];
+                std::iter::once(AdditionalCost::WebSlinging(ManaCost::parse(mana)))
+                    .chain(help)
+                    .collect();
             s.game_mut().scenario_refresh_priority().unwrap();
             assert!(can_cast(&s, spell));
             cast_card(&mut s, spell);
@@ -3012,7 +3027,10 @@ fn web_slinging_filters_teamwork_taps_against_convoke() {
         game::force_new_card_in_hand,
         play::{cast_card, pay_rest},
     };
-    use managym::state::{card::AdditionalCost, player::ManaPayment};
+    use managym::state::{
+        card::{AdditionalCost, ManaPaymentAssist, ManaPaymentAssists},
+        player::ManaPayment,
+    };
     let spider = "Spider-Man, Web-Slinger";
     for mode in [ManaPayment::Manual, ManaPayment::Auto] {
         let mut s = five_color_unfunded_setup(&[spider, "Gray Ogre", "Savannah Lions"]);
@@ -3022,10 +3040,11 @@ fn web_slinging_filters_teamwork_taps_against_convoke() {
         let ogre_object = s.game().permanent_object(ogre).unwrap();
         let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
         let spell = force_new_card_in_hand(&mut s, 0, spider);
-        s.game_mut().state[spell].additional_costs = vec![
-            AdditionalCost::Convoke,
-            AdditionalCost::Optional(managym::state::ability::PaymentCost::teamwork(2)),
-        ];
+        s.game_mut().state[spell].mana_assists =
+            ManaPaymentAssists::new([ManaPaymentAssist::Convoke]);
+        s.game_mut().state[spell].additional_costs = vec![AdditionalCost::Optional(
+            managym::state::ability::PaymentCost::teamwork(2),
+        )];
         s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, spell);
         command(&mut s, |a| matches!(a, Action::PayCost { .. }));
@@ -3063,7 +3082,7 @@ fn grant_white_web_slinging(s: &mut Scenario, granter: PermanentId) {
     let object = s.game().permanent_object(granter).unwrap();
     s.game_mut().state[object]
         .statics
-        .push(StaticAbility::SpellsHave {
+        .push(StaticAbility::SpellsHaveAlternative {
             predicate: CardPredicate::default(),
             cost: AdditionalCost::WebSlinging(ManaCost::parse("{W}")),
         });

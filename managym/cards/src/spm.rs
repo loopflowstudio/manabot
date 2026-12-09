@@ -1,4 +1,5 @@
 //! Marvel’s Spider-Man.
+use managym_state::card::{ManaPaymentAssist, ManaPaymentAssists};
 use std::sync::Arc;
 
 use managym_state::{
@@ -528,7 +529,7 @@ fn peter_parker() -> CardDefinition {
             power: Some(4),
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Vigilance, Keyword::Reach]),
-            statics: vec![StaticAbility::SpellsHave {
+            statics: vec![StaticAbility::SpellsHaveAlternative {
                 predicate: CardPredicate {
                     supertype: Some("Legendary".into()),
                     colors_any: Color::COLORS.to_vec(),
@@ -6778,7 +6779,7 @@ fn web_of_life_and_destiny() -> CardDefinition {
             name: "Web of Life and Destiny".into(),
             mana_cost: Some(ManaCost::parse("{6}{G}{G}")),
             types: CardTypes::new([CardType::Enchantment]),
-            additional_costs: vec![AdditionalCost::Convoke],
+            mana_assists: ManaPaymentAssists::new([ManaPaymentAssist::Convoke]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                 intervening_if: None,

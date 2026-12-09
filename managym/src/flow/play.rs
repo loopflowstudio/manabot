@@ -12,7 +12,7 @@
 // this card from your graveyard").
 
 use super::history_reads::PlayerHistoryFact;
-use crate::state::card::{EntryScope, ReplacementEffect};
+use crate::state::card::{EntryScope, ManaPaymentAssist, ReplacementEffect};
 use smallvec::SmallVec;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
 
@@ -261,12 +261,9 @@ impl CastChoices {
                 },
                 None,
             ),
-            AdditionalCost::Pay(_)
-            | AdditionalCost::Replicate(_)
-            | AdditionalCost::Convoke
-            | AdditionalCost::Improvise
-            | AdditionalCost::Delve
-            | AdditionalCost::Cleave(_) => (self, None),
+            AdditionalCost::Pay(_) | AdditionalCost::Replicate(_) | AdditionalCost::Cleave(_) => {
+                (self, None)
+            }
         }
     }
 
@@ -2063,9 +2060,6 @@ impl Game {
             AdditionalCost::WebSlinging(_)
             | AdditionalCost::Pay(_)
             | AdditionalCost::Replicate(_)
-            | AdditionalCost::Convoke
-            | AdditionalCost::Improvise
-            | AdditionalCost::Delve
             | AdditionalCost::Cleave(_) => false,
         }
     }
@@ -2261,13 +2255,30 @@ impl Game {
     /// cost first, then each functioning grant to the caster.
     fn web_slinging_costs(&self, object: ObjectId, cast: CastChoices) -> SmallVec<[ManaCost; 1]> {
         let mut costs = SmallVec::new();
-        self.for_each_spell_cost(self.caster_of(object, cast), object, cast, |cost| {
+        let mut visit = |cost: &AdditionalCost| {
             if let AdditionalCost::WebSlinging(price) = cost {
                 if !costs.contains(price) {
                     costs.push(price.clone());
                 }
             }
-        });
+        };
+        cast.spell(&self.state[object])
+            .additional_costs
+            .iter()
+            .for_each(&mut visit);
+        if self.with_layer_board(|board| board.static_kinds.spells_have_alternative) {
+            self.for_each_functioning_static(
+                Some(self.caster_of(object, cast)),
+                |source, ability| {
+                    if let StaticAbility::SpellsHaveAlternative { predicate, cost } = ability {
+                        if cast.matches_spell(self, object, predicate, Asker::Source(source.object))
+                        {
+                            visit(cost);
+                        }
+                    }
+                },
+            );
+        }
         costs
     }
 
@@ -2364,36 +2375,25 @@ impl Game {
                 .min(cost.generic()),
             ..Default::default()
         };
-        self.for_each_spell_cost(player, object, cast, |cost| match cost {
-            AdditionalCost::Convoke => help.convoke = true,
-            AdditionalCost::Improvise => help.improvise = true,
-            AdditionalCost::Delve => help.delve = Some(object),
-            _ => {}
-        });
-        help
-    }
-
-    fn for_each_spell_cost(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        cast: CastChoices,
-        mut visit: impl FnMut(&AdditionalCost),
-    ) {
+        let mut grant = |assist| match assist {
+            ManaPaymentAssist::Convoke => help.convoke = true,
+            ManaPaymentAssist::Improvise => help.improvise = true,
+            ManaPaymentAssist::Delve => help.delve = Some(object),
+        };
         cast.spell(&self.state[object])
-            .additional_costs
+            .mana_assists
             .iter()
-            .for_each(&mut visit);
-        if !self.with_layer_board(|board| board.static_kinds.spells_have) {
-            return;
-        }
-        self.for_each_functioning_static(Some(player), |source, ability| {
-            if let StaticAbility::SpellsHave { predicate, cost } = ability {
-                if cast.matches_spell(self, object, predicate, Asker::Source(source.object)) {
-                    visit(cost);
+            .for_each(&mut grant);
+        if self.with_layer_board(|board| board.static_kinds.spells_have_assist) {
+            self.for_each_functioning_static(Some(player), |source, ability| {
+                if let StaticAbility::SpellsHaveAssist { predicate, assist } = ability {
+                    if cast.matches_spell(self, object, predicate, Asker::Source(source.object)) {
+                        grant(*assist);
+                    }
                 }
-            }
-        });
+            });
+        }
+        help
     }
 
     pub(super) fn spell_mode_selection(
@@ -3792,9 +3792,6 @@ mod alternative_cost_tests {
             AdditionalCost::Sneak(mana()),
             AdditionalCost::Evoke(mana()),
             AdditionalCost::Cleave(mana()),
-            AdditionalCost::Convoke,
-            AdditionalCost::Improvise,
-            AdditionalCost::Delve,
         ]
     }
 

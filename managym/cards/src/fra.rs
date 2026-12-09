@@ -1,5 +1,6 @@
 //! Reality Fracture.
 use managym_state::ability::TriggerProgram;
+use managym_state::card::{ManaPaymentAssist, ManaPaymentAssists};
 use managym_state::cost_modification::{CostModification, CostSubject, CostTarget};
 use std::sync::Arc;
 
@@ -5272,7 +5273,7 @@ fn winter_team_player() -> CardDefinition {
             power: Some(3),
             toughness: Some(3),
             text_box: text_box.into(),
-            additional_costs: vec![AdditionalCost::Convoke],
+            mana_assists: ManaPaymentAssists::new([ManaPaymentAssist::Convoke]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 intervening_if: None,
