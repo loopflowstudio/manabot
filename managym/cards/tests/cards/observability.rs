@@ -146,6 +146,7 @@ fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
         | Keyword::Nightbound
         | Keyword::Storied
         | Keyword::StartYourEngines
+        | Keyword::Wither
         | Keyword::Shroud => return None,
         Keyword::Flying => (card::FLYING, permanent::FLYING),
         Keyword::Reach => (card::REACH, permanent::REACH),
@@ -340,6 +341,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
             subtypes: vec![],
         }),
         permanent(Modification::SetColors([Color::Red].into_iter().collect())),
+        permanent(Modification::SetChosenColor),
         permanent(Modification::AddColors([Color::Blue].into_iter().collect())),
         permanent(Modification::GrantActivated(Box::default())),
         permanent(Modification::GrantTriggered(Box::new(Ability::Triggered {
@@ -2363,6 +2365,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "countersculpt_announces_payable_additional_costs",
         ),
         AdditionalCost::FlashSurcharge(_) => witnessed("AdditionalCost::FlashSurcharge", Seen::Actions("timing-dependent total casting cost"), "Harbinger of the Tides","ori","harbinger_requires_its_surcharge_only_for_its_own_flash_permission"),
+        AdditionalCost::Evoke(_) => witnessed(
+            "AdditionalCost::Evoke",
+            Seen::Actions("the cast offers a yes-or-no evoke cost taken rather than the mana cost; the evoked permanent is sacrificed as it enters"),
+            "Catharsis",
+            "ecl",
+            "catharsis_evoked_with_white_makes_kithkin_then_is_sacrificed",
+        ),
         AdditionalCost::Sneak(_) => witnessed(
             "AdditionalCost::Sneak",
             Seen::Actions("the cast is offered at its caster's declare blockers step while they control an unblocked attacker; paying returns that attacker, a receipt reference"),
@@ -2812,6 +2821,7 @@ fn every_triggered_mana_output_and_actor_reaches_the_learning_tokens() {
             TriggeredManaOutput::Fixed(_) => "TriggeredManaOutput::Fixed",
             TriggeredManaOutput::FixedIfProduced { .. } => "TriggeredManaOutput::FixedIfProduced",
             TriggeredManaOutput::OneProducedType => "TriggeredManaOutput::OneProducedType",
+            TriggeredManaOutput::ChosenColor => "TriggeredManaOutput::ChosenColor",
         }
     }
     for (who, actor) in [
@@ -2825,11 +2835,13 @@ fn every_triggered_mana_output_and_actor_reaches_the_learning_tokens() {
                 mana: Mana::parse("C"),
             },
             TriggeredManaOutput::OneProducedType,
+            TriggeredManaOutput::ChosenColor,
         ] {
             let definition = ObjectDefinition::face(PrintedCharacteristics {
                 name: "Gray Ogre".into(),
                 triggered_mana_abilities: vec![TriggeredManaAbility {
                     who,
+                    enchanted: false,
                     predicate: CardPredicate::default(),
                     output: output.clone(),
                 }],

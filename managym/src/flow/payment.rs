@@ -122,8 +122,13 @@ pub enum CostComponent {
     Exile {
         what: ObjectSelector,
     },
-    /// Behold one matching card (CR 701.4a).
-    Behold(CardPredicate),
+    /// Behold `remaining` more distinct matching cards (CR 701.4a); with
+    /// `exile`, each is exiled and linked to the spell's permanent.
+    Behold {
+        predicate: CardPredicate,
+        remaining: u8,
+        exile: bool,
+    },
     /// Blight N (CR 701.68a): choose a creature to take `-1/-1` counters.
     Blight(u16),
     Reveal(Box<CardPredicate>),
@@ -220,8 +225,12 @@ impl CostComponent {
         };
         match self {
             Self::Mana { cost, .. } => format!("Pay {}", cost_description(cost)),
-            Self::Behold(predicate) => {
-                format!("Behold {}", predicate_description(predicate, "a card"))
+            Self::Behold {
+                predicate,
+                remaining,
+                exile,
+            } => {
+                crate::agent::ability_description::behold_description(predicate, *remaining, *exile)
             }
             Self::Blight(count) => format!("Blight {count}"),
             Self::Reveal(_) => "Reveal a card".into(),
@@ -360,7 +369,16 @@ impl CostComponent {
             }
             PaymentCost::RemoveCounters { .. } | PaymentCost::RemoveCountersX { .. } => Vec::new(),
             PaymentCost::Reveal(predicate) => vec![Self::Reveal(Box::new(predicate.clone()))],
-            PaymentCost::Behold(predicate) => vec![Self::Behold(predicate.clone())],
+            PaymentCost::Behold {
+                predicate,
+                count,
+                exile,
+            } if *count > 0 => vec![Self::Behold {
+                predicate: predicate.clone(),
+                remaining: *count,
+                exile: *exile,
+            }],
+            PaymentCost::Behold { .. } => Vec::new(),
             PaymentCost::Blight(count) => vec![Self::Blight(*count)],
             PaymentCost::Life(life) => vec![Self::Life(*life)],
             PaymentCost::Tap(cost, toward) => vec![Self::Tap(cost.clone(), *toward)],
@@ -1041,7 +1059,7 @@ impl PaymentProgress {
     }
 
     pub(crate) fn decision(self) -> Decision {
-        if matches!(self.current(), Some(CostComponent::Behold(_))) {
+        if matches!(self.current(), Some(CostComponent::Behold { .. })) {
             Decision::Behold(self)
         } else {
             Decision::Payment(self)
@@ -1070,9 +1088,11 @@ impl Game {
             .filter_map(|id| self.permanent_object(id))
     }
 
-    pub(crate) fn behold_label(&self, object: ObjectId) -> String {
+    pub(crate) fn behold_label(&self, object: ObjectId, exile: bool) -> String {
         let name = self.observed_object_name(object);
-        if self.state.zones.zone_of(object) == Some(ZoneType::Hand) {
+        if exile {
+            format!("Exile {name} to behold")
+        } else if self.state.zones.zone_of(object) == Some(ZoneType::Hand) {
             format!("Reveal {name} to behold")
         } else {
             format!("Behold {name}")
@@ -1155,9 +1175,15 @@ impl Game {
             | CostComponent::ExileFromGraveyardSymbols { predicate, .. } => self
                 .graveyard_exile_matches(player, source, None, predicate)
                 .collect(),
-            CostComponent::Behold(predicate) => {
-                self.behold_candidates(player, source, predicate).collect()
-            }
+            CostComponent::Behold { predicate, .. } => self
+                .behold_candidates(player, source, predicate)
+                .filter(|object| {
+                    !receipt
+                        .paid_as(How::Beheld)
+                        .chain(receipt.paid_as(How::Exiled))
+                        .any(|paid| paid == *object)
+                })
+                .collect(),
             CostComponent::Blight(_) => self.blight_candidates(player).collect(),
             CostComponent::Discard => self.discard_candidates(player, source).collect(),
             CostComponent::DiscardMatching(predicate) | CostComponent::Reveal(predicate) => self
@@ -1333,12 +1359,25 @@ impl Game {
                 self.reveal_hand_cards(player, &[object]);
                 true
             }
-            CostComponent::Behold(_) => {
-                if self.state.zones.contains(object, ZoneType::Hand, player) {
-                    self.reveal_hand_cards(player, &[object]);
+            CostComponent::Behold {
+                remaining, exile, ..
+            } => {
+                if *exile {
+                    let Some(exiled) = self
+                        .latest_appearance(object)
+                        .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
+                    else {
+                        return false;
+                    };
+                    receipt.contribute(exiled.arrival.id(), How::Exiled, Toward::LinkedExile);
+                } else {
+                    if self.state.zones.contains(object, ZoneType::Hand, player) {
+                        self.reveal_hand_cards(player, &[object]);
+                    }
+                    receipt.contribute(object, How::Beheld, Toward::Printed);
                 }
-                receipt.contribute(object, How::Beheld, Toward::Printed);
-                true
+                *remaining -= 1;
+                *remaining == 0
             }
             CostComponent::Blight(count) => {
                 for _ in 0..*count {
@@ -1376,10 +1415,17 @@ impl Game {
                     .iter()
                     .all(|cost| self.can_pay_component(player, source, frame, cost, receipt))
             }),
-            CostComponent::Behold(predicate) => self
-                .behold_candidates(player, source, predicate)
-                .next()
-                .is_some(),
+            CostComponent::Behold {
+                predicate,
+                remaining,
+                ..
+            } => {
+                self.behold_candidates(player, source, predicate)
+                    .filter(|object| !receipt.paid_as(How::Beheld).any(|paid| paid == *object))
+                    .take(usize::from(*remaining))
+                    .count()
+                    >= usize::from(*remaining)
+            }
             CostComponent::Blight(_) => self.blight_candidates(player).next().is_some(),
             CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
                 self.cost_objects(player, source, frame, component, receipt)
@@ -2520,7 +2566,7 @@ impl Game {
                 ..
             }
             | CostComponent::Exile { .. }
-            | CostComponent::Behold(_)
+            | CostComponent::Behold { .. }
             | CostComponent::Blight(_)
             | CostComponent::Reveal(_)) => {
                 let payable = match &component {
