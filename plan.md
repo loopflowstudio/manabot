@@ -369,3 +369,5 @@ For `card-perf` (`managym/examples/bench_states/dft_third.rs`, measuring `action
 ## Pass 14 log
 - Added Thopter Fabricator witness (second draw on the opponent's turn makes a Thopter; first draw does not). Needed `pass_priority()` first since p1 is the active player. Passes.
 - Next: Spotcycle scry, Apocalypse Runner unblockable/already-blocked; Pass 7 witnesses (Boostbuggy Treasure, Earthrumbler expiry, Broadside Barrage, Wretched Doll, Aetherjacket); Molt Tender; Slice 7 (refresh_card_fixture.py, refresh_printings.py, rulings ledger, handoff checks).
+
+- Pass 15: Spotcycle Scouter scry witness (one bottomed, one kept on top) and Apocalypse Runner `cant_be_blocked` assertion (target yes, other creature no) in managym/cards/tests/cards/dft.rs. Both pass alone. Open: Pass 7 witnesses (Boostbuggy Treasure, Earthrumbler end-of-turn expiry, Broadside Barrage, Wretched Doll, Aetherjacket); Molt Tender; Slice 7 refresh/handoff checks.
