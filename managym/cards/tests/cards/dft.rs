@@ -5209,6 +5209,35 @@ mod batch_c_activation {
     }
 
     #[test]
+    fn riverchurn_monument_exhaust_mills_each_targeted_player_by_their_own_graveyard() {
+        let mut s = five_color_unfunded_setup(&["Riverchurn Monument", "Forest"]);
+        let monument = s.force_permanent_on_battlefield(0, "Riverchurn Monument");
+        for (player, count) in [(0, 2), (1, 4)] {
+            for _ in 0..count {
+                let card = force_new_card_in_hand(&mut s, player, "Forest");
+                crate::support::play::move_and_settle(&mut s, card, ZoneType::Graveyard);
+            }
+        }
+        s.set_player_mana_pool(0, "2UU");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let libraries = [s.zone_size(0, ZoneType::Library), s.zone_size(1, ZoneType::Library)];
+        activate(&mut s, monument, 1);
+        for seat in [0, 1] {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ChooseTarget { target: managym::state::target::Target::Player(p), .. } if p.0 == seat),
+            );
+        }
+        s.pass_priority();
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Library), libraries[0] - 2);
+        assert_eq!(s.zone_size(1, ZoneType::Library), libraries[1] - 4);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 4);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 8);
+    }
+
+    #[test]
     fn diversion_unit_counters_an_instant_unless_its_controller_pays() {
         use managym::flow::turn::StepKind;
         let mut s = five_color_unfunded_setup(&["Diversion Unit", "Lightning Bolt"]);

@@ -4794,11 +4794,12 @@ fn diversion_unit() -> CardDefinition {
             p.activated_abilities = vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{U}"),
                 costs: vec![PaymentCost::source(How::Sacrificed)],
-                effects: vec![target_clause(spec(), vec![Effect::CounterUnlessPays {
+                effects: vec![Effect::CounterUnlessPays {
+                    what: ObjectSelector::Target(spec()),
                     x: None,
                     cost: PaymentCost::Mana(ManaCost::parse("{3}")),
                     exile_if: None,
-                }])],
+                }],
                 ..Default::default()
             }];
         })
