@@ -458,3 +458,7 @@ For `card-perf` (`managym/examples/bench_states/dft_third.rs`, measuring `action
 - Green: conformance, printings::, catalog scryfall::, oracle_rulings, mechanic_rulings, state_edit, dft:: 250, Python census/scryfall/text/input_scales/state_edits, pinned pilot.
 - Nonland name filter not projected into frozen v11 tensor/observation JSON: skipped by default.
 - Still deferred: test_record_coverage[76] (msh Teamwork bug Task), Molt Tender+Delve, Caradora 21894eb501f6, clippy 1.98, stx.rs s_z compile error, increase-before-reduction test.
+
+## card-perf results (HEAD 53a2f40dfa vs base 452e9a08a6)
+- bench_states sizes 4/8/16: molt-tender cast step:choice states 47/141/209, actions 13/21/32 (near-linear; search layer grows with distinct-card branching, 123k states @16 = 52ms); skyseer-tax-board and pit-automaton-exhaust flat (<=0.1ms per layer, search ms 1.4->3.2 / 0.98->1.62).
+- bench_steps retired instr 33.91G vs 33.51G base (+1.2%, steps +0.3% since digest shifts with the pool); bench_search 534.2G vs 548.9G (-2.7%). No regression.
