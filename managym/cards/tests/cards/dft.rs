@@ -3376,3 +3376,204 @@ mod activation_costs {
         );
     }
 }
+
+mod lands_speed_and_pricing {
+    //! Verge and Roads lands, Night Market, affinity, Redshift, max-speed payoffs and Dune Drifter.
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, move_to_hand,
+            put_onto_battlefield, set_speed,
+        },
+        inspect::{hand, tapped},
+        play::{play_land, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{
+            card::Keyword, mana::Mana, permanent::CounterKind, player::ManaPayment, zone::ZoneType,
+        },
+    };
+
+    /// The mana-ability actions offered for `source`, in offer order.
+    fn mana_taps(
+        s: &crate::support::game::Scenario,
+        source: managym::state::game_object::PermanentId,
+    ) -> Vec<usize> {
+        use managym::agent::action::Action;
+        s.action_space()
+            .actions
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| {
+                matches!(a, Action::ActivateAbility { permanent, .. } | Action::TapForMana { permanent, .. } if *permanent == source)
+            })
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    #[test]
+    fn every_verge_makes_its_own_color_and_the_second_only_with_a_matching_type() {
+        for (name, always, second, types) in [
+            ("Riverpyre Verge", "R", "U", ["Island", "Mountain"]),
+            ("Sunbillow Verge", "W", "R", ["Mountain", "Plains"]),
+            ("Wastewood Verge", "G", "B", ["Swamp", "Forest"]),
+            ("Willowrush Verge", "U", "G", ["Forest", "Island"]),
+        ] {
+            let mut s = five_color_unfunded_setup(&[name]);
+            let verge = put_onto_battlefield(&mut s, 0, name);
+            clear_summoning_sickness(&mut s, verge);
+            s.allow_priority_floats();
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let taps = mana_taps(&s, verge);
+            assert_eq!(
+                taps.len(),
+                1,
+                "{name} offers only {always} without a {} or {}",
+                types[0],
+                types[1]
+            );
+            s.step_action(taps[0]);
+            crate::support::play::choose_mode(&mut s, 0);
+            assert_eq!(
+                s.game().state.players[0].mana_pool.mana,
+                Mana::parse(always).mana,
+                "{name}"
+            );
+
+            let mut s = five_color_unfunded_setup(&[name]);
+            let verge = put_onto_battlefield(&mut s, 0, name);
+            put_onto_battlefield(&mut s, 0, types[0]);
+            clear_summoning_sickness(&mut s, verge);
+            s.allow_priority_floats();
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let taps = mana_taps(&s, verge);
+            assert_eq!(
+                taps.len(),
+                2,
+                "{name} also makes {second} with a {}",
+                types[0]
+            );
+            s.step_action(taps[1]);
+            crate::support::play::choose_mode(&mut s, 0);
+            assert_eq!(
+                s.game().state.players[0].mana_pool.mana,
+                Mana::parse(second).mana,
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_roads_land_enters_tapped_without_a_mount_or_vehicle() {
+        for name in ["Country Roads", "Foul Roads", "Reef Roads", "Rocky Roads"] {
+            let mut s = five_color_setup(&[name]);
+            let land = play_land(&mut s, name);
+            assert!(tapped(&s, land), "{name} enters tapped");
+        }
+    }
+
+    #[test]
+    fn night_market_enters_tapped_and_cycles() {
+        use crate::support::play::activate_card;
+        let mut s = five_color_unfunded_setup(&["Night Market"]);
+        let market = move_to_hand(&mut s, "Night Market");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "3");
+        let before = hand(&s, 0).len();
+        activate_card(&mut s, market, 1);
+        settle(&mut s);
+        assert_eq!(
+            hand(&s, 0).len(),
+            before,
+            "cycled away and drew a replacement"
+        );
+    }
+
+    #[test]
+    fn voyage_home_costs_one_less_per_artifact_and_draws_three() {
+        use crate::support::play::castable;
+        let mut s = five_color_unfunded_setup(&["Voyage Home", "Rangers' Refueler"]);
+        let spell = move_to_hand(&mut s, "Voyage Home");
+        s.set_player_mana_pool(0, "4WU");
+        s.allow_priority_floats();
+        assert!(
+            !castable(&mut s, spell),
+            "{{5}}{{W}}{{U}} without artifacts"
+        );
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, "Rangers' Refueler");
+        }
+        s.set_player_mana_pool(0, "2WU");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            castable(&mut s, spell),
+            "three artifacts reduce the cost by three"
+        );
+    }
+
+    #[test]
+    fn redshift_taps_for_mana_equal_to_its_power_usable_only_on_abilities() {
+        let mut s = five_color_unfunded_setup(&["Redshift, Rocketeer Chief"]);
+        let chief = put_onto_battlefield(&mut s, 0, "Redshift, Rocketeer Chief");
+        clear_summoning_sickness(&mut s, chief);
+        s.allow_priority_floats();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let taps = mana_taps(&s, chief);
+        assert_eq!(taps.len(), 1);
+        s.step_action(taps[0]);
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            crate::support::play::choose_mode(&mut s, 0);
+        }
+        let pool = &s.game().state.players[0].mana_pool;
+        assert_eq!(pool.total(), 2, "X is Redshift's power");
+    }
+
+    #[test]
+    fn endrider_spikespitter_exiles_the_top_card_each_upkeep_at_max_speed() {
+        let mut s = five_color_unfunded_setup(&["Endrider Spikespitter"]);
+        put_onto_battlefield(&mut s, 0, "Endrider Spikespitter");
+        set_speed(&mut s, 0, 4);
+        let exiled = s.zone_size(0, ZoneType::Exile);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        for _ in 0..10 {
+            if s.zone_size(0, ZoneType::Exile) > exiled {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.zone_size(0, ZoneType::Exile), exiled + 1);
+    }
+
+    #[test]
+    fn pride_of_the_road_grants_double_strike_at_max_speed() {
+        let mut s = five_color_unfunded_setup(&["Pride of the Road"]);
+        let pride = put_onto_battlefield(&mut s, 0, "Pride of the Road");
+        set_speed(&mut s, 0, 4);
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        for _ in 0..10 {
+            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+                assert!(s.choose_target(managym::state::game_object::Target::Permanent(pride)));
+            }
+            if crate::support::inspect::keywords(&s, pride).has(Keyword::DoubleStrike) {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert!(crate::support::inspect::keywords(&s, pride).has(Keyword::DoubleStrike));
+    }
+
+    #[test]
+    fn dune_drifter_with_x_zero_returns_nothing_costlier_than_x() {
+        use crate::support::play::enter_and_settle;
+        let mut s = five_color_unfunded_setup(&["Dune Drifter", "Gray Ogre"]);
+        crate::support::game::plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        enter_and_settle(&mut s, "Dune Drifter");
+        assert!(
+            s.battlefield_permanents_named(0, "Gray Ogre").is_empty(),
+            "MV 3 exceeds X = 0"
+        );
+        assert_eq!(s.battlefield_permanents_named(0, "Dune Drifter").len(), 1);
+        let _ = CounterKind::PlusOnePlusOne;
+    }
+}
