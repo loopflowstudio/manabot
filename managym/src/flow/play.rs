@@ -3540,7 +3540,12 @@ impl Game {
                         .departed_permanent_lki(permanent_id)
                         .filter(|_| !tap)
                         .ok_or_else(|| AgentError("source permanent does not exist".into()))?;
-                    (lki.object, lki.transforms, lki.definition_id, lki.inherited_from)
+                    (
+                        lki.object,
+                        lki.transforms,
+                        lki.definition_id,
+                        lki.inherited_from,
+                    )
                 }
             };
         let program = !self.activation_catalog_program(

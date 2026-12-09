@@ -2656,7 +2656,10 @@ fn a_copy_of_an_evoked_incarnation_is_sacrificed_without_colored_triggers() {
     set_counters(&mut s, jackal, CounterKind::PlusOnePlusOne, 5);
     cast_incarnation(&mut s, "Catharsis", true, "WW");
     resolve_everything(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Catharsis").is_empty(), "both copies sacrificed");
+    assert!(
+        s.battlefield_permanents_named(0, "Catharsis").is_empty(),
+        "both copies sacrificed"
+    );
     assert_eq!(
         s.battlefield_permanents_named(0, "Kithkin Token").len(),
         2,
@@ -2793,10 +2796,17 @@ fn champion_of_the_path_damage_comes_from_the_entering_elemental() {
     use crate::support::play::enter_and_settle;
     let mut s = five_color_unfunded_setup(&["Champion of the Path", "Prideful Feastling"]);
     s.force_permanent_on_battlefield(0, "Champion of the Path");
-    let (mine, theirs) = (s.game().state.players[0].life, s.game().state.players[1].life);
+    let (mine, theirs) = (
+        s.game().state.players[0].life,
+        s.game().state.players[1].life,
+    );
     enter_and_settle(&mut s, "Prideful Feastling");
     assert_eq!(s.game().state.players[1].life, theirs - 2);
-    assert_eq!(s.game().state.players[0].life, mine + 2, "Feastling's lifelink applies");
+    assert_eq!(
+        s.game().state.players[0].life,
+        mine + 2,
+        "Feastling's lifelink applies"
+    );
 }
 
 /// Kindle the Inner Flame's flashback needs three distinct Elementals to behold.
@@ -4059,7 +4069,11 @@ fn glen_elendra_guardian_fizzled_counter_draws_nothing() {
     let opponent_hand = s.zone_size(1, ZoneType::Hand);
     let my_hand = s.zone_size(0, ZoneType::Hand);
     resolve_everything(&mut s);
-    assert_eq!(s.zone_size(0, ZoneType::Hand), my_hand + 1, "only the first counter draws");
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        my_hand + 1,
+        "only the first counter draws"
+    );
     assert_eq!(s.zone_size(1, ZoneType::Hand), opponent_hand);
     assert_eq!(s.game().state.players[1].life, 20, "the Bolt was countered");
 }
@@ -4069,8 +4083,11 @@ fn glen_elendra_guardian_fizzled_counter_draws_nothing() {
 #[test]
 fn hexing_squelcher_makes_a_targeted_counter_do_nothing_but_still_draw() {
     use managym::state::zone::ZoneType;
-    let mut s =
-        five_color_setup(&["Glen Elendra Guardian", "Hexing Squelcher", "Lightning Bolt"]);
+    let mut s = five_color_setup(&[
+        "Glen Elendra Guardian",
+        "Hexing Squelcher",
+        "Lightning Bolt",
+    ]);
     s.force_permanent_on_battlefield(0, "Hexing Squelcher");
     let glen = enter_shrunken(&mut s, "Glen Elendra Guardian");
     let bolt = bolt_on_the_stack(&mut s);
@@ -4078,7 +4095,11 @@ fn hexing_squelcher_makes_a_targeted_counter_do_nothing_but_still_draw() {
     let my_hand = s.zone_size(0, ZoneType::Hand);
     resolve_everything(&mut s);
     assert_eq!(s.game().state.players[1].life, 17, "the Bolt resolved");
-    assert_eq!(s.zone_size(0, ZoneType::Hand), my_hand + 1, "its controller still draws");
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        my_hand + 1,
+        "its controller still draws"
+    );
 }
 
 /// Damage stays marked until cleanup (CR 120.6): a tapped creature kept alive
@@ -4093,13 +4114,19 @@ fn adept_watershaper_survivor_with_lethal_damage_dies_when_it_leaves() {
     s.game_mut().state.permanents[ogre].as_mut().unwrap().damage = 2;
     bolt(&mut s, ogre);
     settle(&mut s);
-    assert!(s.game().state.permanents[ogre].is_some(), "indestructible while tapped");
+    assert!(
+        s.game().state.permanents[ogre].is_some(),
+        "indestructible while tapped"
+    );
     bolt(&mut s, shaper);
     settle(&mut s);
     bolt(&mut s, shaper);
     settle(&mut s);
     assert!(s.game().state.permanents[shaper].is_none());
-    assert!(s.game().state.permanents[ogre].is_none(), "its marked damage is still lethal");
+    assert!(
+        s.game().state.permanents[ogre].is_none(),
+        "its marked damage is still lethal"
+    );
 }
 
 /// A noncreature Elemental still triggers Champion of the Path, and its power
@@ -4130,8 +4157,15 @@ fn evoked_incarnation_controller_orders_its_enters_and_sacrifice_triggers() {
     for order in 0..2 {
         let mut branch = fork_stepping(&s, order);
         resolve_everything(&mut branch);
-        assert!(branch.battlefield_permanents_named(0, "Catharsis").is_empty());
-        assert_eq!(branch.battlefield_permanents_named(0, "Kithkin Token").len(), 2);
+        assert!(branch
+            .battlefield_permanents_named(0, "Catharsis")
+            .is_empty());
+        assert_eq!(
+            branch
+                .battlefield_permanents_named(0, "Kithkin Token")
+                .len(),
+            2
+        );
     }
 }
 
@@ -4150,7 +4184,12 @@ fn two_sapling_nurseries_let_their_controller_order_landfall_triggers() {
     for order in 0..2 {
         let mut branch = fork_stepping(&s, order);
         resolve_everything(&mut branch);
-        assert_eq!(branch.battlefield_permanents_named(0, "Treefolk Token").len(), 2);
+        assert_eq!(
+            branch
+                .battlefield_permanents_named(0, "Treefolk Token")
+                .len(),
+            2
+        );
     }
 }
 
@@ -4170,7 +4209,9 @@ fn heirloom_auntie_triggers_for_each_creature_dying_with_it() {
     while s.action_space().kind == ActionSpaceKind::OrderTriggers {
         s.step_action(0);
     }
-    assert!(s.battlefield_permanents_named(0, "Heirloom Auntie").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Heirloom Auntie")
+        .is_empty());
     assert_eq!(
         s.game().state.stack_objects.len(),
         1,
@@ -4309,8 +4350,7 @@ fn kindle_the_inner_flame_copying_a_token_uses_the_creating_effects_characterist
 fn collective_inferno_and_damage_prevention_are_ordered_by_the_damaged_players_controller() {
     use crate::support::play::{attack_with, fork_stepping};
     use managym::flow::{decision::Decision, turn::StepKind};
-    let mut s =
-        five_color_setup(&["Collective Inferno", "Gray Ogre", "Daunting Defender"]);
+    let mut s = five_color_setup(&["Collective Inferno", "Gray Ogre", "Daunting Defender"]);
     let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, attacker);
     let cleric = s.force_permanent_on_battlefield(1, "Daunting Defender");
@@ -4322,7 +4362,11 @@ fn collective_inferno_and_damage_prevention_are_ordered_by_the_damaged_players_c
     s.declare_block();
     for _ in 0..20 {
         if matches!(
-            s.game().state.suspended_decision.as_ref().map(|d| &d.decision),
+            s.game()
+                .state
+                .suspended_decision
+                .as_ref()
+                .map(|d| &d.decision),
             Some(Decision::OrderReplacement { .. })
         ) {
             break;
@@ -4330,10 +4374,17 @@ fn collective_inferno_and_damage_prevention_are_ordered_by_the_damaged_players_c
         s.advance_default_action();
     }
     assert!(matches!(
-        s.game().state.suspended_decision.as_ref().map(|d| &d.decision),
+        s.game()
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|d| &d.decision),
         Some(Decision::OrderReplacement { .. })
     ));
-    assert_eq!(s.action_space().player, Some(managym::state::game_object::PlayerId(1)));
+    assert_eq!(
+        s.action_space().player,
+        Some(managym::state::game_object::PlayerId(1))
+    );
     // The 3/3 Cleric dies to 3 damage and survives 2.
     let mut survives = Vec::new();
     for pick in 0..2 {
@@ -4362,14 +4413,27 @@ fn boldwyr_aggressor_leaving_after_first_strike_damage_ends_the_giants_second_hi
     pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
     s.declare_block();
     s.advance_until(
-        |s| s.game().state.permanents[blocker].as_ref().is_some_and(|p| p.damage > 0),
+        |s| {
+            s.game().state.permanents[blocker]
+                .as_ref()
+                .is_some_and(|p| p.damage > 0)
+        },
         "first-strike damage is dealt".into(),
     );
-    assert_eq!(s.game().state.permanents[blocker].as_ref().unwrap().damage, 3);
-    let object = s.game().state.permanents[aggressor].as_ref().unwrap().object;
+    assert_eq!(
+        s.game().state.permanents[blocker].as_ref().unwrap().damage,
+        3
+    );
+    let object = s.game().state.permanents[aggressor]
+        .as_ref()
+        .unwrap()
+        .object;
     s.game_mut().move_object(object, ZoneType::Graveyard);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
-    assert_eq!(s.game().state.permanents[blocker].as_ref().unwrap().damage, 3);
+    assert_eq!(
+        s.game().state.permanents[blocker].as_ref().unwrap().damage,
+        3
+    );
 }
 
 /// CR 601.2, 117.1: a card exiled by Sizzling Changeling is played under its
@@ -4399,7 +4463,10 @@ fn sizzling_changeling_exiled_card_keeps_its_normal_cost_and_timing() {
     assert!(castable(&mut s, exiled));
     s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
     s.set_player_mana_pool(0, "2R");
-    assert!(!castable(&mut s, exiled), "a creature is not castable on the opponent's turn");
+    assert!(
+        !castable(&mut s, exiled),
+        "a creature is not castable on the opponent's turn"
+    );
 }
 
 /// CR 601.2f-h: Sunderflock's cost is fixed when it is announced, so tapping
@@ -4421,12 +4488,18 @@ fn sunderflock_pays_its_reduced_total_even_by_tapping_the_reducing_elemental() {
     // Payment completed in the cast action: the caster, not the opponent,
     // first receives priority with the fully paid spell on the stack.
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
-    assert_eq!(s.action_space().player, Some(managym::state::game_object::PlayerId(0)));
+    assert_eq!(
+        s.action_space().player,
+        Some(managym::state::game_object::PlayerId(0))
+    );
     assert!(tapped(&s, braider));
     top_spell(&s);
     resolve_everything(&mut s);
     let permanent = crate::support::inspect::permanent_of(&s, flock).expect("Sunderflock entered");
-    assert_eq!(crate::support::inspect::observed(&s, permanent).mana_value(), 9);
+    assert_eq!(
+        crate::support::inspect::observed(&s, permanent).mana_value(),
+        9
+    );
 }
 
 /// CR 510.1c, 616: damage a blocked attacker assigns is divided first and
@@ -4447,5 +4520,8 @@ fn collective_inferno_doubles_the_damage_a_blocked_attacker_assigned() {
     pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
     s.declare_block();
     s.advance_to_active_step(0, StepKind::PostcombatMain);
-    assert!(s.game().state.permanents[blocker].is_none(), "4 damage kills a 3/3");
+    assert!(
+        s.game().state.permanents[blocker].is_none(),
+        "4 damage kills a 3/3"
+    );
 }

@@ -2120,7 +2120,13 @@ impl<'a> ReferenceCensus<'a> {
 /// was kicked, its announced X, and the zone it was cast from.
 fn settled_spell_entry_key(
     entry: Option<&SpellEntry>,
-) -> (bool, bool, u8, Option<ZoneType>, Option<crate::state::permission::PlayKeyword>) {
+) -> (
+    bool,
+    bool,
+    u8,
+    Option<ZoneType>,
+    Option<crate::state::permission::PlayKeyword>,
+) {
     match entry {
         None => (false, false, 0, None, None),
         Some(SpellEntry {

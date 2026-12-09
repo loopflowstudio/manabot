@@ -652,7 +652,9 @@ fn scene_projects_behold_exile_and_remaining_picks() {
     ]);
     let champion = hand_card(&mut game, PlayerId(0), "Champion of the Clachan");
     let wayfinder = hand_card(&mut game, PlayerId(0), "Changeling Wayfinder");
-    game.state.players[0].mana_pool.add(&Mana::parse("3W"), None);
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("3W"), None);
     game.scenario_refresh_priority().unwrap();
     step_offer(
         &mut game,
@@ -690,20 +692,29 @@ fn scene_projects_behold_exile_and_remaining_picks() {
         .unwrap();
     let kindle = hand_card(&mut game, PlayerId(0), "Kindle the Inner Flame");
     let kindle = game.move_object(kindle, ZoneType::Graveyard);
-    game.state.players[0].mana_pool.add(&Mana::parse("3R"), None);
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("3R"), None);
     game.scenario_refresh_priority().unwrap();
     step_offer(
         &mut game,
         |a| matches!(a, Action::CastSpell { object, .. } if *object == kindle),
     );
     while game.action_space().is_some_and(|space| {
-        !space.actions.iter().any(|a| matches!(a, Action::SelectCard { .. }))
+        !space
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. }))
     }) {
         game.step(0).unwrap();
     }
     let scene = project(&game).unwrap().admit().unwrap();
     let three = (TokenKind::Integer as u16, 3);
-    assert!(ask_text(&scene).contains(&three), "three picks owed: {:?}", ask_text(&scene));
+    assert!(
+        ask_text(&scene).contains(&three),
+        "three picks owed: {:?}",
+        ask_text(&scene)
+    );
 }
 
 #[test]

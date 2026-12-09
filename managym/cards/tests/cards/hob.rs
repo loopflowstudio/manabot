@@ -6552,7 +6552,8 @@ fn an_ability_whose_source_is_sacrificed_for_its_own_mana_still_resolves() {
         play::{activate, choose, select_card, settle},
     };
     use managym::{agent::action::Action, state::zone::ZoneType};
-    let mut s = five_color_unfunded_setup(&["Bolg's Company", "Dropkick Bomber", "Front Porch Sentries"]);
+    let mut s =
+        five_color_unfunded_setup(&["Bolg's Company", "Dropkick Bomber", "Front Porch Sentries"]);
     s.force_permanent_on_battlefield(0, "Bolg's Company");
     let bomber = s.force_permanent_on_battlefield(0, "Dropkick Bomber");
     let sentries = s.force_permanent_on_battlefield(0, "Front Porch Sentries");
@@ -6563,7 +6564,10 @@ fn an_ability_whose_source_is_sacrificed_for_its_own_mana_still_resolves() {
     choose(&mut s, |a| matches!(a, Action::ActivateAbility { .. }));
     select_card(&mut s, bomber_object);
     settle(&mut s);
-    assert_eq!(zone_of(&s, now(&s, bomber_object)), Some(ZoneType::Graveyard));
+    assert_eq!(
+        zone_of(&s, now(&s, bomber_object)),
+        Some(ZoneType::Graveyard)
+    );
     assert!(
         keywords(&s, sentries).has(Keyword::Flying),
         "the ability resolved without its source"
