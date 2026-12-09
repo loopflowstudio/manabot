@@ -1151,7 +1151,7 @@ impl ReadSet {
             EffectValue::TurnHistory { count, turn, .. } => self
                 .state
                 .history
-                .include(PlayerHistoryFact::turn_count_reads(Some(*count), *turn)),
+                .include(PlayerHistoryFact::count_reads(*count, *turn)),
             EffectValue::Player {
                 quantity: PlayerQuantity::CreaturesAttackedThisTurn,
                 ..

@@ -10,7 +10,17 @@ use super::zone::ZoneType;
 
 /// How the candidate relates to the source of the asking ability.
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 pub enum SourceRelation {
     Namesake,
@@ -128,7 +138,9 @@ impl SourceRelation {
 }
 
 /// Turn history belongs to the candidate's current graveyard appearance.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+)]
 pub enum GraveyardArrival {
     Other,
     Battlefield,
@@ -153,7 +165,7 @@ impl GraveyardArrival {
 /// Deserialization reads a definition's serialized predicate back, so
 /// observation vocabularies can enumerate what the encoders describe.
 /// Whether a permanent must hold no counters or at least one.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, crate::walk::Walk)]
 pub enum CounterPresence {
     #[default]
     Unconstrained,
@@ -206,6 +218,7 @@ impl<'de> serde::Deserialize<'de> for CounterPresence {
     Hash,
     serde::Serialize,
     serde::Deserialize,
+    crate::walk::Walk,
 )]
 #[serde(default)]
 pub struct CardPredicate {
