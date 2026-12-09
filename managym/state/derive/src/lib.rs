@@ -1,6 +1,7 @@
-//! `#[derive(Walk)]`: exhaustive child traversal for card-definition AST types.
+//! Derives for card-definition AST types: `Walk` (exhaustive child traversal),
+//! `Authoring` (strict JSON) and `CatalogBin` (the binary catalog).
 //!
-//! Field and variant names follow serde (`rename`, `flatten`, `skip`) so the
+//! `Walk` field and variant names follow serde (`rename`, `flatten`, `skip`) so the
 //! names a walk reports match the names `Serialize` emits.
 
 use proc_macro::TokenStream;
@@ -10,6 +11,71 @@ use syn::{
     parse_macro_input, spanned::Spanned, Attribute, Data, DeriveInput, Expr, Fields, GenericParam,
     Lit, Token,
 };
+
+mod authoring;
+mod catalog_bin;
+
+#[derive(Default)]
+struct AuthorAttrs {
+    tag: Option<String>,
+    rename: Option<String>,
+    default_type: bool,
+    default: Option<Expr>,
+    flatten: bool,
+    runtime: bool,
+    integer: bool,
+    bare: bool,
+}
+
+fn author_attrs(list: &[Attribute]) -> syn::Result<AuthorAttrs> {
+    let mut out = AuthorAttrs::default();
+    for attr in list.iter().filter(|attr| attr.path().is_ident("author")) {
+        attr.parse_nested_meta(|meta| {
+            let text = |meta: &syn::meta::ParseNestedMeta| -> syn::Result<String> {
+                Ok(meta.value()?.parse::<syn::LitStr>()?.value())
+            };
+            if meta.path.is_ident("tag") {
+                out.tag = Some(text(&meta)?);
+            } else if meta.path.is_ident("rename") {
+                out.rename = Some(text(&meta)?);
+            } else if meta.path.is_ident("default") {
+                if meta.input.peek(Token![=]) {
+                    out.default = Some(meta.value()?.parse()?);
+                } else {
+                    out.default_type = true;
+                }
+            } else if meta.path.is_ident("flatten") {
+                out.flatten = true;
+            } else if meta.path.is_ident("runtime") {
+                out.runtime = true;
+            } else if meta.path.is_ident("integer") {
+                out.integer = true;
+            } else if meta.path.is_ident("bare") {
+                out.bare = true;
+            } else {
+                return Err(meta.error("unknown author attribute"));
+            }
+            Ok(())
+        })?;
+    }
+    Ok(out)
+}
+
+#[proc_macro_derive(Authoring, attributes(author))]
+pub fn derive_authoring(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    authoring::expand(&input)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+#[proc_macro_derive(CatalogBin, attributes(author))]
+pub fn derive_catalog_bin(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    catalog_bin::expand(&input)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
 
 #[derive(Default)]
 struct Attrs {

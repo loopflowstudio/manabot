@@ -31,7 +31,17 @@ use super::{
 };
 
 /// How a continuous effect changes a player's maximum hand size (CR 402.2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum MaxHandSize {
     Set(u8),
     Adjust(i32),
@@ -43,6 +53,8 @@ pub enum MaxHandSize {
 /// resolving instruction (locked as it resolves, CR 608.2h), and `i32` for
 /// the resulting record.
 #[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
     Clone,
     Debug,
     PartialEq,
@@ -55,6 +67,7 @@ pub enum MaxHandSize {
 #[strum(const_into_str)]
 pub enum Modification<N = i32> {
     /// Layer 1 copy values fixed when the effect resolves (CR 707.2).
+    #[author(runtime)]
     Copy(std::sync::Arc<super::game_object::CopiableValues>),
     /// A state-based action is ignored for the affected permanent, or for
     /// permanents the affected player controls.
@@ -452,7 +465,16 @@ impl<N> Modification<N> {
 
 /// Exceptions applied to copiable characteristics (CR 707.9b). Keep the
 /// serialized vocabulary shared with continuous modifications for saved policies.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 #[serde(rename = "Modification")]
 pub enum CopyException<N = i32> {
     AddSubtypes(Vec<String>),
@@ -841,7 +863,17 @@ pub struct CopyEffect {
 }
 
 /// How long a continuous effect lasts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum EffectDuration {
     /// Ends in the cleanup step (CR 514.2).
     EndOfTurn,
