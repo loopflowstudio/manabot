@@ -385,6 +385,12 @@ impl Projection<'_> {
                 Some(self.target(Target::Player(*player))),
                 frame.source(),
             ),
+            ProposedEvent::Mill { player, count } => (
+                EventWord::Mill,
+                program(count)?,
+                Some(self.target(Target::Player(*player))),
+                frame.source(),
+            ),
             ProposedEvent::Connive { conniver, .. } => (
                 EventWord::Connive,
                 program(&())?,
