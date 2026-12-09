@@ -26,7 +26,7 @@ use crate::{
         mana::{Color, Mana, ManaCost},
         payment::{How, Toward},
         permanent::CounterKind,
-        player::ManaFloats,
+        player::{ManaFloats, ManaPayment},
         predicate::CardPredicate,
         zone::ZoneType,
     },
@@ -2447,4 +2447,74 @@ fn coupled_waterbend_offers_fixed_taps_within_a_state_bound() {
     assert!(forests.iter().any(|&forest| offer(&game, &tap(forest))));
     let visited = game.payment_cache.borrow().coupled.states - before;
     assert!(visited < 500, "{visited}");
+}
+
+/// A resolution waterbend ("unless pays {3}") on a coupled board completes
+/// under both payment modes instead of stranding in an empty action space.
+#[test]
+fn coupled_resolution_waterbend_offers_fixed_taps_in_both_modes() {
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        let mut game = payment_game(
+            375,
+            [
+                ("Forest", 30),
+                ("Gray Ogre", 8),
+                ("Ozai, the Phoenix King", 1),
+            ],
+        );
+        game.keep_opening_hands();
+        game.mana_payment[PAYER.0] = mode;
+        let forests: Vec<_> = (0..3).map(|_| put(&mut game, "Forest")).collect();
+        put(&mut game, "Gray Ogre");
+        let ozai = put(&mut game, "Ozai, the Phoenix King");
+        let object = game.permanent_object(ozai).unwrap();
+        game.state[object]
+            .statics
+            .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::This,
+                condition: Some(Condition::UnspentManaAtLeast { count: 6 }),
+                keywords: Keywords::of(&[Keyword::Lifelink]),
+            }));
+        game.scenario_refresh_priority().unwrap();
+
+        let mut payment = PaymentProgress::new(
+            PAYER,
+            vec![CostComponent::Mana {
+                cost: ManaCost::default().with_generic(5),
+                help: Help {
+                    waterbend: 5,
+                    ..Default::default()
+                },
+            }],
+            Vec::new(),
+            Vec::new(),
+        );
+        payment.committed = true;
+        game.continue_resolution(
+            EffectFrame::new(PAYER, Vec::new()),
+            Some(Decision::Payment(payment)),
+        );
+        game.tick().unwrap();
+
+        for _ in 0..16 {
+            if game.state.suspended_decision.is_none() {
+                break;
+            }
+            let actions = game.action_space().unwrap().actions.clone();
+            assert!(!actions.is_empty(), "{mode:?}: stranded");
+            let next = actions
+                .iter()
+                .find(|a| matches!(a, Action::TapForMana { .. }))
+                .or_else(|| actions.iter().find(|a| matches!(a, Action::WaterbendTap { .. })))
+                .or_else(|| actions.iter().find(|a| matches!(a, Action::PayCost { .. })))
+                .unwrap()
+                .clone();
+            step_action(&mut game, next).unwrap();
+        }
+        assert!(game.state.suspended_decision.is_none(), "{mode:?}");
+        assert!(forests
+            .iter()
+            .chain([&ozai])
+            .any(|&p| game.state.permanents[p].as_ref().unwrap().tapped));
+    }
 }
