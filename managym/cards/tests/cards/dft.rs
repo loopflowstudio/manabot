@@ -4683,3 +4683,81 @@ mod batch_c_vehicles_and_sacrifice {
         );
     }
 }
+
+mod slice_6b_vehicles {
+    //! The Vehicle cards with enter-the-battlefield effects and Apocalypse Runner.
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, five_color_unfunded_setup},
+        play::{activate, cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
+
+    fn cast_and_resolve_enter(s: &mut crate::support::game::Scenario, name: &str) {
+        cast(s, name);
+        spend_colorless(s);
+        resolve_top(s);
+    }
+
+    #[test]
+    fn debris_beetle_drains_three_on_entering() {
+        let mut s = five_color_setup(&["Debris Beetle"]);
+        let (mine, theirs) = (s.life(0), s.life(1));
+        cast_and_resolve_enter(&mut s, "Debris Beetle");
+        resolve_top(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (mine + 3, theirs - 3));
+    }
+
+    #[test]
+    fn hulldrifter_draws_two_on_entering() {
+        let mut s = five_color_setup(&["Hulldrifter"]);
+        let before = s.zone_size(0, ZoneType::Hand);
+        cast_and_resolve_enter(&mut s, "Hulldrifter");
+        resolve_top(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 2);
+    }
+
+    #[test]
+    fn broadcast_rambler_makes_a_flying_thopter() {
+        let mut s = five_color_setup(&["Broadcast Rambler"]);
+        cast_and_resolve_enter(&mut s, "Broadcast Rambler");
+        resolve_top(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 1);
+    }
+
+    #[test]
+    fn ripclaw_wrangler_makes_each_opponent_discard() {
+        let mut s = five_color_setup(&["Ripclaw Wrangler", "Hill Giant"]);
+        s.force_card_in_hand(1, "Hill Giant");
+        let before = s.zone_size(1, ZoneType::Hand);
+        cast_and_resolve_enter(&mut s, "Ripclaw Wrangler");
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), before - 1);
+    }
+
+    #[test]
+    fn thundering_broodwagon_destroys_a_cheap_nonland_permanent() {
+        let mut s = five_color_setup(&["Thundering Broodwagon", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        cast_and_resolve_enter(&mut s, "Thundering Broodwagon");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        resolve_top(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    }
+
+    #[test]
+    fn apocalypse_runner_gives_a_small_creature_lifelink_and_evasion() {
+        let mut s =
+            five_color_unfunded_setup(&["Apocalypse Runner", "Llanowar Elves", "Hill Giant"]);
+        let runner = s.force_permanent_on_battlefield(0, "Apocalypse Runner");
+        clear_summoning_sickness(&mut s, runner);
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        activate(&mut s, runner, 1);
+        // Only the power-1 creature is legal, so the target is chosen automatically.
+        settle(&mut s);
+        let c = s.game().characteristics(elves);
+        assert!(c.keywords.has(managym::state::card::Keyword::Lifelink));
+    }
+}

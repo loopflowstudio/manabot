@@ -171,6 +171,21 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         rocketeer_boostbuggy(),
         mindspring_merfolk(),
         earthrumbler(),
+        air_response_unit(),
+        apocalypse_runner(),
+        boosted_sloop(),
+        broadcast_rambler(),
+        burner_rocket(),
+        clamorous_ironclad(),
+        debris_beetle(),
+        haunted_hellride(),
+        hulldrifter(),
+        ripclaw_wrangler(),
+        roadside_assistance(),
+        skybox_ferry(),
+        spotcycle_scouter(),
+        thopter_fabricator(),
+        thundering_broodwagon(),
     ]
 }
 
@@ -4475,4 +4490,186 @@ fn earthrumbler() -> CardDefinition {
             ];
         },
     )
+}
+
+fn vehicle(
+    key: &'static str,
+    id: &'static str,
+    name: &str,
+    cost: &str,
+    stats: (i32, i32),
+    crew_n: i32,
+    text: &str,
+    edit: impl FnOnce(&mut PrintedCharacteristics),
+) -> CardDefinition {
+    card(key, id, name, cost, &[CardType::Artifact], &["Vehicle"], Some(stats), text, |p| {
+        edit(p);
+        p.activated_abilities.insert(0, ActivatedAbilityDefinition::crew(crew_n));
+    })
+}
+
+fn air_response_unit() -> CardDefinition {
+    vehicle("dft.air_response_unit", "d77c8e29-de24-4664-baf8-959608dd99ca", "Air Response Unit", "{2}{W}", (3, 3), 1,
+        "Flying, vigilance\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)",
+        |p| p.keywords = Keywords::of(&[Keyword::Flying, Keyword::Vigilance]))
+}
+
+fn apocalypse_runner() -> CardDefinition {
+    let small = || TargetSpec::permanent_you_control(CardPredicate {
+        max_power: Some(2),
+        ..CardPredicate::creature()
+    });
+    vehicle("dft.apocalypse_runner", "971286f5-77ea-4824-91de-f0ac88c46238", "Apocalypse Runner", "{2}{B}{R}", (6, 5), 3,
+        "{T}: Target creature you control with power 2 or less gains lifelink until end of turn and can't be blocked this turn.\nCrew 3 (Tap any number of creatures you control with total power 3 or more: This Vehicle becomes an artifact creature until end of turn.)",
+        |p| {
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![target_clause(small(), vec![
+                    keywords_until_end_of_turn(ObjectSelector::Target(small()), &[Kw::Lifelink]),
+                    Effect::until_end_of_turn(ObjectSelector::Target(small()), Modification::Restriction(Restriction::CantBeBlocked)),
+                ])],
+                ..Default::default()
+            }];
+        })
+}
+
+fn boosted_sloop() -> CardDefinition {
+    vehicle("dft.boosted_sloop", "3563cb48-9dcb-4b92-af3a-4793adf03125", "Boosted Sloop", "{1}{U}{R}", (3, 3), 1,
+        "Menace\nWhenever you attack, draw a card, then discard a card.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Menace]);
+            p.abilities = vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::you_control(CardPredicate::creature()), Per::Batch),
+                intervening_if: None,
+                program: vec![Effect::draw_cards(1.into()), Effect::discard()].into(),
+            }];
+        })
+}
+
+fn broadcast_rambler() -> CardDefinition {
+    vehicle("dft.broadcast_rambler", "89ce2385-e33d-47b3-96c8-5a4672d9df7c", "Broadcast Rambler", "{4}{W}", (5, 4), 1,
+        "When this Vehicle enters, create a 1/1 colorless Thopter artifact creature token with flying.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)",
+        |p| p.abilities = vec![Ability::enters(vec![Effect::create_tokens("token.thopter_1_1_c_flying", 1)])])
+}
+
+fn burner_rocket() -> CardDefinition {
+    let mine = TargetSpec::creature_you_control;
+    vehicle("dft.burner_rocket", "ecee6509-1103-4ae5-a2e7-0441f5d4a872", "Burner Rocket", "{1}{R}", (3, 1), 1,
+        "Flash\nWhen this Vehicle enters, target creature you control gets +2/+0 and gains trample until end of turn.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Flash]);
+            p.abilities = vec![Ability::enters(vec![target_clause(mine(), vec![
+                Effect::until_end_of_turn(ObjectSelector::Target(mine()), Modification::pump(2, 0)),
+                keywords_until_end_of_turn(ObjectSelector::Target(mine()), &[Kw::Trample]),
+            ])])];
+        })
+}
+
+fn clamorous_ironclad() -> CardDefinition {
+    vehicle("dft.clamorous_ironclad", "4701da52-b9c8-4ce9-9d57-53e10899f19d", "Clamorous Ironclad", "{3}{R}", (6, 3), 3,
+        "Menace (This creature can't be blocked except by two or more creatures.)\nCrew 3 (Tap any number of creatures you control with total power 3 or more: This Vehicle becomes an artifact creature until end of turn.)\nCycling {R} ({R}, Discard this card: Draw a card.)",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Menace]);
+            p.activated_abilities = vec![cycling("{R}")];
+        })
+}
+
+fn debris_beetle() -> CardDefinition {
+    vehicle("dft.debris_beetle", "405e7900-f6df-4033-b70b-b1d2a8b6d7c8", "Debris Beetle", "{2}{B}{G}", (6, 6), 2,
+        "Trample\nWhen this Vehicle enters, each opponent loses 3 life and you gain 3 life.\nCrew 2",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Trample]);
+            p.abilities = vec![Ability::enters(vec![
+                Effect::LoseLife { player: PlayerSelector::EachOpponent, amount: 3.into() },
+                Effect::gain_life(3),
+            ])];
+        })
+}
+
+fn haunted_hellride() -> CardDefinition {
+    let mine = TargetSpec::creature_you_control;
+    vehicle("dft.haunted_hellride", "e2ce0d37-d5d7-49dd-885e-9998bb8abede", "Haunted Hellride", "{1}{U}{B}", (3, 3), 1,
+        "Whenever you attack, target creature you control gets +1/+0 and gains deathtouch until end of turn. Untap it.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)",
+        |p| {
+            p.abilities = vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::you_control(CardPredicate::creature()), Per::Batch),
+                intervening_if: None,
+                program: vec![target_clause(mine(), vec![
+                    Effect::until_end_of_turn(ObjectSelector::Target(mine()), Modification::pump(1, 0)),
+                    keywords_until_end_of_turn(ObjectSelector::Target(mine()), &[Kw::Deathtouch]),
+                    Effect::untap(ObjectSelector::Target(mine())),
+                ])].into(),
+            }];
+        })
+}
+
+fn hulldrifter() -> CardDefinition {
+    vehicle("dft.hulldrifter", "402666f8-c9cc-4e8f-abaa-6c38be90cdd2", "Hulldrifter", "{3}{U}{U}", (3, 2), 3,
+        "Flying\nWhen this Vehicle enters, draw two cards.\nCrew 3 (Tap any number of creatures you control with total power 3 or more: This Vehicle becomes an artifact creature until end of turn.)",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Flying]);
+            p.abilities = vec![Ability::enters(vec![Effect::draw_cards(2.into())])];
+        })
+}
+
+fn ripclaw_wrangler() -> CardDefinition {
+    vehicle("dft.ripclaw_wrangler", "d4981a4a-6eca-4f84-8715-8e2672507b59", "Ripclaw Wrangler", "{3}{B}", (4, 3), 2,
+        "When this Vehicle enters, each opponent discards a card.\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)",
+        |p| p.abilities = vec![Ability::enters(vec![Effect::Discard {
+            what: ObjectSelector::Players(PlayerSelector::EachOpponent),
+            count: 1.into(),
+        }])])
+}
+
+fn skybox_ferry() -> CardDefinition {
+    vehicle("dft.skybox_ferry", "75d9ef34-ae95-4465-a30c-372e231bd733", "Skybox Ferry", "{5}", (4, 4), 2,
+        "Flying\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)\nCycling {2} ({2}, Discard this card: Draw a card.)",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Flying]);
+            p.activated_abilities = vec![cycling("{2}")];
+        })
+}
+
+fn spotcycle_scouter() -> CardDefinition {
+    vehicle("dft.spotcycle_scouter", "f0489108-75b7-441c-888d-12987c0c1080", "Spotcycle Scouter", "{1}{W}", (3, 2), 1,
+        "When this Vehicle enters, scry 2. (Look at the top two cards of your library, then put any number of them on the bottom and the rest on top in any order.)\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)",
+        |p| p.abilities = vec![Ability::enters(vec![Effect::Scry { count: 2 }])])
+}
+
+fn thopter_fabricator() -> CardDefinition {
+    vehicle("dft.thopter_fabricator", "8924b785-b140-4212-a1eb-a10340e09fea", "Thopter Fabricator", "{2}{U}", (4, 4), 2,
+        "Flying\nWhenever you draw your second card each turn, create a 1/1 colorless Thopter artifact creature token with flying.\nCrew 2",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Flying]);
+            p.abilities = vec![Ability::on_second_draw(vec![Effect::create_tokens("token.thopter_1_1_c_flying", 1)])];
+        })
+}
+
+fn thundering_broodwagon() -> CardDefinition {
+    let spec = || TargetSpec::permanent_opponent_controls(CardPredicate {
+        max_mana_value: Some(4),
+        ..CardPredicate::nonland()
+    });
+    vehicle("dft.thundering_broodwagon", "2d1576d4-15a3-4e91-84ef-e71e258185e7", "Thundering Broodwagon", "{2}{B}{B}{G}{G}", (6, 5), 3,
+        "Reach, menace\nWhen this Vehicle enters, destroy target nonland permanent an opponent controls with mana value 4 or less.\nCrew 3\nCycling {2} ({2}, Discard this card: Draw a card.)",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Reach, Keyword::Menace]);
+            p.abilities = vec![Ability::enters(vec![target_clause(spec(), vec![Effect::destroy(ObjectSelector::Target(spec()))])])];
+            p.activated_abilities = vec![cycling("{2}")];
+        })
+}
+
+fn roadside_assistance() -> CardDefinition {
+    let spec = TargetSpec::permanent(creature_or_vehicle());
+    card("dft.roadside_assistance", "8f2a9154-7b43-4b8d-9d81-d11cfda5d597", "Roadside Assistance", "{2}{W}",
+        &[CardType::Enchantment], &["Aura"], None,
+        "Enchant creature or Vehicle\nWhen this Aura enters, create a 1/1 colorless Pilot creature token with \"This token saddles Mounts and crews Vehicles as though its power were 2 greater.\"\nEnchanted permanent gets +1/+1 and has lifelink.",
+        |p| {
+            p.spell_effects = vec![Effect::enchant(spec)];
+            p.abilities = vec![Ability::enters(vec![Effect::create_tokens("token.pilot_1_1_c_crew_saddle", 1)])];
+            p.statics = vec![StaticAbility::continuous(StaticScope::Attached, None, vec![
+                Modification::pump(1, 1),
+                Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])),
+            ])];
+        })
 }
