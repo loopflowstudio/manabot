@@ -1414,31 +1414,150 @@ fn matching_records<'a>(
     })
 }
 
-fn fold_duplicate_damage_candidates(candidates: &mut Vec<ReplacementCandidate>) {
-    use DamageTransform::*;
+/// What makes two replacement candidates interchangeable: applying either one
+/// leaves the same event and the same replacements applicable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DuplicateFoldKey {
+    PreventAll,
+    Double,
+    Prevent(u32),
+    AddFixed(i32),
+    LifeGain {
+        multiplier: i32,
+        additional: i32,
+    },
+    Tokens(i32),
+    Counters {
+        kind: Option<CounterKind>,
+        multiplier: i32,
+        additional: i32,
+    },
+}
 
-    // A redirect can change which copies still match the new recipient.
-    let can_redirect = candidates
-        .iter()
-        .filter_map(ReplacementCandidate::damage_transform)
-        .any(|transform| match transform {
-            RedirectToSource | RedirectToAttached => true,
-            Double
-            | Add(_)
-            | Prevent(_)
-            | PreventAll
-            | HealPriorDamage
-            | PreventAndAddCounters { .. }
-            | PreventAndRemoveCounters { .. } => false,
-        });
-    let mut first_prevent_all = true;
-    let mut first_double = true;
-    let mut seen_prevents = std::collections::BTreeSet::new();
-    candidates.retain(|candidate| match candidate.damage_transform() {
-        Some(PreventAll) => std::mem::take(&mut first_prevent_all),
-        Some(Double) if !can_redirect => std::mem::take(&mut first_double),
-        Some(Prevent(amount)) if !can_redirect => seen_prevents.insert(*amount),
-        _ => true,
+fn duplicate_fold_key(
+    event: &ProposedEvent,
+    effect: &ReplacementEffect,
+) -> Option<DuplicateFoldKey> {
+    use DamageTransform::*;
+    match (event, effect) {
+        (ProposedEvent::Damage { .. }, ReplacementEffect::ModifyDamage { transform, .. }) => {
+            match transform {
+                PreventAll => Some(DuplicateFoldKey::PreventAll),
+                Double => Some(DuplicateFoldKey::Double),
+                Prevent(amount) => Some(DuplicateFoldKey::Prevent(*amount)),
+                Add(value) => match **value {
+                    EffectValue::Fixed(n) => Some(DuplicateFoldKey::AddFixed(n.max(0))),
+                    _ => None,
+                },
+                RedirectToSource
+                | RedirectToAttached
+                | HealPriorDamage
+                | PreventAndAddCounters { .. }
+                | PreventAndRemoveCounters { .. } => None,
+            }
+        }
+        (
+            ProposedEvent::LifeChange { .. },
+            ReplacementEffect::ModifyLifeGain {
+                multiplier,
+                additional,
+                ..
+            },
+        ) => Some(DuplicateFoldKey::LifeGain {
+            multiplier: *multiplier,
+            additional: *additional,
+        }),
+        (ProposedEvent::CreateTokens { .. }, ReplacementEffect::MultiplyTokens { multiplier }) => {
+            Some(DuplicateFoldKey::Tokens((*multiplier).max(0)))
+        }
+        (
+            ProposedEvent::CounterChange { .. },
+            ReplacementEffect::ModifyCounters {
+                multiplier,
+                additional,
+                ..
+            },
+        ) => Some(DuplicateFoldKey::Counters {
+            kind: None,
+            multiplier: *multiplier,
+            additional: *additional,
+        }),
+        (
+            ProposedEvent::ZoneMove {
+                to: ZoneType::Battlefield,
+                entry,
+                ..
+            },
+            ReplacementEffect::ModifyCounters {
+                kind,
+                multiplier,
+                additional,
+                ..
+            },
+        ) => {
+            // A wildcard and a single-kind modifier touch different subsets
+            // once several kinds are being placed.
+            let several = entry.counters.iter().filter(|(_, n)| *n > 0).count() > 1;
+            Some(DuplicateFoldKey::Counters {
+                kind: if several { *kind } else { None },
+                multiplier: *multiplier,
+                additional: *additional,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Keep one candidate per class of identical commutative replacements, so the
+/// ordering prompt only offers genuinely different choices. A pool folds only
+/// when no member can change what another matches; anything unknown fails
+/// closed.
+fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<ReplacementCandidate>) {
+    if candidates.len() < 2 {
+        return;
+    }
+    let pool_is_safe = match event {
+        // A redirect can change which copies still match the new recipient.
+        ProposedEvent::Damage { .. } => !candidates.iter().any(|candidate| {
+            matches!(
+                candidate.damage_transform(),
+                Some(DamageTransform::RedirectToSource | DamageTransform::RedirectToAttached)
+            )
+        }),
+        ProposedEvent::LifeChange { .. } => candidates
+            .iter()
+            .all(|c| matches!(c.effect, ReplacementEffect::ModifyLifeGain { .. })),
+        ProposedEvent::CreateTokens { .. } => candidates.iter().all(|c| {
+            matches!(
+                c.effect,
+                ReplacementEffect::MultiplyTokens { .. }
+                    | ReplacementEffect::AddTokens { .. }
+                    | ReplacementEffect::ReplaceTokenCreation { .. }
+            )
+        }),
+        ProposedEvent::CounterChange { .. }
+        | ProposedEvent::ZoneMove {
+            to: ZoneType::Battlefield,
+            ..
+        } => candidates
+            .iter()
+            .all(|c| matches!(c.effect, ReplacementEffect::ModifyCounters { .. })),
+        _ => false,
+    };
+    let mut seen: Vec<DuplicateFoldKey> = Vec::new();
+    candidates.retain(|candidate| {
+        let Some(key) = duplicate_fold_key(event, &candidate.effect) else {
+            return true;
+        };
+        // PreventAll ends replacement outright, so a redirect cannot change it.
+        if !pool_is_safe && key != DuplicateFoldKey::PreventAll {
+            return true;
+        }
+        if seen.contains(&key) {
+            return false;
+        }
+        seen.push(key);
+        true
     });
 }
 
@@ -1666,9 +1785,6 @@ impl Game {
                 return None;
             }
             candidates.retain(|candidate| !pending.applied.contains(&candidate.identity));
-            if candidates.len() > 1 && matches!(pending.event, ProposedEvent::Damage { .. }) {
-                fold_duplicate_damage_candidates(&mut candidates);
-            }
             let mut copy_choices = self.entry_copy_choices(pending, &candidates);
             if let [(candidate, models)] = copy_choices.as_mut_slice() {
                 if let Some(models) = models.take() {
@@ -1746,6 +1862,7 @@ impl Game {
                     candidates
                         .retain(|c| !matches!(c.effect, ReplacementEffect::ModifyCounters { .. }));
                 }
+                fold_duplicate_candidates(&pending.event, &mut candidates);
                 candidates
             } else {
                 copy_choices
