@@ -2131,23 +2131,12 @@ impl Game {
             if batch.lifelink_proposed {
                 break;
             }
-            let gains = self.lifelink_gains(&batch.events);
-            let wither = self.wither_counter_proposals(&batch.events);
-            if gains.is_empty() && wither.is_empty() {
+            let consequences = self.damage_consequences(&batch.events);
+            if consequences.is_empty() {
                 break;
             }
             batch.lifelink_proposed = true;
-            for event in wither {
-                if let Some(pending) = self.pending_event(batch.events.len(), event) {
-                    batch.events.push(pending);
-                }
-            }
-            for gain in gains {
-                let event = ProposedEvent::LifeChange {
-                    lifelink: Some(gain.source),
-                    player: gain.controller,
-                    delta: gain.amount,
-                };
+            for event in consequences {
                 if let Some(pending) = self.pending_event(batch.events.len(), event) {
                     batch.events.push(pending);
                 }
