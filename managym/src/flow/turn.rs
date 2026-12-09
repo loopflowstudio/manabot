@@ -177,6 +177,9 @@ pub struct PlayerTurnHistory {
     /// the battlefield attacking were never declared and do not count.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub attacked: bool,
+    /// The inherent speed trigger already fired this turn (CR 702.179d "only once each turn"); a countered trigger still counts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub speed_trigger_fired: bool,
     /// Permanents this player sacrificed (CR 701.21).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub permanents_sacrificed: u32,

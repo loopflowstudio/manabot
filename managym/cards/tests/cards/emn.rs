@@ -241,7 +241,7 @@ fn mirrorwing_dragon_redirects_copies_onto_the_casters_creatures() {
     assert_eq!(stack.len(), 2);
     assert_eq!(
         stack[0].source_object(),
-        crate::support::inspect::now(&s, bolt)
+        Some(crate::support::inspect::now(&s, bolt))
     );
     assert_eq!(
         crate::support::inspect::top_spell(&s).controller,
@@ -613,7 +613,7 @@ fn cr_713_8_chittering_host_dies_once_and_puts_two_cards_in_graveyard() {
     for (id, count) in witnesses.into_iter().zip([1, 2]) {
         let card = card_of(&s, id);
         let fired = events.iter().filter(|event| {
-            matches!(event, GameEvent::AbilityTriggered { source_object, .. } if *source_object == card)
+            matches!(event, GameEvent::AbilityTriggered { source_object, .. } if *source_object == Some(card))
         });
         assert_eq!(fired.count(), count);
     }

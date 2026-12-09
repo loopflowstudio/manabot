@@ -3034,6 +3034,7 @@ impl Game {
                 x,
             } => {
                 let cycling = ability.cycling;
+                let exhaust = ability.restrictions.exhaust;
                 if ability.equip {
                     self.state
                         .turn_history_mut(player)
@@ -3054,6 +3055,7 @@ impl Game {
                         ability_index,
                         *ability,
                         &payment.receipt,
+                        x,
                     )?,
                 };
                 ability.copiable_ability = copiable_ability;
@@ -3133,6 +3135,7 @@ impl Game {
                 FrameCompletion::Activated {
                     ability,
                     cycling,
+                    exhaust,
                     source_after_cost: match source {
                         ActivationSource::Card(card) => Some(self.state.object_of(card)),
                         ActivationSource::Permanent(_) => None,
@@ -3227,9 +3230,13 @@ impl Game {
             _ => None,
         };
         let teamwork = source.is_none() && payment.owes_mana();
+        let toward = match payment.owed.first() {
+            Some(CostComponent::TapPower { toward, .. }) => *toward,
+            _ => Toward::Teamwork,
+        };
         let mut available = 0;
         let mut candidates: Vec<_> = self
-            .untapped_creature_powers(player, source)
+            .untapped_creature_powers(player, source, toward)
             .filter(|(id, _)| !selected.contains(&self.live_permanent(*id).object))
             .inspect(|(_, power)| available += (*power).max(0))
             .filter(|(id, _)| only.is_none_or(|chosen| chosen == *id))
@@ -3245,6 +3252,7 @@ impl Game {
         &self,
         player: PlayerId,
         source: Option<PermanentId>,
+        toward: Toward,
     ) -> impl Iterator<Item = (PermanentId, i64)> + '_ {
         self.iter_battlefield_permanents(player)
             .filter_map(move |id| {
@@ -3253,12 +3261,18 @@ impl Game {
                     return None;
                 }
                 let view = self.characteristics(id);
-                view.is_creature().then_some((id, i64::from(view.power)))
+                view.is_creature()
+                    .then(|| (id, self.crew_saddle_contribution(id, &view, toward)))
             })
     }
 
-    pub(crate) fn crew_power_available(&self, player: PlayerId, source: PermanentId) -> i64 {
-        self.untapped_creature_powers(player, Some(source))
+    pub(crate) fn crew_power_available(
+        &self,
+        player: PlayerId,
+        source: PermanentId,
+        toward: Toward,
+    ) -> i64 {
+        self.untapped_creature_powers(player, Some(source), toward)
             .map(|(_, power)| power.max(0))
             .sum()
     }

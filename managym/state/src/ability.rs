@@ -559,9 +559,12 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "Option::is_none")]
         nth: Option<u32>,
     },
-    /// A creature was tapped to pay a Vehicle's crew cost (CR 702.122b).
-    Crews {
+    /// A creature was tapped to pay a Vehicle's crew cost or a Mount's saddle
+    /// cost (CR 702.122b, 702.171c). Each flag selects one of the two.
+    CrewsOrSaddles {
         subject: TriggerSubject,
+        crew: bool,
+        saddle: bool,
     },
     /// "Whenever [subject] blocks" binds the blocker once. With an `attacker`
     /// predicate, "blocks a creature" binds each matching attacker (CR 509.3a–b).
@@ -727,6 +730,9 @@ pub enum TriggerCondition {
     ActivatesAbility {
         who: Actor,
         source: CardPredicate,
+        /// "an exhaust ability" (CR 702.177a): only exhaust activations.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        exhaust_only: bool,
     },
     /// "Whenever [who] loses life" (CR 119.3): once per committed decrease
     /// of a life total, damage included; prevented or replaced loss that
@@ -878,9 +884,9 @@ pub enum Condition {
         partner: String,
     },
     YourTurn,
-    /// It is the precombat or postcombat main phase (CR 505.1).
-    DuringMainPhase,
     DuringCombat,
+    /// "During your main phase" pairs this with `YourTurn` (CR 505.1).
+    DuringMainPhase,
     /// "If it's the first combat phase / end step of the turn": the
     /// occurrence is under way and none like it began earlier this turn.
     /// Skipped phases and steps never began (CR 500.11).
@@ -903,6 +909,9 @@ pub enum Condition {
     /// "As long as you have an enduring story" (CR 702.195a): the
     /// controller has the designation, which lasts for the rest of the game.
     HasEnduringStory,
+    /// "As long as your speed is 4" (CR 702.178a, 702.179e): the controller
+    /// has maximum speed. Graveyard abilities read the card owner's speed.
+    HasMaxSpeed,
     /// "if a [quality] entered the battlefield under your control this
     /// turn": a land-only test uses its type as it entered. Other predicates
     /// read current characteristics or last known information once it leaves.
@@ -1134,6 +1143,24 @@ impl TriggerCondition {
     }
 
     /// "Whenever [subject] attacks", whatever else attacks with it.
+    /// "Whenever [subject] crews a Vehicle".
+    pub fn crews(subject: TriggerSubject) -> Self {
+        Self::CrewsOrSaddles {
+            subject,
+            crew: true,
+            saddle: false,
+        }
+    }
+
+    /// "Whenever [subject] saddles a Mount or crews a Vehicle".
+    pub fn crews_or_saddles(subject: TriggerSubject) -> Self {
+        Self::CrewsOrSaddles {
+            subject,
+            crew: true,
+            saddle: true,
+        }
+    }
+
     pub fn attacks(subject: TriggerSubject, per: Per) -> Self {
         TriggerCondition::Attacks {
             subject,
@@ -1446,11 +1473,12 @@ impl Condition {
                 source: predicate, ..
             } => Needs::predicate(predicate),
             Self::YourTurn
-            | Self::DuringMainPhase
             | Self::HasEnduringStory
+            | Self::HasMaxSpeed
             | Self::Always
             | Self::DayNight(_)
             | Self::DuringCombat
+            | Self::DuringMainPhase
             | Self::FirstOfTurn(_)
             | Self::AnyGraveyardAtLeast { .. }
             | Self::UnspentManaAtLeast { .. }
@@ -2141,6 +2169,8 @@ pub enum PlayerQuantity {
     TurnsTaken,
     /// Distinct creatures this player declared as attackers this turn (CR 508.1, 508.4).
     CreaturesAttackedThisTurn,
+    /// The player's speed (CR 702.179f): `0` when they have none.
+    Speed,
 }
 
 /// Bindings an expression can ask for. A bound role can have no subject,
@@ -3901,6 +3931,14 @@ pub enum Effect {
     GainLife {
         amount: EffectValue,
     },
+    /// Change a player's speed (CR 702.179b-c): an increase gives a player
+    /// with no speed `delta`, capped at 4; a decrease stops at `floor` and
+    /// does nothing to a player already at or below it.
+    ChangeSpeed {
+        player: PlayerSelector,
+        delta: i8,
+        floor: u8,
+    },
     /// Evaluate the count once, then perform the instruction that many times.
     Repeat {
         count: EffectValue,
@@ -5378,6 +5416,7 @@ impl Effect {
             | Self::MillUntil { player: who, .. }
             | Self::ExileUntil { player: who, .. }
             | Self::LoseLife { player: who, .. }
+            | Self::ChangeSpeed { player: who, .. }
             | Self::ForPlayer { player: who, .. }
             | Self::GainControl { player: who, .. }
             | Self::SearchAndExileNamed { player: who, .. }
@@ -5594,6 +5633,7 @@ impl Effect {
             | Effect::DiscardHand { .. }
             | Effect::DrawCards { .. }
             | Effect::LoseLife { .. }
+            | Effect::ChangeSpeed { .. }
             | Effect::MillCards { .. }
             | Effect::MillUntil { .. }
             | Effect::SearchAndExileNamed { .. }
@@ -6738,7 +6778,7 @@ impl TriggerCondition {
             | Self::Dies { .. }
             | Self::LeavesTheBattlefield { .. }
             | Self::Attacks { .. }
-            | Self::Crews { .. }
+            | Self::CrewsOrSaddles { .. }
             | Self::Blocks { .. }
             | Self::BecomesBlocked { .. }
             | Self::BecomesTapped { .. }

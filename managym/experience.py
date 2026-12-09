@@ -426,6 +426,7 @@ class PlayerTurnHistoryView(ProtocolModel):
     loyalty_abilities_activated: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
     )
+    speed_trigger_fired: bool = Field(default=False, exclude_if=lambda value: not value)
     exhaust_abilities_activated: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
     )
@@ -725,6 +726,7 @@ class LegacyPlayerView(ProtocolModel):
         default=False, exclude_if=lambda value: not value
     )
     enduring_story: bool = Field(default=False, exclude_if=lambda value: not value)
+    speed: UInt8 = Field(default=0, exclude_if=lambda value: not value)
     combat_mana: Int32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -788,6 +790,7 @@ class LegacyPlayerView(ProtocolModel):
         default=False, exclude_if=lambda value: not value
     )
     enduring_story: bool = Field(default=False, exclude_if=lambda value: not value)
+    speed: UInt8 = Field(default=0, exclude_if=lambda value: not value)
     effects: list[ContinuousEffectView] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )

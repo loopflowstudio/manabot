@@ -2359,7 +2359,7 @@ fn active_mana_upfront_decision_context_uses_mana_frame_and_keeps_spell_caller_a
         game.pending_choice,
         Some(PendingChoice::Pay { .. })
     ));
-    let spell = game.state.stack_objects[0].source_object();
+    let spell = game.state.stack_objects[0].source_object().unwrap();
     step_action(
         game,
         Action::ActivateAbility {

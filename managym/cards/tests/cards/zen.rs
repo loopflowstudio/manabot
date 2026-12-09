@@ -1068,3 +1068,67 @@ fn bloodchief_ascension_does_not_look_back_when_it_dies_with_an_opposing_card() 
         s.assert_life(1, if destroy_ascension { 20 } else { 18 });
     }
 }
+
+/// Spell Pierce counters a noncreature spell unless its controller pays {2}
+/// (CR 701.5 / 118.12a); paying lets the spell resolve.
+mod spell_pierce {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{stack_spell_card, zone_of},
+        play::{cast, settle, spend_colorless, target_opponent},
+    };
+    use managym::{
+        agent::action::{ActionSpaceKind, ActionType},
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    fn pierce_bolt(
+        spare: usize,
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::ObjectId,
+    ) {
+        let mut s = five_color_unfunded_setup(&["Spell Pierce", "Lightning Bolt"]);
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        let bolt = stack_spell_card(&s, "Lightning Bolt");
+        s.set_player_mana_pool(0, "U");
+        cast(&mut s, "Spell Pierce");
+        assert!(s.choose_target(Target::StackSpell(bolt)));
+        s.set_player_mana_pool(0, &spare.to_string());
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        (s, bolt)
+    }
+
+    #[test]
+    fn declining_counters_and_paying_resolves() {
+        let (mut s, bolt) = pierce_bolt(2);
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+        assert_eq!(s.life(1), 20);
+
+        let (mut s, _) = pierce_bolt(2);
+        assert!(s.take_action_by_type(ActionType::PayCost));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.life(1), 17);
+    }
+
+    /// Spell Pierce targets only noncreature spells: a creature spell on the stack is not offered.
+    #[test]
+    fn creature_spell_is_not_a_legal_target() {
+        let mut s = five_color_unfunded_setup(&["Spell Pierce", "Gray Ogre", "Lightning Bolt"]);
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Gray Ogre");
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        s.set_player_mana_pool(0, "U");
+        cast(&mut s, "Spell Pierce");
+        assert_eq!(crate::support::inspect::offered_targets(&s).len(), 1);
+    }
+}

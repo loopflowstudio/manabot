@@ -276,6 +276,9 @@ macro_rules! for_each_keyword {
             Storied => storied,
             /// CR 702.18 — Can't be the target of spells or abilities.
             Shroud => shroud,
+            /// CR 702.179a — If a player controls a permanent with start your
+            /// engines! and has no speed, their speed becomes 1.
+            StartYourEngines => start_your_engines,
         }
     };
 }
@@ -1476,6 +1479,7 @@ impl ActivatedAbilityDefinition {
         match kind {
             ActivatedKind::Equip => self.equip,
             ActivatedKind::PowerUp => self.restrictions.power_up,
+            ActivatedKind::Exhaust => self.restrictions.exhaust,
         }
     }
 
@@ -1486,6 +1490,19 @@ impl ActivatedAbilityDefinition {
             effects: vec![Effect::until_end_of_turn(
                 ObjectSelector::This,
                 crate::effect::Modification::BecomeCreature,
+            )],
+            ..Default::default()
+        }
+    }
+
+    /// Saddle (CR 702.171a). Tap creatures to make this Mount saddled.
+    pub fn saddle(power: i32) -> Self {
+        Self {
+            costs: vec![PaymentCost::saddle(power)],
+            restrictions: ActivationRestrictions::sorcery(),
+            effects: vec![Effect::until_end_of_turn(
+                ObjectSelector::This,
+                crate::effect::Modification::Saddled,
             )],
             ..Default::default()
         }
@@ -2228,6 +2245,11 @@ pub enum CombatRule {
     AssignDamageWithToughnessWhenGreater,
     AssignDamageWithAbsolutePower,
     StationWithToughnessWhenGreater,
+    /// "Saddles Mounts and crews Vehicles using its toughness rather than its power."
+    CrewSaddleWithToughness,
+    /// "Saddles Mounts and crews Vehicles as though its power were N greater."
+    /// Instances stack.
+    CrewSaddlePowerBonus(i32),
 }
 
 /// Which triggered abilities trigger an additional time (CR 603.2d), with

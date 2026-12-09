@@ -58,6 +58,7 @@ coverage!(PLAYER, PlayerData {
     combat_damage_sources => Term(TextTerm::CombatDamageSource),
     no_maximum_hand_size => EffectNode,
     enduring_story => Term(TextTerm::EnduringStory),
+    speed => Term(TextTerm::Speed),
     hexproof => Derived("effect nodes and player static rules in definitions"),
     known_hand => Node,
     known_library => Node,

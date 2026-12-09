@@ -196,10 +196,13 @@ pub struct TriggeredAbilityOnStack {
     pub id: PublicId,
     pub controller: PlayerId,
     #[serde(flatten)]
-    pub source_identity: AbilitySource,
+    pub source_identity: Option<AbilitySource>,
     pub source_lki: Option<std::sync::Arc<ObjectLki>>,
-    #[serde(rename = "source_card_registry_key")]
-    pub source_definition_id: CardDefId,
+    #[serde(
+        rename = "source_card_registry_key",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub source_definition_id: Option<CardDefId>,
     pub ability_index: usize,
     pub targets: Vec<Target>,
     pub target_req_indices: Vec<usize>,
@@ -284,32 +287,34 @@ impl StackObject {
 
     /// An effect of a spell uses the spell itself as its exact source.
     /// Abilities retain the source captured when they were created.
-    pub fn effect_source(&self) -> AbilitySource {
+    pub fn effect_source(&self) -> Option<AbilitySource> {
         match self {
-            Self::Spell(spell) => AbilitySource::new(spell.object, Some(spell.object)),
-            Self::ActivatedAbility(ability) => {
-                AbilitySource::new(ability.source_object, Some(ability.source_object))
-            }
+            Self::Spell(spell) => Some(AbilitySource::new(spell.object, Some(spell.object))),
+            Self::ActivatedAbility(ability) => Some(AbilitySource::new(
+                ability.source_object,
+                Some(ability.source_object),
+            )),
             Self::TriggeredAbility(trigger) => trigger.source_identity,
         }
     }
 
-    pub fn source_object(&self) -> ObjectId {
-        self.effect_source().object()
+    /// `None` only for a player's inherent triggered ability (CR 702.179d).
+    pub fn source_object(&self) -> Option<ObjectId> {
+        self.effect_source().map(AbilitySource::object)
     }
 
     /// The exact source object of an ability; spells have none.
     pub fn source_ref(&self) -> Option<ObjectId> {
         match self {
             Self::Spell(_) => None,
-            ability => ability.effect_source().reference(),
+            ability => ability.effect_source().and_then(AbilitySource::reference),
         }
     }
 
-    pub fn source_definition_id(&self) -> CardDefId {
+    pub fn source_definition_id(&self) -> Option<CardDefId> {
         match self {
-            StackObject::Spell(spell) => spell.source_definition_id,
-            StackObject::ActivatedAbility(ability) => ability.source_definition_id,
+            StackObject::Spell(spell) => Some(spell.source_definition_id),
+            StackObject::ActivatedAbility(ability) => Some(ability.source_definition_id),
             StackObject::TriggeredAbility(triggered) => triggered.source_definition_id,
         }
     }
@@ -317,8 +322,8 @@ impl StackObject {
     /// Legacy numeric observation projection. Internal state uses
     /// [`CardDefId`]; the current Python/observation ABI still exposes an
     /// integer registry key with the same value.
-    pub fn source_card_registry_key(&self) -> PublicId {
-        PublicId(self.source_definition_id().0)
+    pub fn source_card_registry_key(&self) -> Option<PublicId> {
+        self.source_definition_id().map(|id| PublicId(id.0))
     }
 
     /// The spell's kicker choice, including the choice carried by its ETB trigger.
@@ -402,22 +407,22 @@ impl TriggeredAbilityOnStack {
     pub fn ability_key(&self) -> Option<crate::ability::AbilityKey> {
         use crate::ability::{AbilityKey, AbilitySet, TriggerEvent};
         let set = match self.inline.as_deref().map(|inline| &inline.event) {
-            None => AbilitySet::Printed(self.source_definition_id),
+            None => AbilitySet::Printed(self.source_definition_id?),
             Some(TriggerEvent::Condition(_)) => AbilitySet::Acquired(self.acquired?),
             Some(TriggerEvent::Delayed | TriggerEvent::Reflexive) => return None,
         };
         Some(AbilityKey {
-            source: self.source_object(),
+            source: self.source_object()?,
             set,
             index: self.ability_index,
         })
     }
 
-    pub fn source_object(&self) -> ObjectId {
-        self.source_identity.object()
+    pub fn source_object(&self) -> Option<ObjectId> {
+        self.source_identity.map(AbilitySource::object)
     }
     pub fn source_ref(&self) -> Option<ObjectId> {
-        self.source_identity.reference()
+        self.source_identity.and_then(AbilitySource::reference)
     }
 }
 

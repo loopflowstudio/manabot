@@ -180,19 +180,26 @@ pub(crate) fn matches_source_quality(
 
 /// Stack abilities own their face through an immutable catalog row or an
 /// appearance-specific snapshot (CR 113.7a).
-pub(crate) fn stacked_trigger_face(trigger: &TriggeredAbilityOnStack) -> &PrintedCharacteristics {
-    trigger.source_face.as_deref().unwrap_or_else(|| {
-        &default_content_pack()
-            .definition(trigger.source_definition_id)
-            .expect("captured trigger face")
-            .printed
+pub(crate) fn stacked_trigger_face(
+    trigger: &TriggeredAbilityOnStack,
+) -> Option<&PrintedCharacteristics> {
+    trigger.source_face.as_deref().or_else(|| {
+        Some(
+            &default_content_pack()
+                .definition(trigger.source_definition_id?)
+                .expect("captured trigger face")
+                .printed,
+        )
     })
 }
 
 pub(crate) fn stacked_trigger_rule(trigger: &TriggeredAbilityOnStack) -> TriggerRule<'_> {
     match &trigger.inline {
         Some(inline) => inline.rule(),
-        None => stacked_trigger_face(trigger).abilities[trigger.ability_index].trigger_rule(),
+        None => stacked_trigger_face(trigger)
+            .expect("a printed trigger has a source face")
+            .abilities[trigger.ability_index]
+            .trigger_rule(),
     }
 }
 
@@ -214,6 +221,7 @@ fn stacked_trigger_needs_program(trigger: &TriggeredAbilityOnStack, rule: Trigge
                     .inline
                     .is_none()
                     .then_some(trigger.source_definition_id)
+                    .flatten()
             }),
             trigger.ability_index,
             Some(&trigger.chosen_modes),
@@ -1280,7 +1288,7 @@ impl Game {
     fn resolve_spell_object(
         &mut self,
         spell: SpellOnStack,
-        source: AbilitySource,
+        source: Option<AbilitySource>,
         targets: Vec<ResolutionTarget>,
     ) {
         let object = spell.object;
@@ -1297,7 +1305,7 @@ impl Game {
             );
         }
         let frame = EffectFrame {
-            source_identity: Some(source),
+            source_identity: source,
             kicked: spell.kicked,
             x: i32::from(spell.x),
             spent: spell.spent,
@@ -1321,8 +1329,12 @@ impl Game {
             .stack_objects
             .iter()
             .rev()
-            .map(|spell| {
-                self.zone_move_proposal(spell.source_object(), ZoneType::Exile, Default::default())
+            .filter_map(|spell| {
+                Some(self.zone_move_proposal(
+                    spell.source_object()?,
+                    ZoneType::Exile,
+                    Default::default(),
+                ))
             })
             .collect();
         self.event_batch(EventBinding::None, moves)
@@ -1506,7 +1518,7 @@ impl Game {
     fn resolve_activated_ability(
         &mut self,
         ability: ActivatedAbilityOnStack,
-        source: AbilitySource,
+        source: Option<AbilitySource>,
         targets: Vec<ResolutionTarget>,
     ) {
         let counted_key = ability
@@ -1536,7 +1548,7 @@ impl Game {
         let frame = EffectFrame {
             program,
             copiable_ability: ability.copiable_ability,
-            source_identity: Some(source),
+            source_identity: source,
             inherited_from: ability.inherited_from,
             source_transforms: ability.source_transforms,
             x: ability.x,
@@ -1596,7 +1608,7 @@ impl Game {
             },
             copiable_ability,
             remembered: triggered.remembered,
-            source_identity: Some(triggered.source_identity),
+            source_identity: triggered.source_identity,
             follows_departure: triggered.follows_departure,
             inherited_from: triggered.inherited_from,
             source_transforms: triggered.source_transforms,
@@ -1607,7 +1619,7 @@ impl Game {
             context: triggered.context,
             triggering_player: triggered.player,
             ability_key,
-            ability_face: ability_key.map(|_| triggered.source_definition_id),
+            ability_face: ability_key.and(triggered.source_definition_id),
             acquired: triggered.acquired,
             completion: FrameCompletion::Ability(triggered.id),
             ..EffectFrame::for_stack(triggered.controller, effects, targets)
@@ -1659,11 +1671,13 @@ impl Game {
     fn resolution_targets(
         &self,
         stacked: &StackObject,
-        source: AbilitySource,
+        source: Option<AbilitySource>,
     ) -> Option<Vec<ResolutionTarget>> {
         if stacked.targets().is_empty() {
             return Some(Vec::new());
         }
+        // A targeted ability always has a source; only an inherent player ability lacks one.
+        let source = source?;
         let requirements = self.stack_target_requirements(stacked, None);
         let divisions = stacked.target_divisions();
         let targeting = self.targeting_source(stacked.controller(), source.object());
@@ -4806,6 +4820,23 @@ impl Game {
                 }
                 None
             }
+            Effect::ChangeSpeed {
+                player,
+                delta,
+                floor,
+            } => {
+                let who = self.selected_player(player, frame)?;
+                let speed = self.state.players[who.0].speed;
+                let next = if *delta >= 0 {
+                    speed.saturating_add(*delta as u8)
+                } else if speed > *floor {
+                    speed.saturating_sub(delta.unsigned_abs()).max(*floor)
+                } else {
+                    speed
+                };
+                self.set_player_speed(who, next);
+                None
+            }
             Effect::GainLife { amount } => {
                 let amount = self.effect_value(amount, frame);
                 frame.batch = Some(self.event_batch(
@@ -5968,8 +5999,12 @@ impl Game {
                         .abilities
                         .as_ref()
                         .and_then(|ability| ability.source.as_deref())
+                        // The CR 702.179d speed trigger has no source object, so
+                        // only a source-restricted spec rejects it.
                         .is_none_or(|predicate| {
-                            self.recorded_object_matches_predicate(source, predicate, asker)
+                            source.is_some_and(|source| {
+                                self.recorded_object_matches_predicate(source, predicate, asker)
+                            })
                         })
                 })
             }),

@@ -88,7 +88,10 @@ pub(super) fn stack_object_programs(
             }
         }
         StackObject::TriggeredAbility(trigger) => {
-            if game.state.permanent_of(trigger.source_object()).is_none() {
+            if trigger
+                .source_object()
+                .is_some_and(|source| game.state.permanent_of(source).is_none())
+            {
                 push_resolved(game, trigger.ability_key(), programs);
             }
         }
@@ -111,6 +114,14 @@ pub(super) fn player_programs(
         programs.push(program(&counter)?);
     }
     flag(programs, player.enduring_story, TextTerm::EnduringStory);
+    if player.speed > 0 {
+        programs.push(fact(TextTerm::Speed, number(i32::from(player.speed))));
+    }
+    flag(
+        programs,
+        turn.history[seat.0].speed_trigger_fired,
+        TextTerm::SpeedTriggerFired,
+    );
     flag(
         programs,
         turn.last_turn_player() == Some(seat),

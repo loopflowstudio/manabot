@@ -2085,6 +2085,13 @@
             "minimum": 0
           }
         },
+        "speed": {
+          "description": "Speed (CR 702.179); `0` is no speed.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
         "spells_cast": {
           "description": "Spells this player cast this turn.",
           "type": "integer",
@@ -2549,6 +2556,10 @@
           "type": "boolean"
         },
         "searched_library": {
+          "type": "boolean"
+        },
+        "speed_trigger_fired": {
+          "description": "The inherent speed trigger already fired this turn (CR 702.179d \"only once each turn\"); a countered trigger still counts.",
           "type": "boolean"
         },
         "surveilled": {

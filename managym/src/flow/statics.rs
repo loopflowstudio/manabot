@@ -521,7 +521,11 @@ impl StaticSources {
 /// none exists. Conditions are still read when one does.
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct StaticKinds {
-    pub(super) combat_rules: bool,
+    /// A combat rule scoped to its own source ("this creature ..."), so a
+    /// reader checks only the creature in question.
+    pub(super) self_combat_rules: bool,
+    /// A combat rule that may reach other permanents.
+    pub(super) shared_combat_rules: bool,
     /// Makes attacking its controller cost mana (CR 508.1d).
     pub(super) attack_tax: bool,
     pub(super) entry_trigger_suppression: bool,
@@ -536,7 +540,11 @@ pub(super) struct StaticKinds {
 impl StaticKinds {
     fn note(&mut self, ability: &StaticAbility) {
         match ability {
-            StaticAbility::CombatRule { .. } => self.combat_rules = true,
+            StaticAbility::CombatRule {
+                scope: StaticScope::This,
+                ..
+            } => self.self_combat_rules = true,
+            StaticAbility::CombatRule { .. } => self.shared_combat_rules = true,
             StaticAbility::AttackTax { .. } => self.attack_tax = true,
             StaticAbility::SuppressEntersTriggers(_) => self.entry_trigger_suppression = true,
             StaticAbility::SpendAnyManaToCast(_) => self.spell_spending = true,
@@ -585,6 +593,9 @@ pub(super) struct LayerBoard {
     /// Which controllers have a phased-in storied permanent (CR 702.195a):
     /// the only players the enduring story check counts permanents for.
     pub(super) storied: [bool; 2],
+    /// Which controllers have a phased-in permanent with start your engines!
+    /// (CR 702.179a): the only players that gain speed from the state check.
+    pub(super) engines: [bool; 2],
     /// The legend rule can only apply when at least two layered views are legendary.
     pub(super) multiple_legends: bool,
     /// Any layered view with the Aura subtype (including an unattached Aura).
@@ -984,6 +995,7 @@ impl Game {
             let mut mana_trigger_sources: [Vec<PermanentId>; 2] = Default::default();
             let mut day_night_bound = Vec::new();
             let mut storied = [false; 2];
+            let mut engines = [false; 2];
             let mut legends = 0usize;
             let mut has_auras = false;
             let mut final_chapters = Vec::new();
@@ -1053,6 +1065,9 @@ impl Game {
                 }
                 if entry.view.keywords.has(Keyword::Storied) && !self.is_phased_out(id) {
                     storied[entry.controller.0] = true;
+                }
+                if entry.view.keywords.has(Keyword::StartYourEngines) && !self.is_phased_out(id) {
+                    engines[entry.controller.0] = true;
                 }
                 legends += usize::from(entry.view.is_legendary);
                 if !entry.view.triggered_abilities.is_empty() {
@@ -1125,6 +1140,7 @@ impl Game {
                 play_rules,
                 day_night_bound,
                 storied,
+                engines,
                 multiple_legends: legends >= 2,
                 has_auras,
                 final_chapters,
@@ -1222,6 +1238,21 @@ impl Game {
         let writes = self.state.writes();
         if self.derived.borrow().validated == Some(writes) {
             return;
+        }
+        if self.state.graveyard_triggers_absent() {
+            for owner in [PlayerId(0), PlayerId(1)] {
+                for &object in self
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Graveyard, owner)
+                    .iter()
+                {
+                    assert!(
+                        !super::game::has_graveyard_trigger(&self.state[object].abilities),
+                        "graveyard trigger marked absent"
+                    );
+                }
+            }
         }
         let (board, index) = {
             let mut derived = self.derived.borrow_mut();
@@ -2635,16 +2666,19 @@ impl Game {
             Condition::DuringCombat => {
                 self.state.turn.current_phase_kind() == crate::flow::turn::PhaseKind::Combat
             }
-            Condition::FirstOfTurn(occurrence) => self.state.turn.first_of_turn(*occurrence),
-            Condition::YourTurn => self.active_player() == controller,
             Condition::DuringMainPhase => matches!(
                 self.state.turn.current_phase_kind(),
                 crate::flow::turn::PhaseKind::PrecombatMain
                     | crate::flow::turn::PhaseKind::PostcombatMain
             ),
+            Condition::FirstOfTurn(occurrence) => self.state.turn.first_of_turn(*occurrence),
+            Condition::YourTurn => self.active_player() == controller,
             Condition::PutCounterOnSourceThisTurn { kind } => source
                 .is_some_and(|object| self.state.turn.put_counter_on(controller, object, *kind)),
             Condition::HasEnduringStory => self.state.players[controller.0].enduring_story,
+            Condition::HasMaxSpeed => {
+                self.state.players[controller.0].speed >= crate::state::player::MAX_SPEED
+            }
             Condition::DayNight(when) => self.state.turn.day_night == Some(*when),
             Condition::AnyGraveyardAtLeast { count } => [PlayerId(0), PlayerId(1)]
                 .into_iter()

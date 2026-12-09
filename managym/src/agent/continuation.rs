@@ -444,8 +444,8 @@ pub(super) fn stack_receipt(object: &StackObject) -> Option<&PaymentReceipt> {
     };
     super::effect_execution::receipt_matters(
         spent,
-        Some(object.source_definition_id()),
-        Some(object.source_object()),
+        object.source_definition_id(),
+        object.source_object(),
     )
     .then_some(spent)
 }
@@ -553,7 +553,10 @@ impl<'a> VisibleObjects<'a> {
             Target::StackSpell(_) | Target::StackAbility(_) => match stack {
                 Some(entry) => VisibleReference {
                     object: Some(entry.id().0 as i32),
-                    definition: entry.source_definition_id().catalog_id().map(|id| id.0),
+                    definition: entry
+                        .source_definition_id()
+                        .and_then(|id| id.catalog_id())
+                        .map(|id| id.0),
                     player: None,
                 },
                 // A departed spell keeps its public definition (CR 608.2h).
@@ -1073,7 +1076,7 @@ impl Game {
         }
         // Stack definitions remain public after the original source departs;
         // a face-down source's ability records none (CR 708.2).
-        if let Some(definition) = object.source_definition_id().catalog_id() {
+        if let Some(definition) = object.source_definition_id().and_then(|id| id.catalog_id()) {
             frame.source.definition = Some(definition.0);
         }
         frame.targets = self.clause_targets(
@@ -1237,11 +1240,18 @@ impl Game {
                 self.fill_activated_targeting(targeting, viewer, &mut frame);
             }
             PendingChoice::ActivationX {
-                permanent,
+                source,
                 ability_index,
                 ..
             } => {
-                frame.source = self.target_reference(Target::Permanent(*permanent), viewer);
+                frame.source = match *source {
+                    ActivationSource::Permanent(permanent) => {
+                        self.target_reference(Target::Permanent(permanent), viewer)
+                    }
+                    ActivationSource::Card(card) => {
+                        self.object_reference(self.state.object_of(card), viewer)
+                    }
+                };
                 frame.ability = Some(*ability_index);
             }
         }

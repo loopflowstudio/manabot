@@ -65,7 +65,8 @@ pub struct PendingTrigger {
     pub triggering_amount: i32,
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
     pub remembered: Vec<ObjectBinding>,
-    pub source_identity: AbilitySource,
+    /// `None` for a player's inherent ability (CR 702.179d), which has no source object.
+    pub source_identity: Option<AbilitySource>,
     pub targets: TargetAnnouncement,
     /// Event-time facts shared by occurrences and forks of this exact source.
     pub source_lki: Option<Arc<ObjectLki>>,
@@ -261,13 +262,13 @@ impl PendingTrigger {
     pub fn new(
         id: TriggerId,
         controller: PlayerId,
-        source_identity: AbilitySource,
+        source_identity: impl Into<Option<AbilitySource>>,
         ability_index: usize,
     ) -> Self {
         Self {
             id,
             controller,
-            source_identity,
+            source_identity: source_identity.into(),
             ability_index,
             source_lki: None,
             ordering_class: TriggerOrderingClass::Ordinary,
@@ -291,11 +292,11 @@ impl PendingTrigger {
         }
     }
 
-    pub fn source_object(&self) -> ObjectId {
-        self.source_identity.object()
+    pub fn source_object(&self) -> Option<ObjectId> {
+        self.source_identity.map(AbilitySource::object)
     }
     pub fn source_ref(&self) -> Option<ObjectId> {
-        self.source_identity.reference()
+        self.source_identity.and_then(AbilitySource::reference)
     }
 }
 
@@ -323,15 +324,19 @@ impl serde::Serialize for PendingTrigger {
         if !self.remembered.is_empty() {
             map.serialize_entry("remembered", &self.remembered)?;
         }
-        map.serialize_entry("source_card", &self.source_identity.object())?;
+        if let Some(source) = &self.source_identity {
+            map.serialize_entry("source_card", &source.object())?;
+        }
         map.serialize_entry("targets", &self.targets.chosen)?;
         map.serialize_entry("target_req_indices", &self.targets.clauses)?;
         if !self.targets.divisions.is_empty() {
             map.serialize_entry("target_divisions", &self.targets.divisions)?;
         }
         map.serialize_entry("requirement_index", &self.targets.clause)?;
-        let source_ref = self.source_identity.reference();
-        map.serialize_entry("source_ref", &crate::state::game_object::Exact(&source_ref))?;
+        if self.source_identity.is_some() {
+            let source_ref = self.source_ref();
+            map.serialize_entry("source_ref", &crate::state::game_object::Exact(&source_ref))?;
+        }
         map.serialize_entry("source_lki", &self.source_lki)?;
         map.serialize_entry("ability_index", &self.ability_index)?;
         map.serialize_entry("controller", &self.controller)?;

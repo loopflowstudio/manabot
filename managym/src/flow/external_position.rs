@@ -750,6 +750,7 @@ impl Game {
         }
         game.refresh_control();
         game.sync_enduring_story();
+        game.sync_start_your_engines();
 
         if method == "chooseSpellAbilityToPlay" {
             for (index, option) in options.iter().enumerate() {
@@ -1342,9 +1343,9 @@ impl Game {
                         source_transforms: 0,
                         id,
                         controller,
-                        source_identity: AbilitySource::exact(source),
+                        source_identity: Some(AbilitySource::exact(source)),
                         source_lki: None,
-                        source_definition_id,
+                        source_definition_id: Some(source_definition_id),
                         ability_index: index.unwrap_or_default(),
                         targets,
                         target_req_indices,

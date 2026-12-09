@@ -35,6 +35,8 @@ use smallvec::{smallvec, SmallVec};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
+use crate::state::player::is_zero_speed;
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TurnData {
@@ -106,6 +108,9 @@ pub struct PlayerData {
     /// the game.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub enduring_story: bool,
+    /// Speed (CR 702.179): `0` is no speed, otherwise `1..=4`.
+    #[serde(default, skip_serializing_if = "is_zero_speed")]
+    pub speed: u8,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hexproof: bool,
     pub known_hand: BTreeMap<u32, u32>,
@@ -1176,7 +1181,7 @@ impl crate::flow::game::PendingChoice {
                 Target::Player(_) | Target::StackAbility(_) => None,
             },
             Self::ActivatedTarget(targeting) => game.activation_object(targeting.source),
-            Self::ActivationX { permanent, .. } => game.permanent_object(*permanent),
+            Self::ActivationX { source, .. } => game.activation_object(*source),
             Self::Pay { payment, .. } => match &payment.owed[0] {
                 CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(..) => None,
                 CostComponent::Mana { .. } if !payment.waterbends() => None,
@@ -1683,6 +1688,7 @@ impl Observation {
             no_maximum_hand_size: game.has_no_maximum_hand_size_effect(player)
                 && game.maximum_hand_size(player).is_none(),
             enduring_story: game.state.players[player.0].enduring_story,
+            speed: game.state.players[player.0].speed,
             known_library: viewer
                 .into_iter()
                 .flat_map(|viewer| game.library_facts(player, viewer))
@@ -2181,9 +2187,12 @@ impl Observation {
         viewer: Option<PlayerId>,
     ) -> StackObjectData {
         let source = stack_object.source_object();
-        let shown_source = viewer.is_some()
-            || Self::public_card_zone(game, source).is_some()
-            || game.object_lki(source).is_some();
+        let shown_source = source.is_some()
+            && (viewer.is_some()
+                || source.is_some_and(|source| {
+                    Self::public_card_zone(game, source).is_some()
+                        || game.object_lki(source).is_some()
+                }));
         let source_power = game.stack_source_power(stack_object);
         let paid_amount = game.stack_paid_amount(stack_object).map(|(_, value)| value);
         StackObjectData {
@@ -2262,7 +2271,9 @@ impl Observation {
             },
             controller_id: game.state.players[stack_object.controller().0].id.0 as i32,
             source_card_registry_key: if shown_source {
-                stack_object.source_card_registry_key().0 as i32
+                stack_object
+                    .source_card_registry_key()
+                    .map_or(-1, |key| key.0 as i32)
             } else {
                 -1
             },
@@ -2474,7 +2485,7 @@ impl Observation {
                 ..
             } => vec![Self::build_event_data(
                 EventType::AbilityCountered,
-                Some(source_entity(*source_object)),
+                source_object.map(source_entity),
                 None,
                 0,
                 Some(*controller),
@@ -2485,7 +2496,7 @@ impl Observation {
                 ..
             } => vec![Self::build_event_data(
                 EventType::AbilityTriggered,
-                Some(source_entity(*source_object)),
+                source_object.map(source_entity),
                 None,
                 0,
                 Some(*controller),
@@ -2601,7 +2612,7 @@ impl Observation {
             | GameEvent::AttackersDeclared { .. }
             | GameEvent::BlocksAssigned(_)
             | GameEvent::CardCycled { .. }
-            | GameEvent::Crews { .. }
+            | GameEvent::CrewsOrSaddles { .. }
             | GameEvent::StepStarted { .. } => Vec::new(),
         }
     }

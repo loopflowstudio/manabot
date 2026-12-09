@@ -1163,7 +1163,9 @@ impl<'game> Projection<'game> {
             program(&rule.shown(trigger.final_modes()))?,
             trigger.x,
         );
-        self.object_edge(node, trigger.source_object(), (EdgeKind::Source, None));
+        if let Some(source) = trigger.source_object() {
+            self.object_edge(node, source, (EdgeKind::Source, None));
+        }
         self.triggering_edge(node, trigger.context);
         Ok(node)
     }
@@ -1796,18 +1798,13 @@ impl<'game> Projection<'game> {
             (
                 Some(PendingChoice::ActivationX {
                     player,
-                    permanent,
+                    source,
                     ability,
                     ..
                 }),
                 _,
             ) => {
-                self.announce_activation(
-                    *player,
-                    ActivationSource::Permanent(*permanent),
-                    activation_program(ability, None)?,
-                    0,
-                );
+                self.announce_activation(*player, *source, activation_program(ability, None)?, 0);
                 self.announce_x(actions)
             }
             (

@@ -11,8 +11,8 @@ use managym_state::{
     },
     card::{
         default_token_name, ActivatedAbilityDefinition, ActivationRestrictions, BlockRestriction,
-        CardType, CardTypes, Keyword, Keywords, ManaAbility, PrintedCharacteristics, Restriction,
-        StaticAbility, StaticRestriction, StaticScope, TokenDefinition,
+        CardType, CardTypes, CombatRule, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
+        Restriction, StaticAbility, StaticRestriction, StaticScope, TokenDefinition,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
@@ -98,6 +98,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         soldier_1_1_w(),
         elf_warrior_1_1_g(),
         insect_1_1_bg_flying(),
+        pilot_1_1_c_crew_saddle(),
         faerie_1_1_u_flying(),
         zombie_2_2_b(),
         slug_1_1_b(),
@@ -1157,6 +1158,30 @@ fn elf_warrior_1_1_g() -> TokenDefinition {
             1,
             [Color::Green],
         ),
+    )
+}
+
+fn pilot_1_1_c_crew_saddle() -> TokenDefinition {
+    token(
+        "token.pilot_1_1_c_crew_saddle",
+        "8672d795-04f9-4089-9c92-6d6ff628da12",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::CombatRule {
+                scope: StaticScope::This,
+                rule: CombatRule::CrewSaddlePowerBonus(2),
+                condition: None,
+            }],
+            ..creature(
+                face(
+                    [CardType::Creature],
+                    &["Pilot"],
+                    "This token saddles Mounts and crews Vehicles as though its power were 2 greater.",
+                ),
+                1,
+                1,
+                [],
+            )
+        },
     )
 }
 

@@ -2501,3 +2501,30 @@ def test_unknown_base_names_the_revision() -> None:
     )
     assert result.returncode == 1
     assert "'no-such-rev' names no commit" in result.stderr
+
+
+def test_build_managym_extension_falls_back_to_uv_extra_play(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scripts import build_managym_extension
+
+    monkeypatch.setattr(build_managym_extension, "which", lambda _: None)
+    macos_cmd = build_managym_extension.maturin_command(
+        tmp_path, tmp_path / "wheels", platform="darwin"
+    )
+    assert macos_cmd[:6] == [
+        "uv",
+        "run",
+        "--project",
+        str(tmp_path),
+        "--extra",
+        "play",
+    ]
+    assert macos_cmd[6] == "maturin"
+    assert "--compatibility" not in macos_cmd
+
+    linux_cmd = build_managym_extension.maturin_command(
+        tmp_path, tmp_path / "wheels", platform="linux", maturin="/venv/bin/maturin"
+    )
+    assert linux_cmd[0] == "/venv/bin/maturin"
+    assert "--compatibility" in linux_cmd

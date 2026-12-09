@@ -5,7 +5,7 @@ use crate::state::card::SpellProfile;
 use crate::state::player::{ManaFloats, ManaPayment};
 use std::{
     borrow::Borrow,
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::{BTreeMap, BTreeSet},
     ops::{Deref, DerefMut},
     sync::Arc,
@@ -662,7 +662,7 @@ pub enum PendingChoice {
     /// 601.2b), with the finalized ability already fixed.
     ActivationX {
         player: PlayerId,
-        permanent: PermanentId,
+        source: ActivationSource,
         ability_index: usize,
         #[serde(serialize_with = "serialize_announced_ability")]
         ability: Box<ActivatedAbilityDefinition>,
@@ -782,6 +782,9 @@ pub struct TrackedState {
     pub(super) stable_sba: Option<SbaReads>,
     /// Every token and spell copy was in its ordinary zone (or had ceased).
     pub(super) transients_checked: bool,
+    /// Neither graveyard holds a card with an ability that functions there
+    /// (CR 113.6k). A full scan sets it; a write that could break it clears it.
+    graveyard_triggers_absent: Cell<bool>,
     // Exact forks share immutable payment data. Replacing the state also
     // replaces its cached answers, even when two forks have equal revisions.
     pub(super) payment_sources: [std::sync::OnceLock<Arc<super::mana::ScannedSources>>; 2],
@@ -797,11 +800,20 @@ impl TrackedState {
             revisions: Revisions::default(),
             stable_sba: None,
             transients_checked: false,
+            graveyard_triggers_absent: Cell::new(false),
             help_taps: Default::default(),
             payment_sources: Default::default(),
             #[cfg(debug_assertions)]
             writes: std::num::NonZeroU32::MIN,
         }
+    }
+
+    pub(super) fn graveyard_triggers_absent(&self) -> bool {
+        self.graveyard_triggers_absent.get()
+    }
+
+    pub(super) fn mark_graveyard_triggers_absent(&self) {
+        self.graveyard_triggers_absent.set(true);
     }
 
     pub(crate) fn revisions(&self) -> Revisions {
@@ -1092,6 +1104,13 @@ impl TrackedState {
             .players
             .get_mut(player.0)
             .map(|player| &mut player.life)
+    }
+
+    /// Speed (CR 702.179) shares the `life` read slot.
+    pub(crate) fn speed_mut(&mut self, player: PlayerId) -> &mut u8 {
+        self.note_write();
+        self.revisions.life += 1;
+        &mut self.state.players[player.0].speed
     }
 
     /// Record a committed life change in turn history. Returns the turn's
@@ -1451,12 +1470,30 @@ impl TrackedState {
         );
         self.state.object_counters.remove(&object);
         self.state.objects[object.slot()].mint_appearance(from_zone, to_zone, entry_copy);
+        // After minting: a face-down, copied, or transformed card regains its
+        // printed abilities only on the new appearance.
+        if to_zone == ZoneType::Graveyard
+            && has_graveyard_trigger(&self.state.objects[object.slot()].abilities)
+        {
+            self.graveyard_triggers_absent.set(false);
+        }
         let arrival = self
             .state
             .zones
             .move_object(&self.state.objects, object, holder, to_zone);
         Transition::minted(appearance, arrival)
     }
+}
+
+/// Whether any of `abilities` functions from its owner's graveyard (CR 113.6k).
+pub(super) fn has_graveyard_trigger(abilities: &[crate::state::ability::Ability]) -> bool {
+    abilities.iter().any(|ability| {
+        let crate::state::ability::Ability::Triggered { condition, .. } = ability;
+        matches!(
+            condition,
+            crate::state::ability::TriggerCondition::InGraveyard { .. }
+        )
+    })
 }
 
 /// Formats as the state alone: the revisions are bookkeeping, not game state.
@@ -1477,6 +1514,7 @@ impl Deref for TrackedState {
 impl DerefMut for TrackedState {
     fn deref_mut(&mut self) -> &mut GameState {
         self.transients_checked = false;
+        self.graveyard_triggers_absent.set(false);
         self.revisions.characteristics += 1;
         self.revisions.mana_pools += 1;
         self.revisions.tapped += 1;
