@@ -702,7 +702,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 81] = [
+pub const MODIFICATION_NAMES: [&str; 88] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -784,6 +784,13 @@ pub const MODIFICATION_NAMES: [&str; 81] = [
     "CantLoseAndOpponentsCantWin",
     "NextSpellCost",
     "EachCreatureAttacksAndAvoidsController",
+    "SetChosenColor",
+    "FirstCoinFlipWins",
+    "ReuseExhaustOnceEachTurn",
+    "ExtraPowerUpActivation",
+    "SeesOpponentsHands",
+    "PayLifeForMana",
+    "SpendAnyManaToCast",
 ];
 
 impl ContinuousEffectData {
@@ -869,11 +876,13 @@ impl ContinuousEffectData {
             }
             Modification::LoyaltyAtInstantSpeed(_)
             | Modification::CantCast(_)
+            | Modification::SpendAnyManaToCast(_)
             | Modification::SetName(_)
             | Modification::AddTypes(_)
             | Modification::SetTypes { .. }
             | Modification::SetColors(_)
             | Modification::AddColors(_)
+            | Modification::SetChosenColor
             | Modification::GrantActivated(_)
             | Modification::GrantTriggered(_)
             | Modification::GrantStatic(_) => {
@@ -902,7 +911,7 @@ impl ContinuousEffectData {
                     data.amount = Some(i32::from(*count));
                 }
             }
-            Modification::KeepUnspentMana(color) => {
+            Modification::KeepUnspentMana(color) | Modification::PayLifeForMana(color) => {
                 data.color = Some(format!("{color:?}"));
             }
             Modification::ModeChosen { mode } => {
@@ -966,6 +975,10 @@ impl ContinuousEffectData {
             | Modification::CantGainLife
             | Modification::CastOnlyFromHand
             | Modification::CantCastOrActivateNonmana
+            | Modification::FirstCoinFlipWins
+            | Modification::ReuseExhaustOnceEachTurn
+            | Modification::ExtraPowerUpActivation
+            | Modification::SeesOpponentsHands
             | Modification::CantLoseAndOpponentsCantWin
             | Modification::CantActivatePowerUp
             | Modification::Hexproof
@@ -1860,7 +1873,7 @@ impl Observation {
             } else {
                 counts
                     .range(abilities)
-                    .map(|(key, count)| (key.index, *count))
+                    .map(|(key, count)| (key.index, count))
                     .collect()
             }
         };
@@ -2218,7 +2231,6 @@ impl Observation {
                 StackObject::Spell(_) => None,
             }
             .and_then(|key| game.state.turn.ability_resolutions_this_turn.get(&key))
-            .copied()
             .unwrap_or(0),
             description: viewer
                 .and_then(|viewer| match stack_object {
@@ -2684,7 +2696,7 @@ impl Observation {
             (Action::ChooseMode { mode, .. }, Some(Decision::NameCard { names, scope, .. })) => {
                 match names.option(*scope, *mode) {
                     Some(NameOption::Group(group)) => {
-                        (None, None, Some(names.bounds(group)), group.artifact_only)
+                        (None, None, Some(names.bounds(group)), group.artifact_only())
                     }
                     Some(NameOption::Name(row)) => (
                         Some(row),
@@ -3642,6 +3654,15 @@ pub(crate) fn visit_visible_cards(
                 add_object(object, ZoneType::Library);
             }
         }
+        for object in game.inspected_library_movers(agent_player) {
+            if game
+                .state
+                .zones
+                .contains(object, ZoneType::Library, perspective)
+            {
+                add_object(object, ZoneType::Library);
+            }
+        }
         if !game.shares_information(agent_player, perspective) {
             continue;
         }
@@ -4025,9 +4046,9 @@ mod tests {
     #[test]
     fn keyword_data_rejects_unknown_and_missing_evergreen_names() {
         let mut value = serde_json::to_value(KeywordData::default()).unwrap();
-        value["wither"] = json!(true);
+        value["not_a_keyword"] = json!(true);
         assert!(serde_json::from_value::<KeywordData>(value.clone()).is_err());
-        value.as_object_mut().unwrap().remove("wither");
+        value.as_object_mut().unwrap().remove("not_a_keyword");
         value.as_object_mut().unwrap().remove("hexproof");
         assert!(serde_json::from_value::<KeywordData>(value).is_err());
     }

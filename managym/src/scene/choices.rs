@@ -34,7 +34,7 @@ use crate::{
     },
     state::{
         ability::{Effect, LibraryEnd, ObjectSelector, PaymentCost, TriggerRule},
-        card::{ActivatedAbilityDefinition, AdditionalCost, CastOption, SpellProfile},
+        card::{ActivatedAbilityDefinition, AdditionalCost, SpellProfile},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost},
         payment::{How, Toward},
@@ -591,7 +591,7 @@ impl<'game> Projection<'game> {
             component @ (CostComponent::AnyOf(_)
             | CostComponent::Exile { .. }
             | CostComponent::RemoveCounters { .. }
-            | CostComponent::Behold(_)
+            | CostComponent::Behold { .. }
             | CostComponent::Blight(_)
             | CostComponent::Sacrifice(..)
             | CostComponent::ReturnToHand(..)),
@@ -1853,13 +1853,11 @@ impl<'game> Projection<'game> {
                 let card = &game.state[*object];
                 self.announce(*object)?;
                 self.ask_term = Some(AskTerm::AdditionalCosts);
-                game.describe_cast_option(*object, *cast, *web_slinging_index, |option| {
+                game.describe_cast_cost(*object, *cast, *web_slinging_index, |option| {
                     let option = option
                         .ok_or_else(|| SceneReadError::projection("missing optional cost"))?;
                     self.ask_text = match option {
-                        CastOption::WebSlinging(cost) => {
-                            program(&[AdditionalCost::WebSlinging(cost.clone())])?
-                        }
+                        AdditionalCost::WebSlinging(_) => program(&[option])?,
                         _ if cast.spell(card).web_slinging().is_some() => {
                             let costs: Vec<_> = cast
                                 .spell(card)
@@ -1878,8 +1876,8 @@ impl<'game> Projection<'game> {
                             _ => return Err(unsupported(action)),
                         };
                         let (choice, next) =
-                            cast.answer_cast_option(option, pay, *web_slinging_index);
-                        let cost = if matches!(option, CastOption::WebSlinging(_)) {
+                            cast.answer_cast_cost(option, pay, *web_slinging_index);
+                        let cost = if matches!(option, AdditionalCost::WebSlinging(_)) {
                             game.cast_price_after_choices(*player, *object, choice, next)
                         } else {
                             game.effective_spell_cost(*player, *object, choice, None)
@@ -1965,17 +1963,28 @@ impl<'game> Projection<'game> {
                         self.payment_subject(*player, payment)?;
                         return self.select_cards(actions, Program::new(), None);
                     }
-                    CostComponent::Behold(predicate) => {
+                    CostComponent::Behold {
+                        predicate,
+                        remaining,
+                        exile,
+                    } => {
                         self.ask_term = Some(AskTerm::Behold);
                         self.ask_text = program(predicate)?;
+                        // Distinct picks still owed (CR 701.4a), when several.
+                        if *remaining > 1 {
+                            self.ask_text.extend(program(&u64::from(*remaining))?);
+                        }
                         self.ask_text.extend(pips(payment.mana().0)?);
                         self.payment_subject(*player, payment)?;
                         return self.offers(actions, |view, action| {
                             let Action::SelectCard { object, .. } = action else {
                                 return Err(unsupported(action));
                             };
-                            let role = if game.state.zones.zone_of(*object) == Some(ZoneType::Hand)
-                            {
+                            // An exiled pick is linked to the permanent, not
+                            // revealed (CR 607.2a).
+                            let role = if *exile {
+                                Some(AskTerm::ExileLinked.word())
+                            } else if game.state.zones.zone_of(*object) == Some(ZoneType::Hand) {
                                 Some(TextTerm::Revealed.word())
                             } else {
                                 None

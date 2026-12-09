@@ -72,6 +72,44 @@ fn mana_reduction(
     }
 }
 
+/// A static activation price change: increases apply before reductions
+/// (CR 601.2f).
+enum ActivationPrice {
+    Increase(ManaCost),
+    Reduce(ManaCost, u8),
+}
+
+fn activation_price(
+    change: &CostChange,
+    value: impl FnOnce(&EffectValue) -> i32,
+) -> Option<ActivationPrice> {
+    match change {
+        CostChange::Increase(amount) => Some(ActivationPrice::Increase(mana_amount(amount, value))),
+        _ => {
+            mana_reduction(change, value).map(|(cost, floor)| ActivationPrice::Reduce(cost, floor))
+        }
+    }
+}
+
+fn apply_activation_prices(
+    cost: ManaCost,
+    prices: impl IntoIterator<Item = ActivationPrice>,
+) -> ManaCost {
+    let (increases, reductions): (Vec<_>, Vec<_>) = prices
+        .into_iter()
+        .partition(|price| matches!(price, ActivationPrice::Increase(_)));
+    let cost = increases.into_iter().fold(cost, |cost, price| match price {
+        ActivationPrice::Increase(amount) => cost.plus(&amount),
+        ActivationPrice::Reduce(..) => cost,
+    });
+    reductions
+        .into_iter()
+        .fold(cost, |cost, price| match price {
+            ActivationPrice::Reduce(amount, floor) => apply_mana_reduction(cost, (amount, floor)),
+            ActivationPrice::Increase(_) => cost,
+        })
+}
+
 /// Each floor limits only the reduction that supplied it.
 fn apply_mana_reduction(cost: ManaCost, (reduction, minimum_mana): (ManaCost, u8)) -> ManaCost {
     if minimum_mana == 0 {
@@ -431,11 +469,15 @@ impl Game {
             .cast_play_permission(object, cast)
             .and_then(|permission| permission.terms().spending)
             .or(cast.spending);
-        let spending = if board.static_kinds.spell_spending
-            && self.has_functioning_static(Some(player), |source, ability| {
-                matches!(ability, StaticAbility::SpendAnyManaToCast(predicate)
-                if cast.matches_spell(self, object, predicate, Asker::Source(source.object)))
-            }) {
+        let spends_any_type = board.player_modifications[player.0].iter().any(|rule| {
+            matches!(&rule.modification, Modification::SpendAnyManaToCast(predicate)
+                if rule.applies(self)
+                    && cast.matches_spell(self, object, predicate, Asker::Source(rule.source)))
+        }) || self.player_effects(player).any(|effect| {
+            matches!(&effect.modification, Modification::SpendAnyManaToCast(predicate)
+                if cast.matches_spell(self, object, predicate, Asker::if_present(effect.source_object)))
+        });
+        let spending = if spends_any_type {
             Some(ManaSpending::AnyType)
         } else {
             route_spending
@@ -443,7 +485,7 @@ impl Game {
         let Some(spending) = spending else {
             return cost;
         };
-        let colors = board.play_rules[player.0].pay_life_for_mana;
+        let colors = self.life_payment_colors_on(&board, player);
         if colors == 0 {
             return cost.spent_as(spending);
         }
@@ -500,8 +542,24 @@ impl Game {
         ability: &ActivatedAbilityDefinition,
         cost: ManaCost,
     ) -> ManaCost {
-        self.own_activation_reductions(player, object, ability)
-            .fold(cost, apply_mana_reduction)
+        let board = self.layer_board();
+        let increases = board.play_rules[player.0]
+            .activation_cost_modifiers
+            .iter()
+            .filter(|source| {
+                source.modifier.target.is_none()
+                    && matches!(source.modifier.change, CostChange::Increase(_))
+                    && self.activation_modifier_matches(source, object, ability)
+            })
+            .filter_map(|source| {
+                activation_price(&source.modifier.change, |value| {
+                    self.bound_value(value, source.controller, Some(source.object), None)
+                })
+            });
+        let own = self
+            .own_activation_reductions(player, object, ability)
+            .map(|(cost, floor)| ActivationPrice::Reduce(cost, floor));
+        apply_activation_prices(cost, increases.chain(own))
     }
 
     pub(super) fn price_activation_cost(
@@ -519,9 +577,7 @@ impl Game {
             .iter()
             .filter_map(|source| {
                 let modifier = &source.modifier;
-                if modifier.target.is_some()
-                    || !matches!(modifier.change, CostChange::Reduce { .. })
-                {
+                if modifier.target.is_some() {
                     return None;
                 }
                 let subject = match &modifier.subject {
@@ -551,7 +607,7 @@ impl Game {
                 {
                     return None;
                 }
-                mana_reduction(&modifier.change, |value| {
+                activation_price(&modifier.change, |value| {
                     self.bound_value(value, source.controller, Some(source.object), None)
                 })
             });
@@ -559,12 +615,11 @@ impl Game {
             && permanent.entered_this_turn(self.state.turn.turn_number))
         .then(|| self.copiable_printed(object).mana_cost.as_ref())
         .flatten()
-        .map(|cost| (cost.clone(), 0));
-        power_up
-            .into_iter()
-            .chain(self.own_activation_reductions(player, object, ability))
-            .chain(battlefield)
-            .fold(cost, apply_mana_reduction)
+        .map(|cost| ActivationPrice::Reduce(cost.clone(), 0));
+        let own = self
+            .own_activation_reductions(player, object, ability)
+            .map(|(cost, floor)| ActivationPrice::Reduce(cost, floor));
+        apply_activation_prices(cost, power_up.into_iter().chain(own).chain(battlefield))
     }
 
     pub(crate) fn activation_priced_by_targets(

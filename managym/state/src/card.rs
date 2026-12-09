@@ -1,5 +1,6 @@
 use crate::ability::{Modes, ObjectClause};
 use crate::cost_modification::{ActivatedKind, CostModification};
+use crate::payment::Toward;
 use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
 
 use super::{
@@ -21,7 +22,9 @@ use super::{
 /// The numeric value deliberately matches the legacy `registry_key` exposed
 /// through observations so the Python and fixed-action ABIs do not change.
 #[repr(transparent)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+)]
 pub struct CardDefId(pub u32);
 
 impl CardDefId {
@@ -34,7 +37,17 @@ impl CardDefId {
 }
 
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 pub enum CardType {
     Creature,
@@ -73,7 +86,7 @@ impl CardType {
     ];
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct CardTypes {
     pub types: BTreeSet<CardType>,
 }
@@ -162,7 +175,7 @@ impl CardTypes {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct ManaAbility {
     pub mana: Mana,
 }
@@ -173,17 +186,21 @@ pub struct ManaAbility {
 /// produces mana (CR 106.12, 106.12a) and resolves immediately after that
 /// ability, off the stack (CR 605.4a). The tapping player receives the mana,
 /// whoever controls this ability.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct TriggeredManaAbility {
     /// Who taps, relative to this ability's controller: `You` for
     /// "whenever you tap", `AnyPlayer` for "whenever a player taps".
     pub who: crate::ability::Actor,
+    /// Only the permanent this Aura enchants taps it ("whenever enchanted
+    /// land is tapped for mana"); `predicate` still filters it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub enchanted: bool,
     pub predicate: CardPredicate,
     pub output: TriggeredManaOutput,
 }
 
 /// What a triggered mana ability adds.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum TriggeredManaOutput {
     /// "add an additional {G}" (Badgermole Cub).
     Fixed(Mana),
@@ -196,6 +213,10 @@ pub enum TriggeredManaOutput {
     /// triggering ability actually produced (CR 106.12a). The tapping player
     /// chooses when it produced more than one type.
     OneProducedType,
+    /// "add an additional one mana of the chosen color" (Shimmerwilds
+    /// Growth). The engine resolves it to `Fixed` from the source's entry
+    /// choice when the trigger is read; unresolved it adds nothing.
+    ChosenColor,
 }
 
 impl TriggeredManaOutput {
@@ -206,6 +227,7 @@ impl TriggeredManaOutput {
             return Vec::new();
         }
         match self {
+            Self::ChosenColor => Vec::new(),
             Self::Fixed(mana) => vec![mana.clone()],
             Self::FixedIfProduced {
                 produced: wanted,
@@ -279,6 +301,9 @@ macro_rules! for_each_keyword {
             /// CR 702.179a — If a player controls a permanent with start your
             /// engines! and has no speed, their speed becomes 1.
             StartYourEngines => start_your_engines,
+            /// CR 702.80a — Damage this deals to a creature is dealt as
+            /// `-1/-1` counters instead of being marked.
+            Wither => wither,
         }
     };
 }
@@ -287,7 +312,7 @@ macro_rules! keyword_enum {
     ($( $(#[$meta:meta])* $variant:ident => $name:ident ),+ $(,)?) => {
         /// A parameterless keyword ability (CR 702), held in a [`Keywords`] set.
         /// Parameterized keywords (ward, firebending) have their own rules types.
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize, crate::walk::Walk)]
         #[serde(rename_all = "snake_case")]
         pub enum Keyword {
             $( $(#[$meta])* $variant, )+
@@ -428,7 +453,7 @@ impl<'de> serde::Deserialize<'de> for Keywords {
 }
 
 /// Which battlefield permanents a static ability applies to.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum StaticScope {
     /// Matching permanents in the current layer context.
     Matching {
@@ -510,7 +535,7 @@ impl StaticScope {
 /// on it, it's an artifact creature"). It grants no abilities. Scopes read
 /// the current layer context, and the condition is asked of the source
 /// permanent. Dependency ordering accounts for changes to those reads.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct StaticTypeGrant {
     pub scope: StaticScope,
     pub types: Vec<CardType>,
@@ -530,7 +555,7 @@ pub struct StaticTypeGrant {
 /// replaces the creature's creature types and names, keeps its card types,
 /// supertypes and other subtypes, and leaves the source's own grants
 /// (`attached_grants`) as its only activated abilities.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct SetCharacteristics {
     /// The name it sets: a rules value, unlike a definition's own `name`, so
     /// it reaches the learning tokens.
@@ -544,7 +569,7 @@ pub struct SetCharacteristics {
 /// [as long as condition]". Applies only while the source is on the
 /// battlefield. Scopes read the current layer context; dependency ordering
 /// accounts for another effect changing their matches.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct StaticKeywordGrant {
     pub scope: StaticScope,
     pub condition: Option<Condition>,
@@ -554,7 +579,7 @@ pub struct StaticKeywordGrant {
 /// [`StaticAbility::SetsLandType`]: matching lands become `subtype` while
 /// the condition holds for the source (Zhao, the Moon Slayer: "as long as
 /// Zhao has a conqueror counter on it").
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct StaticLandType {
     pub predicate: CardPredicate,
     pub subtype: String,
@@ -564,7 +589,7 @@ pub struct StaticLandType {
 
 /// A static triggered-ability grant (CR 613.1f layer 6): "[scope] have
 /// [ability]". Each covered permanent is the source of its own occurrences.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct StaticTriggeredGrant {
     pub scope: StaticScope,
     pub ability: Box<Ability>,
@@ -573,7 +598,7 @@ pub struct StaticTriggeredGrant {
 /// A static rule-changing restriction: "[scope] can't attack or block",
 /// "[scope] doesn't untap during its controller's untap step". Applies only
 /// while the source is on the battlefield.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct StaticRestriction {
     pub scope: StaticScope,
     pub kind: Restriction,
@@ -592,6 +617,7 @@ pub struct StaticRestriction {
     strum::EnumDiscriminants,
     strum::IntoStaticStr,
     strum::VariantNames,
+    crate::walk::Walk,
 )]
 #[strum(const_into_str)]
 #[strum_discriminants(vis(pub(self)))]
@@ -673,7 +699,7 @@ impl Restriction {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum DamageTransform {
     Double,
     Add(Box<EffectValue>),
@@ -779,7 +805,7 @@ impl ReplacementEffect {
 }
 
 /// Which object a graveyard replacement applies to (CR 400.6).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum GraveyardMover {
     This,
     ThisPermanent,
@@ -827,7 +853,7 @@ impl GraveyardMover {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum Redirect {
     Exile,
     OwnerLibrary {
@@ -840,7 +866,7 @@ pub enum Redirect {
 }
 
 /// Which prospective permanent an entry replacement affects (CR 614.12).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum EntryScope {
     This,
     /// A battlefield source modifies another permanent's entry.
@@ -879,7 +905,7 @@ impl EntryScope {
 }
 
 /// Which permanent enters as whose copy (CR 614.12, 707.5).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum EntryCopyScope {
     /// This permanent may copy a matching model chosen by its controller.
     This(ObjectClause),
@@ -905,7 +931,7 @@ impl EntryCopyScope {
 }
 
 /// A damage source filter, relative to the replacement's source permanent.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum DamageSource {
     Matching {
         #[serde(skip_serializing_if = "Whose::is_any")]
@@ -946,7 +972,7 @@ impl DamageSource {
 }
 
 /// A damage recipient, relative to the replacement's source.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum DamageRecipient {
     This,
     Matching {
@@ -1015,11 +1041,13 @@ impl DamageRecipient {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum EntryChoiceKind {
     Color,
     CreatureType,
     CardName,
+    /// "Choose a nonland card name" (CR 201.4).
+    NonlandCardName,
     /// "Choose a card type other than creature" (CR 205.2a).
     NoncreatureCardType,
     /// "Choose a basic land type" (CR 305.6).
@@ -1042,7 +1070,7 @@ pub enum EntryChoiceKind {
 }
 
 /// What a permanent's controller does as it transforms.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum TransformAction {
     /// "You get an emblem" (CR 114.4).
     CreateEmblem {
@@ -1054,7 +1082,7 @@ pub enum TransformAction {
     ChooseOpponent,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum EntryUnless {
     Condition(Condition),
     Pay(PaymentCost),
@@ -1065,7 +1093,9 @@ pub enum EntryUnless {
 ///
 /// The event pipeline rechecks applicability after each replacement and retains
 /// each exact source/definition identity so it applies once per event.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, strum::IntoStaticStr)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, serde::Serialize, strum::IntoStaticStr, crate::walk::Walk,
+)]
 #[strum(const_into_str)]
 #[cfg_attr(test, derive(strum::VariantNames))]
 pub enum ReplacementEffect {
@@ -1073,7 +1103,6 @@ pub enum ReplacementEffect {
         kind: EntryChoiceKind,
         look_at_opponent_hand: bool,
     },
-    AdventureExile,
     /// "If a [predicate] matching [whose] would die, exile it instead"
     /// (CR 614.6): applies while this permanent is on the battlefield.
     /// `then` is "When you do, [effects]": a reflexive trigger of this
@@ -1548,6 +1577,53 @@ impl ActivatedAbilityDefinition {
         self.mana_cost.x > 0
             || self.loyalty_cost() == Some(LoyaltyCost::MinusX)
             || self.remove_counters_x().is_some()
+            || self.has_object_count_x()
+    }
+
+    /// Whether a cost's object count is the announced X (`SacrificeX`,
+    /// `ExileFromGraveyardX`).
+    pub fn has_object_count_x(&self) -> bool {
+        self.costs.iter().any(|cost| {
+            matches!(
+                cost,
+                PaymentCost::SacrificeX(_) | PaymentCost::ExileFromGraveyardX { .. }
+            )
+        })
+    }
+
+    /// The graveyard cards an announced X may exile, if the ability exiles X.
+    pub fn exile_from_graveyard_x(&self) -> Option<&CardPredicate> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::ExileFromGraveyardX { predicate } => Some(predicate),
+            _ => None,
+        })
+    }
+
+    /// This ability once X is announced: each X-counted cost is the fixed
+    /// cost of X objects (CR 107.1c). `None` when no cost counts X.
+    pub fn with_announced_x(&self, x: i32) -> Option<Self> {
+        if !self.has_object_count_x() {
+            return None;
+        }
+        let count = u8::try_from(x).unwrap_or(u8::MAX);
+        let mut announced = self.clone();
+        for cost in &mut announced.costs {
+            match cost {
+                PaymentCost::SacrificeX(sacrifice) => {
+                    let mut sacrifice = sacrifice.clone();
+                    sacrifice.count = usize::from(count);
+                    *cost = PaymentCost::Sacrifice(sacrifice);
+                }
+                PaymentCost::ExileFromGraveyardX { predicate } => {
+                    *cost = PaymentCost::ExileFromGraveyard {
+                        predicate: predicate.clone(),
+                        count,
+                    };
+                }
+                _ => {}
+            }
+        }
+        Some(announced)
     }
 
     /// The kind of counter the source removes in the announced number X.
@@ -1596,9 +1672,10 @@ impl ActivatedAbilityDefinition {
     /// Output and later instructions of a mana activation supported by the
     /// payment engine. Each activation consumes a resource even if it adds
     /// no usable mana. A counter-only activation cannot replenish counters.
-    /// The payment engine does not pay graveyard-exile costs, or a chosen
-    /// tap together with a chosen sacrifice, so such an activation goes on
-    /// the stack.
+    /// The payment engine pays one unrestricted "exile N cards from your
+    /// graveyard" cost by count, but not other graveyard-exile costs or a
+    /// chosen tap together with a chosen sacrifice, so those activations go
+    /// on the stack.
     pub fn mana_parts(&self) -> Option<(&Effect, &[Effect])> {
         let (output, suffix) = self.effects.split_first()?;
         if self.zone != ActivationZone::Battlefield
@@ -1606,7 +1683,7 @@ impl ActivatedAbilityDefinition {
             || self.waterbend
             || self.loyalty_cost().is_some()
             || self.tap_cost().is_some() && self.sacrifice().is_some()
-            || self.has_graveyard_exile_cost()
+            || self.has_graveyard_exile_cost() && self.mana_graveyard_exile().is_none()
             || self.pays_with(&ObjectSelector::This, How::Returned)
             || self.discards_source()
             || self.discards_card()
@@ -1631,6 +1708,25 @@ impl ActivatedAbilityDefinition {
         self.costs
             .iter()
             .any(|cost| matches!(cost, PaymentCost::ExileFromGraveyard { count, .. } if *count > 0))
+    }
+
+    /// The count of cards a mana ability exiles from its controller's
+    /// graveyard: its only graveyard cost, with any card eligible.
+    pub fn mana_graveyard_exile(&self) -> Option<u8> {
+        let mut exiles = self.costs.iter().filter_map(|cost| match cost {
+            PaymentCost::ExileFromGraveyard { predicate, count } if *count > 0 => {
+                Some((predicate, *count))
+            }
+            _ => None,
+        });
+        let (predicate, count) = exiles.next()?;
+        (exiles.next().is_none()
+            && !self
+                .costs
+                .iter()
+                .any(|cost| matches!(cost, PaymentCost::ExileFromGraveyardSymbols { .. }))
+            && *predicate == CardPredicate::default())
+        .then_some(count)
     }
 
     /// Whether this activation produces mana without using the stack.
@@ -1690,6 +1786,7 @@ impl ActivatedAbilityDefinition {
     pub fn mana_tap_needs_decision(&self) -> bool {
         self.mana_cost.mana_value != 0
             || self.mana_cost.x != 0
+            || self.has_graveyard_exile_cost()
             || self.is_use_limited()
             || self.mana_activation_has_side_effects()
     }
@@ -1769,6 +1866,7 @@ impl ActivatedAbilityDefinition {
                 | PaymentCost::RemoveCountersX { .. }
                 | PaymentCost::RemoveCounters {
                     from: ObjectSelector::This,
+                    kind: Some(_),
                     ..
                 }
         )
@@ -1910,7 +2008,7 @@ fn is_battlefield(zone: &ActivationZone) -> bool {
 /// Where an activated ability can be activated from (CR 113.6, 602.1).
 /// Abilities of cards outside the battlefield function only from the zone
 /// their text names, or where their cost (discarding this card) requires.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum ActivationZone {
     #[default]
     Battlefield,
@@ -1930,7 +2028,7 @@ impl ActivationZone {
 
 /// "Sacrifice `count` [predicate]" (CR 701.21a), paid with distinct
 /// permanents.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct SacrificeCost {
     #[serde(skip_serializing_if = "sacrifices_one")]
     pub count: usize,
@@ -1946,7 +2044,7 @@ fn sacrifices_one(count: &usize) -> bool {
 }
 
 /// A Layer-6 acquisition (CR 607.5) and its source if granted by an attachment.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct AbilityGrant {
     pub key: crate::ability::GrantKey,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1955,7 +2053,7 @@ pub struct AbilityGrant {
 
 /// The exact object whose `attached_grants().nth(index)` an ability granted to
 /// another permanent came from; the stack keeps it after the grantor leaves.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct AttachedGrant {
     #[serde(serialize_with = "crate::game_object::exact")]
     pub grantor: ObjectId,
@@ -1963,7 +2061,7 @@ pub struct AttachedGrant {
 }
 
 /// A chosen set of distinct untapped permanents, not a source {T} symbol.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
 pub struct TapCost {
     pub predicate: CardPredicate,
     pub count: usize,
@@ -1989,7 +2087,7 @@ impl serde::Serialize for TapCost {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum LoyaltyCost {
     Fixed(i16),
     MinusX,
@@ -2015,7 +2113,7 @@ impl std::fmt::Display for LoyaltyCost {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct ActivatedAbilityDefinition {
     /// Activation costs paid together with the mana cost below (CR 602.2b),
     /// {T} and loyalty symbols included. Each kind appears at most once;
@@ -2067,7 +2165,7 @@ pub struct ActivatedAbilityDefinition {
 /// 602.5d): when it may be activated and how often each object may use it.
 /// Legality is checked as the ability is offered and activated, never again
 /// on resolution.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct ActivationRestrictions {
     /// "Activate only as a sorcery" (CR 602.5d).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -2130,7 +2228,7 @@ impl ActivationRestrictions {
 
 /// One static effect: once its first part applies, later layers retain its
 /// affected objects even if its generating ability disappears (CR 613.6).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct StaticContinuous {
     pub scope: StaticScope,
     pub condition: Option<Condition>,
@@ -2147,7 +2245,7 @@ pub enum QualityLeaf {
 }
 
 /// The quality named by protection or "hexproof from" (CR 702.11, 702.16).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum SourceQuality {
     Everything,
     Color(Color),
@@ -2245,7 +2343,7 @@ impl SourceQuality {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum CombatRule {
     AttacksDespiteDefender,
     AssignDamageWithToughnessWhenGreater,
@@ -2260,7 +2358,7 @@ pub enum CombatRule {
 
 /// Which triggered abilities trigger an additional time (CR 603.2d), with
 /// an optional condition such as "as long as you have an enduring story".
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
 pub struct AdditionalTriggers {
     pub scope: StaticScope,
     pub condition: Option<crate::ability::Condition>,
@@ -2272,7 +2370,7 @@ pub struct AdditionalTriggers {
 }
 
 /// The event whose causing of a trigger makes it trigger an additional time.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum AdditionalTriggerEvent {
     /// "If a creature dying causes a triggered ability ... to trigger".
     CreatureDies,
@@ -2325,7 +2423,7 @@ impl serde::Serialize for AdditionalTriggers {
 }
 
 /// Where a static ability finds the cards whose activated abilities it has.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum InheritedAbilitySource {
     /// The cards this object's linked abilities exiled (CR 607.2a).
     ExiledWithSource,
@@ -2334,15 +2432,9 @@ pub enum InheritedAbilitySource {
 }
 
 /// A static ability (CR 604), interpreted by the rules engine.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 #[cfg_attr(test, derive(strum::VariantNames))]
 pub enum StaticAbility {
-    /// "The first time you flip a coin each turn, you win the flip."
-    FirstCoinFlipWins,
-    /// During your turn, reuse an exhaust ability if you have begun none this turn.
-    ReuseExhaustOnceEachTurn,
-    /// You may activate each power-up ability of your permanents one more time (CR 702.193).
-    ExtraPowerUpActivation,
     /// Matching permanents you control may pay {T} costs of activated abilities
     /// as though they had haste (CR 302.6). They still can't attack, and gain
     /// no haste keyword.
@@ -2418,9 +2510,6 @@ pub enum StaticAbility {
     LookAtLibraryTop,
     /// Both players see the top card of this permanent's controller's library.
     RevealLibraryTop,
-    /// This permanent's controller sees their opponents' hands (CR 402.3).
-    OpponentsRevealHands,
-    SpendAnyManaToCast(CardPredicate),
     /// "Equipped creature has \"...\"": an activated ability the creature
     /// this is attached to has, listed after its own in printed order.
     AttachedHas(ActivatedAbilityDefinition),
@@ -2478,14 +2567,10 @@ pub enum StaticAbility {
         predicate: crate::predicate::CardPredicate,
         cost: AdditionalCost,
     },
-    /// Each pip of this color in a cost its controller pays may cost two life.
-    PayLifeForMana {
-        color: crate::mana::Color,
-    },
 }
 
 /// A state-based action a static ability can exempt permanents from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 #[repr(u8)]
 pub enum StateBasedAction {
     /// A planeswalker with 0 loyalty is put into its owner's graveyard
@@ -2693,7 +2778,7 @@ impl StaticAbility {
 }
 
 /// Which blocks a creature's blocking restriction forbids (CR 509.1b).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum BlockRestriction {
     /// "This creature can't block [predicate] creatures" with a nonempty attacker
     /// predicate (CR 509.1b). An unconditional "can't block" is
@@ -2721,7 +2806,7 @@ impl AdditionalCost {
 // Definitions are built once per content pack, so the sacrifice predicate's
 // size costs nothing; boxing it would only add noise to card authoring.
 #[allow(clippy::large_enum_variant)]
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum AdditionalCost {
     /// A mandatory additional cost ("As an additional cost to cast this
     /// spell, sacrifice a creature", "pay 5 life or pay {2}", "forage or
@@ -2733,15 +2818,12 @@ pub enum AdditionalCost {
     #[serde(serialize_with = "serialize_kicker")]
     Kicker(PaymentCost),
     /// "As an additional cost to cast this spell, you may [cost]" that is not
-    /// kicker (e.g. "you may blight 1"): chosen like kicker, which marks the
-    /// spell kicked.
+    /// kicker (e.g. "you may blight 1", "you may waterbend {4}", teamwork's
+    /// `PaymentCost::teamwork`): chosen like kicker, which marks the spell
+    /// kicked.
     Optional(PaymentCost),
     /// Optional additional cost to cast as though the spell had flash.
     FlashSurcharge(ManaCost),
-    /// "As an additional cost, you may waterbend [cost]": an optional cost
-    /// chosen like kicker whose generic mana may be paid by tapping artifacts
-    /// and creatures.
-    Waterbend(ManaCost),
     /// "[If it's not your turn,] you may exile a [predicate] card from your
     /// hand rather than pay this spell's mana cost" (CR 118.9): chosen like
     /// kicker, which marks the spell kicked; it then costs no mana, and its
@@ -2761,11 +2843,6 @@ pub enum AdditionalCost {
     /// Improvise (CR 702.126): each artifact its caster taps while casting
     /// it pays for {1}.
     Improvise,
-    /// Teamwork (CR 702.194): "As you cast this spell, you may tap any
-    /// number of untapped creatures you control with total power N or
-    /// more." Chosen like kicker, which marks the spell kicked ("if this
-    /// spell was cast using teamwork").
-    Teamwork(u8),
     /// Sneak (CR 702.190a): "You may cast this spell for [cost] if you also
     /// return an unblocked attacker you control to its owner's hand during
     /// the declare blockers step." Chosen like kicker, which marks the spell
@@ -2786,6 +2863,10 @@ pub enum AdditionalCost {
         cost: ManaCost,
         condition: Condition,
     },
+    /// Evoke (CR 702.74a): "You may cast this spell for its evoke cost."
+    /// Chosen like kicker; the spell is not marked kicked and its mana value
+    /// is unchanged. The sacrifice is `Ability::evoke()`.
+    Evoke(ManaCost),
     /// Web-slinging (CR 702.188a): "You may cast this spell by paying
     /// [cost] and returning a tapped creature you control to its owner's
     /// hand rather than paying its mana cost." Chosen like kicker; the spell
@@ -2804,7 +2885,7 @@ pub enum AdditionalCost {
 }
 
 /// The printed spell chosen at announcement and retained through resolution.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, crate::walk::Walk)]
 pub enum SpellProfile {
     #[default]
     Front,
@@ -2834,7 +2915,7 @@ impl serde::Serialize for SpellProfile {
 }
 
 /// The second spell printed on a physical card.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
 pub enum InsetSpell {
     Adventure(Arc<PrintedCharacteristics>),
     Omen(Arc<PrintedCharacteristics>),
@@ -2872,7 +2953,7 @@ impl InsetSpell {
 /// (key, Scryfall id) belongs to the [`CardDefinition`] or [`TokenDefinition`]
 /// that prints it, and token status to its [`ObjectDefinition`] and game
 /// objects, so a copy effect copies these values and nothing else.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, crate::walk::Walk)]
 pub struct PrintedCharacteristics {
     /// Printed starting loyalty (CR 306.5b), including zero.
     pub loyalty: Option<i32>,
@@ -2983,7 +3064,7 @@ pub struct CardSets {
 
 /// The definition a catalog row or snapshot holds. Its object kind is
 /// separate from its copiable characteristics.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
 pub struct ObjectDefinition {
     /// Display label for an unnamed catalog object.
     pub label: Option<&'static str>,
@@ -3221,7 +3302,7 @@ impl std::ops::Deref for ObjectDefinition {
 }
 
 /// What a promised gift gives the opponent (CR 702.174b).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
 pub enum GiftKind {
     /// "Gift a Treasure": the opponent creates a Treasure token.
     Treasure,
@@ -3243,51 +3324,140 @@ impl GiftKind {
     }
 }
 
-/// The cost a spell's caster may choose to pay as it is cast. One choice
-/// (`PendingChoice::CastCostChoice`) records the answer for every kind: an
-/// optional additional cost sets `CastChoices.kicked`, an alternative cost sets
-/// `CastChoices.alternative`. A reader names the taken cost from those fields,
-/// not from the stack's `kicked` bit, which merges both.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CastOption<'a> {
-    /// Kicker, an optional waterbend or "pay life or mana": more mana.
-    Kicker,
-    /// An optional additional cost that is not kicker ("you may blight 1").
-    OptionalAdditional,
-    /// Bargain (CR 702.166): sacrifice an artifact, enchantment or token.
-    Bargain,
-    FlashSurcharge(&'a ManaCost),
-    /// This mana rather than the mana cost, while a condition holds.
-    AlternativeMana(&'a ManaCost),
-    /// Exile a card from hand rather than pay the mana cost.
-    ExileFromHand,
-    /// This mana and a returned tapped creature rather than the mana cost
-    /// (CR 702.188a).
-    WebSlinging(&'a ManaCost),
-    /// Promise an opponent a gift (CR 702.174a).
-    Gift(GiftKind),
-    /// Tap creatures with total power N or more (CR 702.194a).
-    Teamwork(u8),
-    /// Sneak (CR 702.190a): this mana, returning an unblocked attacker.
-    Sneak(&'a ManaCost),
-}
-
-impl CastOption<'_> {
-    /// The word for a spell cast with this cost taken, as a participle
-    /// ("kicked") and as the cost itself ("kicker").
-    pub fn words(self) -> (&'static str, &'static str) {
+impl AdditionalCost {
+    /// Precedence among the yes-or-no tail choices one spell may offer
+    /// (CR 601.2b): lower asks first. One `PendingChoice::CastCostChoice`
+    /// records the answer for every kind: an optional additional cost sets
+    /// `CastChoices.kicked`, an alternative cost sets `CastChoices.alternative`.
+    /// `None` for web-slinging, which is settled before the tail across every
+    /// price the spell has, and for costs that are not a choice.
+    pub fn tail_choice_rank(&self) -> Option<u8> {
         match self {
-            Self::Kicker => ("kicked", "kicker"),
-            Self::OptionalAdditional => ("cast with its optional cost paid", "optional cost"),
-            Self::FlashSurcharge(_) => ("cast as though it had flash", "flash surcharge"),
+            Self::FlashSurcharge(_) => Some(0),
+            Self::ExileFromHandAlternative { .. } => Some(1),
+            Self::AlternativeMana { .. } => Some(2),
+            Self::Evoke(_) => Some(3),
+            Self::Sneak(_) => Some(4),
+            Self::Optional(PaymentCost::TapPower {
+                toward: Toward::Teamwork,
+                ..
+            }) => Some(5),
+            Self::Bargain => Some(6),
+            Self::Gift(_) => Some(7),
+            Self::Kicker(_) | Self::Optional(_) => Some(8),
+            Self::WebSlinging(_)
+            | Self::Pay(_)
+            | Self::Replicate(_)
+            | Self::Convoke
+            | Self::Improvise
+            | Self::Delve
+            | Self::Cleave(_) => None,
+        }
+    }
+
+    /// Whether answering this cost is a yes-or-no choice of the cast.
+    pub fn is_cast_choice(&self) -> bool {
+        matches!(self, Self::WebSlinging(_)) || self.tail_choice_rank().is_some()
+    }
+
+    /// Whether this is an alternative cost offered in the tail choice.
+    pub fn is_tail_alternative(&self) -> bool {
+        match self {
+            Self::ExileFromHandAlternative { .. }
+            | Self::AlternativeMana { .. }
+            | Self::Evoke(_)
+            | Self::Sneak(_) => true,
+            Self::FlashSurcharge(_)
+            | Self::WebSlinging(_)
+            | Self::Kicker(_)
+            | Self::Optional(_)
+            | Self::Bargain
+            | Self::Gift(_)
+            | Self::Pay(_)
+            | Self::Replicate(_)
+            | Self::Convoke
+            | Self::Improvise
+            | Self::Delve
+            | Self::Cleave(_) => false,
+        }
+    }
+
+    /// Whether some way of paying this cost spends mana.
+    pub fn may_spend_mana(&self) -> bool {
+        let spends = |cost: &ManaCost| cost.mana_value > 0 || cost.x > 0;
+        match self {
+            Self::Pay(cost) | Self::Kicker(cost) | Self::Optional(cost) => cost.may_spend_mana(),
+            Self::FlashSurcharge(cost)
+            | Self::WebSlinging(cost)
+            | Self::Evoke(cost)
+            | Self::Sneak(cost)
+            | Self::Cleave(cost)
+            | Self::Replicate(cost)
+            | Self::AlternativeMana { cost, .. } => spends(cost),
+            Self::ExileFromHandAlternative { .. }
+            | Self::Bargain
+            | Self::Gift(_)
+            | Self::Convoke
+            | Self::Improvise
+            | Self::Delve => false,
+        }
+    }
+
+    /// Whether taking this cost sets the stack's `kicked` bit
+    /// (`CastChoices::marks_kicked`).
+    pub fn marks_kicked(&self) -> bool {
+        match self {
+            Self::Kicker(_)
+            | Self::Optional(_)
+            | Self::Bargain
+            | Self::Gift(_)
+            | Self::Sneak(_)
+            | Self::AlternativeMana { .. }
+            | Self::ExileFromHandAlternative { .. } => true,
+            Self::WebSlinging(_)
+            | Self::FlashSurcharge(_)
+            | Self::Evoke(_)
+            | Self::Cleave(_)
+            | Self::Pay(_)
+            | Self::Replicate(_)
+            | Self::Convoke
+            | Self::Improvise
+            | Self::Delve => false,
+        }
+    }
+
+    /// The word for a spell cast with this cost taken, as a participle
+    /// ("kicked") and as the cost itself ("kicker"); `Some` exactly when the
+    /// cost [`marks_kicked`](Self::marks_kicked).
+    pub fn kicked_words(&self) -> Option<(&'static str, &'static str)> {
+        Some(match self {
+            Self::Kicker(_) => ("kicked", "kicker"),
+            Self::Optional(PaymentCost::TapPower {
+                toward: Toward::Teamwork,
+                ..
+            }) => ("cast using teamwork", "teamwork"),
+            Self::Optional(_) => ("cast with its optional cost paid", "optional cost"),
             Self::Bargain => ("bargained", "bargain"),
-            Self::Teamwork(_) => ("cast using teamwork", "teamwork"),
             Self::Sneak(_) => ("cast using sneak", "sneak"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),
-            Self::AlternativeMana(_) | Self::ExileFromHand | Self::WebSlinging(_) => {
+            Self::AlternativeMana { .. } | Self::ExileFromHandAlternative { .. } => {
                 ("cast for its alternative cost", "alternative cost")
             }
-        }
+            Self::WebSlinging(_)
+            | Self::FlashSurcharge(_)
+            | Self::Evoke(_)
+            | Self::Cleave(_)
+            | Self::Pay(_)
+            | Self::Replicate(_)
+            | Self::Convoke
+            | Self::Improvise
+            | Self::Delve => return None,
+        })
+    }
+
+    /// Whether this is kicker, rather than a plain optional additional cost.
+    pub fn is_kicker(&self) -> bool {
+        matches!(self, Self::Kicker(_))
     }
 }
 
@@ -3351,83 +3521,49 @@ impl PrintedCharacteristics {
         self.types.is_enchantment() && self.subtypes.iter().any(|subtype| subtype == "Saga")
     }
 
-    /// The optional additional cost a cast may choose to pay: kicker or an
-    /// optional waterbend, which both mark the spell kicked.
-    pub fn optional_cost(&self) -> Option<&ManaCost> {
+    /// The mana an optional cost adds, for readers that only see a price:
+    /// a mana kicker, or the generic mana of an optional waterbend.
+    pub fn optional_cost(&self) -> Option<Cow<'_, ManaCost>> {
         self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::Kicker(PaymentCost::Mana(kicker))
-            | AdditionalCost::Waterbend(kicker) => Some(kicker),
-            AdditionalCost::Kicker(_)
-            | AdditionalCost::Optional(_)
-            | AdditionalCost::FlashSurcharge(_)
-            | AdditionalCost::Replicate(_)
-            | AdditionalCost::Convoke
-            | AdditionalCost::Improvise
-            | AdditionalCost::Teamwork(_)
-            | AdditionalCost::Sneak(_)
-            | AdditionalCost::Delve
-            | AdditionalCost::Bargain
-            | AdditionalCost::Gift(_)
-            | AdditionalCost::AlternativeMana { .. }
-            | AdditionalCost::WebSlinging(_)
-            | AdditionalCost::Cleave(_)
-            | AdditionalCost::ExileFromHandAlternative { .. }
-            | AdditionalCost::Pay(_) => None,
-        })
-    }
-
-    /// An optional additional cost paid with something other than mana: a
-    /// kicker ("Kicker—Sacrifice an artifact or creature") or "you may blight 1".
-    pub fn optional_payment(&self) -> Option<&PaymentCost> {
-        self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::Kicker(cost) if !matches!(cost, PaymentCost::Mana(_)) => Some(cost),
-            AdditionalCost::Optional(cost) => Some(cost),
+            AdditionalCost::Kicker(PaymentCost::Mana(kicker)) => Some(Cow::Borrowed(kicker)),
+            AdditionalCost::Optional(PaymentCost::Waterbend { generic, x: 0 }) => {
+                Some(Cow::Owned(ManaCost::default().with_generic(*generic)))
+            }
             _ => None,
         })
     }
 
-    /// Whether the optional non-mana cost is kicker rather than a plain
-    /// optional additional cost.
-    pub fn optional_payment_is_kicker(&self) -> bool {
-        self.additional_costs.iter().any(
-            |cost| matches!(cost, AdditionalCost::Kicker(c) if !matches!(c, PaymentCost::Mana(_))),
-        ) || self.optional_cost().is_some()
+    /// A mana kicker as a price, for readers that weigh its colored pips.
+    pub fn kicker_mana(&self) -> Option<&ManaCost> {
+        self.additional_costs.iter().find_map(|cost| match cost {
+            AdditionalCost::Kicker(PaymentCost::Mana(kicker)) => Some(kicker),
+            _ => None,
+        })
     }
 
-    /// Whether a cast may choose to pay kicker or waterbend.
-    pub fn has_optional_cost(&self) -> bool {
-        self.optional_cost().is_some() || self.optional_payment().is_some()
+    /// The optional additional cost a kicked cast pays: kicker (mana or
+    /// otherwise), "you may blight 1", an optional waterbend, or teamwork.
+    pub fn optional_payment(&self) -> Option<&PaymentCost> {
+        self.additional_costs.iter().find_map(|cost| match cost {
+            AdditionalCost::Kicker(cost) | AdditionalCost::Optional(cost) => Some(cost),
+            _ => None,
+        })
     }
 
-    /// What this card's one yes-or-no cost choice asks as it is cast (CR
-    /// 601.2b); see [`CastOption`]. An alternative cost is asked before an
-    /// optional additional one.
-    pub fn cast_option(&self) -> Option<CastOption<'_>> {
-        if self.exile_alternative().is_some() {
-            Some(CastOption::ExileFromHand)
-        } else if let Some(cost) = self.web_slinging() {
-            Some(CastOption::WebSlinging(cost))
-        } else if let Some((cost, _)) = self.alternative_mana() {
-            Some(CastOption::AlternativeMana(cost))
-        } else if let Some(cost) = self.flash_surcharge() {
-            Some(CastOption::FlashSurcharge(cost))
-        } else if let Some(power) = self.teamwork() {
-            Some(CastOption::Teamwork(power))
-        } else if self.bargain() {
-            Some(CastOption::Bargain)
-        } else if let Some(gift) = self.gift() {
-            Some(CastOption::Gift(gift))
-        } else if let Some(cost) = self.sneak_cost() {
-            Some(CastOption::Sneak(cost))
-        } else {
-            self.has_optional_cost().then(|| {
-                if self.optional_payment_is_kicker() {
-                    CastOption::Kicker
-                } else {
-                    CastOption::OptionalAdditional
-                }
-            })
-        }
+    /// Whether the spell offers any yes-or-no cost choice.
+    pub fn has_cast_choice(&self) -> bool {
+        self.additional_costs
+            .iter()
+            .any(AdditionalCost::is_cast_choice)
+    }
+
+    /// The cost a catalog reader names when it sees `kicked`: the first
+    /// cost that sets the bit, by [`AdditionalCost::tail_choice_rank`].
+    pub fn kicked_cost(&self) -> Option<&AdditionalCost> {
+        self.additional_costs
+            .iter()
+            .filter(|cost| cost.marks_kicked())
+            .min_by_key(|cost| cost.tail_choice_rank())
     }
 
     pub fn flash_surcharge(&self) -> Option<&ManaCost> {
@@ -3453,17 +3589,17 @@ impl PrintedCharacteristics {
         })
     }
 
-    /// The total power teamwork asks (CR 702.194a).
-    pub fn teamwork(&self) -> Option<u8> {
-        self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::Teamwork(power) => Some(*power),
-            _ => None,
-        })
-    }
-
     /// Whether the spell has bargain.
     pub fn bargain(&self) -> bool {
         self.additional_costs.contains(&AdditionalCost::Bargain)
+    }
+
+    /// The printed evoke cost (CR 702.74a).
+    pub fn evoke_cost(&self) -> Option<&ManaCost> {
+        self.additional_costs.iter().find_map(|cost| match cost {
+            AdditionalCost::Evoke(cost) => Some(cost),
+            _ => None,
+        })
     }
 
     /// The mana that may be paid rather than the mana cost, and when.
@@ -3736,4 +3872,13 @@ mod keyword_tests {
 
 fn is_one_multiplier(multiplier: &i32) -> bool {
     *multiplier == 1
+}
+
+impl crate::walk::Walk for Keywords {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+        for keyword in self.iter() {
+            keyword.walk(v);
+        }
+    }
 }

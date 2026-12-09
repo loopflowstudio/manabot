@@ -24,7 +24,7 @@ use managym_state::{
     payment::{How, Toward},
     permanent::CounterKind,
     permission::{PlayDuration, PlayScope, PlayTerms, StaticPlay},
-    predicate::{CardPredicate, SourceRelation},
+    predicate::{CardPredicate, CounterPresence, SourceRelation},
     zone::ZoneType,
 };
 
@@ -1040,7 +1040,7 @@ fn wonder_man_hollywood_hero() -> CardDefinition {
             power: Some(4),
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::ExtraPowerUpActivation],
+            statics: vec![StaticAbility::controller_has(Modification::ExtraPowerUpActivation)],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 restrictions: power_up(),
                 mana_cost: ManaCost::parse("{5}{R}{R}"),
@@ -1639,7 +1639,9 @@ fn teamwork_spell(
         name: name.into(),
         mana_cost: Some(ManaCost::parse(cost)),
         types,
-        additional_costs: vec![AdditionalCost::Teamwork(teamwork)],
+        additional_costs: vec![AdditionalCost::Optional(PaymentCost::teamwork(i32::from(
+            teamwork,
+        )))],
         text_box: teamwork_text(teamwork, text).into(),
         ..Default::default()
     };
@@ -2052,6 +2054,7 @@ fn too_evil_to_stay_dead() -> CardDefinition {
 
 fn we_say_thee_nay() -> CardDefinition {
     let counter = |tax: &str| Effect::CounterUnlessPays {
+        what: ObjectSelector::Target(TargetSpec::spell()),
         x: None,
         cost: PaymentCost::Mana(ManaCost::parse(tax)),
         exile_if: None,
@@ -2066,7 +2069,6 @@ fn we_say_thee_nay() -> CardDefinition {
         "Counter target spell unless its controller pays {2}. Counter that spell unless its controller pays {4} instead if this spell was cast using teamwork.",
         |printed| {
             printed.subtypes = vec!["Arcane".into()];
-            printed.targeting = vec![TargetRequirement::one(TargetSpec::spell())];
             printed.spell_effects = vec![if_teamwork(vec![counter("{4}")], vec![counter("{2}")])];
         },
     )
@@ -6555,7 +6557,7 @@ fn whiplash_vengeful_engineer() -> CardDefinition {
 
 fn mister_hyde_monster_within() -> CardDefinition {
     let creature_with_counters = CardPredicate::creature().and_not(CardPredicate {
-        no_counters: true,
+        counters: CounterPresence::Absent,
         ..CardPredicate::default()
     });
     legendary_creature(

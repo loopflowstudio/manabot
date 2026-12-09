@@ -100,11 +100,11 @@ impl RolloutPool {
 
         for world_index in 0..worlds {
             let world_seed = mix_seed(seed, world_index as u64);
-            let mut world = game.clone();
+            let mut world = game.fork_observed();
             world.determinize_checked(hero, world_seed)?;
             for action in 0..num_actions {
                 for rollout in 0..rollouts {
-                    let mut sim = world.clone();
+                    let mut sim = world.fork_observed();
                     sim.reseed(mix_seed(
                         world_seed,
                         (action * rollouts + rollout + 1) as u64,
@@ -270,6 +270,7 @@ impl RolloutPool {
             }
             let remaining = self.max_steps.saturating_sub(slot.steps).max(1);
             let mut hit_cap = false;
+            slot.game.enter_unobserved_playout();
             let outcome = slot.game.random_playout(remaining, Some(&mut hit_cap))?;
             if hit_cap {
                 self.cap_hits += 1;

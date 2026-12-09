@@ -10,7 +10,17 @@ use super::zone::ZoneType;
 
 /// How the candidate relates to the source of the asking ability.
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 pub enum SourceRelation {
     Namesake,
@@ -128,7 +138,9 @@ impl SourceRelation {
 }
 
 /// Turn history belongs to the candidate's current graveyard appearance.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+)]
 pub enum GraveyardArrival {
     Other,
     Battlefield,
@@ -152,6 +164,49 @@ impl GraveyardArrival {
 /// A structural predicate over cards. Every populated field must match.
 /// Deserialization reads a definition's serialized predicate back, so
 /// observation vocabularies can enumerate what the encoders describe.
+/// Whether a permanent must hold no counters or at least one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, crate::walk::Walk)]
+pub enum CounterPresence {
+    #[default]
+    Unconstrained,
+    Absent,
+    Present,
+}
+
+impl CounterPresence {
+    pub fn is_unconstrained(&self) -> bool {
+        *self == Self::Unconstrained
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+enum CounterPresenceRepr {
+    Absent(bool),
+    Present(String),
+}
+
+impl serde::Serialize for CounterPresence {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Unconstrained => CounterPresenceRepr::Absent(false),
+            Self::Absent => CounterPresenceRepr::Absent(true),
+            Self::Present => CounterPresenceRepr::Present("present".into()),
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for CounterPresence {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(match CounterPresenceRepr::deserialize(deserializer)? {
+            CounterPresenceRepr::Absent(false) => Self::Unconstrained,
+            CounterPresenceRepr::Absent(true) => Self::Absent,
+            CounterPresenceRepr::Present(_) => Self::Present,
+        })
+    }
+}
+
 #[derive(
     Clone,
     Debug,
@@ -163,6 +218,7 @@ impl GraveyardArrival {
     Hash,
     serde::Serialize,
     serde::Deserialize,
+    crate::walk::Walk,
 )]
 #[serde(default)]
 pub struct CardPredicate {
@@ -174,10 +230,15 @@ pub struct CardPredicate {
     pub named: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keyword: Option<Keyword>,
-    /// "with no counters on it". Only battlefield permanents carry counters,
-    /// so card-only matching ignores it.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub no_counters: bool,
+    /// "with no counters on it" or "with counters on it" (CR 122.1). Only
+    /// battlefield permanents carry counters, so card-only matching ignores
+    /// `Absent` and refuses `Present`. Serialized under its original
+    /// `no_counters` key so existing programs keep their tokens.
+    #[serde(
+        rename = "no_counters",
+        skip_serializing_if = "CounterPresence::is_unconstrained"
+    )]
+    pub counters: CounterPresence,
     /// An attacking or blocking creature (CR 506.4); only battlefield
     /// permanents are in combat, so card-only matching ignores it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -344,7 +405,7 @@ impl CardPredicate {
                 source_relation: None,
                 named: None,
                 keyword: None,
-                no_counters: false,
+                counters: CounterPresence::Unconstrained,
                 in_combat: false,
                 attacking_alone: false,
                 token: false,
@@ -713,6 +774,7 @@ impl CardPredicate {
         let has_color = |color: Color| object.color_bits() & color.bit() != 0;
         self.matches(source, |p| {
             p.with_counter.is_none()
+                && p.counters != CounterPresence::Present
                 && !p.attacking
                 && !p.attacking_alone
                 && !p.attacked_this_turn

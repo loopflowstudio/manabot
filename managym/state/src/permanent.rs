@@ -7,7 +7,17 @@ use super::{
 
 /// Counter kinds the engine knows (CR 122). A new kind is one variant here.
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 #[serde(rename_all = "snake_case")]
 pub enum CounterKind {
@@ -322,7 +332,7 @@ impl serde::Serialize for Counters {
 /// Casting choices retained by the permanent a spell becomes (CR 400.7d).
 /// A spell copy keeps kicker and X but paid nothing. A cast for zero has
 /// an empty payment receipt.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
 pub struct SpellEntry {
     pub kicked: bool,
     pub x: u8,
@@ -330,6 +340,17 @@ pub struct SpellEntry {
     /// Where the spell was cast from, kept after it resolves (CR 400.7d).
     /// `None` for a spell copy.
     pub cast_from: Option<crate::zone::ZoneType>,
+    /// The keyword whose cost paid for the cast (CR 118.9). A spell copy was
+    /// never cast and keeps no payment, but still copies this choice
+    /// (CR 707.10, 702.74a).
+    pub cast_keyword: Option<crate::permission::PlayKeyword>,
+}
+
+impl SpellEntry {
+    /// Whether the spell was cast, or copied from a spell cast, with `keyword`.
+    pub fn was_cast_with(&self, keyword: crate::permission::PlayKeyword) -> bool {
+        self.cast_keyword == Some(keyword)
+    }
 }
 
 // Keep the field names and order used by recorded game digests.
@@ -359,11 +380,17 @@ fn serialize_spell_entry<S: serde::Serializer>(
     {
         map.serialize_entry("cast_from", &zone)?;
     }
+    // A cast spell's keyword is already inside `cast_spent`.
+    if entry.payment.is_none() {
+        if let Some(keyword) = entry.cast_keyword {
+            map.serialize_entry("copied_cast_keyword", &keyword)?;
+        }
+    }
     map.end()
 }
 
 /// The answer belonging to this battlefield incarnation (CR 614.12a).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, crate::walk::Walk)]
 pub enum EntryChoice {
     Color(crate::mana::Color),
     CreatureType(String),
@@ -387,7 +414,9 @@ pub enum EntryChoice {
 }
 
 /// Whether a number is odd or even (CR 107.1b).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, crate::walk::Walk,
+)]
 pub enum Parity {
     Odd,
     Even,
@@ -506,7 +535,7 @@ impl serde::Serialize for PermanentDamageHistory {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct Permanent {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chosen: Option<std::sync::Arc<EntryChoice>>,
@@ -759,4 +788,20 @@ pub struct ActivationLimits {
     pub extra_power_up: u8,
     /// Power-up abilities can't be activated at all.
     pub power_up_barred: bool,
+}
+
+impl crate::walk::Walk for PermanentDamageHistory {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+    }
+}
+
+impl crate::walk::Walk for Counters {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+        for (kind, count) in self.iter() {
+            kind.walk(v);
+            count.walk(v);
+        }
+    }
 }

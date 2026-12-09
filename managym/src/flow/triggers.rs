@@ -833,7 +833,7 @@ impl Game {
     ) -> Result<(), AgentError> {
         let placement = self
             .state
-            .trigger_placement
+            .trigger_placement_mut()
             .as_mut()
             .ok_or_else(|| AgentError("no trigger order pending".into()))?;
         if placement.placing.is_some() || placement.controller() != player {
@@ -881,7 +881,7 @@ impl Game {
             target_req_indices: trigger.targets.clauses,
             target_divisions: trigger.targets.divisions,
             context: trigger.context,
-            departed_spell: trigger.departed_spell,
+            departed: trigger.departed,
             player: trigger.player,
             kicked: trigger.kicked,
             x: trigger.x,
@@ -1021,6 +1021,7 @@ impl Game {
         &mut self,
         player: PlayerId,
         source_object: ObjectId,
+        stack_ability: Option<crate::state::game_object::PublicId>,
         exhaust: impl FnOnce(&Self) -> bool,
     ) {
         if self.trigger_index().watches(EventKind::AbilityActivated) {
@@ -1029,6 +1030,7 @@ impl Game {
                 player,
                 source_object,
                 exhaust,
+                stack_ability,
             });
         }
     }
@@ -1564,6 +1566,10 @@ impl Game {
                     if let Some(spell) = self.state.spell_entry(source_object) {
                         trigger.x = i32::from(spell.x);
                         trigger.spent = spell.payment.clone().unwrap_or_default();
+                        // CR 707.10: a copy was never cast but copies the cast choice.
+                        if let (None, Some(keyword)) = (&spell.payment, spell.cast_keyword) {
+                            trigger.spent.cast_with(keyword);
+                        }
                     }
                 }
                 GameEvent::Simultaneous { events }
@@ -1581,6 +1587,10 @@ impl Game {
                     if let Some(spell) = self.state.spell_entry(source_object) {
                         trigger.x = i32::from(spell.x);
                         trigger.spent = spell.payment.clone().unwrap_or_default();
+                        // CR 707.10: a copy was never cast but copies the cast choice.
+                        if let (None, Some(keyword)) = (&spell.payment, spell.cast_keyword) {
+                            trigger.spent.cast_with(keyword);
+                        }
                     }
                 }
                 _ => {}
@@ -2121,6 +2131,10 @@ impl Game {
             GameEvent::CrewsOrSaddles { target, .. } if reads_triggering => {
                 Some(Target::Permanent(*target))
             }
+            GameEvent::AbilityActivated {
+                stack_ability: Some(id),
+                ..
+            } if reads_triggering => Some(Target::StackAbility(*id)),
             GameEvent::ControlChanged { permanent, .. } if reads_triggering => {
                 Some(Target::Permanent(*permanent))
             }
@@ -2807,7 +2821,7 @@ impl Game {
         {
             return;
         }
-        self.state.turn_history_mut(active).speed_trigger_fired = true;
+        self.state.mark_speed_trigger_fired(active);
         let mut speed_trigger = InlineTrigger::new(
             TriggerEvent::Condition(TriggerCondition::LosesLife {
                 who: Actor::Opponent,
@@ -3085,18 +3099,17 @@ impl Game {
     pub(super) fn trigger_index(&self) -> Arc<TriggerIndex> {
         #[cfg(debug_assertions)]
         self.validate_derived();
-        let revisions = self.state.revisions();
         let cached = self
             .derived
             .borrow_mut()
-            .at(revisions)
+            .at(&self.state)
             .trigger_index
             .clone();
         if let Some(index) = cached {
             return index;
         }
         let index = Arc::new(self.build_trigger_index());
-        self.derived.borrow_mut().at(revisions).trigger_index = Some(index.clone());
+        self.derived.borrow_mut().at(&self.state).trigger_index = Some(index.clone());
         index
     }
 
@@ -4043,16 +4056,19 @@ impl Game {
                     who,
                     source,
                     exhaust_only,
+                    nonmana_only,
                 },
                 GameEvent::AbilityActivated {
                     player,
                     source_object: activated,
                     exhaust,
+                    stack_ability,
                 },
             ) => {
                 let asker = Asker::Source(source_object);
                 who.includes(source_controller, *player)
                     && (*exhaust || !exhaust_only)
+                    && (stack_ability.is_some() || !nonmana_only)
                     && match self.object_lki(*activated) {
                         Some(lki) => self.lki_matches_predicate(lki, source, asker),
                         None => {

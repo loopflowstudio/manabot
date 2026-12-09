@@ -1507,7 +1507,7 @@ fn vivi_ornitier_mana_ability_is_unavailable_on_the_opponents_turn() {
 fn end_steps(s: &Scenario) -> (u32, u32) {
     let turn = &s.game().state.turn;
     (
-        turn.history[turn.active_player.0].end_steps,
+        turn.history[turn.active_player.0].end_steps.into(),
         turn.additional_end_steps,
     )
 }
@@ -5859,6 +5859,7 @@ fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
                     who: Actor::You,
                     source: CardPredicate::subtype("Ogre"),
                     exhaust_only: false,
+                    nonmana_only: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(1.into())].into(),

@@ -319,6 +319,24 @@ body):
 pub fn fork(&self) -> Result<Env, AgentError> {
 ```
 
+Inside the engine, a branch is cheap because a clone shares what a branch
+cannot change. Player decks, sideboards and names, effect records, turn logs,
+the published decision and object-candidate bindings are reference-counted and
+copied only when a branch writes to them. Three named clones choose what else
+carries over:
+
+- `Game::clone` is exact: it keeps pending observation events, candidate
+  bindings, viewer history and the published decision.
+- `Game::fork_observed` starts a branch whose observations begin at the fork.
+  It drops events and candidate bindings from before it. Previews and
+  presentation cuts use it.
+- `Game::fork_unobserved` also stops recording viewer history. Rollouts, flat
+  Monte Carlo and the payment, mana-pricing and attack-completion probes use
+  it, so a hypothetical step writes no events, policy history or viewer state.
+
+`cargo run --release --features benchmark --example bench_footprint -- exact`
+in `managym/` reports allocation requests and bytes per field for one clone.
+
 Full clone is the only branching strategy. Undo journals and copy-on-write
 pages were tried, failed their preregistered thresholds and were kept out of
 production; their drivers have since been deleted
@@ -429,9 +447,10 @@ raises `managym.AgentError` while the opponent is part-way through casting,
 activating or foretelling (including paying a discard cost), after the
 opponent selects a card during a search for distinct names. Determinization
 also rejects an unseen opponent move once replacement evaluation reaches it
-if it leaves face-down exile, leaves a privately inspected library prefix, or
-moves the card face up. If 64 seeded attempts cannot satisfy retained hidden
-selection commitments, determinization leaves the state unchanged.
+if it leaves face-down exile, leaves a privately inspected library prefix (such
+as surveil or Manifest Dread), or moves the card face up. If 64 seeded attempts
+cannot satisfy retained hidden selection commitments, determinization leaves the
+state unchanged.
 Python determinization, flat Monte Carlo scoring and rollout-pool creation
 raise `managym.SamplingExhausted` (a subclass of `managym.AgentError`) in
 that case.
@@ -492,6 +511,22 @@ while staying hidden from your opponent; a card publicly placed at position
 also becomes a hand minimum. Replacement effects that redirect a milled card
 to exile still shift known positions, while a replacement that shuffles the
 library clears positional order as usual.
+
+Privately inspected top-prefix departures — surveil and Manifest Dread — also
+shift remembered positions below the inspected prefix instead of clearing
+library order. Before those moves commit, public `known_library` entries inside
+the inspected prefix clear (while `known_decklist` retains any previously
+revealed printings) so an opponent cannot infer the private choice if a
+replacement pauses resolution. For example, if position `0` is publicly known,
+position `2` holds a publicly known Mountain, and position `3` holds a privately
+known Opt, resolving Manifest Dread clears the public entry at position `0`
+(keeping it in `known_decklist`), manifests one of the top two face down, and
+puts the other into the graveyard: Mountain shifts to position `0` for both
+seats and Opt shifts to position `1` for its owner, regardless of which of the
+top two was manifested. With one card left in the library, Manifest Dread moves
+that top card face down with no private choice, clearing position `0`.
+Replacements that redirect either move still shift remaining positions, while a
+shuffle clears positional order as usual.
 
 A card whose printing is public as it enters
 a hidden zone likewise keeps that knowledge at its destination: bouncing a
@@ -2034,14 +2069,43 @@ applies the same rule to a player's graveyard cards. Retargeting emits
 `PermanentTargeted` once for each permanent newly targeted by the whole
 spell or ability (CR 115.7d).
 
+Stack-object verbs select their spell or ability through an explicit
+`what: ObjectSelector` field, inferring their target requirement from
+`ObjectSelector::Target` so cards need no separate `targeting` entry or
+single-mode `Effect::TargetClause` wrapper.
+
+```rust
+// Spell Pierce: infers one noncreature spell target from `what`; on resolution,
+// prompts its controller to pay {2} or counters the spell, and does nothing if
+// the target is absent or has left the stack.
+Effect::CounterUnlessPays {
+    what: ObjectSelector::Target(TargetSpec::spell_matching(
+        CardPredicate::noncreature(),
+    )),
+    cost: PaymentCost::Mana(ManaCost::parse("{2}")),
+    x: None,
+    exile_if: None,
+}
+```
+
+`Effect::Counter` counters every live stack spell or ability that `what` names
+(including a triggering stack ability via `ObjectSelector::Triggering`).
+`Effect::CounterUnlessPays`, `Effect::CopySpell`, and `Effect::ChangeTarget`
+act only when `what` selects a single stack object; an absent, departed, or
+multi-target selection does nothing (with `CopySpell` keeping last known
+information when a triggering spell leaves the stack before copying). Ward
+(`Ability::ward`) uses `Effect::CounterUnlessPays` with
+`what: ObjectSelector::Triggering` rather than falling back from empty targets,
+so its triggering-object read is visible to `Effect::reads()` and a declined
+optional spell target never falls back to trigger context.
+[Spell Pierce definition](../managym/cards/src/zen.rs) · [It'll Quench Ya! definition](../managym/cards/src/tla.rs)
+
 The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests/cards/definitions.rs)
 
 - Place `Effect::TargetClause` at the top level of a spell, ability or selected
   mode. Use explicit clauses for independent targets across selected modes.
 - Use target reads only in programs with target requirements. Keep indexed
   reads within the placed clauses and outside `ForEachTarget`.
-- Reserve the triggering-context fallback in `CounterUnlessPays` for Ward.
-  A spell or activation using it needs one mandatory stack target.
 - At most one mandatory later clause may depend on an earlier one.
   A mandatory `DistinctFromEarlier` clause requires every earlier clause
   to have a minimum of at most one.
@@ -2523,8 +2587,8 @@ ActivatedAbilityDefinition {
   Grounds leaves that cost at `{1}`.
 - **Boundaries and validation.** Rules outside CR 601.2f / 602.2b / 606.5
   stay outside `CostModification`: mana-spending permissions
-  (`StaticAbility::SpendAnyManaToCast` and `PlayTerms.spending`, CR 601.2h),
-  life-for-mana payment substitution (`StaticAbility::PayLifeForMana`, CR
+  (`Modification::SpendAnyManaToCast` and `PlayTerms.spending`, CR 601.2h),
+  life-for-mana payment substitution (`Modification::PayLifeForMana`, CR
   118.3), attack taxes (`StaticAbility::AttackTax`, CR 508.1d), granted payment
   keywords (`StaticAbility::SpellsHave`), and the once-per-object
   `ActivationRestrictions::power_up` keyword. The catalog definition test
@@ -2563,14 +2627,14 @@ appear in `pooled_mana_classes` facts.
 ### Phyrexian mana and life-for-mana substitution
 
 `ManaCost::parse` accepts monocolored Phyrexian mana symbols (`{W/P}`, `{U/P}`,
-`{B/P}`, `{R/P}`, `{G/P}`, CR 107.4f), and `StaticAbility::PayLifeForMana {
-color }` lets its controller pay 2 life for each mana symbol of that color in
+`{B/P}`, `{R/P}`, `{G/P}`, CR 107.4f), and `Modification::PayLifeForMana(color)`
+(carried by `StaticAbility::PlayerHas`) lets its controller pay 2 life for each mana symbol of that color in
 any cost. K'rrik, Son of Yawgmoth ([`managym/cards/src/c19.rs`](../managym/cards/src/c19.rs))
 uses both:
 
 ```rust
 mana_cost: Some(ManaCost::parse("{4}{B/P}{B/P}{B/P}")),
-statics: vec![StaticAbility::PayLifeForMana { color: Color::Black }],
+statics: vec![StaticAbility::controller_has(Modification::PayLifeForMana(Color::Black))],
 ```
 
 K'rrik has mana value 7, is black, and contributes 3 to devotion to black even
@@ -2591,7 +2655,7 @@ up) and attack taxes; generic `{1}` and colorless `{C}` pips still require mana.
   `[0, 0, 0, 0, 0]`); Python exposes it as `ManaCost.phyrexian: list[int]`.
   `phyrexian_any` counts pips payable with any mana or 2 life and defaults to
   zero. Payment prompts display them as `{P}`.
-- **Static rule (`StaticAbility::PayLifeForMana { color }`).** Functions on the
+- **Static rule (`Modification::PayLifeForMana(color)` in `StaticAbility::PlayerHas`).** Functions on the
   battlefield for its controller and obeys Layer 6 ability loss, phasing and
   control changes. Because it changes how a pip may be paid rather than
   modifying the cost (CR 118.3), it does not reduce mana value or interact with
@@ -2606,7 +2670,7 @@ up) and attack taxes; generic `{1}` and colorless `{C}` pips still require mana.
   `PayLifeForMana` before completion; sacrificing K'rrik as part of the spell's
   own CR 601.2h cost remains legal.
 - **Spending relaxations and scope limits.** Under "spend mana as though it
-  were mana of any color/type" grants (`StaticAbility::SpendAnyManaToCast` /
+  were mana of any color/type" grants (`Modification::SpendAnyManaToCast` /
   `PlayTerms.spending`), Phyrexian pips and colors covered by `PayLifeForMana`
   keep their 2-life option alongside any-mana payment. Pricing locks in that
   option for the converted pips, even if K'rrik leaves during mana production.
@@ -2933,7 +2997,17 @@ When Manifest Dread resolves, its controller privately inspects the top two libr
 cards and chooses one to put onto the battlefield face down. The opponent sees a
 nameless 2/2 creature and can see the other card in the graveyard. With one card
 left, that card enters face down automatically. With an empty library, the spell
-finishes resolving. Copying the face-down creature creates a face-up, nameless
+finishes resolving. Remembered library positions below the top two shift up by
+two once both cards leave, while public `known_library` entries in positions
+`0` and `1` clear before the manifest commits (retaining any revealed printings
+in `known_decklist`) so pausing on a replacement reveals neither card's role.
+While a two-card Manifest Dread is paused on entry or graveyard replacements,
+hidden-world sampling (`determinize`, `hypothesize_decklist`, and
+`PossibleWorldSpace`) rejects unseen opponent views because the departing card
+leaves a privately inspected prefix, while keeping the chosen manifest and
+graveyard cards pinned for the controller's view; once both moves finish, or
+during a forced one-card manifest from the top, opponent sampling succeeds
+normally. Copying the face-down creature creates a face-up, nameless
 2/2. It has no back face, even if the manifested card can transform. Copying
 that token again preserves those characteristics. With priority, the controller can
 show a manifested creature card and pay its mana cost to turn it face up. Both

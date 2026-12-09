@@ -23,7 +23,7 @@ use managym_state::{
     payment::How,
     permanent::CounterKind,
     permission::{PlayCost, PlayDuration, PlayKeyword, PlayScope, PlayTerms, StaticPlay},
-    predicate::{CardPredicate, SourceRelation},
+    predicate::{CardPredicate, CounterPresence, SourceRelation},
     zone::ZoneType,
 };
 
@@ -1500,7 +1500,7 @@ fn michelangelo_mutant_bff() -> CardDefinition {
             statics: vec![StaticAbility::Restriction(StaticRestriction {
                 scope: StaticScope::you_control(
                     CardPredicate::creature().and_not(CardPredicate {
-                        no_counters: true,
+                        counters: CounterPresence::Absent,
                         ..Default::default()
                     }),
                 ),
@@ -3581,6 +3581,7 @@ fn groundchuck_and_dirtbag() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Trample]),
             triggered_mana_abilities: vec![TriggeredManaAbility {
                 who: Actor::You,
+                enchanted: false,
                 predicate: CardPredicate::card_type(CardType::Land),
                 output: TriggeredManaOutput::Fixed(Mana::parse("G")),
             }],
@@ -4016,7 +4017,7 @@ fn leaders_talent() -> CardDefinition {
         ..CardPredicate::creature()
     });
     let with_counter = CardPredicate::creature().and_not(CardPredicate {
-        no_counters: true,
+        counters: CounterPresence::Absent,
         ..Default::default()
     });
     noncreature_card(
@@ -5964,7 +5965,7 @@ fn raph_and_leo_sibling_rivals() -> CardDefinition {
 fn venus_torn_between_worlds() -> CardDefinition {
     let with_counter = CardPredicate {
         none_of: vec![CardPredicate {
-            no_counters: true,
+            counters: CounterPresence::Absent,
             ..Default::default()
         }],
         ..CardPredicate::creature()

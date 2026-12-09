@@ -1164,7 +1164,7 @@ fn ragged_recluse_transforms_after_a_discard_into_an_attacking_witch() {
         settle(&mut s);
         assert_eq!(
             s.game().state.turn.history[0].cards_discarded,
-            u32::from(discard)
+            u16::from(discard)
         );
         s.advance_to_active_step(0, StepKind::End);
         settle(&mut s);

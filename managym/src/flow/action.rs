@@ -23,7 +23,7 @@ use crate::{
     },
     state::{
         ability::{Effect, EffectValue},
-        card::{ActivationZone, CastOption, PrintedCharacteristics, SpellProfile},
+        card::{ActivationZone, AdditionalCost, PrintedCharacteristics, SpellProfile},
         game_object::{CardId, Object, ObjectId, PermanentId, PlayerId, PublicId, Target},
         mana::ManaCost,
         payment::Toward,
@@ -386,40 +386,55 @@ impl Game {
                     cast,
                     web_slinging_index,
                     ..
-                }) => self.describe_cast_option(*object, *cast, *web_slinging_index, |option| {
-                    match option? {
-                        CastOption::ExileFromHand => Some(
+                }) => {
+                    self.describe_cast_cost(*object, *cast, *web_slinging_index, |cost| match cost?
+                    {
+                        AdditionalCost::ExileFromHandAlternative { .. } => Some(
                             "Exile a card from your hand instead of paying the mana cost".into(),
                         ),
-                        CastOption::WebSlinging(cost) => Some(format!(
+                        AdditionalCost::WebSlinging(cost) => Some(format!(
                             "Web-slinging: pay {} and return a tapped creature to hand",
                             cost_description(cost)
                         )),
-                        CastOption::AlternativeMana(cost) => Some(format!(
+                        AdditionalCost::AlternativeMana { cost, .. } => Some(format!(
                             "Pay {} instead of the mana cost",
                             cost_description(cost)
                         )),
-                        CastOption::Bargain => {
+                        AdditionalCost::Evoke(cost) => {
+                            Some(format!("Evoke {}", cost_description(cost)))
+                        }
+                        AdditionalCost::Bargain => {
                             Some("Bargain: sacrifice an artifact, enchantment or token".into())
                         }
-                        CastOption::Gift(gift) => {
+                        AdditionalCost::Gift(gift) => {
                             Some(format!("Promise an opponent a gift: {}", gift.name()))
                         }
-                        CastOption::FlashSurcharge(cost) => Some(format!(
+                        AdditionalCost::FlashSurcharge(cost) => Some(format!(
                             "Pay {} more to cast as though it had flash",
                             cost_description(cost)
                         )),
-                        CastOption::Teamwork(power) => Some(format!(
+                        AdditionalCost::Optional(
+                            crate::state::ability::PaymentCost::TapPower {
+                                power,
+                                toward: Toward::Teamwork,
+                            },
+                        ) => Some(format!(
                             "Teamwork {power}: tap creatures with total power {power} or more"
                         )),
-                        CastOption::Sneak(cost) => Some(format!(
+                        AdditionalCost::Sneak(cost) => Some(format!(
                             "Sneak {}: return an unblocked attacker you control",
                             cost_description(cost)
                         )),
-                        CastOption::Kicker => None,
-                        CastOption::OptionalAdditional => None,
-                    }
-                }),
+                        AdditionalCost::Kicker(_)
+                        | AdditionalCost::Optional(_)
+                        | AdditionalCost::Pay(_)
+                        | AdditionalCost::Replicate(_)
+                        | AdditionalCost::Convoke
+                        | AdditionalCost::Improvise
+                        | AdditionalCost::Delve
+                        | AdditionalCost::Cleave(_) => None,
+                    })
+                }
                 Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
                     CostComponent::TapPower { toward, .. } => Some(
                         match toward {
@@ -445,7 +460,9 @@ impl Game {
                         Some(format!("Exile {name} to pay"))
                     }
                     CostComponent::Reveal(_) => Some(format!("Reveal {name} to pay")),
-                    CostComponent::Behold(_) => Some(self.behold_label(*object_id)),
+                    CostComponent::Behold { exile, .. } => {
+                        Some(self.behold_label(*object_id, *exile))
+                    }
                     CostComponent::Blight(_) => Some(format!("Blight {name}")),
                     CostComponent::AnyOf(_) => None,
                     CostComponent::TapPower {
@@ -526,7 +543,9 @@ impl Game {
                             | CostComponent::ExileFromGraveyard { .. }
                             | CostComponent::ExileFromGraveyardSymbols { .. },
                         ) => Some(format!("Exile {name} to pay")),
-                        Some(CostComponent::Behold(_)) => Some(self.behold_label(*object_id)),
+                        Some(CostComponent::Behold { exile, .. }) => {
+                            Some(self.behold_label(*object_id, *exile))
+                        }
                         Some(CostComponent::Blight(_)) => Some(format!("Blight {name}")),
                         _ => None,
                     }
@@ -605,8 +624,8 @@ impl Game {
                 if matches!(
                     &self.pending_choice,
                     Some(PendingChoice::CastCostChoice { object, cast, web_slinging_index, .. })
-                        if self.describe_cast_option(*object, *cast, *web_slinging_index, |option| {
-                            option == Some(CastOption::ExileFromHand)
+                        if self.describe_cast_cost(*object, *cast, *web_slinging_index, |cost| {
+                            matches!(cost, Some(AdditionalCost::ExileFromHandAlternative { .. }))
                         })
                 ) =>
             {
@@ -857,8 +876,10 @@ impl Game {
             Some(Decision::NameCard { names, scope, .. }) => match names.option(*scope, mode)? {
                 NameOption::Group(group) => {
                     let [first, last] = names.bounds(group);
-                    let label = if group.artifact_only {
+                    let label = if group.artifact_only() {
                         "Artifact names"
+                    } else if group.nonland_only() {
+                        "Nonland names"
                     } else {
                         "Names"
                     };
@@ -1033,18 +1054,11 @@ impl Game {
                 if let Action::CastSpell { object, .. } = action {
                     let spell = cast.spell(&self.state[object]);
                     spell_spends = mana_value > 0
-                        || spell.flash_surcharge().is_some()
                         || self.cast_needs_x_announcement(object, cast)
                         || spell
-                            .optional_cost()
-                            .is_some_and(|cost| cost.mana_value > 0)
-                        || spell.sneak_cost().is_some_and(|cost| cost.mana_value > 0)
-                        || spell
-                            .payment_costs()
-                            .any(crate::state::ability::PaymentCost::may_spend_mana)
-                        || spell
-                            .optional_payment()
-                            .is_some_and(crate::state::ability::PaymentCost::may_spend_mana)
+                            .additional_costs
+                            .iter()
+                            .any(AdditionalCost::may_spend_mana)
                         || spell.spell_modes().is_some_and(|modes| {
                             modes.costs.iter().any(|cost| cost.mana_value > 0)
                         });
@@ -1607,7 +1621,7 @@ impl Game {
                 choosing_from: None,
                 ..
             }
-            | CostComponent::Behold(_)
+            | CostComponent::Behold { .. }
             | CostComponent::Blight(_)
             | CostComponent::Reveal(_)) => (
                 ActionSpaceKind::LookAndSelect,

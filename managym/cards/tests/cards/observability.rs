@@ -146,6 +146,7 @@ fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
         | Keyword::Nightbound
         | Keyword::Storied
         | Keyword::StartYourEngines
+        | Keyword::Wither
         | Keyword::Shroud => return None,
         Keyword::Flying => (card::FLYING, permanent::FLYING),
         Keyword::Reach => (card::REACH, permanent::REACH),
@@ -340,6 +341,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
             subtypes: vec![],
         }),
         permanent(Modification::SetColors([Color::Red].into_iter().collect())),
+        permanent(Modification::SetChosenColor),
         permanent(Modification::AddColors([Color::Blue].into_iter().collect())),
         permanent(Modification::GrantActivated(Box::default())),
         permanent(Modification::GrantTriggered(Box::new(Ability::Triggered {
@@ -412,6 +414,12 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::CantGainLife),
         (true, Modification::CastOnlyFromHand),
         (true, Modification::CantCastOrActivateNonmana),
+        (true, Modification::FirstCoinFlipWins),
+        (true, Modification::ReuseExhaustOnceEachTurn),
+        (true, Modification::ExtraPowerUpActivation),
+        (true, Modification::SeesOpponentsHands),
+        (true, Modification::PayLifeForMana(Color::Black)),
+        (true, Modification::SpendAnyManaToCast(Box::default())),
         (true, Modification::CantLoseAndOpponentsCantWin),
         (true, Modification::CantActivatePowerUp),
         (true, Modification::CantCast(Box::default())),
@@ -460,6 +468,7 @@ fn duration_code(duration: EffectDuration) -> f32 {
         EffectDuration::UntilEndOfYourNextTurn => 8.0,
         EffectDuration::WhileAffectedHasCounter(_) => 9.0,
         EffectDuration::EndOfCombat => 10.0,
+        EffectDuration::YourNextUntapStep => 11.0,
     }
 }
 
@@ -1266,6 +1275,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Learn,
         Effect::choose_one(vec![draw(), vec![Effect::discard()]]),
         Effect::CounterUnlessPays {
+            what: ObjectSelector::Target(TargetSpec::spell()),
             x: None,
             cost: PaymentCost::Mana(ManaCost::parse("{2}")),
             exile_if: Some(CardPredicate::default()),
@@ -1683,6 +1693,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             who: Actor::You,
             source: CardPredicate::creature(),
             exhaust_only: true,
+            nonmana_only: false,
         },
         TriggerCondition::Dies {
             subject: TriggerSubject::another(CardPredicate::creature()),
@@ -1908,6 +1919,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::ControlsDistinctNamesAtLeast { .. } => "Condition::ControlsDistinctNamesAtLeast",
         Condition::UnspentManaAtLeast { .. } => "Condition::UnspentManaAtLeast",
         Condition::AttackedThisTurn(_) => "Condition::AttackedThisTurn",
+        Condition::AttackedThisCombat(_) => "Condition::AttackedThisCombat",
         Condition::BentAllFourThisTurn => "Condition::BentAllFourThisTurn",
         Condition::PermanentEnteredThisTurn(_) => "Condition::PermanentEnteredThisTurn",
         Condition::PermanentsEnteredThisTurnAtLeast { .. } => {
@@ -1971,6 +1983,7 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::UnspentManaAtLeast { count: 3 },
         Condition::attacked_this_turn(),
+        Condition::AttackedThisCombat(CardPredicate::creature()),
         Condition::PermanentEnteredThisTurn(CardPredicate::creature()),
         Condition::PermanentsEnteredThisTurnAtLeast {
             predicate: CardPredicate::creature(),
@@ -2202,11 +2215,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "msh",
             "shang_chi_lets_summoning_sick_creatures_activate_tap_abilities_but_not_attack",
         ),
-        StaticAbility::OpponentsRevealHands => witnessed(
-            "StaticAbility::OpponentsRevealHands",
-            Seen::Via("the opposing hand's exact cards appear in the controller's view"),
-            "Telepathy", "lrw", "cr_701_20c_silvergill_can_reveal_an_already_revealed_card",
-        ),
         StaticAbility::RevealLibraryTop => witnessed(
             "StaticAbility::RevealLibraryTop",
             Seen::Via("both viewers see the top card only"),
@@ -2219,8 +2227,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "hakoda_reveals_the_top_card_to_you_and_casts_allies_from_it",
         ),
-        StaticAbility::PayLifeForMana { .. } => witnessed("StaticAbility::PayLifeForMana", Seen::Actions("black mana can be paid with life"), "K'rrik, Son of Yawgmoth", "c19", "krrik_substitutes_life_for_black_spell_pips"),
-        StaticAbility::SpendAnyManaToCast(_) => witnessed("StaticAbility::SpendAnyManaToCast", Seen::Actions("creature spells can spend any mana"), "Vizier of the Menagerie", "tdm", "vizier_filters_twinmaw_profiles_and_mana"),
         StaticAbility::AttachedHas(_) => witnessed(
             "StaticAbility::AttachedHas",
             Seen::Actions("the attached creature is offered the granted activation"),
@@ -2277,27 +2283,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Toph, the First Metalbender",
             "tla",
             "toph_makes_your_nontoken_artifacts_lands_and_earthbends_at_your_end_step",
-        ),
-        StaticAbility::FirstCoinFlipWins => witnessed(
-            "StaticAbility::FirstCoinFlipWins",
-            Seen::Via("PlayerTurnState.flipped_coin and the flip's CoinFlipped event"),
-            "Edgar, King of Figaro",
-            "fin",
-            "edgar_wins_the_first_coin_flip_each_turn_including_flips_before_he_entered",
-        ),
-        StaticAbility::ReuseExhaustOnceEachTurn => witnessed(
-            "StaticAbility::ReuseExhaustOnceEachTurn",
-            Seen::Actions("a spent exhaust is offered once, with a payable announced cost"),
-            "Elvish Refueler",
-            "dft",
-            "cr_702_177b_refueler_cannot_reuse_loots_mana_during_exhaust_payment",
-        ),
-        StaticAbility::ExtraPowerUpActivation => witnessed(
-            "StaticAbility::ExtraPowerUpActivation",
-            Seen::Actions("a second power-up activation is offered per Wonder Man"),
-            "Wonder Man, Hollywood Hero",
-            "msh",
-            "wonder_man_allows_one_more_power_up_activation_per_copy",
         ),
         StaticAbility::CombatRule { .. } => witnessed(
             "StaticAbility::CombatRule",
@@ -2362,6 +2347,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "countersculpt_announces_payable_additional_costs",
         ),
         AdditionalCost::FlashSurcharge(_) => witnessed("AdditionalCost::FlashSurcharge", Seen::Actions("timing-dependent total casting cost"), "Harbinger of the Tides","ori","harbinger_requires_its_surcharge_only_for_its_own_flash_permission"),
+        AdditionalCost::Evoke(_) => witnessed(
+            "AdditionalCost::Evoke",
+            Seen::Actions("the cast offers a yes-or-no evoke cost taken rather than the mana cost; the evoked permanent is sacrificed as it enters"),
+            "Catharsis",
+            "ecl",
+            "catharsis_evoked_with_white_makes_kithkin_then_is_sacrificed",
+        ),
         AdditionalCost::Sneak(_) => witnessed(
             "AdditionalCost::Sneak",
             Seen::Actions("the cast is offered at its caster's declare blockers step while they control an unblocked attacker; paying returns that attacker, a receipt reference"),
@@ -2376,19 +2368,19 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "tla",
             "firebending_lesson_kicked_deals_five",
         ),
+        AdditionalCost::Optional(PaymentCost::Waterbend { .. }) => witnessed(
+            "AdditionalCost::Optional",
+            Seen::Card(card::KICKER_COST),
+            "Spirit Water Revival",
+            "tla",
+            "spirit_water_revival_waterbends_its_additional_cost",
+        ),
         AdditionalCost::Optional(_) => witnessed(
             "AdditionalCost::Optional",
             Seen::Actions("the cast offers a yes-or-no optional additional cost; paying it marks the spell kicked, then that cost's choices"),
             "Cinder Strike",
             "ecl",
             "cinder_strike_blights_a_chosen_creature_to_deal_four",
-        ),
-        AdditionalCost::Waterbend(_) => witnessed(
-            "AdditionalCost::Waterbend",
-            Seen::Card(card::KICKER_COST),
-            "Spirit Water Revival",
-            "tla",
-            "spirit_water_revival_waterbends_its_additional_cost",
         ),
         AdditionalCost::ExileFromHandAlternative { .. } => witnessed(
             "AdditionalCost::ExileFromHandAlternative",
@@ -2417,13 +2409,6 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "Ironheart, Clever Champion",
             "msh",
             "ironheart_improvises_with_artifacts_and_grants_it_to_noncreature_spells",
-        ),
-        AdditionalCost::Teamwork(_) => witnessed(
-            "AdditionalCost::Teamwork",
-            Seen::Actions("the cast offers teamwork when its tap is payable beside the mana and every kicked mode and target is legal; each tap is an action and a receipt reference"),
-            "Go Nuts!",
-            "msh",
-            "go_nuts_with_teamwork_chooses_both_and_maria_hill_trips_on_the_tap",
         ),
         AdditionalCost::Delve => witnessed(
             "AdditionalCost::Delve",
@@ -2520,12 +2505,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::Vanishing(3),
         StaticAbility::LookAtLibraryTop,
         StaticAbility::RevealLibraryTop,
-        StaticAbility::OpponentsRevealHands,
         StaticAbility::ActivateAbilitiesAsThoughHaste(CardPredicate::creature()),
-        StaticAbility::SpendAnyManaToCast(creature()),
-        StaticAbility::PayLifeForMana {
-            color: Color::Black,
-        },
         StaticAbility::AttachedHas(ActivatedAbilityDefinition::default()),
         StaticAbility::AttachedSetsCharacteristics(SetCharacteristics {
             named: "Humble Merchant".into(),
@@ -2564,9 +2544,6 @@ fn static_witnesses() -> Vec<StaticAbility> {
                 3,
             )),
         }),
-        StaticAbility::ReuseExhaustOnceEachTurn,
-        StaticAbility::ExtraPowerUpActivation,
-        StaticAbility::FirstCoinFlipWins,
         StaticAbility::CombatRule {
             scope: StaticScope::This,
             rule: managym::state::card::CombatRule::AttacksDespiteDefender,
@@ -2626,12 +2603,12 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
         })),
         AdditionalCost::kicker(ManaCost::parse("{4}")),
         AdditionalCost::FlashSurcharge(ManaCost::parse("{2}")),
-        AdditionalCost::Waterbend(ManaCost::parse("{6}")),
+        AdditionalCost::Optional(PaymentCost::waterbend(6)),
+        AdditionalCost::Optional(PaymentCost::Blight(1)),
         AdditionalCost::Pay(PaymentCost::Waterbend { generic: 0, x: 1 }),
         AdditionalCost::Replicate(ManaCost::parse("{R}")),
         AdditionalCost::Convoke,
         AdditionalCost::Improvise,
-        AdditionalCost::Teamwork(3),
         AdditionalCost::Delve,
         AdditionalCost::Pay(PaymentCost::AnyOf(vec![
             PaymentCost::Life(5),
@@ -2811,6 +2788,7 @@ fn every_triggered_mana_output_and_actor_reaches_the_learning_tokens() {
             TriggeredManaOutput::Fixed(_) => "TriggeredManaOutput::Fixed",
             TriggeredManaOutput::FixedIfProduced { .. } => "TriggeredManaOutput::FixedIfProduced",
             TriggeredManaOutput::OneProducedType => "TriggeredManaOutput::OneProducedType",
+            TriggeredManaOutput::ChosenColor => "TriggeredManaOutput::ChosenColor",
         }
     }
     for (who, actor) in [
@@ -2824,11 +2802,13 @@ fn every_triggered_mana_output_and_actor_reaches_the_learning_tokens() {
                 mana: Mana::parse("C"),
             },
             TriggeredManaOutput::OneProducedType,
+            TriggeredManaOutput::ChosenColor,
         ] {
             let definition = ObjectDefinition::face(PrintedCharacteristics {
                 name: "Gray Ogre".into(),
                 triggered_mana_abilities: vec![TriggeredManaAbility {
                     who,
+                    enchanted: false,
                     predicate: CardPredicate::default(),
                     output: output.clone(),
                 }],
@@ -7114,9 +7094,10 @@ fn transforms_and_scheduled_combat_restrictions_reach_policy_facts() {
     s.game_mut().state.turn.extra_turns = vec![
         managym::flow::turn::ExtraTurn::plain(PlayerId(0)),
         managym::flow::turn::ExtraTurn::plain(PlayerId(1)),
-    ];
+    ]
+    .into();
     let order = encoded(&s, 0).cells("relations");
-    s.game_mut().state.turn.extra_turns.reverse();
+    s.game_mut().state.turn.extra_turns.make_mut().reverse();
     assert_ne!(
         order,
         encoded(&s, 0).cells("relations"),
@@ -7281,10 +7262,11 @@ fn secret_of_bloodbending_control_reaches_tokens_and_native_policy_relations() {
     });
     let pending = encoded(&s, 0);
     assert_ne!(pending.rows("relations"), baseline.rows("relations"));
-    s.game_mut().state.turn.player_controls[0].duration = PlayerControlDuration::NextTurn;
+    s.game_mut().state.turn.player_controls.make_mut()[0].duration =
+        PlayerControlDuration::NextTurn;
     let whole_turn = encoded(&s, 0);
     assert_ne!(pending.rows("relations"), whole_turn.rows("relations"));
-    s.game_mut().state.turn.player_controls[0].active = true;
+    s.game_mut().state.turn.player_controls.make_mut()[0].active = true;
     let active = encoded(&s, 0);
     assert_ne!(active.rows("relations"), whole_turn.rows("relations"));
     let headers: Vec<_> = active

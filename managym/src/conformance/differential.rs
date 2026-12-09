@@ -156,7 +156,7 @@ impl HistoryFold {
                 let expected = if new > old {
                     history.life_gained += new.abs_diff(old);
                     history.life_gains += 1;
-                    history.life_gains
+                    u32::from(history.life_gains)
                 } else {
                     history.life_lost += old.abs_diff(new);
                     0
@@ -193,7 +193,7 @@ impl HistoryFold {
                 equal("SpellCast.spend_before", running, &spend_before)?;
                 *running = running.saturating_add(u32::from(spent));
                 equal("SpellCast.spend_after", running, &spend_after)?;
-                history[caster.0].plays_outside_hand += u32::from(outside_hand);
+                history[caster.0].plays_outside_hand += u16::from(outside_hand);
                 self.turn.casts[caster.0].push(RecordedCast {
                     object: object_id,
                     profile,
@@ -201,7 +201,7 @@ impl HistoryFold {
                 });
             }
             GameEvent::LandPlayed { player, from, .. } => {
-                history[player.0].plays_outside_hand += u32::from(from != ZoneType::Hand);
+                history[player.0].plays_outside_hand += u16::from(from != ZoneType::Hand);
             }
             GameEvent::CardMoved {
                 object_id,
@@ -225,16 +225,16 @@ impl HistoryFold {
                     )?;
                     let history = &mut history[lki.controller.0];
                     history.permanents_left += 1;
-                    history.nonland_permanents_left += u32::from(!lki.was_land());
+                    history.nonland_permanents_left += u16::from(!lki.was_land());
                     history.creatures_died +=
-                        u32::from(lki.was_creature() && to == ZoneType::Graveyard);
+                        u16::from(lki.was_creature() && to == ZoneType::Graveyard);
                     partner = lki.meld_partner;
                 }
                 self.turn.entry_seen[controller.0] |= to == ZoneType::Battlefield;
                 if to == ZoneType::Battlefield {
                     self.entered.push((object_id, controller));
                 }
-                history[controller.0].cards_discarded += u32::from(discarded);
+                history[controller.0].cards_discarded += u16::from(discarded);
                 if to == ZoneType::Graveyard {
                     self.graveyard.push((
                         object_id,
@@ -368,12 +368,16 @@ impl HistoryFold {
             .iter()
             .map(|(&object, &count)| (object, count))
             .collect();
-        equal("turn.attacks_this_turn", &attacks, &turn.attacks_this_turn)?;
+        equal(
+            "turn.attacks_this_turn",
+            attacks.as_slice(),
+            turn.attacks_this_turn.as_slice(),
+        )?;
         let counters_put: Vec<_> = self.counters_put.iter().copied().collect();
         equal(
             "turn.counters_put_this_turn",
-            &counters_put,
-            &turn.counters_put_this_turn,
+            counters_put.as_slice(),
+            turn.counters_put_this_turn.as_slice(),
         )?;
         self.compare_combat_hits(game, &turn.combat_hit_sources)?;
         self.compare_graveyard(&turn.graveyard_arrivals)?;
@@ -694,6 +698,7 @@ mod tests {
                     .state
                     .turn
                     .graveyard_arrivals
+                    .make_mut()
                     .iter_mut()
                     .find(|(_, origin)| *origin == GraveyardArrival::Discarded)
                     .unwrap();

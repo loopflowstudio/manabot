@@ -28,7 +28,7 @@ use managym_state::{
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
     payment::How,
     permanent::CounterKind,
-    predicate::CardPredicate,
+    predicate::{CardPredicate, CounterPresence},
     subtype::SubtypeCategory,
     zone::ZoneType,
 };
@@ -1533,6 +1533,7 @@ fn badgermole_cub() -> CardDefinition {
             }])],
             triggered_mana_abilities: vec![TriggeredManaAbility {
                 who: Actor::You,
+                enchanted: false,
                 predicate: CardPredicate {
                     card_type: Some(CardType::Creature),
                     ..Default::default()
@@ -4669,13 +4670,13 @@ fn heartless_act() -> CardDefinition {
             spell_effects: vec![Effect::choose_one(vec![
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::permanent(CardPredicate {
-                        no_counters: true,
+                        counters: CounterPresence::Absent,
                         card_type: Some(CardType::Creature),
                         ..Default::default()
                     })),
                     effects: vec![Effect::destroy(ObjectSelector::Target(
                         TargetSpec::permanent(CardPredicate {
-                            no_counters: true,
+                            counters: CounterPresence::Absent,
                             card_type: Some(CardType::Creature),
                             ..Default::default()
                         }),
@@ -5211,11 +5212,11 @@ fn itll_quench_ya() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![Effect::CounterUnlessPays {
+                what: ObjectSelector::Target(TargetSpec::spell()),
                 x: None,
                 cost: PaymentCost::Mana(ManaCost::parse("{2}")),
                 exile_if: None,
             }],
-            targeting: vec![TargetRequirement::one(TargetSpec::spell())],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -7632,7 +7633,7 @@ fn ruinous_waterbending() -> CardDefinition {
                     otherwise: vec![],
                 },
             ],
-            additional_costs: vec![AdditionalCost::Waterbend(ManaCost::parse("{4}"))],
+            additional_costs: vec![AdditionalCost::Optional(PaymentCost::waterbend(4))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -7797,7 +7798,7 @@ fn secret_of_bloodbending() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{U}{U}{U}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
             subtypes: vec!["Lesson".into()],
-            additional_costs: vec![AdditionalCost::Waterbend(ManaCost::parse("{10}"))],
+            additional_costs: vec![AdditionalCost::Optional(PaymentCost::waterbend(10))],
             spell_effects: vec![
                 Effect::If {
                     condition: Condition::Kicked,
@@ -8365,7 +8366,7 @@ fn spirit_water_revival() -> CardDefinition {
                 },
                 Effect::exile(ObjectSelector::This),
             ],
-            additional_costs: vec![AdditionalCost::Waterbend(ManaCost::parse("{6}"))],
+            additional_costs: vec![AdditionalCost::Optional(PaymentCost::waterbend(6))],
             text_box: text_box.into(),
             ..Default::default()
         },

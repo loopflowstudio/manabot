@@ -12179,6 +12179,7 @@ fn waterbend_and_mana_floats_have_distinct_bonus_accounting() {
             .triggered_mana_abilities
             .push(TriggeredManaAbility {
                 who: Actor::You,
+                enchanted: false,
                 predicate: CardPredicate::creature(),
                 output: TriggeredManaOutput::Fixed(Mana::parse("G")),
             });
@@ -18738,7 +18739,7 @@ fn koh_the_face_stealer_keeps_independent_resolution_counts_for_each_grant() {
     assert_eq!(counts.len(), 2);
     assert!(counts
         .iter()
-        .all(|(key, &count)| matches!(key.set, AbilitySet::Acquired(_)) && count == 2));
+        .all(|(key, count)| matches!(key.set, AbilitySet::Acquired(_)) && count == 2));
 }
 
 #[test]
@@ -21630,6 +21631,7 @@ fn hog_monkey_activation_trigger_goes_above_the_exhaust_ability() {
                 who: Actor::You,
                 source: CardPredicate::subtype("Monkey"),
                 exhaust_only: false,
+                nonmana_only: false,
             },
             intervening_if: None,
             program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),

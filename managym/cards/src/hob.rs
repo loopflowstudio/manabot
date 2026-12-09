@@ -2023,7 +2023,7 @@ fn roads_go_ever_ever_on() -> CardDefinition {
 fn elven_passage() -> CardDefinition {
     let text_box = "{T}, Pay 1 life, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. You may behold an Elf. If you do, untap that land. (To behold an Elf, choose an Elf you control or reveal an Elf card from your hand.)";
     let behold_elf = Effect::OptionalPayment {
-        cost: PaymentCost::Behold(CardPredicate::subtype("Elf")),
+        cost: PaymentCost::behold(CardPredicate::subtype("Elf")),
         if_paid: vec![Effect::untap(ObjectSelector::Moved)],
         if_declined: vec![],
     };
@@ -2292,13 +2292,11 @@ fn confusticate_and_bebother() -> CardDefinition {
         "{2}{U}",
         text_box,
         vec![Effect::choose_one(vec![
-            vec![Effect::TargetClause {
-                requirement: TargetRequirement::one(TargetSpec::spell()),
-                effects: vec![Effect::CounterUnlessPays {
-                    x: None,
-                    cost: PaymentCost::Mana(ManaCost::parse("{4}")),
-                    exile_if: None,
-                }],
+            vec![Effect::CounterUnlessPays {
+                what: ObjectSelector::Target(TargetSpec::spell()),
+                x: None,
+                cost: PaymentCost::Mana(ManaCost::parse("{4}")),
+                exile_if: None,
             }],
             vec![Effect::draw_cards(2.into()), Effect::discard()],
         ])],
@@ -4615,6 +4613,7 @@ fn elrond_moon_reader() -> CardDefinition {
                         who: Actor::You,
                         source: CardPredicate::creature(),
                         exhaust_only: false,
+                        nonmana_only: false,
                     }),
                 },
                 intervening_if: None,

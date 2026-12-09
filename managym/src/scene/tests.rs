@@ -641,6 +641,82 @@ fn scene_binds_each_force_of_negation_payment_and_keeps_the_hand_private() {
     }
 }
 
+/// A behold-and-exile pick is linked to the permanent, not revealed, and a
+/// multi-behold cost shows how many distinct picks are still owed.
+#[test]
+fn scene_projects_behold_exile_and_remaining_picks() {
+    let mut game = priority_fixture(&[
+        "Champion of the Clachan",
+        "Kindle the Inner Flame",
+        "Changeling Wayfinder",
+    ]);
+    let champion = hand_card(&mut game, PlayerId(0), "Champion of the Clachan");
+    let wayfinder = hand_card(&mut game, PlayerId(0), "Changeling Wayfinder");
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("3W"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == champion),
+    );
+    let scene = project(&game).unwrap().admit().unwrap();
+    assert!(ask_text(&scene).contains(&AskTerm::Behold.word()));
+    assert!(offers(&scene).count() >= 1);
+    assert!(offers(&scene).all(|offer| offer.literal.contains(&AskTerm::ExileLinked.word())));
+    assert!(offers(&scene).all(|offer| !offer.literal.contains(&TextTerm::Revealed.word())));
+    assert!(!ask_text(&scene).contains(&TextTerm::Revealed.word()));
+    let pick = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .find(|a| matches!(a, Action::SelectCard { object, .. } if *object == wayfinder))
+        .unwrap();
+    assert_eq!(
+        game.action_description(pick).as_deref(),
+        Some("Exile Changeling Wayfinder to behold")
+    );
+
+    // Kindle the Inner Flame's flashback owes three distinct picks.
+    let mut game = priority_fixture(&[
+        "Kindle the Inner Flame",
+        "Changeling Wayfinder",
+        "Changeling Wayfinder",
+        "Changeling Wayfinder",
+    ]);
+    for _ in 0..3 {
+        hand_card(&mut game, PlayerId(0), "Changeling Wayfinder");
+    }
+    game.scenario_force_battlefield(PlayerId(0), "Changeling Wayfinder", true)
+        .unwrap();
+    let kindle = hand_card(&mut game, PlayerId(0), "Kindle the Inner Flame");
+    let kindle = game.move_object(kindle, ZoneType::Graveyard);
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("3R"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == kindle),
+    );
+    while game.action_space().is_some_and(|space| {
+        !space
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. }))
+    }) {
+        game.step(0).unwrap();
+    }
+    let scene = project(&game).unwrap().admit().unwrap();
+    let three = (TokenKind::Integer as u16, 3);
+    assert!(
+        ask_text(&scene).contains(&three),
+        "three picks owed: {:?}",
+        ask_text(&scene)
+    );
+}
+
 #[test]
 fn scene_hideaway_shares_the_exiled_card_with_each_controller() {
     use crate::{
@@ -2033,6 +2109,63 @@ fn mill_replacement_order_projects_in_scene() {
         .any(|line| line == "Pending: player 1 mills 3 cards."));
 }
 
+#[test]
+fn adventure_replacement_order_projects_in_scene() {
+    use crate::state::{card::SpellProfile, permission::LeaveStack, stack_object::StackObject};
+    let (active, opponent) = (PlayerId(0), PlayerId(1));
+    let mut game = priority_fixture(&["Giant Killer", "Steel Hellkite"]);
+    let ogre = game
+        .scenario_force_battlefield(opponent, "Steel Hellkite", true)
+        .unwrap();
+    let killer = hand_card(&mut game, active, "Giant Killer");
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("2W"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, profile: SpellProfile::Adventure, .. } if *object == killer),
+    );
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == ogre),
+    );
+    // A competing stack-departure replacement orders against the Adventure exile (CR 616.1).
+    for item in &mut game.state.stack_objects {
+        if let StackObject::Spell(spell) = item {
+            spell.leave_stack = LeaveStack::ExileInsteadOfGraveyard;
+        }
+    }
+    for _ in 0..2 {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    assert!(matches!(
+        &game.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::OrderReplacement { candidates, .. } if candidates.len() == 2
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+    let scene = project(&game).unwrap().admit().unwrap();
+    assert_eq!(offers(&scene).count(), 2);
+    let viewer = game
+        .state
+        .suspended_decision
+        .as_ref()
+        .unwrap()
+        .decision
+        .player();
+    let mut frames = game.continuation_frames(viewer);
+    game.project_effect_execution(viewer, &mut frames, true)
+        .unwrap();
+    let token = (
+        crate::scene::TokenKind::Variant as u16,
+        crate::cards::tokens::name_value("ReplacementEffect::AdventureExile"),
+    );
+    assert!(frames
+        .iter()
+        .any(|frame| frame.effect_execution.contains(&token)));
+}
+
 pub(crate) fn check_resolving_ability(game: &Game, stack_slot: usize, definition: CardDefId) {
     let scene = project(game).unwrap().admit().unwrap();
     let [edge] = answers(&scene, "ability").collect::<Vec<_>>()[..] else {
@@ -2944,6 +3077,7 @@ fn scene_keeps_the_casting_choices_on_the_permanent_it_became() {
         x: 2,
         payment: Some(Default::default()),
         cast_from: Some(ZoneType::Hand),
+        cast_keyword: None,
     }));
     game.scenario_refresh_priority().unwrap();
     let scene = project(&game).unwrap().admit().unwrap();
@@ -3566,7 +3700,7 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
         .change(CounterKind::Poison, 2);
     game.state.players[player.0].enduring_story = true;
     game.state.players[player.0].speed = 3;
-    game.state.turn_history_mut(player).speed_trigger_fired = true;
+    game.state.mark_speed_trigger_fired(player);
     game.state
         .turn
         .extra_turns

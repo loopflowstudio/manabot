@@ -14,7 +14,7 @@ use crate::{
     zone::ZoneType,
 };
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct CostModification {
     pub subject: CostSubject,
     #[serde(skip_serializing_if = "Actor::is_you")]
@@ -109,6 +109,7 @@ impl CostModification {
 fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
     match value {
         EffectValue::Fixed(_) => false,
+        EffectValue::PermanentsEnteredThisTurn(_) => false,
         EffectValue::DistinctPermanentNames(predicate) => {
             predicate.source_relation.is_some() || zones.contains(&ZoneType::Battlefield)
         }
@@ -147,6 +148,7 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
         } => match quantity {
             PlayerQuantity::CardsInHand => zones.contains(&ZoneType::Hand),
             PlayerQuantity::CardsInLibrary => zones.contains(&ZoneType::Library),
+            PlayerQuantity::CardsInGraveyard => zones.contains(&ZoneType::Graveyard),
             PlayerQuantity::LifeTotal
             | PlayerQuantity::StartingLife
             | PlayerQuantity::TurnsTaken
@@ -177,7 +179,7 @@ impl From<CostModification> for StaticAbility {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum CostSubject {
     /// The spell or activated ability with this text.
     This,
@@ -198,7 +200,7 @@ pub enum CostSubject {
 }
 
 /// A keyword activated ability that cost effects name.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum ActivatedKind {
     /// Equip (CR 702.6a).
     Equip,
@@ -242,7 +244,7 @@ impl CostSubject {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum CastOrigin {
     Any,
     OutsideHand,
@@ -252,7 +254,7 @@ pub enum CastOrigin {
 // Cost modifications live in shared statics or ability lists. Keep the
 // predicate inline so constructing a targeted modifier needs no extra box.
 #[allow(clippy::large_enum_variant)]
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum CostTarget {
     /// The permanent granting this modifier.
     This,
@@ -268,7 +270,7 @@ pub enum CostTarget {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum ManaAmount {
     Generic(EffectValue),
     Mana(ManaCost),
@@ -292,7 +294,7 @@ impl From<ManaCost> for ManaAmount {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum CostChange {
     Increase(ManaAmount),
     Reduce {

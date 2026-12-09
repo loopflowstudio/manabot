@@ -134,19 +134,13 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Ward(_)
         | StaticAbility::Vanishing(_)
         | StaticAbility::RevealLibraryTop
-        | StaticAbility::OpponentsRevealHands
         | StaticAbility::LookAtLibraryTop
-        | StaticAbility::SpendAnyManaToCast(_)
-        | StaticAbility::PayLifeForMana { .. }
         | StaticAbility::AttachedHas(_)
         | StaticAbility::AttachedSetsCharacteristics(_)
         | StaticAbility::KeywordGrant(_)
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
-        | StaticAbility::ReuseExhaustOnceEachTurn
-        | StaticAbility::ExtraPowerUpActivation
         | StaticAbility::ActivateAbilitiesAsThoughHaste(_)
-        | StaticAbility::FirstCoinFlipWins
         | StaticAbility::CombatRule { .. }
         | StaticAbility::AttackTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
@@ -235,7 +229,6 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
 /// Exhaustive CR 113.6 / CR 614.12 zone-of-function classification for replacement effects.
 fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
     match effect {
-        ReplacementEffect::AdventureExile => FunctionZones::InZone(ZoneType::Stack),
         ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::This,
             ..

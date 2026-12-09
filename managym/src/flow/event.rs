@@ -202,6 +202,9 @@ pub enum GameEvent {
         /// An exhaust ability (CR 702.177a).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         exhaust: bool,
+        /// The activation on the stack; `None` for a mana ability (CR 605.3b).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stack_ability: Option<PublicId>,
     },
     /// A player drew a card; `nth_this_turn` counts that player's draws
     /// this turn (resets each turn).

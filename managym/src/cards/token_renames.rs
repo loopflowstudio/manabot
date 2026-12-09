@@ -89,6 +89,8 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/Modification::MultiplyTokens", None),
     (Variant, "Modification::EntersWithCounters", None),
     (Structure, "/Modification::EntersWithCounters", None),
+    (Variant, "LeaveStack::AdventureExile", None),
+    (Structure, "/LeaveStack::AdventureExile", None),
     (Variant, "ReplacementEffect::PreventCombatDamage", None),
     (Structure, "/ReplacementEffect::PreventCombatDamage", None),
     // PlayerHas keeps the former controller rule, and also carries other seats.
@@ -146,6 +148,38 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "ProhibitedAction::CastOrActivateNonmana",
         Some("Modification::CantCastOrActivateNonmana"),
     ),
+    (
+        Variant,
+        "StaticAbility::FirstCoinFlipWins",
+        Some("Modification::FirstCoinFlipWins"),
+    ),
+    (
+        Variant,
+        "StaticAbility::ReuseExhaustOnceEachTurn",
+        Some("Modification::ReuseExhaustOnceEachTurn"),
+    ),
+    (
+        Variant,
+        "StaticAbility::ExtraPowerUpActivation",
+        Some("Modification::ExtraPowerUpActivation"),
+    ),
+    (
+        Variant,
+        "StaticAbility::OpponentsRevealHands",
+        Some("Modification::SeesOpponentsHands"),
+    ),
+    (
+        Variant,
+        "StaticAbility::PayLifeForMana",
+        Some("Modification::PayLifeForMana"),
+    ),
+    (Structure, "/StaticAbility::PayLifeForMana", None),
+    (
+        Variant,
+        "StaticAbility::SpendAnyManaToCast",
+        Some("Modification::SpendAnyManaToCast"),
+    ),
+    (Structure, "/StaticAbility::SpendAnyManaToCast", None),
     (Variant, "StaticAbility::AdditionalLandPlayEachPlayer", None),
     (Variant, "StaticAbility::CantCast", None),
     (Structure, "/StaticAbility::CantCast", None),
@@ -982,6 +1016,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/AdditionalCost::ForageOr", None),
     (Variant, "AdditionalCost::RequiredWaterbend", None),
     (Structure, "/AdditionalCost::RequiredWaterbend", None),
+    // Optional waterbend and teamwork are `AdditionalCost::Optional` payments.
+    (Variant, "AdditionalCost::Waterbend", None),
+    (Structure, "/AdditionalCost::Waterbend", None),
+    (Variant, "AdditionalCost::Teamwork", None),
+    (Structure, "/AdditionalCost::Teamwork", None),
     (Variant, "AdditionalCost::Discard", None),
     (Field, "or_mana", None),
     // Player damage uses the committed noncombat-damage count in turn history.
@@ -1702,6 +1741,30 @@ mod tests {
                 let key = (kind as u16, name_value(new));
                 assert!(PROGRAM_VOCABULARY.contains(&key), "{old} -> {new}");
             }
+        }
+    }
+
+    #[test]
+    fn waterbend_and_teamwork_additional_costs_retire_into_optional_payments() {
+        for old in [
+            "AdditionalCost::Waterbend",
+            "/AdditionalCost::Waterbend",
+            "AdditionalCost::Teamwork",
+            "/AdditionalCost::Teamwork",
+        ] {
+            let kind = if old.starts_with('/') {
+                Structure
+            } else {
+                Variant
+            };
+            assert!(
+                token_renames().any(|entry| entry == (kind, old, None)),
+                "{old}"
+            );
+            assert!(
+                !PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))),
+                "{old}"
+            );
         }
     }
 

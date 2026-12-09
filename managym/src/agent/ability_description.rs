@@ -239,6 +239,12 @@ fn triggering_noun(condition: &TriggerCondition) -> &'static str {
         | TriggerCondition::SpellTargetsOnlyThis { .. } => "spell",
         TriggerCondition::PutIntoGraveyard { .. } => "card",
         TriggerCondition::AnyOf(_) => "object",
+        TriggerCondition::BecomesTargeted { spell: Some(_), .. } => "spell",
+        TriggerCondition::BecomesTargeted {
+            abilities_only: true,
+            ..
+        } => "ability",
+        TriggerCondition::BecomesTargeted { .. } => "spell or ability",
         _ => "permanent",
     }
 }
@@ -514,13 +520,15 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             who,
             source,
             exhaust_only,
+            nonmana_only,
         } => format!(
             "Whenever {} {} of {}",
             actor_does(*who, "activate", "activates"),
-            if *exhaust_only {
-                "an exhaust ability"
-            } else {
-                "an ability"
+            match (*exhaust_only, *nonmana_only) {
+                (true, true) => "an exhaust ability that isn't a mana ability",
+                (true, false) => "an exhaust ability",
+                (false, true) => "an ability that isn't a mana ability",
+                (false, false) => "an ability",
             },
             with_indefinite_article(&predicate_description(source, "permanent"))
         ),
@@ -1126,6 +1134,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "you attacked with {} this turn",
             with_indefinite_article(&predicate_description(predicate, "creature"))
         ),
+        Condition::AttackedThisCombat(predicate) => format!(
+            "{} attacked this combat",
+            with_indefinite_article(&predicate_description(predicate, "creature"))
+        ),
         Condition::BentAllFourThisTurn => {
             "you've waterbent, earthbent, firebent and airbent this turn".into()
         }
@@ -1407,7 +1419,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         source_relation,
         named,
         keyword,
-        no_counters,
+        counters,
         in_combat,
         attacking_alone,
         token,
@@ -1608,8 +1620,14 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     if let Some(n) = min_mana_value {
         terms.push(format!("with mana value at least {n}"));
     }
-    if *no_counters {
-        terms.push("with no counters on it".into());
+    match counters {
+        crate::state::predicate::CounterPresence::Unconstrained => {}
+        crate::state::predicate::CounterPresence::Absent => {
+            terms.push("with no counters on it".into())
+        }
+        crate::state::predicate::CounterPresence::Present => {
+            terms.push("with one or more counters on it".into())
+        }
     }
     if let Some(kind) = with_counter {
         terms.push(format!(
@@ -2260,6 +2278,10 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the number of differently named {} you control",
             predicate_description(predicate, "permanents"),
         ),
+        EffectValue::PermanentsEnteredThisTurn(predicate) => format!(
+            "the number of {} that entered the battlefield under your control this turn",
+            predicate_description(predicate, "permanents"),
+        ),
         EffectValue::ChosenNumber => "the chosen number".into(),
         EffectValue::GraveyardsAtLeast { cards } => {
             format!("the number of graveyards with {cards} or more cards in them")
@@ -2586,6 +2608,9 @@ fn player_value_description(
         PlayerQuantity::CardsInLibrary => {
             format!("the number of cards in {} library", possessive())
         }
+        PlayerQuantity::CardsInGraveyard => {
+            format!("the number of cards in {} graveyard", possessive())
+        }
         PlayerQuantity::TurnsTaken => format!("the number of turns {player} has taken"),
         PlayerQuantity::CreaturesAttackedThisTurn if *who == PlayerSelector::You => {
             "the number of creatures you attacked with this turn".into()
@@ -2733,6 +2758,14 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
                 ", "
             }),
         PaymentCost::Sacrifice(cost) => format!("{} sacrificed permanents", cost.count),
+        PaymentCost::SacrificeX(cost) => format!(
+            "X sacrificed {}",
+            predicate_description(&cost.predicate, "permanents")
+        ),
+        PaymentCost::ExileFromGraveyardX { predicate } => format!(
+            "X {} exiled from your graveyard",
+            predicate_description(predicate, "cards")
+        ),
         PaymentCost::ReturnToHand(cost) => format!("{} permanents returned to hand", cost.count),
         PaymentCost::RemoveCounters { kind, count, .. } => {
             format!(
@@ -2747,9 +2780,11 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
         PaymentCost::Object { what, how } => {
             format!("{} {}", paid_object_verb(*how), paid_object_name(what))
         }
-        PaymentCost::Behold(predicate) => {
-            format!("behold {}", predicate_description(predicate, "a card"))
-        }
+        PaymentCost::Behold {
+            predicate,
+            count,
+            exile,
+        } => behold_description(predicate, *count, *exile).to_lowercase(),
         PaymentCost::Blight(count) => format!("blight {count}"),
         PaymentCost::Tap(cost, _) => format!(
             "{} {}tapped permanents",
@@ -2777,6 +2812,7 @@ pub(crate) fn paid_object_verb(how: How) -> &'static str {
         How::Returned => "Return to hand",
         How::Beheld => "Behold",
         How::Blighted => "Blight",
+        How::Exerted => "Exert",
     }
 }
 
@@ -3452,7 +3488,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         RevealLibraryTop => "Reveal the top card of your library".into(),
         PutTopCardsInHand { count } => format!("Put the top {count} cards of your library into your hand"),
         Learn => "Learn: you may reveal a Lesson you own from outside the game and put it into your hand, or discard a card to draw a card, or decline".into(),
-        CounterUnlessPays { cost, x, exile_if } => format!("Counter the spell unless its controller pays {}{}{}",payment_description(cost), x.as_ref().map_or_else(String::new, |x| format!(", where X is {}", value_description(triggering, x))), countered_exile_description(exile_if.as_ref())),
+        CounterUnlessPays { what, cost, x, exile_if } => format!("Counter {} unless its controller pays {}{}{}",selector_description(triggering, what),payment_description(cost), x.as_ref().map_or_else(String::new, |x| format!(", where X is {}", value_description(triggering, x))), countered_exile_description(exile_if.as_ref())),
         Earthbend { count, what } => { let count = describe_value(count); format!("Earthbend {count} {}: it becomes a 0/0 creature with haste that's still a land; put {count} +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped",selector_description(triggering, what)) },
         AddOneColorManaValue { amount, chosen_color, creature_purposes, restriction } => {
             let color = if *chosen_color { "the chosen color" } else { "any one color" };
@@ -3589,6 +3625,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         EffectDuration::UntilEndOfYourNextTurn => " until the end of your next turn",
         EffectDuration::UntilSourceCastFromExile => " until the source card is cast from exile",
         EffectDuration::ControllersNextUntapStep => " during its controller's next untap step",
+        EffectDuration::YourNextUntapStep => " during your next untap step",
         EffectDuration::WhileSourceOnBattlefield => {
             " for as long as this remains on the battlefield"
         }
@@ -3717,6 +3754,7 @@ fn continuous_description_in(
                 .collect::<Vec<_>>()
                 .join(" and ")
         ),
+        Modification::SetChosenColor => format!("{subject} becomes the chosen color{until}"),
         Modification::AddColors(colors) => format!(
             "{subject} is also {}{until}",
             colors
@@ -3788,6 +3826,9 @@ fn continuous_description_in(
                 format!("{subject}'s nonmana abilities can't be activated{until}")
             }
             Restriction::CantAttackOrBlock => format!("{subject} can't attack or block{until}"),
+            Restriction::DoesntUntap if duration == EffectDuration::YourNextUntapStep => {
+                format!("{subject} doesn't untap during your next untap step")
+            }
             Restriction::DoesntUntap if duration == EffectDuration::ControllersNextUntapStep => {
                 format!("{subject} doesn't untap during its controller's next untap step")
             }
@@ -3897,6 +3938,26 @@ fn continuous_description_in(
         Modification::CantCastOrActivateNonmana => {
             format!("{subject} can't cast spells or activate nonmana abilities{until}")
         }
+        Modification::FirstCoinFlipWins => {
+            format!("The first time {subject} flips a coin each turn, they win the flip{until}")
+        }
+        Modification::ReuseExhaustOnceEachTurn => format!(
+            "During their turn, {subject} may reuse an exhaust ability if they have begun none this turn{until}"
+        ),
+        Modification::ExtraPowerUpActivation => format!(
+            "{subject} may activate each power-up ability of their permanents one more time{until}"
+        ),
+        Modification::SeesOpponentsHands => {
+            format!("{subject} sees their opponents' hands{until}")
+        }
+        Modification::PayLifeForMana(color) => format!(
+            "{subject} may pay 2 life for each {} mana in a cost they pay{until}",
+            format!("{color:?}").to_lowercase()
+        ),
+        Modification::SpendAnyManaToCast(spells) => format!(
+            "{subject} may spend mana as though it were mana of any type to cast {}{until}",
+            predicate_description(spells, "spells")
+        ),
         Modification::CantLoseAndOpponentsCantWin => {
             let possessive = match affected {
                 ObjectSelector::Players(PlayerSelector::You) => "your",
@@ -4039,6 +4100,57 @@ pub(crate) mod value_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn counter_unless_pays_names_what_it_counters() {
+        let counter = |what| {
+            effects_description(&[Effect::CounterUnlessPays {
+                what,
+                cost: PaymentCost::Mana(ManaCost::parse("{1}")),
+                x: None,
+                exile_if: None,
+            }])
+        };
+        let targeted = counter(ObjectSelector::Target(TargetSpec::spell()));
+        assert!(
+            targeted.starts_with("Counter target spell unless its controller pays"),
+            "{targeted}"
+        );
+        let triggering = counter(ObjectSelector::Triggering);
+        assert!(triggering.starts_with("Counter that"), "{triggering}");
+    }
+
+    #[test]
+    fn ward_text_names_the_triggering_spell_or_ability() {
+        let becomes_targeted = |spell, abilities_only| TriggerCondition::BecomesTargeted {
+            subject: TriggerSubject::This,
+            by: Actor::Opponent,
+            spell,
+            players: false,
+            abilities_only,
+        };
+        let ward = [Effect::CounterUnlessPays {
+            what: ObjectSelector::Triggering,
+            cost: PaymentCost::Mana(ManaCost::parse("{2}")),
+            x: None,
+            exile_if: None,
+        }];
+        let text = |condition: TriggerCondition| {
+            effects_description_in(TriggerText::symbolic(triggering_noun(&condition)), &ward)
+        };
+        assert!(text(becomes_targeted(None, false))
+            .starts_with("Counter that spell or ability unless its controller pays"),);
+        assert!(text(becomes_targeted(None, true)).starts_with("Counter that ability unless"));
+        assert!(
+            text(becomes_targeted(Some(CardPredicate::default()), false))
+                .starts_with("Counter that spell unless its controller pays")
+        );
+        let Ability::Triggered {
+            condition, program, ..
+        } = Ability::ward(PaymentCost::Mana(ManaCost::parse("{2}")));
+        assert_eq!(program, ward.to_vec().into());
+        assert!(text(condition).starts_with("Counter that spell or ability unless"));
+    }
 
     #[test]
     fn exile_named_description_names_its_player() {
@@ -4563,6 +4675,7 @@ mod tests {
                     who: Actor::You,
                     source: CardPredicate::creature(),
                     exhaust_only: false,
+                    nonmana_only: false,
                 },
                 "Whenever you activate an ability of a creature",
             ),
@@ -4859,4 +4972,15 @@ fn combat_rule_description(rule: crate::state::card::CombatRule) -> String {
             format!("saddle Mounts and crew Vehicles as though power were {bonus} greater")
         }
     }
+}
+
+/// "Behold a Kithkin and exile it", "Behold 3 Elementals".
+pub(crate) fn behold_description(predicate: &CardPredicate, count: u8, exile: bool) -> String {
+    let what = if count == 1 {
+        predicate_description(predicate, "a card")
+    } else {
+        format!("{count} {}", predicate_description(predicate, "cards"))
+    };
+    let exile = if exile { " and exile it" } else { "" };
+    format!("Behold {what}{exile}")
 }

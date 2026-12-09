@@ -27,7 +27,7 @@ use managym_state::{
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction, SpendPredicate},
     permanent::CounterKind,
     permission::{PlayDuration, PlayScope, PlayTerms, StaticPlay},
-    predicate::CardPredicate,
+    predicate::{CardPredicate, CounterPresence},
     zone::ZoneType,
 };
 use std::sync::Arc;
@@ -3334,6 +3334,7 @@ fn swallowed_by_leviathan() -> CardDefinition {
             spell_effects: vec![
                 Effect::surveil(2),
                 Effect::CounterUnlessPays {
+                    what: ObjectSelector::Target(TargetSpec::spell()),
                     cost: PaymentCost::Mana(ManaCost::parse("{X}")),
                     x: Some(Box::new(
                         ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count(),
@@ -3341,7 +3342,6 @@ fn swallowed_by_leviathan() -> CardDefinition {
                     exile_if: None,
                 },
             ],
-            targeting: vec![TargetRequirement::one(TargetSpec::spell())],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8297,7 +8297,7 @@ fn demon_wall() -> CardDefinition {
                 scope: StaticScope::This,
                 rule: CombatRule::AttacksDespiteDefender,
                 condition: Some(Condition::not(Condition::SourceMatches(CardPredicate {
-                    no_counters: true,
+                    counters: CounterPresence::Absent,
                     ..Default::default()
                 }))),
             }],
@@ -9273,7 +9273,7 @@ fn edgar_king_of_figaro() -> CardDefinition {
                 ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact))
                     .count(),
             )])],
-            statics: vec![StaticAbility::FirstCoinFlipWins],
+            statics: vec![StaticAbility::controller_has(Modification::FirstCoinFlipWins)],
             text_box: "When Edgar enters, draw a card for each artifact you control.\nTwo-Headed Coin \u{2014} The first time you flip one or more coins each turn, those coins come up heads and you win those flips.".into(),
             ..Default::default()
         },
@@ -9324,6 +9324,7 @@ fn ultima_origin_of_oblivion() -> CardDefinition {
             }],
             triggered_mana_abilities: vec![TriggeredManaAbility {
                 who: Actor::You,
+                enchanted: false,
                 predicate: CardPredicate::card_type(CardType::Land),
                 output: TriggeredManaOutput::FixedIfProduced {
                     produced: Color::Colorless,
