@@ -1683,6 +1683,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             who: Actor::You,
             source: CardPredicate::creature(),
             exhaust_only: true,
+            nonmana_only: false,
         },
         TriggerCondition::Dies {
             subject: TriggerSubject::another(CardPredicate::creature()),

@@ -5859,6 +5859,7 @@ fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
                     who: Actor::You,
                     source: CardPredicate::subtype("Ogre"),
                     exhaust_only: false,
+                    nonmana_only: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(1.into())].into(),

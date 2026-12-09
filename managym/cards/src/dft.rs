@@ -182,6 +182,14 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         hulldrifter(),
         ripclaw_wrangler(),
         roadside_assistance(),
+        agonasaur_rex(),
+        camera_launcher(),
+        cryptcaller_chariot(),
+        diversion_unit(),
+        howlers_heavy(),
+        rangers_aetherhive(),
+        scrounging_skyray(),
+        thunderhead_gunner(),
         skybox_ferry(),
         spotcycle_scouter(),
         thopter_fabricator(),
@@ -4671,5 +4679,125 @@ fn roadside_assistance() -> CardDefinition {
                 Modification::pump(1, 1),
                 Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])),
             ])];
+        })
+}
+
+fn agonasaur_rex() -> CardDefinition {
+    let spec = || TargetSpec::permanent(creature_or_vehicle());
+    card("dft.agonasaur_rex", "5b11ec26-9e07-45e1-bcaa-5d44d1231586", "Agonasaur Rex", "{3}{G}{G}",
+        &[CardType::Creature], &["Dinosaur"], Some((8, 8)),
+        "Trample\nCycling {2}{G} ({2}{G}, Discard this card: Draw a card.)\nWhen you cycle this card, put two +1/+1 counters on up to one target creature or Vehicle. It gains trample and indestructible until end of turn.",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Trample]);
+            p.activated_abilities = vec![cycling("{2}{G}")];
+            p.abilities = vec![when_you_cycle_this(vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(1, spec()),
+                effects: vec![
+                    Effect::put_counters(ObjectSelector::Target(spec()), CounterKind::PlusOnePlusOne, 2),
+                    keywords_until_end_of_turn(ObjectSelector::Target(spec()), &[Kw::Trample, Kw::Indestructible]),
+                ],
+            }])];
+        })
+}
+
+fn camera_launcher() -> CardDefinition {
+    card("dft.camera_launcher", "968651db-92fb-46cd-acda-9e097668b7c9", "Camera Launcher", "{3}",
+        &[CardType::Artifact, CardType::Creature], &["Construct"], Some((2, 2)),
+        "Exhaust \u{2014} {3}: Put a +1/+1 counter on this creature. Create a 1/1 colorless Thopter artifact creature token with flying. (Activate each exhaust ability only once.)",
+        |p| {
+            let mut effects = put_counters_on_this(1);
+            effects.push(Effect::create_tokens("token.thopter_1_1_c_flying", 1));
+            p.activated_abilities = vec![exhaust_ability("{3}", effects)];
+        })
+}
+
+fn cryptcaller_chariot() -> CardDefinition {
+    vehicle("dft.cryptcaller_chariot", "a0c8259c-055e-4bff-b945-c0ecb057a8f0", "Cryptcaller Chariot", "{3}{B}", (5, 5), 2,
+        "Menace\nWhenever you discard one or more cards, create that many tapped 2/2 black Zombie creature tokens.\nCrew 2",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Menace]);
+            p.abilities = vec![when_you_discard_cards(vec![Effect::CreateToken {
+                token: "token.zombie_2_2_b".into(),
+                count: EffectValue::TriggeringAmount,
+                tapped_and_attacking: false,
+                tapped: true,
+                base_pt: None,
+            }])];
+        })
+}
+
+fn diversion_unit() -> CardDefinition {
+    card("dft.diversion_unit", "e04d4fa6-1fa3-4bfd-a462-47c23ccf9124", "Diversion Unit", "{1}{U}",
+        &[CardType::Artifact, CardType::Creature], &["Robot"], Some((2, 1)),
+        "Flying\n{U}, Sacrifice this creature: Counter target instant or sorcery spell unless its controller pays {3}.",
+        |p| {
+            let spec = || TargetSpec::spell_matching(CardPredicate {
+                any_of: vec![CardPredicate::card_type(CardType::Instant), CardPredicate::card_type(CardType::Sorcery)],
+                ..Default::default()
+            });
+            p.keywords = Keywords::of(&[Keyword::Flying]);
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{U}"),
+                costs: vec![PaymentCost::source(How::Sacrificed)],
+                effects: vec![target_clause(spec(), vec![Effect::CounterUnlessPays {
+                    x: None,
+                    cost: PaymentCost::Mana(ManaCost::parse("{3}")),
+                    exile_if: None,
+                }])],
+                ..Default::default()
+            }];
+        })
+}
+
+fn howlers_heavy() -> CardDefinition {
+    let spec = || TargetSpec::permanent_opponent_controls(creature_or_vehicle());
+    card("dft.howlers_heavy", "8bbd7758-59c7-4ae1-9af8-c3580f4aa958", "Howler's Heavy", "{3}{U}",
+        &[CardType::Creature], &["Seal", "Pirate"], Some((3, 4)),
+        "Cycling {1}{U} ({1}{U}, Discard this card: Draw a card.)\nWhen you cycle this card, target creature or Vehicle an opponent controls gets -3/-0 until end of turn.",
+        |p| {
+            p.activated_abilities = vec![cycling("{1}{U}")];
+            p.abilities = vec![when_you_cycle_this(vec![target_clause(spec(), vec![
+                Effect::until_end_of_turn(ObjectSelector::Target(spec()), Modification::pump(-3, 0)),
+            ])])];
+        })
+}
+
+fn rangers_aetherhive() -> CardDefinition {
+    vehicle("dft.rangers_aetherhive", "1b238d2c-d10f-496d-aa34-5a1536e056b5", "Rangers' Aetherhive", "{1}{G}{U}", (3, 5), 1,
+        "Vigilance\nWhenever you activate an exhaust ability, create a 1/1 colorless Thopter artifact creature token with flying.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Vigilance]);
+            p.abilities = vec![Ability::Triggered {
+                condition: activates_exhaust_ability(),
+                intervening_if: None,
+                program: vec![Effect::create_tokens("token.thopter_1_1_c_flying", 1)].into(),
+            }];
+        })
+}
+
+fn scrounging_skyray() -> CardDefinition {
+    card("dft.scrounging_skyray", "d60bece3-6f63-4d9e-bca0-cef2d38f1472", "Scrounging Skyray", "{1}{U}",
+        &[CardType::Creature], &["Fish", "Pirate"], Some((1, 2)),
+        "Flying\nWhenever you discard one or more cards, put that many +1/+1 counters on this creature.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Flying]);
+            p.abilities = vec![when_you_discard_cards(vec![Effect::put_counters(
+                ObjectSelector::This, CounterKind::PlusOnePlusOne, EffectValue::TriggeringAmount)])];
+            p.activated_abilities = vec![cycling("{2}")];
+        })
+}
+
+fn thunderhead_gunner() -> CardDefinition {
+    card("dft.thunderhead_gunner", "ef537868-b2cb-4bbd-a935-b7f73f19bd06", "Thunderhead Gunner", "{4}{R}",
+        &[CardType::Creature], &["Shark", "Pirate"], Some((4, 5)),
+        "Reach\nDiscard a card: Draw a card. Activate only as a sorcery and only once each turn.",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Reach]);
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::Discard],
+                restrictions: ActivationRestrictions { once_each_turn: true, ..ActivationRestrictions::sorcery() },
+                effects: vec![Effect::draw_cards(1.into())],
+                ..Default::default()
+            }];
         })
 }

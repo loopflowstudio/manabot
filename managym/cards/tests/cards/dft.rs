@@ -4761,3 +4761,102 @@ mod slice_6b_vehicles {
         assert!(c.keywords.has(managym::state::card::Keyword::Lifelink));
     }
 }
+
+mod batch_c_activation {
+    //! Batch C cards built on cycling, discard batches, exhaust and the Vehicle helper.
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{counters, keywords, pt_modifications, zone_of},
+        play::{activate, choose, offers_ability, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{card::Keyword, game_object::ObjectId, zone::ZoneType},
+    };
+
+    fn cycle(s: &mut crate::support::game::Scenario, card: ObjectId) {
+        choose(s, |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card));
+    }
+
+    #[test]
+    fn scrounging_skyray_grows_for_each_discarded_card() {
+        let mut s = five_color_unfunded_setup(&["Scrounging Skyray", "Skybox Ferry", "Forest"]);
+        let skyray = s.force_permanent_on_battlefield(0, "Scrounging Skyray");
+        let ferry = force_new_card_in_hand(&mut s, 0, "Skybox Ferry");
+        s.set_player_mana_pool(0, "2");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cycle(&mut s, ferry);
+        settle(&mut s);
+        assert_eq!(counters(&s, skyray), 1);
+    }
+
+    #[test]
+    fn cryptcaller_chariot_makes_tapped_zombies_for_discards() {
+        let mut s = five_color_unfunded_setup(&["Cryptcaller Chariot", "Skybox Ferry", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Cryptcaller Chariot");
+        let ferry = force_new_card_in_hand(&mut s, 0, "Skybox Ferry");
+        s.set_player_mana_pool(0, "2");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cycle(&mut s, ferry);
+        settle(&mut s);
+        let zombies = s.battlefield_permanents_named(0, "Zombie Token");
+        assert_eq!(zombies.len(), 1);
+        assert!(crate::support::inspect::tapped(&s, zombies[0]));
+    }
+
+    #[test]
+    fn thunderhead_gunner_loots_once_each_turn_at_sorcery_speed() {
+        let mut s = five_color_unfunded_setup(&["Thunderhead Gunner", "Forest", "Forest"]);
+        let gunner = s.force_permanent_on_battlefield(0, "Thunderhead Gunner");
+        force_new_card_in_hand(&mut s, 0, "Forest");
+        let graveyard = s.zone_size(0, ZoneType::Graveyard);
+        activate(&mut s, gunner, 0);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 1);
+        assert!(!offers_ability(&mut s, gunner, 0), "only once each turn");
+    }
+
+    #[test]
+    fn camera_launcher_exhausts_into_a_counter_and_thopter_that_the_hive_doubles() {
+        let mut s = five_color_unfunded_setup(&["Camera Launcher", "Rangers' Aetherhive"]);
+        let launcher = s.force_permanent_on_battlefield(0, "Camera Launcher");
+        s.force_permanent_on_battlefield(0, "Rangers' Aetherhive");
+        s.set_player_mana_pool(0, "3");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, launcher, 0);
+        settle(&mut s);
+        assert_eq!(counters(&s, launcher), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 2);
+        s.set_player_mana_pool(0, "3");
+        assert!(!offers_ability(&mut s, launcher, 0), "exhaust is once only");
+    }
+
+    #[test]
+    fn howlers_heavy_cycling_shrinks_an_opposing_creature() {
+        let mut s = five_color_unfunded_setup(&["Howler's Heavy", "Hill Giant", "Forest"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let heavy = force_new_card_in_hand(&mut s, 0, "Howler's Heavy");
+        s.set_player_mana_pool(0, "1U");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cycle(&mut s, heavy);
+        settle(&mut s);
+        assert_eq!(pt_modifications(&s, giant), (-3, 0));
+        assert_eq!(zone_of(&s, heavy), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn agonasaur_rex_cycling_grows_and_protects_a_creature() {
+        let mut s = five_color_unfunded_setup(&["Agonasaur Rex", "Llanowar Elves", "Forest"]);
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        clear_summoning_sickness(&mut s, elves);
+        let rex = force_new_card_in_hand(&mut s, 0, "Agonasaur Rex");
+        s.set_player_mana_pool(0, "2G");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cycle(&mut s, rex);
+        s.choose_target_named("Llanowar Elves");
+        settle(&mut s);
+        assert_eq!(counters(&s, elves), 2);
+        assert!(keywords(&s, elves).has(Keyword::Trample));
+        assert!(keywords(&s, elves).has(Keyword::Indestructible));
+    }
+}
