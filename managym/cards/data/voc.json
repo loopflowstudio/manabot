@@ -1,0 +1,44 @@
+[
+  {
+    "key": "voc.crossway_troublemakers",
+    "scryfall_id": "431711c5-c04f-4d34-97c9-5199cfbf9da9",
+    "name": "Crossway Troublemakers",
+    "mana_cost": "{5}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire"],
+    "power": 5,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Vampire"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Life": 2},
+              "if_paid": [{"effect": "DrawCards", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"attacking": true, "subtype": "Vampire"}
+          }
+        },
+        "keywords": ["deathtouch", "lifelink"]
+      }
+    ],
+    "text_box": "Attacking Vampires you control have deathtouch and lifelink. (Any amount of damage they deal to a creature is enough to destroy it. Damage dealt by those creatures also causes their controller to gain that much life.)\nWhenever a Vampire you control dies, you may pay 2 life. If you do, draw a card."
+  }
+]

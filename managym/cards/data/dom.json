@@ -1,0 +1,404 @@
+[
+  {
+    "key": "dom.adamant_will",
+    "scryfall_id": "3dfb8817-ca3c-44ba-92f2-e9d6294cd25d",
+    "name": "Adamant Will",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"AddKeywords": ["indestructible"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Target creature gets +2/+2 and gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)"
+  },
+  {
+    "key": "dom.danitha_capashen_paragon",
+    "scryfall_id": "b2a2b53c-0bf2-4d3d-91c2-57a484ae4f6b",
+    "name": "Danitha Capashen, Paragon",
+    "mana_cost": "{2}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["vigilance", "first_strike", "lifelink"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"subtypes_any": ["Aura", "Equipment"]},
+          "origin": "Any"
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "First strike, vigilance, lifelink\nAura and Equipment spells you cast cost {1} less to cast."
+  },
+  {
+    "key": "dom.ghitu_lavarunner",
+    "scryfall_id": "c448ba82-a502-459f-9ebc-fc9e85674e6c",
+    "name": "Ghitu Lavarunner",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 1,
+    "toughness": 2,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_types_any": ["Instant", "Sorcery"]
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 2
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}, {"AddKeywords": ["haste"]}]
+      }
+    ],
+    "text_box": "As long as there are two or more instant and/or sorcery cards in your graveyard, this creature gets +1/+0 and has haste. (It can attack and {T} as soon as it comes under your control.)"
+  },
+  {
+    "key": "dom.grow_from_the_ashes",
+    "scryfall_id": "51d4d1c2-671c-498c-a232-7d076e3dc3bb",
+    "name": "Grow from the Ashes",
+    "mana_cost": "{2}{G}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Kicker": {"Mana": "{2}"}}],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": "Kicked",
+        "then": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"supertype": "basic", "card_type": "Land"},
+            "max": 2,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ],
+        "otherwise": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"supertype": "basic", "card_type": "Land"},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "Kicker {2} (You may pay an additional {2} as you cast this spell.)\nSearch your library for a basic land card, put it onto the battlefield, then shuffle. If this spell was kicked, instead search your library for two basic land cards, put them onto the battlefield, then shuffle."
+  },
+  {
+    "key": "dom.knight_of_grace",
+    "scryfall_id": "7bbbddc0-f8b3-4255-bd82-d50f829ca009",
+    "name": "Knight of Grace",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["first_strike"],
+    "statics": [
+      {"HexproofFrom": {"Color": "Black"}},
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {"select": "Each", "clause": {"zones": ["Battlefield"], "colors_any": ["Black"]}}
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}]
+      }
+    ],
+    "text_box": "First strike (This creature deals combat damage before creatures without first strike.)\nHexproof from black (This creature can't be the target of black spells or abilities your opponents control.)\nThis creature gets +1/+0 as long as any player controls a black permanent."
+  },
+  {
+    "key": "dom.knight_of_malice",
+    "scryfall_id": "b45266f0-eb4f-4a06-bc64-8c2d774b4cc5",
+    "name": "Knight of Malice",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["first_strike"],
+    "statics": [
+      {"HexproofFrom": {"Color": "White"}},
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {"select": "Each", "clause": {"zones": ["Battlefield"], "colors_any": ["White"]}}
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}]
+      }
+    ],
+    "text_box": "First strike (This creature deals combat damage before creatures without first strike.)\nHexproof from white (This creature can't be the target of white spells or abilities your opponents control.)\nThis creature gets +1/+0 as long as any player controls a white permanent."
+  },
+  {
+    "key": "dom.lyra_dawnbringer",
+    "scryfall_id": "93be6799-7b9d-44d4-84dc-2961692b5a85",
+    "name": "Lyra Dawnbringer",
+    "mana_cost": "{3}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flying", "first_strike", "lifelink"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"subtype": "Angel"},
+            "another": true
+          }
+        },
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {"AddKeywords": ["lifelink"]}
+        ]
+      }
+    ],
+    "text_box": "Flying\nFirst strike (This creature deals combat damage before creatures without first strike.)\nLifelink (Damage dealt by this creature also causes you to gain that much life.)\nOther Angels you control get +1/+1 and have lifelink."
+  },
+  {
+    "key": "dom.muldrotha_the_gravetide",
+    "scryfall_id": "c654737d-34ac-42ff-ae27-3a3bbb930fc1",
+    "name": "Muldrotha, the Gravetide",
+    "mana_cost": "{3}{U}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Avatar"],
+    "power": 6,
+    "toughness": 6,
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+        "who": "You",
+        "limit": "OncePerPermanentTypeEachTurn",
+        "terms": {"play_lands": true, "own_turn_only": true}
+      }
+    ],
+    "text_box": "During each of your turns, you may play a land and cast a permanent spell of each permanent type from your graveyard. (If a card has multiple permanent types, choose one as you play it.)"
+  },
+  {
+    "key": "dom.run_amok",
+    "scryfall_id": "d3f2aa2c-deec-4927-a2d6-f5dce5967e26",
+    "name": "Run Amok",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "targeting": [
+      {
+        "spec": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"},
+        "min": 1,
+        "max": 1
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "attacking": true,
+          "card_type": "Creature"
+        },
+        "modification": {"ModifyPt": {"power": 3, "toughness": 3}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "attacking": true,
+          "card_type": "Creature"
+        },
+        "modification": {"AddKeywords": ["trample"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Target attacking creature gets +3/+3 and gains trample until end of turn."
+  },
+  {
+    "key": "dom.tatyova_benthic_druid",
+    "scryfall_id": "93657aaa-7a0f-49ad-b026-6f79b3bd6768",
+    "name": "Tatyova, Benthic Druid",
+    "mana_cost": "{3}{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Druid"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [{"effect": "GainLife", "amount": 1}, {"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Landfall — Whenever a land you control enters, you gain 1 life and draw a card."
+  },
+  {
+    "key": "dom.tempest_djinn",
+    "scryfall_id": "3acc883b-3aea-4d0b-ae0f-00d4a08c47c1",
+    "name": "Tempest Djinn",
+    "mana_cost": "{U}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Djinn"],
+    "power": 0,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "supertype": "basic",
+                    "card_type": "Land",
+                    "subtype": "Island"
+                  }
+                }
+              },
+              "toughness": 0
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nThis creature gets +1/+0 for each basic Island you control."
+  },
+  {
+    "key": "dom.tetsuko_umezawa_fugitive",
+    "scryfall_id": "16185c50-f7b8-4cea-a129-dfad8e9df781",
+    "name": "Tetsuko Umezawa, Fugitive",
+    "mana_cost": "{1}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 1,
+    "toughness": 3,
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {
+              "any_of": [{"max_power": 1}, {"max_toughness": 1}],
+              "card_type": "Creature"
+            }
+          }
+        },
+        "kind": "CantBeBlocked"
+      }
+    ],
+    "text_box": "Creatures you control with power or toughness 1 or less can't be blocked."
+  },
+  {
+    "key": "dom.traxos_scourge_of_kroog",
+    "scryfall_id": "dab80216-3df7-4e4f-8732-16dd6cac6bcf",
+    "name": "Traxos, Scourge of Kroog",
+    "mana_cost": "{4}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Dragon", "Construct"],
+    "power": 7,
+    "toughness": 7,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {
+              "any_of": [
+                {"card_type": "Artifact"},
+                {"supertype": "Legendary"},
+                {"subtype": "Saga"}
+              ]
+            }
+          },
+          "program": [{"effect": "Untap", "what": "This"}]
+        }
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "DoesntUntap"}],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "Trample\nTraxos enters tapped and doesn't untap during your untap step.\nWhenever you cast a historic spell, untap Traxos. (Artifacts, legendaries, and Sagas are historic.)"
+  },
+  {
+    "key": "dom.yargle_glutton_of_urborg",
+    "scryfall_id": "645cfc1b-76f2-4823-9fb0-03cb009f8b32",
+    "name": "Yargle, Glutton of Urborg",
+    "mana_cost": "{4}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Frog", "Spirit"],
+    "power": 9,
+    "toughness": 3
+  }
+]

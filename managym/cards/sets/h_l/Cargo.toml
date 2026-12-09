@@ -1,9 +1,0 @@
-[package]
-name = "managym-cards-h-l"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
-
-[dependencies]
-managym-state = { path = "../../../state" }
-managym-cards-shared = { path = "../../shared" }

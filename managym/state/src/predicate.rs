@@ -10,6 +10,8 @@ use super::zone::ZoneType;
 
 /// How the candidate relates to the source of the asking ability.
 #[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
     Clone,
     Copy,
     Debug,
@@ -165,7 +167,21 @@ impl GraveyardArrival {
 /// Deserialization reads a definition's serialized predicate back, so
 /// observation vocabularies can enumerate what the encoders describe.
 /// Whether a permanent must hold no counters or at least one.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    crate::walk::Walk,
+)]
+#[author(default)]
 pub enum CounterPresence {
     #[default]
     Unconstrained,
@@ -208,6 +224,8 @@ impl<'de> serde::Deserialize<'de> for CounterPresence {
 }
 
 #[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
     Clone,
     Debug,
     Default,
@@ -221,6 +239,7 @@ impl<'de> serde::Deserialize<'de> for CounterPresence {
     crate::walk::Walk,
 )]
 #[serde(default)]
+#[author(default)]
 pub struct CardPredicate {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_relation: Option<SourceRelation>,

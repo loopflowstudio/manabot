@@ -14,8 +14,11 @@
 extern crate self as managym_state;
 
 pub mod ability;
+#[cfg(feature = "authoring")]
+pub mod authoring;
 pub mod binding;
 pub mod card;
+pub mod catalog_bin;
 pub mod collation;
 pub mod cost_modification;
 pub mod effect;

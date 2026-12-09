@@ -1,0 +1,151 @@
+[
+  {
+    "key": "m13.ajani_caller_of_the_pride",
+    "scryfall_id": "5e7f410a-7934-48ae-a90b-ffd096aed43d",
+    "name": "Ajani, Caller of the Pride",
+    "mana_cost": "{1}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Ajani"],
+    "loyalty": 4,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 1},
+            "effects": [
+              {
+                "effect": "PutCounters",
+                "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+                "kind": "plus_one_plus_one",
+                "amount": 1
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -3}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "modification": {"AddKeywords": ["flying", "double_strike"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -8}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "CreateToken",
+            "token": "token.cat_2_2_w",
+            "count": {"value": "Player", "who": "You", "quantity": "LifeTotal"}
+          }
+        ]
+      }
+    ],
+    "text_box": "+1: Put a +1/+1 counter on up to one target creature.\n−3: Target creature gains flying and double strike until end of turn.\n−8: Create X 2/2 white Cat creature tokens, where X is your life total."
+  },
+  {
+    "key": "m13.crusader_of_odric",
+    "scryfall_id": "295096bb-1857-4224-bc7b-307b38cfd338",
+    "name": "Crusader of Odric",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              },
+              "toughness": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Crusader of Odric's power and toughness are each equal to the number of creatures you control."
+  },
+  {
+    "key": "m13.krenko_mob_boss",
+    "scryfall_id": "aa078518-0ce2-4c6f-9061-aa7e22ed7493",
+    "name": "Krenko, Mob Boss",
+    "mana_cost": "{2}{R}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Warrior"],
+    "power": 3,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "CreateToken",
+            "token": "token.goblin_1_1_r",
+            "count": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Goblin"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Create X 1/1 red Goblin creature tokens, where X is the number of Goblins you control."
+  },
+  {
+    "key": "m13.omniscience",
+    "scryfall_id": "1088f33e-cb5f-4248-ae8e-280c4e41f291",
+    "name": "Omniscience",
+    "mana_cost": "{7}{U}{U}{U}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "Zone", "zone": "Hand", "owner": "You"},
+        "who": "You",
+        "terms": {"cost": "WithoutPayingManaCost"}
+      }
+    ],
+    "text_box": "You may cast spells from your hand without paying their mana costs."
+  }
+]

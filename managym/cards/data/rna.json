@@ -1,0 +1,201 @@
+[
+  {
+    "key": "rna.archway_angel",
+    "scryfall_id": "b209d219-b946-4226-a8b4-65a5f3837fac",
+    "notes": ["One gain of twice the Gates (CR 119.9), not one per Gate."],
+    "name": "Archway Angel",
+    "mana_cost": "{5}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "GainLife",
+              "amount": {
+                "value": "Arithmetic",
+                "op": "Mul",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "subtype": "Gate"
+                    }
+                  }
+                },
+                "right": 2
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, you gain 2 life for each Gate you control."
+  },
+  {
+    "key": "rna.biogenic_upgrade",
+    "scryfall_id": "0dd73fb2-453f-40b9-8beb-dfa99e6a706e",
+    "name": "Biogenic Upgrade",
+    "mana_cost": "{4}{G}{G}",
+    "types": ["Sorcery"],
+    "targeting": [
+      {
+        "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+        "min": 1,
+        "max": 3,
+        "division": 3
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "PutCounters",
+        "on": {"select": "Targets", "zones": ["Battlefield"], "card_type": "Creature"},
+        "kind": "plus_one_plus_one",
+        "amount": "TargetDivision"
+      },
+      {
+        "effect": "PutCounters",
+        "on": {"select": "Targets", "zones": ["Battlefield"], "card_type": "Creature"},
+        "kind": "plus_one_plus_one",
+        "amount": {
+          "value": "Property",
+          "of": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+          "property": {"Counters": "plus_one_plus_one"}
+        }
+      }
+    ],
+    "text_box": "Distribute three +1/+1 counters among one, two, or three target creatures, then double the number of +1/+1 counters on each of those creatures."
+  },
+  {
+    "key": "rna.gate_colossus",
+    "scryfall_id": "99767e2f-a558-4d63-b9b6-923d15b433e1",
+    "name": "Gate Colossus",
+    "mana_cost": "{8}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 8,
+    "toughness": 8,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "InGraveyard",
+            "condition": {
+              "when": "EntersTheBattlefield",
+              "subject": {
+                "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Gate"}}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{0}"},
+              "if_paid": [
+                {"effect": "Move", "library_end": "Top", "what": "This", "to": "Library"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Gate"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {"BlockRestriction": {"CantBeBlockedBy": {"card_type": "Creature", "max_power": 2}}}
+    ],
+    "text_box": "Affinity for Gates (This spell costs {1} less to cast for each Gate you control.)\nThis creature can't be blocked by creatures with power 2 or less.\nWhenever a Gate you control enters, you may put this card from your graveyard on top of your library."
+  },
+  {
+    "key": "rna.gateway_sneak",
+    "scryfall_id": "edc0229d-05e6-41b7-b7a9-2a8b2b258add",
+    "name": "Gateway Sneak",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Vedalken", "Rogue"],
+    "power": 1,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Gate"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"Restriction": "CantBeBlocked"},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever a Gate you control enters, this creature can't be blocked this turn.\nWhenever this creature deals combat damage to a player, draw a card."
+  },
+  {
+    "key": "rna.rhythm_of_the_wild",
+    "scryfall_id": "84062ce2-fea2-4e06-b83b-7cc597fb2a1b",
+    "notes": [
+      "Riot is granted as an entry replacement per instance (CR 702.136a), so a second Rhythm of the Wild gives a second choice."
+    ],
+    "name": "Rhythm of the Wild",
+    "mana_cost": "{1}{R}{G}",
+    "types": ["Enchantment"],
+    "statics": [{"static": "SpellsCantBeCountered", "card_type": "Creature"}],
+    "replacement_effects": [
+      {
+        "replace": "Riot",
+        "on": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"none_of": [{"token": true}], "card_type": "Creature"}
+          }
+        }
+      }
+    ],
+    "text_box": "Creature spells you control can't be countered.\nNontoken creatures you control have riot. (They enter with your choice of a +1/+1 counter or haste.)"
+  }
+]

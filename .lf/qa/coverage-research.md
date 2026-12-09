@@ -16,7 +16,7 @@ edit legitimately changes its hash.
 `uv run` in a checkout without `.venv` creates one and starts a full release
 engine build: do not run the export from another checkout. Instead borrow a
 built `_managym.cpython-313-darwin.so` from a sibling worktree whose
-`managym/cards/src` tree matches the snapshot commit:
+`managym/cards/data` and `managym/cards/src` trees match the snapshot commit:
 
 ```sh
 mkdir -p .runs/pkg && cp -R managym .runs/pkg/managym && rm -rf .runs/pkg/managym/target

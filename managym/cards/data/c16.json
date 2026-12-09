@@ -1,0 +1,181 @@
+[
+  {
+    "key": "c16.bruse_tarl_boorish_herder",
+    "scryfall_id": "125b552b-45ea-4e0b-94a9-8131c97a04c0",
+    "name": "Bruse Tarl, Boorish Herder",
+    "mana_cost": "{2}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Ally"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "modification": {"AddKeywords": ["double_strike", "lifelink"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever Bruse Tarl enters or attacks, target creature you control gains double strike and lifelink until end of turn.\nPartner (You can have two commanders if both have partner.)"
+  },
+  {
+    "key": "c16.conquerors_flail",
+    "scryfall_id": "1644f535-9281-4a88-8fac-916bc0021d1d",
+    "name": "Conqueror's Flail",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                },
+                "property": "Colors",
+                "aggregate": "Distinct"
+              },
+              "toughness": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                },
+                "property": "Colors",
+                "aggregate": "Distinct"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "static": "PlayerHas",
+        "who": "Opponent",
+        "modification": {"CantCast": {}},
+        "condition": {
+          "AllOf": [
+            {"if": "AttachedTo", "attachment": "This", "predicate": {"card_type": "Creature"}},
+            "YourTurn"
+          ]
+        }
+      }
+    ],
+    "text_box": "Equipped creature gets +1/+1 for each color among permanents you control.\nAs long as this Equipment is attached to a creature, your opponents can't cast spells during your turn.\nEquip {2}"
+  },
+  {
+    "key": "c16.ishai_ojutai_dragonspeaker",
+    "scryfall_id": "e2f04b83-da9d-4bb1-99ce-2ff78503c635",
+    "name": "Ishai, Ojutai Dragonspeaker",
+    "mana_cost": "{2}{W}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Bird", "Monk"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "Opponent"},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever an opponent casts a spell, put a +1/+1 counter on Ishai.\nPartner (You can have two commanders if both have partner.)"
+  },
+  {
+    "key": "c16.kraum_ludevics_opus",
+    "scryfall_id": "557fcd17-6cb3-414a-b2b1-ea9ae32e5aec",
+    "name": "Kraum, Ludevic's Opus",
+    "mana_cost": "{3}{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Horror"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying", "haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "Opponent", "nth": 2},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Flying, haste\nWhenever an opponent casts their second spell each turn, draw a card.\nPartner (You can have two commanders if both have partner.)"
+  },
+  {
+    "key": "c16.thrasios_triton_hero",
+    "scryfall_id": "21e27b91-c7f1-4709-aa0d-8b5d81b22a0a",
+    "name": "Thrasios, Triton Hero",
+    "mana_cost": "{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Wizard"],
+    "power": 1,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "mana_cost": "{4}",
+        "effects": [
+          {"effect": "Scry", "count": 1},
+          "RevealLibraryTop",
+          {
+            "effect": "If",
+            "condition": {"if": "CardsThisWayMatch", "card_types_any": ["Land"]},
+            "then": [
+              {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Battlefield", "tapped": true}
+            ],
+            "otherwise": [{"effect": "DrawCards", "count": 1}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{4}: Scry 1, then reveal the top card of your library. If it's a land card, put it onto the battlefield tapped. Otherwise, draw a card.\nPartner (You can have two commanders if both have partner.)"
+  }
+]

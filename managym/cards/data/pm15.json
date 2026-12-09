@@ -1,0 +1,48 @@
+[
+  {
+    "key": "pm15.reclamation_sage",
+    "scryfall_id": "cac912bb-f18a-4501-a5c0-aed8cb0a9e43",
+    "name": "Reclamation Sage",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Shaman"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Enchantment"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Modal",
+                  "modes": [
+                    [
+                      {
+                        "effect": "Destroy",
+                        "what": {
+                          "select": "Target",
+                          "zones": ["Battlefield"],
+                          "card_types_any": ["Artifact", "Enchantment"]
+                        }
+                      }
+                    ],
+                    []
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may destroy target artifact or enchantment."
+  }
+]

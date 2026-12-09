@@ -223,11 +223,14 @@ are in the [README](../README.md#contracts-the-code-enforces).
 3. **`state/`**: the `managym-state` crate — rules vocabulary, game-state
    types (cards, zones, mana, effects) and `CardSets`, re-exported here as `managym::state`;
    **`src/state/`** adds players, decks and the canonical match-state hash
-4. **`cards/`** holds first-printing set files in `src/<set>.rs`. Crates under
-   `sets/` compile them in place, individually or in alphabetical groups.
-   `managym-cards` collects the sets, tokens and emblems into its link-time
-   `managym_card_sets() -> CardSets` provider. The engine's `ContentPack`
-   reads the definitions and printing indexes through that provider.
+4. **`cards/`** holds first-printing authoring JSON files in `data/<set>.json`,
+   plus `data/tokens.json`, `data/emblems.json`, and `data/meld_results.json`.
+   At build time, `cards/build.rs` validates every file and compiles a compact
+   binary catalog blob (`OUT_DIR/cards.bin`) embedded via `include_bytes!` and
+   decoded once into `OnceLock`. `managym-cards` exports the link-time
+   `managym_card_sets() -> CardSets` provider alongside `src/printings/` and
+   `src/collation/`. The engine's `ContentPack` reads the definitions and
+   printing indexes through that provider.
    **`src/cards/`** also holds rules fixtures, authored setups, pool support and
    learning tokens
 5. **`src/format/`**: Format construction rules, card selection, and pack
@@ -243,14 +246,16 @@ are in the [README](../README.md#contracts-the-code-enforces).
    methods on engine-owned types stay in the engine behind its `python`
    feature, including **`src/python/deck_bindings.rs`**.
 
-Each card is a function in the file of its first printing's set under
-`cards/src/`, returning the engine's own `CardDefinition` (key, Scryfall id and
-`PrintedCharacteristics`) in its rules types (`Effect`, `Ability`, `ObjectClause`,
-`TargetSpec`, …). Tokens are not cards: each is a `TokenDefinition` in `cards/src/tokens.rs`
-with the same `PrintedCharacteristics`, keyed `token.*` and created by that
-key, with a Scryfall id unless it has no printing. Emblems live in
-`cards/src/emblems.rs` (`emblem.*`), meld results are supplied through
-`CardSets.meld_results`, and rules fixtures live in `src/cards/fixtures.rs`.
+Each card is a JSON object sorted by `key` in the file of its first printing's
+set under `cards/data/<set>.json`, compiled at build time into the engine's own
+`CardDefinition` (key, Scryfall id and `PrintedCharacteristics`) in its rules
+types (`Effect`, `Ability`, `ObjectClause`, `TargetSpec`, …). Tokens are not
+cards: each is a `TokenDefinition` in `cards/data/tokens.json` with the same
+`PrintedCharacteristics`, keyed `token.*` and created by that key, with a
+Scryfall id unless it has no printing. Emblems live in `cards/data/emblems.json`
+(`emblem.*`), meld results live in `cards/data/meld_results.json` (supplied
+through `CardSets.meld_results`), and rules fixtures live in
+`src/cards/fixtures.rs`.
 `ContentPack` registers every catalog row as an `ObjectDefinition` paired with
 its recorded `DefinitionKind` (`Card`, `BackFace`, `MeldResult`, `Token`,
 `Emblem`) and `fixture` flag. Read the row with `row(id)` or iterate `rows()`.
@@ -470,10 +475,11 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test
 ```
 
-For a card edit, run these from `managym/`.
+For a card edit in `cards/data/<set>.json`, run these from `managym/`.
 
 ```bash
 cargo check -p managym-cards
+MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog
 CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
 ```
 
@@ -657,7 +663,7 @@ card's rows by `source_file`) and describe the behavior in a one-line
   scenario-local effects; substituting an unauthored vanilla or generic-removal
   dummy is fine when its text is irrelevant, but never weaken an interaction
   with an unauthored mechanic. Fix localized bugs in `src/flow/` or a single
-  card definition in `cards/src/<set>.rs`. For a larger divergence, file one
+  card definition in `cards/data/<set>.json`. For a larger divergence, file one
   Task per root cause, keep the failing assertion, and mark the witness
   `#[ignore = "<task ID>: <reason>"]`.
 - **`needs`** — lists one or more missing mechanics, subsystems or substantive

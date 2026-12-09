@@ -14,6 +14,8 @@ use crate::{
 };
 
 #[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
     Clone,
     Copy,
     Debug,
@@ -176,7 +178,17 @@ impl ManaTypeSet {
 
 pub type Colors = BTreeSet<Color>;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum CreatureManaPurpose {
     Cast,
     Activate,
@@ -185,7 +197,17 @@ pub enum CreatureManaPurpose {
 /// One purpose mana may be spent on (CR 106.6), as a restriction names it.
 /// Subtypes are printed names from any vocabulary; none is privileged.
 #[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
 )]
 pub enum SpendPredicate {
     /// Casting a matching spell.
@@ -328,7 +350,17 @@ impl serde::Serialize for SpendPredicates {
 /// (CR 106.6). A [`ManaClass`] can carry this restriction independently of its
 /// spend effect and expiry; ordinary mana lives in [`Mana::mana`].
 #[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
 )]
 pub enum ManaRestriction {
     /// Spend only on a purpose matching one of these ("spend this mana only
@@ -489,8 +521,19 @@ impl ManaRestriction {
 /// What spending one mana does beyond paying (CR 106.6): the rider a mana
 /// ability attaches to the mana it produces.
 #[derive(
-    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
 )]
+#[author(tag = "spend")]
 pub enum SpendEffect {
     /// "If that mana is spent to cast a non-[subtype] creature spell, that
     /// creature enters with an additional +1/+1 counter on it" (Animal
@@ -533,6 +576,8 @@ impl SpendEffect {
 
 /// When unspent mana of a class empties from its pool (CR 106.4).
 #[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
     Clone,
     Copy,
     Debug,
@@ -545,6 +590,7 @@ impl SpendEffect {
     serde::Serialize,
     crate::walk::Walk,
 )]
+#[author(default)]
 pub enum ManaExpiry {
     #[default]
     Step,
@@ -571,8 +617,20 @@ impl ManaExpiry {
 /// duration in the combined pool. Mana merges only within one class; its
 /// units are indistinguishable.
 #[derive(
-    Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
 )]
+#[author(default)]
 pub struct ManaClass {
     /// Non-step expiry remains distinct during payment search.
     #[serde(skip_serializing_if = "ManaExpiry::is_step")]
@@ -836,7 +894,18 @@ impl SpendingContext {
 /// How freely a permission lets mana be spent on a cost (CR 609.4b).
 /// Ordered by freedom: any type also lets every color through.
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
 )]
 pub enum ManaSpending {
     /// "As though it were mana of any color": colored symbols take any mana;
@@ -1349,7 +1418,7 @@ impl ManaCost {
     }
 
     #[inline]
-    fn update_mana_value(&mut self) {
+    pub(crate) fn update_mana_value(&mut self) {
         // The twelve fixed pip counts fit in u16. Clamp their sum once.
         let fixed: u16 = self
             .cost
@@ -1405,7 +1474,17 @@ impl ManaCost {
 /// One class and its pooled amounts by W/U/B/R/G/C.
 pub type PooledClass = (ManaClass, [u8; 6]);
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub struct Mana {
     pub mana: [u8; 6],
     /// Mana that keeps a spending restriction or a spend effect until spent

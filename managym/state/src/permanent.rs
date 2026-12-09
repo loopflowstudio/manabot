@@ -7,6 +7,8 @@ use super::{
 
 /// Counter kinds the engine knows (CR 122). A new kind is one variant here.
 #[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
     Clone,
     Copy,
     Debug,

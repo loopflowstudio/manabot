@@ -7,6 +7,8 @@ use rand::seq::SliceRandom;
 use super::game_object::{CardId, Object, ObjectId, ObjectVec, PlayerId};
 
 #[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
     Clone,
     Copy,
     Debug,

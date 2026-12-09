@@ -1441,35 +1441,78 @@ catalog. Suspended entries and named exile or search programs encode it as
 observations keep the chosen spelling.
 ## Cards as programs
 
-A card is one Rust function returning the engine's own `CardDefinition`, written
-in its rules types. There is no card text parser, no card-specific logic and no
-intermediate language.
+Cards live in per-set authoring JSON files under [`managym/cards/data/`](../managym/cards/data/)
+(`<set>.json` for cards, `tokens.json`, `emblems.json`, and `meld_results.json`).
+At build time, `managym/cards/build.rs` parses and validates every file and
+compiles the catalog into a compact binary blob (`OUT_DIR/cards.bin`) embedded
+via `include_bytes!` and decoded once into `OnceLock` as the engine's own
+`CardDefinition` values. There is still one card representation: no card text
+parser, no card-specific logic, no mirror structs, and no intermediate language.
 
-From [`managym/cards/src/lea.rs`](../managym/cards/src/lea.rs):
+From [`managym/cards/data/lea.json`](../managym/cards/data/lea.json):
 
-```rust
-fn lightning_bolt() -> CardDefinition {
-    let text_box = "Lightning Bolt deals 3 damage to any target.";
-
-    CardDefinition {
-        key: "lea.lightning_bolt",
-        scryfall_id: "d573ef03-4730-45aa-93dd-e45ac1dbaf4a",
-        printed: PrintedCharacteristics {
-            name: "Lightning Bolt".into(),
-            mana_cost: Some(ManaCost::parse("{R}")),
-            types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::deal_damage(
-                3,
-                ObjectSelector::Target(TargetSpec::any_target()),
-            )],
-            targeting: vec![TargetRequirement::one(TargetSpec::any_target())],
-            text_box: text_box.into(),
-            ..Default::default()
-        },
-        ..Default::default()
+```json
+{
+  "key": "lea.counterspell",
+  "scryfall_id": "0df55e3f-14de-46ef-b6b1-616618724d9e",
+  "name": "Counterspell",
+  "mana_cost": "{U}{U}",
+  "types": ["Instant"],
+  "spell_effects": [
+    {
+      "effect": "Counter",
+      "what": {
+        "select": "Target",
+        "zones": ["Stack"]
+      }
     }
+  ],
+  "text_box": "Counter target spell."
 }
 ```
+
+And a damage effect (such as `lea.lightning_bolt`):
+
+```json
+{
+  "effect": "DealDamage",
+  "amount": 3,
+  "what": {
+    "select": "Target",
+    "players": "AnyPlayer",
+    "zones": ["Battlefield"],
+    "card_types_any": ["Creature", "Planeswalker", "Battle"]
+  }
+}
+```
+
+The authoring format (`managym/state/src/authoring.rs`, `authoring` feature) is
+a strict JSON serialization of `managym-state`'s types:
+
+- **Defaults are omitted.** `None`, `false`, empty collections/strings, and
+  type defaults (including `CardPredicate`, `Keywords`, `ZoneSet`, `Whose`, and
+  default enum variants) are left out.
+- **Tagged enums and flattened structs.** Struct-heavy enums carry an explicit
+  tag (`"effect"`, `"select"`, etc.), with unit variants as bare strings.
+  `PrintedCharacteristics` flattens into each top-level card, token, emblem, or
+  meld object; `TargetSpec.objects` (`ObjectClause`) and `ObjectClause.predicate`
+  (`CardPredicate`) flatten into their parent.
+- **Compact leaves.** `ManaCost` is a string (`"{1}{U}{U}"`, `"{X}{R}"`,
+  `"{2/W}"`, `"{W/U}"`, `"{G/P}"`); unrestricted `Mana` is a string (`"{R}{R}"`,
+  or `{"mana": "...", "classes": [...]}` when restricted or expiring);
+  `CardTypes` is a flat array; `EffectValue::Fixed(n)` is the bare integer `n`;
+  `TriggerProgram::Effects` is a bare effect array.
+- **Comments as `notes`.** An optional top-level `notes` array of strings holds
+  CR citations and rulings. It never enters `cards.bin`, the content digest, or
+  the engine.
+- **Strict validation and canonical formatting.** Unknown fields, duplicate
+  keys, invalid mana strings, mismatched `<set>.` key prefixes, invalid CDAs,
+  and manually duplicated Ward/Vanishing triggers fail `cargo check -p managym-cards`
+  with the file, card key, and JSON path. Run `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`
+  from `managym/` to rewrite edited data files in canonical key and card order.
+
+The Rust snippets below name engine types and constructors. A data file writes
+the same variants and fields as JSON.
 
 `PrintedCharacteristics` is what a card and a token share: name, cost, types,
 colors, keywords, abilities, text and power/toughness as printed. It is the
@@ -1508,14 +1551,14 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   completing the selection restores the caller's results.
 - A trigger is "whenever X does Y": an event over its actor, with the event's
   own parameters as fields. Monastery Swiftspear's prowess
-  ([`managym/cards/src/ktk.rs`](../managym/cards/src/ktk.rs)) is the cast event
+  ([`managym/cards/data/ktk.json`](../managym/cards/data/ktk.json)) is the cast event
   with you as the actor:
 
-  ```rust
-  condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+  ```json
+  {"when": "Casts", "who": "You", "predicate": {"none_of": [{"card_type": "Creature"}]}}
   ```
 
-  `casts` builds `Casts { who, predicate, nth: None }`. Changing `who` to
+  Changing `who` to
   `Actor::Opponent` or `Actor::AnyPlayer` gives "whenever an opponent casts" or
   "whenever a player casts"; `nth: Some(2)` gives "your second spell each
   turn". `SpellTargetFilter::TargetsMatching` reads every announced target on
@@ -1557,32 +1600,31 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   rather than placing mode selection inside `Effect`. Mode choices therefore
   settle during placement before resolution, and a resolving `EffectFrame`
   cannot hold an unchosen modal trigger. For example, Wardens of the Cycle
-  ([`managym/cards/src/fdn.rs`](../managym/cards/src/fdn.rs)) pairs an
+  ([`managym/cards/data/fdn.json`](../managym/cards/data/fdn.json)) pairs an
   intervening "if" with a modal `TriggerProgram`:
 
-  ```rust
-  Ability::Triggered {
-      condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-      intervening_if: Some(Condition::this_turn_at_least(
-          PlayerSelector::EachPlayer,
-          TurnCount::CreaturesDied,
-          1,
-      )),
-      program: TriggerProgram::Modes(Modes {
-          min: 0,
-          modes: vec![
-              vec![Effect::gain_life(2)],
-              vec![
-                  Effect::draw_cards(EffectValue::Fixed(1)),
-                  Effect::LoseLife {
-                      player: PlayerSelector::You,
-                      amount: EffectValue::Fixed(1),
-                  },
-              ],
-          ],
-          up_to: None,
-          unchosen: false,
-      }),
+  ```json
+  {
+    "Triggered": {
+      "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+      "intervening_if": {
+        "if": "Compare",
+        "left": {"value": "TurnHistory", "who": "EachPlayer", "count": "CreaturesDied"},
+        "op": "Ge",
+        "right": 1
+      },
+      "program": {
+        "Modes": {
+          "modes": [
+            [{"effect": "GainLife", "amount": 2}],
+            [
+              {"effect": "DrawCards", "count": 1},
+              {"effect": "LoseLife", "player": "You", "amount": 1}
+            ]
+          ]
+        }
+      }
+    }
   }
   ```
 
@@ -1600,38 +1642,60 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   (`Condition::Compare` / `Condition::at_least`), cost modifications
   (`CostModification`) and continuous effects (`StaticContinuous`).
   For example, The Great Henge
-  ([`managym/cards/src/eld.rs`](../managym/cards/src/eld.rs)), Diligent
-  Zookeeper ([`managym/cards/src/tla.rs`](../managym/cards/src/tla.rs)) and
+  ([`managym/cards/data/eld.json`](../managym/cards/data/eld.json)), Diligent
+  Zookeeper ([`managym/cards/data/tla.json`](../managym/cards/data/tla.json)) and
   Elenda, Saint of Dusk
-  ([`managym/cards/src/fdn.rs`](../managym/cards/src/fdn.rs)) all build from
+  ([`managym/cards/data/fdn.json`](../managym/cards/data/fdn.json)) all build from
   the same pieces:
 
-  ```rust
-  // The Great Henge: costs {X} less, where X is the greatest power among
-  // creatures you control (5 with a 5/5; clamped to 0 if all have negative power)
-  CostModification::reduce(
-      CostSubject::This,
-      ObjectSelector::each_you_control(CardPredicate::creature())
-          .property(ObjectProperty::Power, Aggregate::Max)
-          .non_negative(),
-  )
-  .into()
-
-  // Diligent Zookeeper: each non-Human creature you control gets +1/+1
-  // for each of its creature types, to a maximum of 10.
-  let bonus = ObjectSelector::Affected
-      .property(
-          ObjectProperty::Subtypes(SubtypeCategory::Creature),
-          Aggregate::Distinct,
-      )
-      .at_most(10);
-
-  // Elenda, Saint of Dusk: holds at 30+ life when starting life is 20
-  Condition::at_least(
-      EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal)
-          .minus(EffectValue::player(PlayerSelector::You, PlayerQuantity::StartingLife)),
-      10,
-  )
+  ```jsonc
+  // The Great Henge's cost change: costs {X} less, where X is the greatest power
+  // among creatures you control, floored at 0.
+  {
+    "value": "Arithmetic",
+    "op": "Max",
+    "left": {
+      "value": "Property",
+      "of": {
+        "select": "Each",
+        "clause": {
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature"
+        }
+      },
+      "property": "Power",
+      "aggregate": "Max"
+    },
+    "right": 0
+  }
+  
+  // Diligent Zookeeper's power and toughness bonus: the affected creature's
+  // creature types, to a maximum of 10.
+  {
+    "value": "Arithmetic",
+    "op": "Min",
+    "left": {
+      "value": "Property",
+      "of": "Affected",
+      "property": {"Subtypes": "Creature"},
+      "aggregate": "Distinct"
+    },
+    "right": 10
+  }
+  
+  // Elenda, Saint of Dusk's second condition: 10 or more above your starting life.
+  {
+    "if": "Compare",
+    "left": {
+      "value": "Arithmetic",
+      "op": "Sub",
+      "left": {"value": "Player", "who": "You", "quantity": "LifeTotal"},
+      "right": {"value": "Player", "who": "You", "quantity": "StartingLife"}
+    },
+    "op": "Ge",
+    "right": 10
+  }
   ```
 
   - **Object reads.** `selector.count()` (`EffectValue::Objects`) counts the
@@ -1703,12 +1767,26 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   the stack. Emperor Crocodile triggers when its controller has no other
   creatures.
 
-  ```rust
-  condition: TriggerCondition::State(Condition::compare(
-      ObjectSelector::each_other_you_control(CardPredicate::creature()).count(),
-      CompareOp::Eq,
-      0,
-  )),
+  ```json
+  {
+    "State": {
+      "if": "Compare",
+      "left": {
+        "value": "Objects",
+        "of": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "except": "This"
+        }
+      },
+      "op": "Eq",
+      "right": 0
+    }
+  }
   ```
 
   When Airbender Ascension exiles your only other creature and returns it,
@@ -1723,17 +1801,17 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
 - The world's card pool is every defined card. Known rules bugs are tracked as
   Tasks and don't revoke a card's playability, so playable doesn't mean
   bug-free.
-- Each definition lives in the set file of its first printing and carries that
-  printing's Scryfall id. Run `cargo test` in `managym/` to cover the default
-  workspace members.
+- Each definition lives in the set file of its first printing
+  (`managym/cards/data/<set>.json`) and carries that printing's Scryfall id.
+  Run `cargo test` in `managym/` to cover the default workspace members.
 - Tokens are not cards. A token is a `TokenDefinition` in
-  [`managym/cards/src/tokens.rs`](../managym/cards/src/tokens.rs), in its own
+  [`managym/cards/data/tokens.json`](../managym/cards/data/tokens.json), in its own
   catalog under `token.*` keys: a key, an optional Scryfall id and the same
   `PrintedCharacteristics`. Effects name the token by key, so tokens that
   share a printed name stay distinct:
 
-  ```rust
-  Effect::create_tokens("token.spirit", 1)
+  ```json
+  {"effect": "CreateToken", "token": "token.spirit", "count": 1}
   ```
 
   A token carries the Scryfall id of its first token printing, or none when it
@@ -1823,6 +1901,11 @@ An [`ObjectClause`](../managym/state/src/ability.rs) selects card objects by
 zone, owner, controller, and `CardPredicate`. An empty clause matches nothing.
 The same clause can describe four instructions.
 
+In [authoring JSON](../managym/cards/data/), `ObjectClause.any_of` is written
+`any_clause_of`, so it cannot collide with the predicate's `any_of` in the same
+object. `Repeat` and `OnNthResolutionThisTurn` write their nested effect as
+`then`.
+
 ```rust
 let creature = ObjectClause::creature_opponent_controls();
 let target = ObjectSelector::Target(creature.clone().into());
@@ -1868,7 +1951,7 @@ Lightning, Army of One uses `Players(TriggeringPlayer)` for its damage
 replacement. Fynn, the Fangbearer uses the same selector to put two poison
 counters on the player dealt combat damage by a deathtouch creature. An empty
 selection affects nobody. Object-only verbs ignore player recipients.
-[Lightning definition](../managym/cards/src/fin.rs) · [Fynn definition](../managym/cards/src/khm.rs)
+[Lightning definition](../managym/cards/data/fin.json) · [Fynn definition](../managym/cards/data/khm.json)
 
 Use `ObjectSelector::Target(spec)` or `ObjectSelector::ClauseTarget(i)` for
 targeted players so divided damage and counters read each chosen slot.
@@ -1916,7 +1999,7 @@ every player (omitted in serialized tokens) and rotates the controller first
 when `starting_with_you` is set. Use `Effect::mill(count)` for self-mill. For
 Overture, the same opponent selector identifies both who mills and whose
 library determines the count.
-[Dispossess definition](../managym/cards/src/akh.rs) · [Overture definition](../managym/cards/src/fin.rs)
+[Dispossess definition](../managym/cards/data/akh.json) · [Overture definition](../managym/cards/data/fin.json)
 
 To read another player's zone or top library cards in an object slot, use
 `ObjectSelector::ZoneOf { player, zone }` or
@@ -1938,7 +2021,7 @@ Effect::exile(ObjectSelector::ZoneOf {
 })
 ```
 
-[Angel of Finality definition](../managym/cards/src/c13.rs) · [Cloak and Dagger, Entwined definition](../managym/cards/src/msh.rs)
+[Angel of Finality definition](../managym/cards/data/c13.json) · [Cloak and Dagger, Entwined definition](../managym/cards/data/msh.json)
 
 Historical checkpoints map `ObjectSelector::You` and
 `ObjectSelector::TriggeringPlayer` to `ObjectSelector::Players`, and map
@@ -2078,7 +2161,7 @@ Biogenic Upgrade divides three counters. With two targets, the player assigns
 one or two to the first and the second gets the remainder. With one or three
 targets, the split is forced. After placing the counters, the spell doubles
 the +1/+1 counters on each legal target.
-[Biogenic Upgrade definition](../managym/cards/src/rna.rs)
+[Biogenic Upgrade definition](../managym/cards/data/rna.json)
 
 | Object selector | Legal announced slots it reads |
 | --- | --- |
@@ -2129,7 +2212,7 @@ information when a triggering spell leaves the stack before copying). Ward
 `what: ObjectSelector::Triggering` rather than falling back from empty targets,
 so its triggering-object read is visible to `Effect::reads()` and a declined
 optional spell target never falls back to trigger context.
-[Spell Pierce definition](../managym/cards/src/zen.rs) · [It'll Quench Ya! definition](../managym/cards/src/tla.rs)
+[Spell Pierce definition](../managym/cards/data/zen.json) · [It'll Quench Ya! definition](../managym/cards/data/tla.json)
 
 The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests/cards/definitions.rs)
 
@@ -2197,12 +2280,12 @@ on each entering Angel. Giada enters alone with zero counters, and the next
 Angel you control enters with one. Essence of the Wild uses
 `EntryCopyScope::other_you_control(CardPredicate::creature())` to make each
 creature entering under your control a copy of Essence.
-[Orb of Dreams](../managym/cards/src/bok.rs) ·
-[Authority of the Consuls](../managym/cards/src/kld.rs) ·
-[Radiant Restraints](../managym/cards/src/vow.rs) ·
-[The Wandering Minstrel](../managym/cards/src/fin.rs) ·
-[Giada](../managym/cards/src/psnc.rs) ·
-[Essence of the Wild](../managym/cards/src/isd.rs)
+[Orb of Dreams](../managym/cards/data/bok.json) ·
+[Authority of the Consuls](../managym/cards/data/kld.json) ·
+[Radiant Restraints](../managym/cards/data/vow.json) ·
+[The Wandering Minstrel](../managym/cards/data/fin.json) ·
+[Giada](../managym/cards/data/psnc.json) ·
+[Essence of the Wild](../managym/cards/data/isd.json)
 
 ### Graveyard replacements
 
@@ -2261,7 +2344,7 @@ GraveyardMover::ThisPermanent, to: Redirect::Exile }` in
 `Modification::Replacement` (`Modification::ExileIfWouldLeave` remains on
 `Modification` for unearth's leave-to-any-zone replacement, CR 702.84a).
 
-[Necrodominance](../managym/cards/src/mh3.rs) · [Dryad Militant](../managym/cards/src/prtr.rs) · [The Darkness Crystal](../managym/cards/src/fin.rs) · [Head of the Hunt](../managym/cards/src/hob.rs)
+[Necrodominance](../managym/cards/data/mh3.json) · [Dryad Militant](../managym/cards/data/prtr.json) · [The Darkness Crystal](../managym/cards/data/fin.json) · [Head of the Hunt](../managym/cards/data/hob.json)
 
 ### Damage replacements
 
@@ -2290,7 +2373,7 @@ source from the permanents. Crystal Barricade uses
 `DamageRecipient::permanents(Whose::controlled_by(Actor::You), CardPredicate::creature(), true)`
 for other creatures you control. Ancient Adamantoise uses
 `player_or_permanents` to include its controller alongside other permanents
-they control. [Crystal Barricade and Twinflame Tyrant](../managym/cards/src/fdn.rs) · [Ancient Adamantoise](../managym/cards/src/fin.rs)
+they control. [Crystal Barricade and Twinflame Tyrant](../managym/cards/data/fdn.json) · [Ancient Adamantoise](../managym/cards/data/fin.json)
 
 Player and creature protection both supply a `DamageTransform::PreventAll`
 candidate (CR 702.16e). The affected player orders it with other damage
@@ -2301,7 +2384,7 @@ Adamantoise. If the attacker has lifelink, its controller gains life only when
 the damage is redirected. When damage can't be prevented (CR 615.12), Adamantoise redirects
 it without a choice between the two abilities. When several `PreventAll`
 effects apply, the first represents them in the choice and applies automatically
-if it is the only option. [Absolute Virtue and Ancient Adamantoise](../managym/cards/src/fin.rs) · [Teferi's Protection](../managym/cards/src/c17.rs)
+if it is the only option. [Absolute Virtue and Ancient Adamantoise](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json)
 
 ### Duplicate replacement folding
 
@@ -2334,17 +2417,17 @@ cards from a mill 2.
 
 Distinct parameters (such as `+1` with `+2`, or `*2` with `*3`) and all other
 replacement variants stay unfolded. Differential conformance inspects every raw
-candidate before filtering or folding. [Daunting Defender](../managym/cards/src/ons.rs) ·
-[Tomik, Izzet Sparkmage](../managym/cards/src/fra.rs) · [Angel of Vitality](../managym/cards/src/m20.rs) ·
-[Anointed Procession](../managym/cards/src/akh.rs) · [Doubling Season](../managym/cards/src/rav.rs) ·
-[The Earth Crystal, The Water Crystal, The Wind Crystal, and Quina, Qu Gourmet](../managym/cards/src/fin.rs)
+candidate before filtering or folding. [Daunting Defender](../managym/cards/data/ons.json) ·
+[Tomik, Izzet Sparkmage](../managym/cards/data/fra.json) · [Angel of Vitality](../managym/cards/data/m20.json) ·
+[Anointed Procession](../managym/cards/data/akh.json) · [Doubling Season](../managym/cards/data/rav.json) ·
+[The Earth Crystal, The Water Crystal, The Wind Crystal, and Quina, Qu Gourmet](../managym/cards/data/fin.json)
 
 ### Continuous restrictions, replacements, and player statics
 
 A temporary restriction or replacement applies from its holder. For Fleeting
 Flight, `DamageRecipient::This` is the protected creature, even if it loses
 all abilities. For Lightning, Army of One, `Actor::You` is the player affected
-by its damage-doubling record. [Fleeting Flight](../managym/cards/src/fdn.rs) · [Lightning, Army of One](../managym/cards/src/fin.rs)
+by its damage-doubling record. [Fleeting Flight](../managym/cards/data/fdn.json) · [Lightning, Army of One](../managym/cards/data/fin.json)
 
 | Rule kind | Printed / static form | Duration-limited continuous form |
 | --- | --- | --- |
@@ -2359,7 +2442,7 @@ Put an “unless” clause directly in `StaticRestriction.unless`, as on Tiger-D
 For “as long as,” negate the condition. Gutter Skulker's exception is
 `Condition::not(Condition::SourceAttackingAlone)`. A spell's own `CastOnlyIf`
 takes a positive condition. Proft counts seven graveyard cards, excluding
-itself with `Except::This` when cast from the graveyard. [Gutter Skulker](../managym/cards/src/vow.rs) · [Tiger-Dillo](../managym/cards/src/tla.rs) · [Proft](../managym/cards/src/fra.rs)
+itself with `Except::This` when cast from the graveyard. [Gutter Skulker](../managym/cards/data/vow.json) · [Tiger-Dillo](../managym/cards/data/tla.json) · [Proft](../managym/cards/data/fra.json)
 
 Evaluate `PlayerHas.condition` from the source controller's perspective.
 The `who` field selects the affected players. Yuriko uses `DuringCombat` with `AnyPlayer`.
@@ -2370,7 +2453,7 @@ controller whose next turn ends that effect. Herald of Eternal Dawn grants
 `Modification::CantLoseAndOpponentsCantWin` with `StaticAbility::controller_has`.
 A temporary grant uses the same modification with `Effect::ApplyContinuous` on
 a player. Use `StaticAbility::Continuous` for modifications applied
-in a layer. [Drannith Magistrate](../managym/cards/src/iko.rs) · [Yuriko](../managym/cards/src/fra.rs) · [Avatar's Wrath](../managym/cards/src/tla.rs) · [Herald of Eternal Dawn](../managym/cards/src/fdn.rs)
+in a layer. [Drannith Magistrate](../managym/cards/data/iko.json) · [Yuriko](../managym/cards/data/fra.json) · [Avatar's Wrath](../managym/cards/data/tla.json) · [Herald of Eternal Dawn](../managym/cards/data/fdn.json)
 
 Observations and Experience v1 use the inner rule's name as the record's
 `modification` key (for example, `CantBeBlocked` or `ModifyDamage`). Academy
@@ -2467,15 +2550,15 @@ Effect::GrantPlay {
   (CR 702.8a, 305.1–3, 116.2a). Printed `Keyword::Flash` and
   `PlayTerms { play_lands: true, flash: true }` also allow land plays at instant
   timing. `StaticAbility::CastSpellsAsThoughFlash` applies only to spells
-  (CR 305.9). [Scout's Warning and Dryad Arbor](../managym/cards/src/fut.rs)
+  (CR 305.9). [Scout's Warning and Dryad Arbor](../managym/cards/data/fut.json)
 - **Printed keywords.** Use `StaticAbility::flashback(mana)`,
   `flashback_with_extra(mana, costs)`, `disturb(mana)`, or `mayhem(cost)`.
   Use `mayhem(Some(mana))` for spells and `mayhem(None)` for lands. Each
   constructor stores the keyword and its complete graveyard play terms in
   the card definition. This exposes conditions such as `discarded_this_turn`
-  to both the history reader and card-program tokens. [Twinned Vision](../managym/cards/src/fra.rs) ·
-  [Drogskol Infantry](../managym/cards/src/vow.rs) ·
-  [Spider-Islanders and Oscorp Industries](../managym/cards/src/spm.rs)
+  to both the history reader and card-program tokens. [Twinned Vision](../managym/cards/data/fra.json) ·
+  [Drogskol Infantry](../managym/cards/data/vow.json) ·
+  [Spider-Islanders and Oscorp Industries](../managym/cards/data/spm.json)
 - **Granted flashback.** Use
   `PlayTerms::flashback(PlayCost::OwnManaCost)` to grant flashback at the
   spell's mana cost. The public `flashback` flag on a grant or stack spell
@@ -2490,7 +2573,7 @@ Effect::GrantPlay {
   caster. Boiling Rock Rioter uses `Actor::You` for “cards you own.”
   Clive's Hideaway uses `Actor::AnyPlayer`, so a new controller with four
   legendary creatures can play the former controller's card.
-  [Boiling Rock Rioter](../managym/cards/src/tla.rs) · [Clive's Hideaway](../managym/cards/src/fin.rs)
+  [Boiling Rock Rioter](../managym/cards/data/tla.json) · [Clive's Hideaway](../managym/cards/data/fin.json)
 
 ### Spell costs
 
@@ -2717,7 +2800,7 @@ ManaRestriction::only_predicates(
 Use `SpendPredicate::activated(source)` for abilities of matching sources.
 The constructor checks that the predicate reads only the card types and
 subtypes captured at activation. Cargo Ship uses the same artifact predicate
-for spells and activation sources. [Card definitions](../managym/cards/src/fin.rs)
+for spells and activation sources. [Card definitions](../managym/cards/data/fin.json)
 
 For simple subtype restrictions use `ManaRestriction::spell(["Angel"])`
 or `ManaRestriction::only(["Ally"], ["Ally"])` for both spells and abilities.
@@ -2731,7 +2814,7 @@ appear in `pooled_mana_classes` facts.
 `ManaCost::parse` accepts monocolored Phyrexian mana symbols (`{W/P}`, `{U/P}`,
 `{B/P}`, `{R/P}`, `{G/P}`, CR 107.4f), and `Modification::PayLifeForMana(color)`
 (carried by `StaticAbility::PlayerHas`) lets its controller pay 2 life for each mana symbol of that color in
-any cost. K'rrik, Son of Yawgmoth ([`managym/cards/src/c19.rs`](../managym/cards/src/c19.rs))
+any cost. K'rrik, Son of Yawgmoth ([`managym/cards/data/c19.json`](../managym/cards/data/c19.json))
 uses both:
 
 ```rust
@@ -4203,7 +4286,7 @@ permanent connives. No one receives priority in between.
 or last controller, and the card predicate. Its effects run under the
 replacement source's controller with the conniver remembered. Leader,
 Super-Genius makes you draw before your creature connives. The same replacement
-can apply only once to that event (CR 614.5). [Leader, Super-Genius](../managym/cards/src/msh.rs)
+can apply only once to that event (CR 614.5). [Leader, Super-Genius](../managym/cards/data/msh.json)
 
 At a damage or counter replacement choice, Scene points the prompt at the
 recipient. It shows the proposed amount and the source the chooser can see.
@@ -4634,6 +4717,6 @@ shuffles.
 | Batched games | [`agent/vector_env.rs`](../managym/src/agent/vector_env.rs), [`manabot/env/failures.py`](../manabot/env/failures.py) |
 | Replay verification and records | [`managym/recording.py`](../managym/recording.py), [`managym/replay.py`](../managym/replay.py), [`manabot/sim/replay.py`](../manabot/sim/replay.py) |
 | Possible worlds | [`possible_worlds.rs`](../managym/src/possible_worlds.rs) |
-| Cards and rules types | [`managym/cards/src/`](../managym/cards/src/), [`managym/state/`](../managym/state/) |
+| Cards and rules types | [`managym/cards/data/`](../managym/cards/data/), [`managym/state/`](../managym/state/) |
 | Worlds | [`world.rs`](../managym/src/world.rs), [WORLDS.md](../WORLDS.md) |
 | Python bindings | [`managym/src/python/`](../managym/src/python/), `manabot.managym` |

@@ -1,0 +1,502 @@
+[
+  {
+    "key": "mid.bloodtithe_collector",
+    "scryfall_id": "57d5e536-7774-4949-8127-727ae4d8fc80",
+    "name": "Bloodtithe Collector",
+    "mana_cost": "{4}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Noble"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "EachOpponent", "count": "LifeLost"},
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [{"effect": "Discard", "what": {"Players": "EachOpponent"}}]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, if an opponent lost life this turn, each opponent discards a card."
+  },
+  {
+    "key": "mid.bramble_armor",
+    "scryfall_id": "621b58aa-c809-4baf-b2c8-3a46969598d7",
+    "name": "Bramble Armor",
+    "mana_cost": "{1}{G}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Attach",
+              "attachment": "This",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{4}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 1}}]
+      }
+    ],
+    "text_box": "When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +2/+1.\nEquip {4} ({4}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
+    "key": "mid.cathar_commando",
+    "scryfall_id": "98cbc1c2-b76e-4da3-aa43-00e10b2ce532",
+    "name": "Cathar Commando",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 3,
+    "toughness": 1,
+    "keywords": ["flash"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Artifact", "Enchantment"]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Flash\n{1}, Sacrifice this creature: Destroy target artifact or enchantment."
+  },
+  {
+    "key": "mid.consider",
+    "scryfall_id": "a211d505-4d40-4914-a9da-220770d6ddbc",
+    "name": "Consider",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [{"effect": "Surveil", "count": 1}, {"effect": "DrawCards", "count": 1}],
+    "text_box": "Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\nDraw a card."
+  },
+  {
+    "key": "mid.croaking_counterpart",
+    "scryfall_id": "9847b22f-6660-4654-91a9-e0adb8606bab",
+    "name": "Croaking Counterpart",
+    "mana_cost": "{1}{U}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "CreateTokenCopy",
+        "of": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "none_of": [{"subtype": "Frog"}],
+          "card_type": "Creature"
+        },
+        "exceptions": [
+          {"SetCreatureTypes": ["Frog"]},
+          {"SetColors": ["Green"]},
+          {"SetBasePt": {"power": 1, "toughness": 1}}
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{3}{U}{G}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Create a token that's a copy of target non-Frog creature, except it's a 1/1 green Frog.\nFlashback {3}{G}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
+    "key": "mid.deserted_beach",
+    "scryfall_id": "38367ee5-154b-44cb-8974-422038d039df",
+    "name": "Deserted Beach",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or more other lands.\n{T}: Add {W} or {U}."
+  },
+  {
+    "key": "mid.eaten_alive",
+    "scryfall_id": "e7975a3c-570a-4bff-a60d-d274f758b93f",
+    "name": "Eaten Alive",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "additional_costs": [
+      {
+        "Pay": {
+          "AnyOf": [
+            {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}},
+            {"Mana": "{3}{B}"}
+          ]
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker"]
+        },
+        "to": "Exile"
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice a creature or pay {3}{B}.\nExile target creature or planeswalker."
+  },
+  {
+    "key": "mid.haunted_ridge",
+    "scryfall_id": "b200e822-be36-4e59-bd0e-9d0188a68df8",
+    "name": "Haunted Ridge",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or more other lands.\n{T}: Add {B} or {R}."
+  },
+  {
+    "key": "mid.join_the_dance",
+    "scryfall_id": "56b30a99-601b-40b9-b012-30fa4be5fd3c",
+    "name": "Join the Dance",
+    "mana_cost": "{W}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "CreateToken", "token": "token.human", "count": 2}],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{3}{W}{G}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Create two 1/1 white Human creature tokens.\nFlashback {3}{G}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
+    "key": "mid.overgrown_farmland",
+    "scryfall_id": "84a76e0f-49fc-4087-8859-98f4a4deacdf",
+    "name": "Overgrown Farmland",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or more other lands.\n{T}: Add {G} or {W}."
+  },
+  {
+    "key": "mid.rockfall_vale",
+    "scryfall_id": "eaff0a1e-b65a-422f-8f9f-65fac037047d",
+    "name": "Rockfall Vale",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or more other lands.\n{T}: Add {R} or {G}."
+  },
+  {
+    "key": "mid.search_party_captain",
+    "scryfall_id": "cb9006c1-2e6f-4bca-a1c4-3cf2a8b6e964",
+    "name": "Search Party Captain",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {"value": "Player", "who": "You", "quantity": "CreaturesAttackedThisTurn"}
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "This spell costs {1} less to cast for each creature you attacked with this turn.\nWhen this creature enters, draw a card."
+  },
+  {
+    "key": "mid.shipwreck_marsh",
+    "scryfall_id": "7579824a-6e46-442b-95ff-03fea4adbba6",
+    "name": "Shipwreck Marsh",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 2
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control two or more other lands.\n{T}: Add {U} or {B}."
+  },
+  {
+    "key": "mid.stromkirk_bloodthief",
+    "scryfall_id": "fa819123-bf13-44ea-9a6e-06c8ab023e44",
+    "name": "Stromkirk Bloodthief",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Rogue"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "EachOpponent", "count": "LifeLost"},
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Vampire"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Vampire"
+                  },
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your end step, if an opponent lost life this turn, put a +1/+1 counter on target Vampire you control."
+  }
+]

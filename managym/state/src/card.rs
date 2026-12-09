@@ -23,7 +23,18 @@ use super::{
 /// through observations so the Python and fixed-action ABIs do not change.
 #[repr(transparent)]
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, crate::walk::Walk,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
 )]
 pub struct CardDefId(pub u32);
 
@@ -37,6 +48,8 @@ impl CardDefId {
 }
 
 #[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
     Clone,
     Copy,
     Debug,
@@ -175,7 +188,16 @@ impl CardTypes {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub struct ManaAbility {
     pub mana: Mana,
 }
@@ -186,7 +208,16 @@ pub struct ManaAbility {
 /// produces mana (CR 106.12, 106.12a) and resolves immediately after that
 /// ability, off the stack (CR 605.4a). The tapping player receives the mana,
 /// whoever controls this ability.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub struct TriggeredManaAbility {
     /// Who taps, relative to this ability's controller: `You` for
     /// "whenever you tap", `AnyPlayer` for "whenever a player taps".
@@ -200,7 +231,16 @@ pub struct TriggeredManaAbility {
 }
 
 /// What a triggered mana ability adds.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum TriggeredManaOutput {
     /// "add an additional {G}" (Badgermole Cub).
     Fixed(Mana),
@@ -312,7 +352,7 @@ macro_rules! keyword_enum {
     ($( $(#[$meta:meta])* $variant:ident => $name:ident ),+ $(,)?) => {
         /// A parameterless keyword ability (CR 702), held in a [`Keywords`] set.
         /// Parameterized keywords (ward, firebending) have their own rules types.
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize, crate::walk::Walk)]
+        #[derive(managym_state_derive::Authoring, managym_state_derive::CatalogBin, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize, crate::walk::Walk)]
         #[serde(rename_all = "snake_case")]
         pub enum Keyword {
             $( $(#[$meta])* $variant, )+
@@ -453,7 +493,16 @@ impl<'de> serde::Deserialize<'de> for Keywords {
 }
 
 /// Which battlefield permanents a static ability applies to.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum StaticScope {
     /// Matching permanents in the current layer context.
     Matching {
@@ -535,7 +584,16 @@ impl StaticScope {
 /// on it, it's an artifact creature"). It grants no abilities. Scopes read
 /// the current layer context, and the condition is asked of the source
 /// permanent. Dependency ordering accounts for changes to those reads.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub struct StaticTypeGrant {
     pub scope: StaticScope,
     pub types: Vec<CardType>,
@@ -555,7 +613,16 @@ pub struct StaticTypeGrant {
 /// replaces the creature's creature types and names, keeps its card types,
 /// supertypes and other subtypes, and leaves the source's own grants
 /// (`attached_grants`) as its only activated abilities.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub struct SetCharacteristics {
     /// The name it sets: a rules value, unlike a definition's own `name`, so
     /// it reaches the learning tokens.
@@ -569,7 +636,16 @@ pub struct SetCharacteristics {
 /// [as long as condition]". Applies only while the source is on the
 /// battlefield. Scopes read the current layer context; dependency ordering
 /// accounts for another effect changing their matches.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub struct StaticKeywordGrant {
     pub scope: StaticScope,
     pub condition: Option<Condition>,
@@ -579,7 +655,16 @@ pub struct StaticKeywordGrant {
 /// [`StaticAbility::SetsLandType`]: matching lands become `subtype` while
 /// the condition holds for the source (Zhao, the Moon Slayer: "as long as
 /// Zhao has a conqueror counter on it").
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub struct StaticLandType {
     pub predicate: CardPredicate,
     pub subtype: String,
@@ -589,7 +674,16 @@ pub struct StaticLandType {
 
 /// A static triggered-ability grant (CR 613.1f layer 6): "[scope] have
 /// [ability]". Each covered permanent is the source of its own occurrences.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub struct StaticTriggeredGrant {
     pub scope: StaticScope,
     pub ability: Box<Ability>,
@@ -598,7 +692,16 @@ pub struct StaticTriggeredGrant {
 /// A static rule-changing restriction: "[scope] can't attack or block",
 /// "[scope] doesn't untap during its controller's untap step". Applies only
 /// while the source is on the battlefield.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub struct StaticRestriction {
     pub scope: StaticScope,
     pub kind: Restriction,
@@ -608,6 +711,8 @@ pub struct StaticRestriction {
 }
 
 #[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
     Clone,
     Copy,
     Debug,
@@ -699,7 +804,16 @@ impl Restriction {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum DamageTransform {
     Double,
     Add(Box<EffectValue>),
@@ -805,7 +919,16 @@ impl ReplacementEffect {
 }
 
 /// Which object a graveyard replacement applies to (CR 400.6).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum GraveyardMover {
     This,
     ThisPermanent,
@@ -853,7 +976,17 @@ impl GraveyardMover {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum Redirect {
     Exile,
     OwnerLibrary {
@@ -866,7 +999,16 @@ pub enum Redirect {
 }
 
 /// Which prospective permanent an entry replacement affects (CR 614.12).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum EntryScope {
     This,
     /// A battlefield source modifies another permanent's entry.
@@ -905,7 +1047,16 @@ impl EntryScope {
 }
 
 /// Which permanent enters as whose copy (CR 614.12, 707.5).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum EntryCopyScope {
     /// This permanent may copy a matching model chosen by its controller.
     This(ObjectClause),
@@ -931,7 +1082,16 @@ impl EntryCopyScope {
 }
 
 /// A damage source filter, relative to the replacement's source permanent.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum DamageSource {
     Matching {
         #[serde(skip_serializing_if = "Whose::is_any")]
@@ -972,7 +1132,16 @@ impl DamageSource {
 }
 
 /// A damage recipient, relative to the replacement's source.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum DamageRecipient {
     This,
     Matching {
@@ -1041,7 +1210,17 @@ impl DamageRecipient {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum EntryChoiceKind {
     Color,
     CreatureType,
@@ -1070,7 +1249,16 @@ pub enum EntryChoiceKind {
 }
 
 /// What a permanent's controller does as it transforms.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum TransformAction {
     /// "You get an emblem" (CR 114.4).
     CreateEmblem {
@@ -1082,7 +1270,16 @@ pub enum TransformAction {
     ChooseOpponent,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum EntryUnless {
     Condition(Condition),
     Pay(PaymentCost),
@@ -1094,10 +1291,19 @@ pub enum EntryUnless {
 /// The event pipeline rechecks applicability after each replacement and retains
 /// each exact source/definition identity so it applies once per event.
 #[derive(
-    Clone, Debug, PartialEq, Eq, serde::Serialize, strum::IntoStaticStr, crate::walk::Walk,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    strum::IntoStaticStr,
+    crate::walk::Walk,
 )]
 #[strum(const_into_str)]
 #[cfg_attr(test, derive(strum::VariantNames))]
+#[author(tag = "replace")]
 pub enum ReplacementEffect {
     AsEntersChoose {
         kind: EntryChoiceKind,
@@ -1161,6 +1367,7 @@ pub enum ReplacementEffect {
     /// Life gained becomes `gained * multiplier + additional` (CR 614.1a).
     ModifyLifeGain {
         who: super::ability::Actor,
+        #[author(default = 1)]
         #[serde(skip_serializing_if = "is_one_multiplier")]
         multiplier: i32,
         additional: i32,
@@ -1168,6 +1375,7 @@ pub enum ReplacementEffect {
     /// Cards milled become `milled * multiplier + additional` (CR 614.1a).
     ModifyMill {
         who: super::ability::Actor,
+        #[author(default = 1)]
         #[serde(skip_serializing_if = "is_one_multiplier")]
         multiplier: i32,
         additional: i32,
@@ -2008,7 +2216,19 @@ fn is_battlefield(zone: &ActivationZone) -> bool {
 /// Where an activated ability can be activated from (CR 113.6, 602.1).
 /// Abilities of cards outside the battlefield function only from the zone
 /// their text names, or where their cost (discarding this card) requires.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+#[author(default)]
 pub enum ActivationZone {
     #[default]
     Battlefield,
@@ -2028,8 +2248,18 @@ impl ActivationZone {
 
 /// "Sacrifice `count` [predicate]" (CR 701.21a), paid with distinct
 /// permanents.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub struct SacrificeCost {
+    #[author(default = 1)]
     #[serde(skip_serializing_if = "sacrifices_one")]
     pub count: usize,
     pub predicate: CardPredicate,
@@ -2061,9 +2291,18 @@ pub struct AttachedGrant {
 }
 
 /// A chosen set of distinct untapped permanents, not a source {T} symbol.
-#[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    crate::walk::Walk,
+)]
 pub struct TapCost {
     pub predicate: CardPredicate,
+    #[author(default = 1)]
     pub count: usize,
     /// "Another"/"other": the ability's own source can't be tapped for it
     /// (CR 602.2b).
@@ -2087,7 +2326,17 @@ impl serde::Serialize for TapCost {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum LoyaltyCost {
     Fixed(i16),
     MinusX,
@@ -2113,7 +2362,18 @@ impl std::fmt::Display for LoyaltyCost {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+#[author(default)]
 pub struct ActivatedAbilityDefinition {
     /// Activation costs paid together with the mana cost below (CR 602.2b),
     /// {T} and loyalty symbols included. Each kind appears at most once;
@@ -2155,6 +2415,7 @@ pub struct ActivatedAbilityDefinition {
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited this
     /// ability on a permanent, or `None` for printed / Layer-1 copied abilities.
     /// Omitted from catalog serialization.
+    #[author(runtime)]
     #[serde(skip)]
     pub acquired: Option<AbilityGrant>,
     /// Resolution effects in printed order ("draw a card, then discard a card").
@@ -2165,7 +2426,18 @@ pub struct ActivatedAbilityDefinition {
 /// 602.5d): when it may be activated and how often each object may use it.
 /// Legality is checked as the ability is offered and activated, never again
 /// on resolution.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+#[author(default)]
 pub struct ActivationRestrictions {
     /// "Activate only as a sorcery" (CR 602.5d).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -2228,7 +2500,16 @@ impl ActivationRestrictions {
 
 /// One static effect: once its first part applies, later layers retain its
 /// affected objects even if its generating ability disappears (CR 613.6).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub struct StaticContinuous {
     pub scope: StaticScope,
     pub condition: Option<Condition>,
@@ -2245,7 +2526,17 @@ pub enum QualityLeaf {
 }
 
 /// The quality named by protection or "hexproof from" (CR 702.11, 702.16).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum SourceQuality {
     Everything,
     Color(Color),
@@ -2343,7 +2634,17 @@ impl SourceQuality {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum CombatRule {
     AttacksDespiteDefender,
     AssignDamageWithToughnessWhenGreater,
@@ -2358,7 +2659,15 @@ pub enum CombatRule {
 
 /// Which triggered abilities trigger an additional time (CR 603.2d), with
 /// an optional condition such as "as long as you have an enduring story".
-#[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    crate::walk::Walk,
+)]
 pub struct AdditionalTriggers {
     pub scope: StaticScope,
     pub condition: Option<crate::ability::Condition>,
@@ -2370,7 +2679,16 @@ pub struct AdditionalTriggers {
 }
 
 /// The event whose causing of a trigger makes it trigger an additional time.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum AdditionalTriggerEvent {
     /// "If a creature dying causes a triggered ability ... to trigger".
     CreatureDies,
@@ -2423,7 +2741,17 @@ impl serde::Serialize for AdditionalTriggers {
 }
 
 /// Where a static ability finds the cards whose activated abilities it has.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum InheritedAbilitySource {
     /// The cards this object's linked abilities exiled (CR 607.2a).
     ExiledWithSource,
@@ -2432,8 +2760,18 @@ pub enum InheritedAbilitySource {
 }
 
 /// A static ability (CR 604), interpreted by the rules engine.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 #[cfg_attr(test, derive(strum::VariantNames))]
+#[author(tag = "static")]
 pub enum StaticAbility {
     /// Matching permanents you control may pay {T} costs of activated abilities
     /// as though they had haste (CR 302.6). They still can't attack, and gain
@@ -2451,6 +2789,7 @@ pub enum StaticAbility {
     /// Each matching player has this rule while `condition` holds for the
     /// source's controller ("During your turn, your opponents can't cast spells").
     PlayerHas {
+        #[author(default = Actor::You)]
         #[serde(skip_serializing_if = "Actor::is_you")]
         who: Actor,
         modification: Box<crate::effect::Modification>,
@@ -2576,7 +2915,17 @@ pub enum StaticAbility {
 }
 
 /// A state-based action a static ability can exempt permanents from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 #[repr(u8)]
 pub enum StateBasedAction {
     /// A planeswalker with 0 loyalty is put into its owner's graveyard
@@ -2784,7 +3133,16 @@ impl StaticAbility {
 }
 
 /// Which blocks a creature's blocking restriction forbids (CR 509.1b).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum BlockRestriction {
     /// "This creature can't block [predicate] creatures" with a nonempty attacker
     /// predicate (CR 509.1b). An unconditional "can't block" is
@@ -2812,7 +3170,16 @@ impl AdditionalCost {
 // Definitions are built once per content pack, so the sacrifice predicate's
 // size costs nothing; boxing it would only add noise to card authoring.
 #[allow(clippy::large_enum_variant)]
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum AdditionalCost {
     /// A mandatory additional cost ("As an additional cost to cast this
     /// spell, sacrifice a creature", "pay 5 life or pay {2}", "forage or
@@ -2851,7 +3218,16 @@ pub enum AdditionalCost {
 /// mana cost, one at most per cast (CR 118.9a). It composes with additional
 /// costs (CR 118.9d) and leaves the mana value unchanged (CR 118.9c).
 #[allow(clippy::large_enum_variant)]
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum AlternativeCost {
     /// "You may [cost] rather than pay this spell's mana cost [if
     /// condition]": a mana price (Blasphemous Edict's {B}), or a non-mana
@@ -2990,7 +3366,17 @@ impl AlternativeCost {
 
 /// A way to help pay a spell's mana cost without mana (CR 702.51, 702.66,
 /// 702.126), applied to the total cost (CR 601.2f) as it is paid (CR 601.2h).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 #[repr(u8)]
 pub enum ManaPaymentAssist {
     /// Convoke: each creature its caster taps pays for {1} or one mana of
@@ -3068,7 +3454,15 @@ impl serde::Serialize for SpellProfile {
 }
 
 /// The second spell printed on a physical card.
-#[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    crate::walk::Walk,
+)]
 pub enum InsetSpell {
     Adventure(Arc<PrintedCharacteristics>),
     Omen(Arc<PrintedCharacteristics>),
@@ -3106,55 +3500,73 @@ impl InsetSpell {
 /// (key, Scryfall id) belongs to the [`CardDefinition`] or [`TokenDefinition`]
 /// that prints it, and token status to its [`ObjectDefinition`] and game
 /// objects, so a copy effect copies these values and nothing else.
-#[derive(Clone, Debug, Default, PartialEq, Eq, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    crate::walk::Walk,
+)]
 pub struct PrintedCharacteristics {
-    /// Printed starting loyalty (CR 306.5b), including zero.
-    pub loyalty: Option<i32>,
-    /// The other catalog face can be cast in its own right (CR 712.11).
-    pub modal_back: bool,
-    pub inset: Option<InsetSpell>,
     pub name: String,
     pub mana_cost: Option<ManaCost>,
-    pub types: CardTypes,
+    /// Explicit color identity for objects without a mana cost (tokens).
+    pub color_override: Option<Colors>,
     pub supertypes: Vec<String>,
+    pub types: CardTypes,
     pub subtypes: Vec<String>,
-    pub abilities: Vec<Ability>,
-    /// Static abilities (CR 604), in printed order.
-    pub statics: Vec<StaticAbility>,
-    pub mana_abilities: Vec<ManaAbility>,
-    pub triggered_mana_abilities: Vec<TriggeredManaAbility>,
-    pub activated_abilities: Vec<ActivatedAbilityDefinition>,
-    pub spell_effects: Vec<Effect>,
+    pub power: Option<i32>,
+    pub toughness: Option<i32>,
+    /// Printed starting loyalty (CR 306.5b), including zero.
+    pub loyalty: Option<i32>,
+    pub keywords: Keywords,
+    /// Additional costs of casting this spell (CR 601.2b, 601.2f).
+    pub additional_costs: Vec<AdditionalCost>,
+    /// Alternative costs of casting this spell (CR 118.9).
+    pub alternative_costs: Vec<AlternativeCost>,
+    /// Convoke, improvise and delve (CR 601.2h).
+    pub mana_assists: ManaPaymentAssists,
     /// Explicit targeting clauses for multi-target or effect-decoupled
     /// spells. When empty, a single requirement is derived from the first
     /// targeted spell effect.
     pub targeting: Vec<TargetRequirement>,
-    /// Alternative costs of casting this spell (CR 118.9).
-    pub alternative_costs: Vec<AlternativeCost>,
-    /// Additional costs of casting this spell (CR 601.2b, 601.2f).
-    pub additional_costs: Vec<AdditionalCost>,
-    /// Convoke, improvise and delve (CR 601.2h).
-    pub mana_assists: ManaPaymentAssists,
-    pub keywords: Keywords,
-    /// Explicit color identity for objects without a mana cost (tokens).
-    pub color_override: Option<Colors>,
+    pub spell_effects: Vec<Effect>,
+    pub abilities: Vec<Ability>,
+    pub activated_abilities: Vec<ActivatedAbilityDefinition>,
+    pub mana_abilities: Vec<ManaAbility>,
+    pub triggered_mana_abilities: Vec<TriggeredManaAbility>,
+    /// Static abilities (CR 604), in printed order.
+    pub statics: Vec<StaticAbility>,
     /// Replacement/prevention definitions consumed by the proposed-event
     /// pipeline.
     pub replacement_effects: Vec<ReplacementEffect>,
+    pub inset: Option<InsetSpell>,
     /// Immutable printed text shared by this face and its observation rows.
     pub text_box: Arc<str>,
-    pub power: Option<i32>,
-    pub toughness: Option<i32>,
+    /// The other catalog face can be cast in its own right (CR 712.11).
+    pub modal_back: bool,
 }
 
 /// A card (CR 108.1), as its set file writes it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(
+    managym_state_derive::Authoring,
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    crate::catalog_bin::CatalogBin,
+)]
 pub struct CardDefinition {
     /// `<set>.<card>`: the set file of the card's first printing and its slug.
     pub key: &'static str,
     /// Scryfall card-object id of the printing in `key`'s set; Oracle text,
     /// rulings and images are reachable from it. Play never reads it.
     pub scryfall_id: &'static str,
+    #[author(flatten)]
     pub printed: PrintedCharacteristics,
     /// The back face of a transforming double-faced card (CR 712.1),
     /// registered by the content pack as its own row after the front.
@@ -3164,7 +3576,9 @@ pub struct CardDefinition {
 /// A token definition (CR 111.1): not a card, so it has its own catalog,
 /// keyed `token.<name>`. Effects create tokens by key, so two tokens may
 /// share a printed name.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(
+    managym_state_derive::Authoring, Clone, Debug, PartialEq, Eq, crate::catalog_bin::CatalogBin,
+)]
 pub struct TokenDefinition {
     /// `token.<name>`, unique in the token catalog.
     pub key: &'static str,
@@ -3172,6 +3586,7 @@ pub struct TokenDefinition {
     /// only for a token with no printing.
     pub scryfall_id: Option<&'static str>,
     /// What every token created from this definition starts with.
+    #[author(flatten)]
     pub printed: PrintedCharacteristics,
 }
 
@@ -3188,20 +3603,26 @@ pub fn default_token_name(subtypes: &[String]) -> String {
 }
 
 /// An emblem's catalog identity and its abilities (CR 114).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(
+    managym_state_derive::Authoring, Clone, Debug, PartialEq, Eq, crate::catalog_bin::CatalogBin,
+)]
 pub struct EmblemDefinition {
+    pub key: &'static str,
     /// Public label of the emblem printing, separate from its rules name.
     pub label: &'static str,
-    pub key: &'static str,
+    #[author(flatten)]
     pub printed: PrintedCharacteristics,
 }
 
 /// The combined back face of a meld pair (CR 713.5c), as its set file writes it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(
+    managym_state_derive::Authoring, Clone, Debug, PartialEq, Eq, crate::catalog_bin::CatalogBin,
+)]
 pub struct MeldResultDefinition {
     /// A set-file key when assigned, otherwise empty.
     pub key: &'static str,
     pub scryfall_id: &'static str,
+    #[author(flatten)]
     pub printed: PrintedCharacteristics,
 }
 
@@ -3465,7 +3886,18 @@ impl std::ops::Deref for ObjectDefinition {
 }
 
 /// What a promised gift gives the opponent (CR 702.174b).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum GiftKind {
     /// "Gift a Treasure": the opponent creates a Treasure token.
     Treasure,

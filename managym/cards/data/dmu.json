@@ -1,0 +1,324 @@
+[
+  {
+    "key": "dmu.balmor_battlemage_captain",
+    "scryfall_id": "959ba62e-bb3a-49ad-8b1b-e787e413e5d4",
+    "name": "Balmor, Battlemage Captain",
+    "mana_cost": "{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Bird", "Wizard"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["trample"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever you cast an instant or sorcery spell, creatures you control get +1/+0 and gain trample until end of turn."
+  },
+  {
+    "key": "dmu.bite_down",
+    "scryfall_id": "0eacd3de-b803-4322-8d88-d533761aa748",
+    "name": "Bite Down",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "targeting": [
+      {
+        "spec": {
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature"
+        },
+        "min": 1,
+        "max": 1
+      },
+      {
+        "spec": {
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "Opponent"},
+          "card_types_any": ["Creature", "Planeswalker"]
+        },
+        "min": 1,
+        "max": 1
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "Property", "of": "Affected", "property": "Power"},
+        "what": {"ClauseTarget": 1},
+        "by": {"ClauseTarget": 0}
+      }
+    ],
+    "text_box": "Target creature you control deals damage equal to its power to target creature or planeswalker you don't control."
+  },
+  {
+    "key": "dmu.garna_bloodfist_of_keld",
+    "scryfall_id": "294c5f08-08e7-458f-8838-ff321dc5d9f2",
+    "notes": [
+      "Whether it was attacking is its last known information (CR 603.10a), read as the ability resolves."
+    ],
+    "name": "Garna, Bloodfist of Keld",
+    "mana_cost": "{1}{B}{R}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Berserker"],
+    "power": 4,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "If",
+              "condition": {"if": "TriggeringMatches", "attacking": true},
+              "then": [{"effect": "DrawCards", "count": 1}],
+              "otherwise": [
+                {"effect": "DealDamage", "amount": 1, "what": {"Players": "EachOpponent"}}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever another creature you control dies, draw a card if it was attacking. Otherwise, Garna deals 1 damage to each opponent."
+  },
+  {
+    "key": "dmu.magnigoth_sentry",
+    "scryfall_id": "d939d4bc-b7e8-4ee8-b904-68f0bff0fde1",
+    "name": "Magnigoth Sentry",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Treefolk"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["reach"],
+    "text_box": "Reach (This creature can block creatures with flying.)"
+  },
+  {
+    "key": "dmu.micromancer",
+    "scryfall_id": "b21203c8-a935-4ce0-a742-148587e32145",
+    "name": "Micromancer",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Modal",
+              "modes": [
+                [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Library"},
+                    "predicate": {
+                      "card_types_any": ["Instant", "Sorcery"],
+                      "min_mana_value": 1,
+                      "max_mana_value": 1
+                    },
+                    "max": 1,
+                    "effects": [
+                      {"effect": "Move", "what": "Selected", "to": "Hand"},
+                      "ShuffleLibrary"
+                    ],
+                    "if_declined": ["ShuffleLibrary"]
+                  }
+                ],
+                []
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may search your library for an instant or sorcery card with mana value 1, reveal it, put it into your hand, then shuffle."
+  },
+  {
+    "key": "dmu.pilfer",
+    "scryfall_id": "6d872c10-4126-4130-a74a-1331ed418ca8",
+    "name": "Pilfer",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "RevealHandDiscardChosen",
+        "player": {"Target": {"players": "Opponent"}},
+        "predicate": {"none_of": [{"card_type": "Land"}]}
+      }
+    ],
+    "text_box": "Target opponent reveals their hand. You choose a nonland card from it. That player discards that card."
+  },
+  {
+    "key": "dmu.prayer_of_binding",
+    "scryfall_id": "322f90b6-6b49-458d-9d5b-b601bfdd0af8",
+    "name": "Prayer of Binding",
+    "mana_cost": "{3}{W}",
+    "types": ["Enchantment"],
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "none_of": [{"card_type": "Land"}]
+                },
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "Opponent"},
+                    "none_of": [{"card_type": "Land"}]
+                  },
+                  "to": "Exile",
+                  "linked": "UntilSourceLeaves"
+                }
+              ]
+            },
+            {"effect": "GainLife", "amount": 2}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen this enchantment enters, exile up to one target nonland permanent an opponent controls until this enchantment leaves the battlefield. You gain 2 life."
+  },
+  {
+    "key": "dmu.resolute_reinforcements",
+    "scryfall_id": "3e11ad33-b9d7-43ef-840a-61955683b599",
+    "name": "Resolute Reinforcements",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.soldier_1_1_w", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nWhen this creature enters, create a 1/1 white Soldier creature token."
+  },
+  {
+    "key": "dmu.take_up_the_shield",
+    "scryfall_id": "851e842e-a497-4c36-90ee-8d64f806c378",
+    "name": "Take Up the Shield",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "targeting": [
+      {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 1, "max": 1}
+    ],
+    "spell_effects": [
+      {
+        "effect": "PutCounters",
+        "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "kind": "plus_one_plus_one",
+        "amount": 1
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"AddKeywords": ["lifelink", "indestructible"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Put a +1/+1 counter on target creature. It gains lifelink and indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)"
+  },
+  {
+    "key": "dmu.tolarian_terror",
+    "scryfall_id": "42f01cba-43d4-46ad-b7a5-d7631b0e1347",
+    "name": "Tolarian Terror",
+    "mana_cost": "{6}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Serpent"],
+    "power": 5,
+    "toughness": 5,
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_types_any": ["Instant", "Sorcery"]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {"Ward": {"Mana": "{2}"}}
+    ],
+    "text_box": "This spell costs {1} less to cast for each instant and sorcery card in your graveyard.\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)"
+  }
+]

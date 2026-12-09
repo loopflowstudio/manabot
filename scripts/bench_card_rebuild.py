@@ -1,16 +1,13 @@
 """Measure Rust rebuilds across revisions, profiles and fresh worktrees.
 
-Each revision seeds a private sccache in an unedited checkout. Timed edits
-run in separate targets, with Cargo artifacts recording freshness and the
-sccache server log attributing hits by crate. The worktree and test-profile
-comparisons and the Python split probe use the installed checkout hook and
-the machine's Cargo cache.
+Every comparison uses the installed checkout hook and the machine's Cargo
+cache. A card edit changes one text box in a set's data file.
 """
 
 import argparse
 from collections.abc import Iterator, Mapping
 from contextlib import ExitStack, contextmanager
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 import hashlib
 import json
 import os
@@ -37,14 +34,13 @@ FLOW_SOURCE = "managym/src/flow/game.rs"
 AGENT_SOURCE = "managym/src/agent/observation_encoder.rs"
 BINDINGS_SOURCE = "managym/src/python/bindings.rs"
 CARD_TESTS = {
-    "lea": "lea::ancestral_recall_draws_three",
-    "vow": "scryfall::printing_tables_name_sorted_catalog_keys_and_set_codes",
+    "lea": "lea::ancestral_recall_draws_three_for_the_target_player",
+    "vow": "scryfall::every_vow_definition_is_in_the_vow_booster_pool",
     "sos": "sos::sanar_makes_treasure_after_an_instant_and_wild_idea_finds_one",
     "fra": "fra::prepared_insets_cast_from_exile",
     "fdn": "fdn::kellan_upgrades_replace_types_keep_trigger_and_pay_real_costs",
     "tla": "tla::aangs_iceberg_exiles_until_it_leaves_and_scries_only_if_sacrificed",
 }
-MULTI_SET = ("lea", "gtc", "sos")
 CARGO_FLAGS = [
     "--locked",
     "--timings",
@@ -54,17 +50,9 @@ TEST = ["cargo", "test", *CARGO_FLAGS, "-p", CARDS]
 CHECK = ["cargo", "check", *CARGO_FLAGS, "-p"]
 BUILD = ["cargo", "build", *CARGO_FLAGS, "-p", "managym", "--lib"]
 SUITE = ["cargo", "test", *CARGO_FLAGS, "--workspace", "--no-run"]
-NON_INCREMENTAL = [
-    "--config",
-    "profile.test.package.managym-cards.incremental=false",
-    "--config",
-    "profile.test.package.managym.incremental=false",
-]
-HISTORICAL_MOUNT = re.compile(r'^#\[path = "cards/(\w+)\.rs"\]$', re.MULTILINE)
-TEXT_BOX = re.compile(r'(let text_box = "(?:[^"\\]|\\.)*)"', re.DOTALL)
+TEXT_BOX = re.compile(r'("text_box": "(?:[^"\\]|\\.)*)"')
 STATE_DECLARATION = "pub enum CardType {"
 CARGO_JOBS = 2
-CACHE_RESULT = re.compile(r"sccache::server\] \[(\w+)\]: compile result: ([^\r\n]+)")
 TIMING_UNITS = re.compile(r"const UNIT_DATA = (\[.*?\]);", re.DOTALL)
 
 
@@ -85,38 +73,6 @@ class TimingUnit(TypedDict):
     duration: float
 
 
-@dataclass(frozen=True)
-class Cache:
-    binary: Path
-    env: dict[str, str]
-    log: Path
-
-
-@dataclass(frozen=True)
-class DebugTarget:
-    allocated_kib: int
-    incremental_targets: list[str]
-
-
-@dataclass(frozen=True)
-class Sample:
-    cohort: int
-    arm: str
-    case: str
-    command: list[str]
-    edit: str | None
-    edited_paths: tuple[str, ...]
-    wall_seconds: float
-    load_before: tuple[float, float, float]
-    load_after: tuple[float, float, float]
-    tests_passed: int | None
-    cache_delta: dict[str, int]
-    cache_results: dict[str, list[str]]
-    cargo_artifacts: list[Artifact]
-    cargo_units: list[TimingUnit]
-    debug_target: DebugTarget | None = None
-
-
 @dataclass
 class Benchmark:
     revisions: dict[str, str]
@@ -127,19 +83,6 @@ class Benchmark:
     sccache: str
     sccache_sha256: str
     cargo_build_jobs: int
-    seeds: list[Sample] = field(default_factory=list)
-    samples: list[Sample] = field(default_factory=list)
-
-
-@dataclass(frozen=True)
-class BenchmarkArm:
-    name: str
-    revision: str
-    cache: Cache
-    trees: list[Path]
-    mounts: dict[str, str]
-    set_crates: dict[str, str]
-    required_targets: set[str]
 
 
 def command_result(
@@ -167,18 +110,6 @@ def run(command: list[str], *, cwd: Path, env: dict[str, str] | None = None) -> 
     return command_result(command, cwd=cwd, env=env).stdout.strip()
 
 
-@contextmanager
-def worktree(repo: Path, tree: Path, revision: str) -> Iterator[Path]:
-    # Benchmark fixtures must start with an empty target and private inventory.
-    git = ["git", "-c", "core.hooksPath=/dev/null", "worktree"]
-    try:
-        run([*git, "add", "--detach", str(tree), revision], cwd=repo)
-        yield tree
-    finally:
-        if (tree / ".git").is_file():
-            run([*git, "remove", "--force", str(tree)], cwd=repo)
-
-
 def pinned_sccache() -> Path:
     config = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo")) / "config.toml"
     settings = tomllib.loads(config.read_text()) if config.is_file() else {}
@@ -197,71 +128,8 @@ def pinned_sccache() -> Path:
     return binary
 
 
-@contextmanager
-def private_cache(
-    binary: Path, directory: Path, basedirs: list[Path]
-) -> Iterator[Cache]:
-    directory.mkdir()
-    config = directory / "sccache.json"
-    config.write_text(json.dumps({"basedirs": [str(path) for path in basedirs]}))
-    socket = directory / "cache.sock"
-    log = directory / "cache.log"
-    env = {
-        key: value
-        for key, value in os.environ.items()
-        if (key == "CARGO_HOME" or not key.startswith(("CARGO_", "SCCACHE_")))
-        and key not in {"RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "RUSTFLAGS"}
-    }
-    env.update(
-        RUSTC_WRAPPER=str(binary),
-        CARGO_BUILD_JOBS=str(CARGO_JOBS),
-        SCCACHE_CONF=str(config),
-        SCCACHE_DIR=str(directory / "objects"),
-        SCCACHE_CACHE_SIZE="12G",
-        SCCACHE_SERVER_UDS=str(socket),
-        SCCACHE_ERROR_LOG=str(log),
-        SCCACHE_LOG="sccache::server=debug",
-        SCCACHE_CLIENT_SIDE="1",
-        SCCACHE_MAX_FRAME_LENGTH="1073741824",
-        SCCACHE_IGNORE_SERVER_IO_ERROR="0",
-        SCCACHE_IDLE_TIMEOUT="0",
-        SCCACHE_BASEDIRS_VERBATIM_ENV_DEPS="CARGO_MANIFEST_DIR,CARGO_MANIFEST_PATH",
-    )
-    try:
-        run([str(binary), "--start-server"], cwd=directory, env=env)
-        status = json.loads(
-            run(
-                [str(binary), "--show-stats", "--stats-format", "json"],
-                cwd=directory,
-                env=env,
-            )
-        )
-        if {Path(path) for path in status.get("basedirs", [])} != set(basedirs):
-            raise RuntimeError("private sccache did not register the cohort worktrees")
-        yield Cache(binary, env, log)
-    finally:
-        if socket.exists():
-            run([str(binary), "--stop-server"], cwd=directory, env=env)
-
-
-def cache_counters(cache: Cache) -> dict[str, int]:
-    command = [str(cache.binary), "--show-stats", "--stats-format", "json"]
-    stats = json.loads(run(command, cwd=cache.log.parent, env=cache.env))["stats"]
-    return {
-        "rust_hits": stats["cache_hits"]["counts"].get("Rust", 0),
-        "rust_misses": stats["cache_misses"]["counts"].get("Rust", 0),
-        "cache_read_errors": stats["cache_read_errors"],
-        "cache_write_errors": stats["cache_write_errors"],
-        "non_cacheable_requests": stats["requests_not_cacheable"],
-        **{
-            f"not_cached/{reason}": count
-            for reason, count in stats["not_cached"].items()
-        },
-    }
-
-
 def card_source(set_code: str) -> str:
-    return f"managym/cards/src/{set_code}.rs"
+    return f"managym/cards/data/{set_code}.json"
 
 
 def edit_source(tree: Path, path: str, label: str) -> None:
@@ -270,8 +138,8 @@ def edit_source(tree: Path, path: str, label: str) -> None:
         if original.count(STATE_DECLARATION) != 1:
             raise RuntimeError(f"expected one CardType declaration in {path}")
         edited = original.replace(STATE_DECLARATION, f"// {label}\n{STATE_DECLARATION}")
-    elif path.startswith("managym/cards/src/"):
-        # Ancestral Recall is the first text box in lea.rs on both revisions.
+    elif path.startswith("managym/cards/data/"):
+        # The first card with a text box; in lea.json that is Ancestral Recall.
         edited, count = TEXT_BOX.subn(
             lambda match: f'{match[1]} ({label})"', original, count=1
         )
@@ -286,12 +154,6 @@ def test_mounts(tree: Path) -> dict[str, str]:
     return card_tests.card_test_ownership(tree).behavior_owners
 
 
-def historical_test_mounts(tree: Path) -> dict[str, str]:
-    """Read the monolithic test root used by the pre-split comparison."""
-    source = tree / "managym/cards/tests/cards.rs"
-    return dict.fromkeys(HISTORICAL_MOUNT.findall(source.read_text()), "cards")
-
-
 def test_command(
     targets: list[str], *, filters: list[str] | None = None, exact: bool = False
 ) -> list[str]:
@@ -303,31 +165,6 @@ def test_command(
         if exact:
             command.append("--exact")
     return command
-
-
-def warm_card_tests(mounts: dict[str, str]) -> list[str]:
-    roots = [mounts[test.partition("::")[0]] for test in CARD_TESTS.values()]
-    return [*test_command(roots), "--no-run"]
-
-
-def multi_test(mounts: dict[str, str], split_mounts: dict[str, str]) -> list[str]:
-    affected_roots = {split_mounts[set_code] for set_code in MULTI_SET}
-    modules = [
-        module for module, root in split_mounts.items() if root in affected_roots
-    ]
-    targets = [mounts[module] for module in modules]
-    if "cards" not in targets:
-        return test_command(targets)
-    # Libtest's substring filters also match suffixes such as jou:: in pjou::.
-    shadowing = [
-        module
-        for module in sorted(mounts.keys() - set(modules))
-        if module.endswith(tuple(modules))
-    ]
-    return [
-        *test_command(targets, filters=[f"{module}::" for module in modules]),
-        *(flag for module in shadowing for flag in ("--skip", f"{module}::")),
-    ]
 
 
 def test_count(command: list[str], stdout: str) -> int:
@@ -432,111 +269,6 @@ def cargo_timing_units(timing: Path) -> list[TimingUnit]:
     return units
 
 
-def measure(
-    cache: Cache,
-    tree: Path,
-    cohort: int,
-    arm: str,
-    case: str,
-    command: list[str],
-    edit: str | None = None,
-    paths: tuple[str, ...] = (),
-    *,
-    mounts: dict[str, str] | None = None,
-) -> Sample:
-    if edit is not None:
-        for path in paths:
-            edit_source(tree, path, edit)
-    # Workspace feature unification can change the cache keys used by directed tests.
-    workspace_build = "--workspace" in command
-    target = tree / ("workspace-target" if workspace_build else "target")
-    env = {**cache.env, "CARGO_TARGET_DIR": str(target)}
-    timing = target / "cargo-timings/cargo-timing.html"
-    timing.unlink(missing_ok=True)
-    before = cache_counters(cache)
-    with cache.log.open("rb") as log:
-        log.seek(0, os.SEEK_END)
-        load_before = os.getloadavg()
-        start = perf_counter()
-        stdout = run(command, cwd=tree / CARGO_WORKSPACE, env=env)
-        wall = perf_counter() - start
-        load_after = os.getloadavg()
-        artifacts = cargo_artifacts(tree, stdout)
-        targets = {artifact["target"] for artifact in artifacts}
-        results: dict[str, list[str]] = {}
-        for crate, outcome in CACHE_RESULT.findall(log.read().decode(errors="replace")):
-            if crate in targets:
-                results.setdefault(crate, []).append(outcome)
-    after = cache_counters(cache)
-    delta = {
-        key: value - before.get(key, 0)
-        for key, value in after.items()
-        if value != before.get(key, 0)
-    }
-    units = cargo_timing_units(timing)
-    return Sample(
-        cohort,
-        arm,
-        case,
-        command,
-        edit,
-        paths,
-        wall,
-        load_before,
-        load_after,
-        checked_test_count(tree, command, stdout, mounts, env),
-        delta,
-        results,
-        artifacts,
-        [unit for unit in units if unit["name"].replace("-", "_") in targets],
-        debug_target(target / "debug") if workspace_build else None,
-    )
-
-
-def set_crate(tree: Path, owner: str) -> str:
-    path = tree / card_tests.CARD_ROOT / "sets" / owner / "Cargo.toml"
-    manifest = tomllib.loads(path.read_text())
-    return manifest["package"]["name"]
-
-
-def verify_rebuild(
-    sample: Sample,
-    edited_crates: set[str],
-    *,
-    fresh_target: bool = False,
-    required_targets: set[str] | None = None,
-) -> None:
-    edited_targets = {crate.replace("-", "_") for crate in edited_crates}
-    if sample.command[1] == "test":
-        edited_targets.add("managym")
-        edited_targets.update(
-            sample.command[index + 1]
-            for index, argument in enumerate(sample.command)
-            if argument == "--test"
-        )
-    artifacts = sample.cargo_artifacts
-    targets = {artifact["target"] for artifact in artifacts}
-    expected = edited_targets | (required_targets or set())
-    if missing := expected - targets:
-        raise RuntimeError(f"{sample.case}: Cargo did not report {sorted(missing)}")
-    for artifact in artifacts:
-        target = artifact["target"]
-        if target in edited_targets:
-            if artifact["fresh"]:
-                raise RuntimeError(f"{sample.case}: {target} did not rebuild")
-            continue
-        if artifact["kinds"] != ["lib"] or target in {"managym", "managym_cards"}:
-            continue
-        if artifact["fresh"] == fresh_target:
-            raise RuntimeError(f"{sample.case}: unexpected freshness for {target}")
-        expected_hits = ["cache hit"] if fresh_target else []
-        if sample.cache_results.get(target, []) != expected_hits:
-            raise RuntimeError(
-                f"{sample.case}: expected {expected_hits} for {target}, "
-                f"saw {sample.cache_results.get(target, [])}"
-            )
-
-
 def benchmark(repo: Path, binary: Path, refs: dict[str, str]) -> Benchmark:
     revisions = {
         arm: run(["git", "rev-parse", "--verify", f"{revision}^{{commit}}"], cwd=repo)
@@ -554,230 +286,16 @@ def benchmark(repo: Path, binary: Path, refs: dict[str, str]) -> Benchmark:
     )
 
 
-def record_sample(
-    output: Path, receipt: Benchmark, sample: Sample, *, seed: bool = False
-) -> None:
-    """Append a verified run to the receipt and save it atomically."""
-    (receipt.seeds if seed else receipt.samples).append(sample)
-    write_receipt(output, asdict(receipt))
-    print(
-        f"{sample.cohort} {sample.arm} {sample.case}: {sample.wall_seconds:.2f}s",
-        flush=True,
-    )
-
-
 def write_receipt(output: Path, receipt: dict[str, object]) -> None:
     temporary = output.with_suffix(output.suffix + ".tmp")
     temporary.write_text(json.dumps(receipt, indent=2) + "\n")
     temporary.replace(output)
 
 
-def debug_target(target: Path) -> DebugTarget:
-    kib = int(run(["du", "-sk", "."], cwd=target).split()[0])
-    return DebugTarget(kib, incremental_targets(target))
-
-
 def incremental_targets(target: Path) -> list[str]:
     return sorted(
         {path.name.split("-", 1)[0] for path in (target / "incremental").glob("*-*")}
     )
-
-
-def seed_revision(
-    cache: Cache,
-    tree: Path,
-    arm: str,
-    mounts: dict[str, str],
-    output: Path,
-    receipt: Benchmark,
-) -> set[str]:
-    suite = measure(cache, tree, 0, arm, "workspace_test_build", SUITE)
-    record_sample(output, receipt, suite, seed=True)
-    warm = measure(cache, tree, 0, arm, "seed_tests", warm_card_tests(mounts))
-    record_sample(output, receipt, warm, seed=True)
-    command = [*test_command([mounts["lea"]]), "--no-run"]
-    for profile, options in (("default", []), ("off", NON_INCREMENTAL)):
-        directed = measure(
-            cache, tree, 0, f"{arm}_{profile}", "seed_directed", [*command, *options]
-        )
-        record_sample(output, receipt, directed, seed=True)
-    check = measure(cache, tree, 0, arm, "seed_check", [*CHECK, CARDS])
-    record_sample(output, receipt, check, seed=True)
-    targets = {
-        artifact["target"]
-        for artifact in directed.cargo_artifacts
-        if artifact["kinds"] == ["lib"]
-    }
-    required = {"managym_engine", "managym_state"}
-    if arm == "candidate":
-        required.update({"managym_test_support", "managym_cards_tokens"})
-    if missing := required - targets:
-        raise RuntimeError(f"{arm}: seed missing workspace libraries {sorted(missing)}")
-    return targets
-
-
-def cohort_edits(
-    arm: BenchmarkArm, tree: Path, cohort: int, *, off: bool, multi: list[str]
-) -> Iterator[Sample]:
-    options = NON_INCREMENTAL if off else []
-    profile = f"{arm.name}_off" if off else arm.name
-    directed = test_command(
-        [arm.mounts["lea"]], filters=[CARD_TESTS["lea"]], exact=True
-    )
-    lea_edits = {CARDS, arm.set_crates["lea"]}
-    multi_edits = {CARDS, *(arm.set_crates[code] for code in MULTI_SET)}
-    cases = (
-        ("first_card_edit", directed, "card edit 1", (card_source("lea"),), lea_edits),
-        ("repeat_card_edit", directed, "card edit 2", (card_source("lea"),), lea_edits),
-        (
-            "multi_set_edit",
-            multi,
-            "multi-set edit",
-            tuple(map(card_source, MULTI_SET)),
-            multi_edits,
-        ),
-        (
-            "state_edit",
-            directed,
-            "rules type edit",
-            (STATE_SOURCE,),
-            arm.required_targets | {"managym"},
-        ),
-    )
-    for case, command, label, paths, edited in cases:
-        sample = measure(
-            arm.cache,
-            tree,
-            cohort,
-            profile,
-            case,
-            command[:2] + options + command[2:],
-            f"cohort {cohort} profile {int(off)}: {label}",
-            paths,
-            mounts=arm.mounts if arm.name == "candidate" else None,
-        )
-        verify_rebuild(
-            sample,
-            edited,
-            fresh_target=case == "first_card_edit",
-            required_targets=arm.required_targets,
-        )
-        yield sample
-
-
-def set_edits(arm: BenchmarkArm, tree: Path, output: Path, receipt: Benchmark) -> None:
-    seed = measure(
-        arm.cache, tree, 0, arm.name, "warm_set_tests", warm_card_tests(arm.mounts)
-    )
-    record_sample(output, receipt, seed, seed=True)
-    for set_code, test in CARD_TESTS.items():
-        command = test_command(
-            [arm.mounts[test.partition("::")[0]]], filters=[test], exact=True
-        )
-        sample = measure(
-            arm.cache,
-            tree,
-            0,
-            arm.name,
-            f"set_{set_code}",
-            command,
-            f"{set_code} table edit",
-            (card_source(set_code),),
-            mounts=arm.mounts if arm.name == "candidate" else None,
-        )
-        edited = {CARDS, arm.set_crates[set_code]}
-        verify_rebuild(sample, edited, required_targets=arm.required_targets)
-        record_sample(output, receipt, sample)
-
-    check = [*CHECK, CARDS]
-    seed = measure(arm.cache, tree, 0, arm.name, "warm_check", check)
-    record_sample(output, receipt, seed, seed=True)
-    lea = arm.set_crates["lea"]
-    for trial in range(1, 4):
-        sample = measure(
-            arm.cache,
-            tree,
-            trial,
-            arm.name,
-            "check_cards",
-            check,
-            f"check cards {trial}",
-            (card_source("lea"),),
-        )
-        verify_rebuild(sample, {CARDS, lea})
-        record_sample(output, receipt, sample)
-        if lea != CARDS:
-            single = measure(
-                arm.cache,
-                tree,
-                trial,
-                arm.name,
-                "check_set",
-                [*CHECK, lea],
-                f"check set {trial}",
-                (card_source("lea"),),
-            )
-            verify_rebuild(single, {lea})
-            record_sample(output, receipt, single)
-
-
-def compare(repo: Path, base: str, candidate: str, output: Path) -> None:
-    binary = pinned_sccache()
-    receipt = benchmark(repo, binary, {"base": base, "candidate": candidate})
-    with (
-        TemporaryDirectory(prefix="card-bench-", dir="/tmp") as temporary,
-        ExitStack() as stack,
-    ):
-        root = Path(temporary).resolve()
-        arms: dict[str, BenchmarkArm] = {}
-        for name, revision in receipt.revisions.items():
-            # One seed, six cohort/profile trials, and the per-set trials.
-            trees = [root / f"{name}-{i}" for i in range(8)]
-            cache = stack.enter_context(
-                private_cache(binary, root / f"cache-{name}", trees)
-            )
-            with worktree(repo, trees[0], revision) as seed:
-                codes = {*CARD_TESTS, *MULTI_SET}
-                if name == "base":
-                    mounts = historical_test_mounts(seed)
-                    set_crates = dict.fromkeys(codes, CARDS)
-                else:
-                    ownership = card_tests.card_test_ownership(seed)
-                    mounts = ownership.behavior_owners
-                    set_crates = {
-                        code: set_crate(seed, ownership.set_owners[code])
-                        for code in codes
-                    }
-                required = seed_revision(cache, seed, name, mounts, output, receipt)
-            arms[name] = BenchmarkArm(
-                name, revision, cache, trees, mounts, set_crates, required
-            )
-        compare_edits(repo, receipt, output, arms)
-
-
-def compare_edits(
-    repo: Path, receipt: Benchmark, output: Path, arms: dict[str, BenchmarkArm]
-) -> None:
-    # Alternate which layout and profile goes first under shared load.
-    profiles = [(arm, off) for off in (False, True) for arm in arms.values()]
-    split_mounts = arms["candidate"].mounts
-    for cohort in range(1, 4):
-        counts: set[int | None] = set()
-        order = profiles if cohort % 2 else reversed(profiles)
-        for arm, off in order:
-            index = cohort + (3 if off else 0)
-            with worktree(repo, arm.trees[index], arm.revision) as tree:
-                multi = multi_test(arm.mounts, split_mounts)
-                for sample in cohort_edits(arm, tree, cohort, off=off, multi=multi):
-                    record_sample(output, receipt, sample)
-                    if sample.case == "multi_set_edit":
-                        counts.add(sample.tests_passed)
-        if len(counts) != 1:
-            raise RuntimeError(f"cohort {cohort} ran different tests: {counts}")
-
-    for arm in arms.values():
-        with worktree(repo, arm.trees[-1], arm.revision) as tree:
-            set_edits(arm, tree, output, receipt)
 
 
 class CommandUsage(TypedDict):
@@ -1322,8 +840,8 @@ def compare_cold_workspace(repo: Path, base: str, candidate: str, output: Path) 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base", help="baseline with a monolithic card test root")
-    parser.add_argument("--candidate", help="revision with split card and test crates")
+    parser.add_argument("--base", help="baseline revision")
+    parser.add_argument("--candidate", help="revision compared with --base")
     parser.add_argument(
         "--worktrees", metavar="REVISION", help="compare seeded and cold checkouts"
     )
@@ -1347,10 +865,11 @@ def main() -> None:
     if (
         modes != 1
         or bool(args.base) != bool(args.candidate)
-        or ((args.python_split or args.cold_workspace) and not args.base)
+        or bool(args.base) != (args.python_split or args.cold_workspace)
     ):
         parser.error(
-            "pass --worktrees, --test-profiles, or both --base and --candidate"
+            "pass --worktrees, --test-profiles, or --python-split or --cold-workspace "
+            "with --base and --candidate"
         )
     output = args.output.resolve()
     if output.exists():
@@ -1363,10 +882,8 @@ def main() -> None:
         compare_test_profiles(repo, args.test_profiles, output)
     elif args.python_split:
         compare_python_split(repo, args.base, args.candidate, output)
-    elif args.cold_workspace:
-        compare_cold_workspace(repo, args.base, args.candidate, output)
     else:
-        compare(repo, args.base, args.candidate, output)
+        compare_cold_workspace(repo, args.base, args.candidate, output)
 
 
 if __name__ == "__main__":

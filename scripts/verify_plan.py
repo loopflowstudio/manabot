@@ -412,17 +412,24 @@ def card_check(
             whole.update(by_source[root / path])
             continue
         parts = path.relative_to(card_tests.CARD_ROOT).parts
-        if parts == ("Cargo.toml",) or parts[:1] in {("shared",), ("tokens",)}:
-            whole.update(sources)
-        elif parts[:1] == ("sets",) and len(parts) >= 3:
-            whole.add(parts[1] if parts[1] in sources else "catalog")
-        elif path.suffix == ".rs" and parts[:-1] in {("tests", "cards"), ("src",)}:
-            if parts[0] == "src" and path.stem not in ownership.set_owners:
+        if parts[:1] == ("data",) and path.suffix == ".json":
+            modules["catalog"].add("data_format")
+            if path.name in card_tests.SHARED_DATA:
                 whole.update(sources)
             elif owner := ownership.behavior_owners.get(path.stem):
                 modules[owner].add(path.stem)
-            elif parts[:-1] == ("src",):
+            else:
                 whole.add("catalog")
+        elif parts in {("Cargo.toml",), ("build.rs",)} or (
+            parts[:-1] == ("src",) and path.suffix == ".rs"
+        ):
+            whole.update(sources)
+        elif (
+            parts[:-1] == ("tests", "cards")
+            and path.suffix == ".rs"
+            and (owner := ownership.behavior_owners.get(path.stem))
+        ):
+            modules[owner].add(path.stem)
         else:
             whole.add("catalog")
     selections = tuple(

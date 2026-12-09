@@ -1,0 +1,129 @@
+[
+  {
+    "key": "emblem.chandra_chill_of_compliance",
+    "label": "Emblem — Chandra, Chill of Compliance",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a spell, draw a card."
+  },
+  {
+    "key": "emblem.ajani_resolute",
+    "label": "Emblem — Ajani Resolute",
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}]
+      }
+    ],
+    "text_box": "Creatures you control get +2/+2."
+  },
+  {
+    "key": "emblem.chandra_torch_of_defiance",
+    "label": "Emblem — Chandra, Torch of Defiance",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You"},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 5,
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a spell, this emblem deals 5 damage to any target."
+  },
+  {
+    "key": "emblem.chandra_dressed_to_kill",
+    "label": "Emblem — Chandra, Dressed to Kill",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"colors_any": ["Red"]}},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {"value": "Property", "of": "Triggering", "property": "ManaSpent"},
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a red spell, this emblem deals X damage to any target, where X is the amount of mana spent to cast that spell.",
+    "notes": [
+      "\"Whenever you cast a red spell, this emblem deals X damage to any target, where X is the amount of mana spent to cast that spell\" (CR 601.2h)."
+    ]
+  },
+  {
+    "key": "emblem.sephiroth",
+    "label": "Emblem — Sephiroth, One-Winged Angel",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {"Matching": {"predicate": {"card_type": "Creature"}}}
+          },
+          "program": [
+            {"effect": "LoseLife", "player": {"Target": {"players": "Opponent"}}, "amount": 1},
+            {"effect": "GainLife", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever a creature dies, target opponent loses 1 life and you gain 1 life."
+  },
+  {
+    "key": "emblem.kaito_cunning_infiltrator",
+    "label": "Emblem — Kaito, Cunning Infiltrator",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts"},
+          "program": [{"effect": "CreateToken", "token": "token.ninja_2_1_u", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever a player casts a spell, you create a 2/1 blue Ninja creature token."
+  },
+  {
+    "key": "emblem.vivien_reid",
+    "label": "Emblem — Vivien Reid",
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [
+          {"ModifyPt": {"power": 2, "toughness": 2}},
+          {"AddKeywords": ["vigilance", "trample", "indestructible"]}
+        ]
+      }
+    ],
+    "text_box": "Creatures you control get +2/+2 and have vigilance, trample, and indestructible."
+  }
+]

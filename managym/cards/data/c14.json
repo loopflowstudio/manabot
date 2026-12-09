@@ -1,0 +1,61 @@
+[
+  {
+    "key": "c14.jazal_goldmane",
+    "scryfall_id": "c410d530-e9fc-4dc0-a4bd-70bd70aaf0c7",
+    "name": "Jazal Goldmane",
+    "mana_cost": "{2}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Warrior"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["first_strike"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}{W}{W}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "attacking": true,
+                "card_type": "Creature"
+              }
+            },
+            "modification": {
+              "ModifyPt": {
+                "power": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "attacking": true,
+                      "card_type": "Creature"
+                    }
+                  }
+                },
+                "toughness": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "attacking": true,
+                      "card_type": "Creature"
+                    }
+                  }
+                }
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "First strike (This creature deals combat damage before creatures without first strike.)\n{3}{W}{W}: Attacking creatures you control get +X/+X until end of turn, where X is the number of attacking creatures."
+  }
+]

@@ -1,0 +1,305 @@
+[
+  {
+    "key": "znr.broken_wings",
+    "scryfall_id": "c0fc2dfd-85b0-4add-be18-b39549235921",
+    "name": "Broken Wings",
+    "mana_cost": "{2}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "any_of": [
+            {"card_types_any": ["Artifact", "Enchantment"]},
+            {"keyword": "flying", "card_type": "Creature"}
+          ]
+        }
+      }
+    ],
+    "text_box": "Destroy target artifact, enchantment, or creature with flying."
+  },
+  {
+    "key": "znr.crawling_barrens",
+    "scryfall_id": "7bd0e025-7a75-4641-a51a-27df9dcde05f",
+    "name": "Crawling Barrens",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{4}",
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 2},
+          {
+            "effect": "Modal",
+            "modes": [
+              [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": "BecomeCreature",
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"AddSubtypes": ["Elemental"]},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"SetBasePt": {"power": 0, "toughness": 0}},
+                  "duration": "EndOfTurn"
+                }
+              ],
+              []
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{4}: Put two +1/+1 counters on this land. Then you may have it become a 0/0 Elemental creature until end of turn. It's still a land."
+  },
+  {
+    "key": "znr.feed_the_swarm",
+    "scryfall_id": "f6b2eba7-862a-4efd-9f65-065fb2070855",
+    "notes": ["The permanent as it is, or as it last existed once destroyed."],
+    "name": "Feed the Swarm",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "Opponent"},
+          "card_types_any": ["Creature", "Enchantment"]
+        }
+      },
+      {
+        "effect": "LoseLife",
+        "player": "You",
+        "amount": {
+          "value": "Property",
+          "of": {
+            "select": "Target",
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_types_any": ["Creature", "Enchantment"]
+          },
+          "property": "ManaValue"
+        }
+      }
+    ],
+    "text_box": "Destroy target creature or enchantment an opponent controls. You lose life equal to that permanent's mana value."
+  },
+  {
+    "key": "znr.felidar_retreat",
+    "scryfall_id": "45340647-4d3e-4be1-b0e6-e40cc56a438b",
+    "name": "Felidar Retreat",
+    "mana_cost": "{3}{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": {
+            "Modes": {
+              "modes": [
+                [{"effect": "CreateToken", "token": "token.cat_beast_2_2_w", "count": 1}],
+                [
+                  {
+                    "effect": "PutCounters",
+                    "on": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      }
+                    },
+                    "kind": "plus_one_plus_one",
+                    "amount": 1
+                  },
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      }
+                    },
+                    "modification": {"AddKeywords": ["vigilance"]},
+                    "duration": "EndOfTurn"
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Landfall — Whenever a land you control enters, choose one —\n• Create a 2/2 white Cat Beast creature token.\n• Put a +1/+1 counter on each creature you control. Those creatures gain vigilance until end of turn."
+  },
+  {
+    "key": "znr.glasspool_mimic",
+    "scryfall_id": "5adcb500-8c77-4925-8e2c-1243502827d1",
+    "name": "Glasspool Mimic",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter", "Rogue"],
+    "power": 0,
+    "toughness": 0,
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {
+          "This": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "exceptions": [{"AddSubtypes": ["Shapeshifter", "Rogue"]}]
+      }
+    ],
+    "text_box": "You may have this creature enter as a copy of a creature you control, except it's a Shapeshifter Rogue in addition to its other types.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Glasspool Shore",
+      "types": ["Land"],
+      "mana_abilities": [{"mana": "{U}"}],
+      "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+      "text_box": "This land enters tapped.\n{T}: Add {U}."
+    }
+  },
+  {
+    "key": "znr.gnarlid_colony",
+    "scryfall_id": "7327289d-eed8-44b1-8495-7172e2b49d5f",
+    "name": "Gnarlid Colony",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 2,
+    "toughness": 2,
+    "additional_costs": [{"Kicker": {"Mana": "{2}{G}"}}],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"with_counter": "plus_one_plus_one", "card_type": "Creature"}
+          }
+        },
+        "keywords": ["trample"]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "plus_one_plus_one",
+        "count": 2,
+        "condition": "Kicked"
+      }
+    ],
+    "text_box": "Kicker {2}{G} (You may pay an additional {2}{G} as you cast this spell.)\nIf this creature was kicked, it enters with two +1/+1 counters on it.\nEach creature you control with a +1/+1 counter on it has trample. (It can deal excess combat damage to the player or planeswalker it's attacking.)"
+  },
+  {
+    "key": "znr.highborn_vampire",
+    "scryfall_id": "24c40082-516e-4381-a4cc-e61c5a9a6cac",
+    "name": "Highborn Vampire",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Warrior"],
+    "power": 4,
+    "toughness": 3
+  },
+  {
+    "key": "znr.marauding_blight_priest",
+    "scryfall_id": "730ddbcd-0814-4e22-85e9-78b0878324b6",
+    "name": "Marauding Blight-Priest",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Cleric"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "GainsLife", "who": "You"},
+          "program": [{"effect": "LoseLife", "player": "EachOpponent", "amount": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever you gain life, each opponent loses 1 life."
+  },
+  {
+    "key": "znr.nullpriest_of_oblivion",
+    "scryfall_id": "086fc7fb-efcf-4676-8455-39b63edaec6a",
+    "name": "Nullpriest of Oblivion",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Cleric"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["lifelink", "menace"],
+    "additional_costs": [{"Kicker": {"Mana": "{3}{B}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "Kicked",
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Creature"
+              },
+              "to": "Battlefield"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Kicker {3}{B} (You may pay an additional {3}{B} as you cast this spell.)\nLifelink\nMenace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, if it was kicked, return target creature card from your graveyard to the battlefield."
+  },
+  {
+    "key": "znr.spitfire_lagac",
+    "scryfall_id": "47f26493-812f-4c14-91c4-d2ab549a7b8a",
+    "name": "Spitfire Lagac",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Lizard"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [{"effect": "DealDamage", "amount": 1, "what": {"Players": "EachOpponent"}}]
+        }
+      }
+    ],
+    "text_box": "Landfall — Whenever a land you control enters, this creature deals 1 damage to each opponent."
+  }
+]

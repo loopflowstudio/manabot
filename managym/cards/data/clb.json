@@ -1,0 +1,36 @@
+[
+  {
+    "key": "clb.carnelian_orb_of_dragonkind",
+    "scryfall_id": "e7e41166-bdaa-4aed-986a-7be1d043240c",
+    "name": "Carnelian Orb of Dragonkind",
+    "mana_cost": "{2}{R}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": {
+              "mana": "",
+              "classes": [
+                [
+                  {
+                    "effect": {
+                      "spend": "SpellGainsKeyword",
+                      "spell": {"card_type": "Creature", "subtype": "Dragon"},
+                      "keyword": "haste"
+                    }
+                  },
+                  "{R}"
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {R}. If that mana is spent on a Dragon creature spell, it gains haste until end of turn."
+  }
+]

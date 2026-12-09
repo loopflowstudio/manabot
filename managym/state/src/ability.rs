@@ -10,7 +10,16 @@ use super::permanent::CounterKind;
 use super::predicate::CardPredicate;
 use super::zone::{ZoneSet, ZoneType};
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum Ability {
     Triggered {
         condition: TriggerCondition,
@@ -259,8 +268,17 @@ impl Ability {
 }
 
 /// Programs of triggered abilities choose modes during placement, not resolution.
-#[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    crate::walk::Walk,
+)]
 pub enum TriggerProgram {
+    #[author(bare)]
     Effects(Vec<Effect>),
     Modes(Modes),
 }
@@ -432,7 +450,17 @@ impl<'a> TriggerRule<'a> {
 }
 
 /// The event that causes a triggered ability to trigger (CR 603.1).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+#[author(tag = "when")]
 pub enum TriggerCondition {
     /// "Whenever [who] discards [card]" (CR 701.9): once for each matching
     /// card (`Object`), or once for one or more matching cards discarded
@@ -518,6 +546,7 @@ pub enum TriggerCondition {
     /// enter simultaneously (`Batch`, CR 603.2c).
     EntersTheBattlefield {
         subject: TriggerSubject,
+        #[author(default = Per::Object)]
         #[serde(skip_serializing_if = "Per::is_object")]
         per: Per,
     },
@@ -545,6 +574,7 @@ pub enum TriggerCondition {
     /// as it last existed on the battlefield (CR 603.10a).
     Dies {
         subject: TriggerSubject,
+        #[author(default = Per::Object)]
         #[serde(skip_serializing_if = "Per::is_object")]
         per: Per,
     },
@@ -614,6 +644,7 @@ pub enum TriggerCondition {
         /// teamwork cost"); `None` matches any tap.
         #[serde(skip_serializing_if = "Option::is_none")]
         toward: Option<Toward>,
+        #[author(default = Per::Object)]
         #[serde(skip_serializing_if = "Per::is_object")]
         per: Per,
         /// "...for the first time each turn": only a permanent's first tap
@@ -684,6 +715,7 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "Option::is_none")]
         kind: Option<CounterKind>,
         subject: TriggerSubject,
+        #[author(default = Per::Object)]
         #[serde(skip_serializing_if = "Per::is_object")]
         per: Per,
         /// Also watches counters put on players ("on a permanent or
@@ -700,6 +732,7 @@ pub enum TriggerCondition {
         nth: Option<u32>,
         /// What the spell must target as it is cast ("a spell that targets
         /// this creature").
+        #[author(default = SpellTargetFilter::Any)]
         #[serde(skip_serializing_if = "SpellTargetFilter::is_any")]
         targets: SpellTargetFilter,
         /// Whose card the spell is, relative to the trigger's controller
@@ -790,6 +823,7 @@ pub enum TriggerCondition {
         predicate: CardPredicate,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         except_from: Option<ZoneType>,
+        #[author(default = Per::Object)]
         #[serde(skip_serializing_if = "Per::is_object")]
         per: Per,
     },
@@ -831,6 +865,7 @@ pub enum TriggerCondition {
         kind: DamageKind,
         source: TriggerSubject,
         to: DamageRecipientFilter,
+        #[author(default = Per::Object)]
         #[serde(skip_serializing_if = "Per::is_object")]
         per: Per,
         /// "deals 4 or more damage": the event's amount must reach this.
@@ -888,7 +923,18 @@ pub enum TriggerCondition {
 /// of a specific controller ("you"). Each evaluation site supplies the roles
 /// listed by [`Condition::needs`]. `Effect::If` and `Effect::RepeatWhile` can
 /// also read the resolving spell or ability.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
+#[author(tag = "if")]
 pub enum Condition {
     Compare {
         left: Box<EffectValue>,
@@ -1198,7 +1244,17 @@ impl TriggerCondition {
 /// The game's day/night designation (CR 732.1). A game starts as neither;
 /// once it is day or night it stays one of the two for the rest of the game.
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, crate::walk::Walk,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 pub enum DayNight {
     Day,
@@ -1225,7 +1281,19 @@ impl DayNight {
 
 /// Whether an attack trigger counts attacks against planeswalkers too, or
 /// only attacks against a player.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+#[author(default)]
 pub enum AttackedKind {
     Player,
     #[default]
@@ -1239,7 +1307,16 @@ impl AttackedKind {
 }
 
 /// What a cast spell targets, for a cast trigger.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum SpellTargetFilter {
     Any,
     Matches {
@@ -1251,7 +1328,17 @@ pub enum SpellTargetFilter {
     },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum SpellTargetQuantifier {
     /// At least one target matches either subject.
     Any,
@@ -1266,7 +1353,16 @@ impl SpellTargetFilter {
 }
 
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, crate::walk::Walk,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 pub enum CompareOp {
     Eq,
@@ -1579,6 +1675,8 @@ impl Condition {
 /// A player relative to the ability's controller ("you").
 /// Resolution-time player references use `PlayerSelector`.
 #[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
     Clone,
     Copy,
     Debug,
@@ -1589,6 +1687,7 @@ impl Condition {
     serde::Deserialize,
     crate::walk::Walk,
 )]
+#[author(default)]
 pub enum Actor {
     You,
     Opponent,
@@ -1620,7 +1719,19 @@ impl Actor {
 }
 
 /// Who may look at a face-down exiled card.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+#[author(default)]
 pub enum ExileViewer {
     #[default]
     You,
@@ -1636,6 +1747,8 @@ impl ExileViewer {
 
 /// Ownership and control restrictions relative to the ability's controller.
 #[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
     Clone,
     Copy,
     Debug,
@@ -1647,6 +1760,7 @@ impl ExileViewer {
     crate::walk::Walk,
 )]
 #[serde(default)]
+#[author(default)]
 pub struct Whose {
     #[serde(skip_serializing_if = "Actor::is_any")]
     pub controlled_by: Actor,
@@ -1694,7 +1808,17 @@ impl Whose {
 }
 
 /// Which damage a `TriggerCondition::DealsDamage` watches (CR 120.2a, b).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum DamageKind {
     Any,
     Combat,
@@ -1714,7 +1838,16 @@ impl DamageKind {
 /// What a `TriggerCondition::DealsDamage` event must damage: a player the
 /// actor names, a permanent the subject names (CR 120.2; "deals damage to a
 /// Vampire"), or anything (a player, creature, planeswalker or battle).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum DamageRecipientFilter {
     Player(Actor),
     This,
@@ -1728,7 +1861,17 @@ pub enum DamageRecipientFilter {
 /// 507.1, 513.1). `FirstMain` is the precombat main phase; `SecondMain` is
 /// the postcombat main phase (CR 505.1a); `Combat` is the beginning of combat
 /// step.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum TurnStep {
     Upkeep,
     Draw,
@@ -1742,7 +1885,16 @@ pub enum TurnStep {
 /// A per-player count of this turn's committed events, as
 /// `PlayerTurnHistory` records it.
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, crate::walk::Walk,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 pub enum TurnCount {
     /// Total life gained (CR 119.3).
@@ -1782,7 +1934,16 @@ pub enum TurnCount {
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, crate::walk::Walk,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 pub enum TurnOccurrence {
     CombatPhase,
@@ -1791,6 +1952,8 @@ pub enum TurnOccurrence {
 
 /// The turn whose completed events a condition reads.
 #[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
     Clone,
     Copy,
     Debug,
@@ -1801,6 +1964,7 @@ pub enum TurnOccurrence {
     serde::Deserialize,
     crate::walk::Walk,
 )]
+#[author(default)]
 pub enum HistoryTurn {
     #[default]
     ThisTurn,
@@ -1809,7 +1973,16 @@ pub enum HistoryTurn {
 
 /// A keyword action a `TriggerCondition::Performs` event watches.
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, crate::walk::Walk,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 pub enum KeywordAction {
     /// Searching one's library (CR 701.23).
@@ -1840,7 +2013,17 @@ impl KeywordAction {
 
 /// How often an event over several objects at once triggers: once for each
 /// matching object, or once for the batch ("one or more").
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum Per {
     Object,
     Batch,
@@ -1854,7 +2037,17 @@ impl Per {
 
 /// How many creatures in all an `Attacks` trigger requires to have been
 /// declared as attackers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum AttackSize {
     Any,
     /// Exactly one (CR 506.5).
@@ -1884,7 +2077,16 @@ pub enum AttackSize {
 }
 
 /// Which game objects an event-based trigger condition watches.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum TriggerSubject {
     /// The source itself (even a token copy), or another matching subject.
     ThisOr(Box<TriggerSubject>),
@@ -1954,7 +2156,17 @@ impl TriggerSubject {
 }
 
 /// The players an effect affects, relative to its controller.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
 pub enum PlayerSelector {
     /// The effect's controller ("you").
     You,
@@ -2067,7 +2279,16 @@ impl PlayerSelector {
 
 /// A permanent characteristic, read live or at its last battlefield appearance.
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, crate::walk::Walk,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 pub enum ObjectProperty {
     Power,
@@ -2095,6 +2316,8 @@ pub enum ObjectProperty {
 }
 
 #[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
     Clone,
     Copy,
     Debug,
@@ -2105,6 +2328,7 @@ pub enum ObjectProperty {
     serde::Deserialize,
     crate::walk::Walk,
 )]
+#[author(default)]
 pub enum Aggregate {
     #[default]
     Sum,
@@ -2296,7 +2520,16 @@ impl Aggregate {
 }
 
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, crate::walk::Walk,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 pub enum ArithmeticOp {
     Add,
@@ -2309,7 +2542,16 @@ pub enum ArithmeticOp {
 }
 
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, crate::walk::Walk,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 pub enum PlayerQuantity {
     LifeTotal,
@@ -2400,7 +2642,18 @@ impl HistoryTurn {
 }
 
 /// A number read from the game in whichever context evaluates it.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
+#[author(tag = "value")]
 pub enum EffectValue {
     /// A count over the selected players in the current or preceding turn.
     /// Omitting defaults preserves the two-field program's token sequence.
@@ -2417,6 +2670,7 @@ pub enum EffectValue {
         property: ObjectProperty,
         aggregate: Aggregate,
     },
+    #[author(integer)]
     Fixed(i32),
     /// The resolving spell's announced X (CR 107.3).
     X,
@@ -2474,16 +2728,11 @@ pub enum EffectValue {
     },
     /// "Each graveyard with `cards` or more cards in it": the number of
     /// players whose graveyard holds at least that many cards.
-    GraveyardsAtLeast {
-        cards: u8,
-    },
+    GraveyardsAtLeast { cards: u8 },
     /// Devotion to `colors` (CR 700.5): the mana symbols of any of those
     /// colors among the mana costs of permanents the selected players
     /// control, each symbol counted once.
-    Devotion {
-        who: PlayerSelector,
-        colors: Colors,
-    },
+    Devotion { who: PlayerSelector, colors: Colors },
     /// Number of nonempty English names among matching permanents you control.
     DistinctPermanentNames(Box<CardPredicate>),
     /// Matching permanents that entered the battlefield under your control
@@ -2496,7 +2745,17 @@ pub enum EffectValue {
 /// Waterbend pays only generic mana; taps never count as mana production.
 /// Life is paid in one action by a player whose life total is at least the
 /// amount (CR 119.4); no mana is owed for it.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+#[author(tag = "cost")]
 pub enum PaymentCost {
     Mana(ManaCost),
     /// "Waterbend {N}", or {X} for each of `x`: generic mana that taps of
@@ -2875,9 +3134,18 @@ impl PaymentCost {
 
 /// Counters a zone move puts on the entering permanent. A single counter
 /// retains its original bare-kind representation in card learning programs.
-#[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    crate::walk::Walk,
+)]
 pub struct EntryCounters {
     pub kind: CounterKind,
+    #[author(default = EffectValue::Fixed(1))]
     pub count: EffectValue,
 }
 
@@ -2901,7 +3169,17 @@ impl serde::Serialize for EntryCounters {
 }
 
 /// Where in a library a moved or ordered card goes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum LibraryEnd {
     Top,
     Bottom,
@@ -2918,7 +3196,18 @@ pub enum LibraryEnd {
 /// (`Game::select`). A verb acts only on the objects it can: counters, taps
 /// and sacrifices need battlefield permanents, a move any card object, a
 /// continuous effect a permanent or player.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
+#[author(tag = "select")]
 pub enum ObjectSelector {
     /// The exact source while live and not phased out. A qualifying
     /// departure trigger can also find its immediate graveyard or exile
@@ -3062,7 +3351,16 @@ pub enum ObjectSelector {
 
 /// A player binding that further restricts the controller of an `Each` match.
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, crate::walk::Walk,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 pub enum BoundController {
     /// The frame's primary target player.
@@ -3074,7 +3372,17 @@ pub enum BoundController {
 }
 
 /// What a `Chosen` or `Each` selector leaves out.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
 pub enum Except {
     /// "another": the source permanent.
     This,
@@ -3281,7 +3589,17 @@ impl ObjectSelector {
 /// How a card a [`Effect::Move`] exiles stays linked to the exact source
 /// (CR 607.2a); either link lasts only while the source is on the
 /// battlefield as it exiles.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum LinkedExile {
     /// "Exiled with this creature": the link outlives the source, so a
     /// later `CastFrom::ExiledWithSource` window still finds the card.
@@ -3293,14 +3611,34 @@ pub enum LinkedExile {
 }
 
 /// Who chooses the card an `ExileLinked` effect exiles.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum LinkedChooser {
     Controller,
     Owner,
 }
 
 /// The next interval actually taken by a controlled player (CR 720).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum PlayerControlDuration {
     NextCombat,
     NextTurn,
@@ -3308,7 +3646,18 @@ pub enum PlayerControlDuration {
 
 /// Printed bullets and the number that may be chosen (CR 700.2).
 /// With no explicit limit, exactly one bullet is chosen.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+#[author(default)]
 pub struct Modes {
     pub modes: Vec<Vec<Effect>>,
     #[serde(skip_serializing_if = "crate::is_zero")]
@@ -3331,7 +3680,17 @@ pub struct Modes {
 }
 
 /// How a kicked cast changes which bullets a spell chooses.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum WhenKicked {
     /// "If this spell was cast using teamwork, choose both instead": every
     /// bullet is chosen.
@@ -3387,7 +3746,16 @@ pub fn single_mode(chosen: &[usize]) -> Option<usize> {
 /// A permission to cast spells while an instruction resolves (CR 608.2g).
 /// Its mana value bounds are read once as the instruction begins (CR
 /// 608.2h) and every later offer and continuation reads that frozen record.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub struct CastWindow {
     /// Where the offered cards are.
     pub from: CastFrom,
@@ -3443,7 +3811,16 @@ impl CastWindow {
 }
 
 /// Where a [`CastWindow`] finds its cards.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum CastFrom {
     Hand,
     Graveyard,
@@ -3473,7 +3850,16 @@ pub enum CastFrom {
 }
 
 /// A mana value bound on a [`CastWindow`]'s spells.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum CastManaValue {
     /// Each spell's mana value is less than this.
     Below(EffectValue),
@@ -3482,7 +3868,16 @@ pub enum CastManaValue {
 }
 
 /// How a spell copy gets its targets (CR 707.10c–e).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum CopyTargets {
     MayChooseNew,
     /// One copy for each legal permanent named, with every slot aimed at it.
@@ -3491,7 +3886,17 @@ pub enum CopyTargets {
     Set(ObjectSelector),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+#[author(tag = "effect")]
 pub enum Effect {
     /// A continuous effect from this resolution (CR 611): `modification`
     /// for each permanent or player `affected` names,
@@ -3526,6 +3931,7 @@ pub enum Effect {
     /// ability makes (CR 702.110b): its source, if still on the battlefield
     /// as the ability resolves, exploits what it sacrifices.
     Sacrifice {
+        #[author(default = PlayerSelector::You)]
         #[serde(skip_serializing_if = "PlayerSelector::is_you")]
         who: PlayerSelector,
         what: ObjectSelector,
@@ -3646,6 +4052,7 @@ pub enum Effect {
     /// the token's own copiable values (CR 707.9b), so a copy of it inherits
     /// them.
     CreateTokenCopy {
+        #[author(default = EffectValue::Fixed(1))]
         #[serde(skip_serializing_if = "is_fixed_one")]
         count: EffectValue,
         of: ObjectSelector,
@@ -3703,6 +4110,7 @@ pub enum Effect {
     /// Each selected player mills `count` cards (CR 701.17a), in APNAP
     /// order in one simultaneous move bound as `CardsThisWay`.
     MillCards {
+        #[author(default = PlayerSelector::You)]
         #[serde(skip_serializing_if = "PlayerSelector::is_you")]
         player: PlayerSelector,
         count: EffectValue,
@@ -3768,6 +4176,7 @@ pub enum Effect {
     /// them, as one event; `count` is not read.
     Discard {
         what: ObjectSelector,
+        #[author(default = EffectValue::Fixed(1))]
         #[serde(skip_serializing_if = "is_fixed_one")]
         count: EffectValue,
     },
@@ -4115,6 +4524,7 @@ pub enum Effect {
     },
     /// The selected players draw in APNAP order (CR 121.2c).
     DrawCards {
+        #[author(default = PlayerSelector::You)]
         #[serde(skip_serializing_if = "PlayerSelector::is_you")]
         who: PlayerSelector,
         count: EffectValue,
@@ -4197,6 +4607,7 @@ pub enum Effect {
         effects: Vec<Effect>,
     },
     /// Internal cursor emitted by `ForPlayer`: the resolving player again.
+    #[author(runtime)]
     RestoreController(PlayerId),
     /// Create a delayed triggered ability (CR 603.7): when `event` occurs,
     /// `effects` trigger from this spell or ability's source. Their targets
@@ -4237,6 +4648,7 @@ pub enum Effect {
     /// Evaluate the count once, then perform the instruction that many times.
     Repeat {
         count: EffectValue,
+        #[author(rename = "then")]
         effect: Box<Effect>,
     },
     /// Execute the inner effect only if this is the `n`th time this
@@ -4244,6 +4656,7 @@ pub enum Effect {
     /// ability has resolved this turn, ...").
     OnNthResolutionThisTurn {
         n: u32,
+        #[author(rename = "then")]
         effect: Box<Effect>,
     },
     /// Scry `count` (CR 701.26), with arbitrary top and bottom ordering.
@@ -4341,6 +4754,7 @@ pub enum Effect {
     /// empties at end of combat).
     AddMana {
         mana: Mana,
+        #[author(default = EffectValue::Fixed(1))]
         #[serde(skip_serializing_if = "is_fixed_one")]
         amount: EffectValue,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -4450,7 +4864,16 @@ pub enum Effect {
 
 /// The event a delayed triggered ability created by
 /// [`Effect::CreateDelayedTrigger`] waits for (CR 603.7).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum DelayedEvent {
     /// Watch each captured object's death during that exact battlefield stint.
     Dies,
@@ -4467,14 +4890,34 @@ pub enum DelayedEvent {
 }
 
 /// Whether a matching event consumes the watcher, independently of resolution.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum DelayedFrequency {
     Once,
     EachMatch,
 }
 
 /// When to stop waiting. Expiry never removes an already-created occurrence.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum DelayedExpiry {
     ThisTurn,
     /// "Until your next turn": ends as the watcher's controller's next turn
@@ -4499,7 +4942,17 @@ static TARGET_PLAYER: LazyLock<TargetSpec> = LazyLock::new(TargetSpec::player);
 
 /// Which kind of ability on the stack a target names (CR 113.3b-c).
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, crate::walk::Walk,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 pub enum StackAbilityKind {
     Activated,
@@ -4508,9 +4961,19 @@ pub enum StackAbilityKind {
 
 /// The characteristics and zone of a card object, independent of targeting.
 #[derive(
-    Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, crate::walk::Walk,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 #[serde(default)]
+#[author(default)]
 pub struct ObjectClause {
     #[serde(skip_serializing_if = "ZoneSet::is_empty")]
     pub zones: ZoneSet,
@@ -4521,9 +4984,11 @@ pub struct ObjectClause {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub not_cast_from_owners_hand: bool,
     #[serde(skip_serializing_if = "CardPredicate::is_default")]
+    #[author(flatten)]
     pub predicate: CardPredicate,
     /// Flat alternatives whose conditions differ by object.
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[author(rename = "any_clause_of")]
     pub any_of: Vec<Self>,
 }
 
@@ -4729,9 +5194,19 @@ impl ObjectClause {
 
 /// A stack ability has a controller but no owner (CR 112.2).
 #[derive(
-    Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, crate::walk::Walk,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 #[serde(default)]
+#[author(default)]
 pub struct AbilityTarget {
     #[serde(skip_serializing_if = "Actor::is_any")]
     pub controller: Actor,
@@ -4744,13 +5219,24 @@ pub struct AbilityTarget {
 
 /// The admissible players, objects and stack abilities of one targeting clause.
 #[derive(
-    Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, crate::walk::Walk,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
 )]
 #[serde(default)]
+#[author(default)]
 pub struct TargetSpec {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub players: Option<Actor>,
     #[serde(skip_serializing_if = "ObjectClause::is_empty")]
+    #[author(flatten)]
     pub objects: ObjectClause,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub abilities: Option<AbilityTarget>,
@@ -5059,7 +5545,16 @@ impl TargetSpec {
 }
 
 /// What an Aura entering the battlefield is attached to (CR 303.4f).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum AttachHost {
     Player(PlayerSelector),
     Permanent(Box<ObjectSelector>),
@@ -5068,7 +5563,17 @@ pub enum AttachHost {
 /// How the targets of one clause must stand to each other as a group
 /// (CR 115.1, 608.2b). Each kind is checked as targets are announced and
 /// again, against the clause as a whole, on resolution.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum TargetsTogether {
     /// "[N] target creatures that share a creature type": one creature type
     /// common to every target.
@@ -5095,7 +5600,16 @@ impl TargetsTogether {
 
 /// One targeting clause of a spell: "[up to] N target [spec]".
 /// `min == 0` encodes "up to"; `max` bounds how many may be chosen.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub struct TargetRequirement {
     /// How this clause's chosen targets must stand to each other.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5152,7 +5666,17 @@ pub struct TargetRequirement {
 /// counts the program's targeting clauses from zero and is always earlier
 /// than the clause that carries the relation. Choosing targets, changing
 /// them (CR 115.7) and resolution (CR 608.2b) all check it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
 pub enum TargetRelation {
     /// "Other targets": no object chosen for any earlier clause.
     DistinctFromEarlier,

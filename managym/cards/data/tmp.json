@@ -1,0 +1,181 @@
+[
+  {
+    "key": "tmp.goblin_bombardment",
+    "scryfall_id": "179e954f-1d90-4ef4-b800-25845cc338e2",
+    "name": "Goblin Bombardment",
+    "mana_cost": "{1}{R}",
+    "types": ["Enchantment"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 1,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Sacrifice a creature: This enchantment deals 1 damage to any target."
+  },
+  {
+    "key": "tmp.lobotomy",
+    "scryfall_id": "ee7ba92d-d327-4b1c-be40-708c5abb27df",
+    "name": "Lobotomy",
+    "mana_cost": "{2}{U}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Reveal",
+        "what": {
+          "select": "ZoneOf",
+          "player": {"Target": {"players": "AnyPlayer"}},
+          "zone": "Hand"
+        }
+      },
+      {
+        "effect": "SelectCards",
+        "from": {
+          "select": "ZoneOf",
+          "player": {"Target": {"players": "AnyPlayer"}},
+          "zone": "Hand"
+        },
+        "predicate": {
+          "any_of": [{"none_of": [{"card_type": "Land"}]}, {"none_of": [{"supertype": "basic"}]}]
+        },
+        "min": 1,
+        "max": 1,
+        "effects": [
+          {
+            "effect": "SearchAndExileNamed",
+            "player": {"Target": {"players": "AnyPlayer"}},
+            "named": "Selected"
+          }
+        ],
+        "if_declined": [
+          {
+            "effect": "SearchAndExileNamed",
+            "player": {"Target": {"players": "AnyPlayer"}},
+            "named": "Selected"
+          }
+        ]
+      }
+    ],
+    "text_box": "Target player reveals their hand, then you choose a card other than a basic land card from it. Search that player's graveyard, hand, and library for all cards with the same name as the chosen card and exile them. Then that player shuffles."
+  },
+  {
+    "key": "tmp.overrun",
+    "scryfall_id": "0ad7a961-d3a1-471a-8472-8407d1057de0",
+    "name": "Overrun",
+    "mana_cost": "{2}{G}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"ModifyPt": {"power": 3, "toughness": 3}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"AddKeywords": ["trample"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Creatures you control get +3/+3 and gain trample until end of turn. (Each of those creatures can deal excess combat damage to the player or planeswalker it's attacking.)"
+  },
+  {
+    "key": "tmp.rolling_thunder",
+    "scryfall_id": "0bb07402-d526-4938-89a3-9174d5b5a4de",
+    "name": "Rolling Thunder",
+    "mana_cost": "{X}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "players": "AnyPlayer",
+            "zones": ["Battlefield"],
+            "card_types_any": ["Creature", "Planeswalker", "Battle"]
+          },
+          "max": 2147483647,
+          "division": "X"
+        },
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": "TargetDivision",
+            "what": {
+              "select": "Targets",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Rolling Thunder deals X damage divided as you choose among any number of targets."
+  },
+  {
+    "key": "tmp.root_maze",
+    "scryfall_id": "99a12b74-f191-4362-81ab-77590ae5e68f",
+    "name": "Root Maze",
+    "mana_cost": "{G}",
+    "types": ["Enchantment"],
+    "replacement_effects": [
+      {
+        "replace": "EntersTapped",
+        "on": {"Matching": {"predicate": {"card_types_any": ["Artifact", "Land"]}}}
+      }
+    ],
+    "text_box": "Artifacts and lands enter tapped."
+  },
+  {
+    "key": "tmp.unstable_shapeshifter",
+    "scryfall_id": "84e8cbd4-f49d-420d-a027-3be64ca58989",
+    "name": "Unstable Shapeshifter",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 0,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {"Matching": {"predicate": {"card_type": "Creature"}, "another": true}}
+          },
+          "program": [
+            {"effect": "BecomeCopy", "what": "This", "of": "Triggering", "retain_ability": true}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever another creature enters, this creature becomes a copy of that creature, except it has this ability."
+  }
+]

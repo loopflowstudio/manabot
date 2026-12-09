@@ -218,19 +218,19 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo nextest run --test-threads 2   # or cargo test -- --test-threads 2
 ```
 
-For a card edit, run these from `managym/`.
+For a card edit in `managym/cards/data/<set>.json`, run these from `managym/`.
 
 ```bash
 export CARGO_BUILD_JOBS=2
 cargo check -p managym-cards
+MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog
 cargo test -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
 ```
 
 Pass every affected `--test <root>` in one invocation. Add directed rules,
 conformance or scenario tests when `state/` or `src/` changes. CI runs the
 full debug suite. The `dev` and `test` profiles use `incremental = false` so
-ordinary builds reuse `sccache` entries across worktrees. The
-`managym-cards` catalog crate enables incremental compilation for tests.
+ordinary builds reuse `sccache` entries across worktrees.
 [Card test workflow and test roots](../managym/cards/tests/cards/README.md) ·
 [Card rebuild measurements](benchmarks/card-rebuild.md) ·
 [Test-profile and Python binding rebuild measurements](benchmarks/engine-rebuild.md)
@@ -509,7 +509,7 @@ Run the Rust commands in `managym/` so Cargo picks up the workspace configuratio
 ```bash
 (cd managym && cargo test --test conformance_tests)
 (cd managym && cargo test -p managym-cards --lib printings::)
-(cd managym && cargo test -p managym-cards --test catalog scryfall::)
+(cd managym && cargo test -p managym-cards --test catalog)
 (cd managym && cargo test --test rules_tests oracle_rulings)
 (cd managym && cargo test --test rules_tests mechanic_rulings -- --nocapture)
 (cd managym && cargo test -p managym-engine --lib state_edit)

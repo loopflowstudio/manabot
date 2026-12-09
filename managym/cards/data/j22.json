@@ -1,0 +1,199 @@
+[
+  {
+    "key": "j22.ashcoat_of_the_shadow_swarm",
+    "scryfall_id": "2fce5989-a2a0-4825-b90a-a1f78659b6e0",
+    "name": "Ashcoat of the Shadow Swarm",
+    "mana_cost": "{3}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Rat", "Warlock"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+              {"when": "Blocks", "subject": "This"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Rat"
+                },
+                "except": "This"
+              },
+              "modification": {
+                "ModifyPt": {
+                  "power": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "subtype": "Rat"
+                      }
+                    }
+                  },
+                  "toughness": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "subtype": "Rat"
+                      }
+                    }
+                  }
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "Modal",
+              "modes": [
+                [
+                  {"effect": "MillCards", "count": 4},
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Graveyard"},
+                    "predicate": {"card_type": "Creature", "subtype": "Rat"},
+                    "max": 2,
+                    "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+                  }
+                ],
+                []
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever Ashcoat attacks or blocks, other Rats you control get +X/+X until end of turn, where X is the number of Rats you control.\nAt the beginning of your end step, you may mill four cards. If you do, return up to two Rat creature cards from your graveyard to your hand."
+  },
+  {
+    "key": "j22.deadly_plot",
+    "scryfall_id": "9c78da23-e7ec-4a3d-9f79-09fb86993b26",
+    "name": "Deadly Plot",
+    "mana_cost": "{3}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Modal",
+        "modes": [
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker"]
+              }
+            }
+          ],
+          [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Creature",
+                "subtype": "Zombie"
+              },
+              "to": "Battlefield",
+              "tapped": true
+            }
+          ]
+        ]
+      }
+    ],
+    "text_box": "Choose one —\n• Destroy target creature or planeswalker.\n• Return target Zombie creature card from your graveyard to the battlefield tapped."
+  },
+  {
+    "key": "j22.lita_mechanical_engineer",
+    "scryfall_id": "f3a5a044-d474-43f4-95a9-e67808908e6c",
+    "name": "Lita, Mechanical Engineer",
+    "mana_cost": "{2}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Artificer"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "Untap",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature",
+                  "card_types_any": ["Artifact"]
+                },
+                "except": "This"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{3}{W}",
+        "effects": [{"effect": "CreateToken", "token": "token.zeppelin", "count": 1}]
+      }
+    ],
+    "text_box": "Vigilance\nAt the beginning of your end step, untap each other artifact creature you control.\n{3}{W}, {T}: Create a 5/5 colorless Vehicle artifact token named Zeppelin with flying and crew 3. (It has \"Tap any number of creatures you control with total power 3 or more: This token becomes an artifact creature until end of turn.\")"
+  },
+  {
+    "key": "j22.mild_mannered_librarian",
+    "scryfall_id": "3eee6f29-ef06-47f6-99af-fb0ff88f09d0",
+    "notes": ["\"Becomes a Werewolf\" replaces its creature types (CR 205.1b)."],
+    "name": "Mild-Mannered Librarian",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}{G}",
+        "restrictions": {"once_only": true},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetCreatureTypes": ["Werewolf"]},
+            "duration": "Indefinite"
+          },
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 2},
+          {"effect": "DrawCards", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "{3}{G}: This creature becomes a Werewolf. Put two +1/+1 counters on it and you draw a card. Activate only once."
+  }
+]
