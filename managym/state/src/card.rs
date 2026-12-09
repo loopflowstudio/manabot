@@ -2907,6 +2907,24 @@ impl AlternativeCost {
         }
     }
 
+    /// The non-mana cost paid with this alternative's mana: web-slinging's
+    /// return of a tapped creature (CR 702.188a).
+    pub fn nonmana(&self) -> Option<PaymentCost> {
+        match self {
+            Self::WebSlinging(_) => Some(PaymentCost::ReturnToHand(SacrificeCost {
+                count: 1,
+                predicate: crate::predicate::CardPredicate {
+                    card_types_any: vec![CardType::Creature],
+                    tapped: true,
+                    ..Default::default()
+                },
+                another: false,
+                attached_to_source: false,
+            })),
+            _ => None,
+        }
+    }
+
     /// The predicate of the card this alternative exiles from its caster's
     /// hand as it is paid.
     pub fn exile_from_hand(&self) -> Option<&crate::predicate::CardPredicate> {

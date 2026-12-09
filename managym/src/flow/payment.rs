@@ -312,6 +312,16 @@ impl CostComponent {
     /// What a resolving effect's `cost` owes as its payment decision is
     /// made: the one place a definition's `PaymentCost` becomes components.
     /// A waterbend cost is its generic mana, all of which taps may pay.
+    pub fn resolving_toward(cost: &PaymentCost, toward: Toward) -> Vec<Self> {
+        Self::resolving(cost)
+            .into_iter()
+            .map(|component| match component {
+                Self::ReturnToHand(cost, Toward::Printed) => Self::ReturnToHand(cost, toward),
+                other => other,
+            })
+            .collect()
+    }
+
     pub fn resolving(cost: &PaymentCost) -> Vec<Self> {
         match cost {
             PaymentCost::Mana(cost) => vec![Self::mana(cost.clone())],
@@ -3632,23 +3642,6 @@ pub(super) fn forage_food_cost() -> SacrificeCost {
         another: false,
         attached_to_source: false,
     }
-}
-
-/// What web-slinging returns: a tapped creature (CR 702.188a).
-pub(super) fn web_slinging_return() -> CostComponent {
-    CostComponent::ReturnToHand(
-        SacrificeCost {
-            count: 1,
-            predicate: CardPredicate {
-                card_types_any: vec![CardType::Creature],
-                tapped: true,
-                ..Default::default()
-            },
-            another: false,
-            attached_to_source: false,
-        },
-        Toward::WebSlinging,
-    )
 }
 
 /// What bargain sacrifices: an artifact, enchantment or token (CR 702.166a).

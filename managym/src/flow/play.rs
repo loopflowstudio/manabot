@@ -30,7 +30,7 @@ use crate::{
         knowledge::Announcement,
         modes::ModeSelection,
         payment::{
-            bargain_cost, forage_food_cost, web_slinging_return, CostComponent,
+            bargain_cost, forage_food_cost, CostComponent,
             CostPermissionContext, GraveyardExile, Help, Operation, Payment, TappedReturn,
             FORAGE_CARDS,
         },
@@ -988,9 +988,9 @@ impl Game {
             .then(|| CostComponent::Sacrifice(bargain_cost(), Toward::Bargain));
         let components: Vec<_> = self
             .chosen_alternative(object, cast)
-            .is_some_and(|cost| matches!(cost, AlternativeCost::WebSlinging(_)))
-            .then(web_slinging_return)
+            .and_then(|cost| cost.nonmana())
             .into_iter()
+            .flat_map(|cost| CostComponent::resolving_toward(&cost, Toward::WebSlinging))
             .chain(costs.flat_map(CostComponent::resolving))
             .chain(bargain)
             .collect();
