@@ -769,6 +769,58 @@ mod exhaust {
         settle(&mut s);
         assert_eq!(counters_of(&s, refueler, CounterKind::PlusOnePlusOne), 2);
     }
+
+    /// The copy is made from the ability as it last existed (CR 707.10b): an
+    /// original countered while Pit Automaton's trigger waits is still copied.
+    #[test]
+    fn pit_automaton_copies_an_exhaust_ability_countered_in_response() {
+        use crate::support::{
+            game::{clear_summoning_sickness, force_new_card_in_hand},
+            play::cast_card,
+        };
+        use managym::state::{
+            ability::{Effect, ObjectSelector, TargetRequirement, TargetSpec},
+            game_object::Target,
+        };
+        let mut s = five_color_unfunded_setup(&["Pit Automaton", "Rangers' Refueler", "Lightning Bolt"]);
+        let automaton = s.force_permanent_on_battlefield(0, "Pit Automaton");
+        clear_summoning_sickness(&mut s, automaton);
+        let refueler = s.force_permanent_on_battlefield(0, "Rangers' Refueler");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, automaton, 1);
+        settle(&mut s);
+        s.set_player_mana_pool(0, "4");
+        activate(&mut s, refueler, 0);
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        }
+        let original = s
+            .game()
+            .state
+            .stack_objects
+            .iter()
+            .find(|o| matches!(o, managym::state::stack_object::StackObject::ActivatedAbility(_)))
+            .map(|o| o.id())
+            .expect("the exhaust ability is on the stack");
+        let instant = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.game_mut().state[instant].targeting = vec![TargetRequirement::one(TargetSpec::ability())];
+        s.game_mut().state[instant].spell_effects = vec![Effect::Counter {
+            what: ObjectSelector::Target(TargetSpec::ability()),
+            exile_if: None,
+        }];
+        s.set_player_mana_pool(0, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, instant);
+        assert!(s.choose_target(Target::StackAbility(original)));
+        settle(&mut s);
+        assert_eq!(
+            counters_of(&s, refueler, CounterKind::PlusOnePlusOne),
+            2,
+            "the copy resolves though the original was countered"
+        );
+    }
 }
 
 mod mobility {
