@@ -5316,6 +5316,46 @@ mod molt_tender {
     }
 
     #[test]
+    fn a_green_spell_is_uncastable_until_the_graveyard_can_pay_the_tender() {
+        use crate::support::{game::force_new_card_in_hand, play::castable};
+        let mut s = five_color_unfunded_setup(&["Molt Tender", "Llanowar Elves", "Gray Ogre"]);
+        ready_tender(&mut s);
+        let elves = force_new_card_in_hand(&mut s, 0, "Llanowar Elves");
+        assert!(!castable(&mut s, elves), "no lands, empty graveyard");
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        assert!(castable(&mut s, elves), "one graveyard card pays {{G}}");
+    }
+
+    #[test]
+    fn two_tenders_need_two_graveyard_cards_to_pay_two_generic() {
+        use crate::support::{game::force_new_card_in_hand, play::castable};
+        let mut s = five_color_unfunded_setup(&["Molt Tender", "Runeclaw Bear", "Gray Ogre", "Hill Giant"]);
+        ready_tender(&mut s);
+        ready_tender(&mut s);
+        let bear = force_new_card_in_hand(&mut s, 0, "Runeclaw Bear");
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        assert!(!castable(&mut s, bear), "one card cannot pay two Tenders");
+        plant_in_graveyard(&mut s, 0, "Hill Giant");
+        assert!(castable(&mut s, bear));
+    }
+
+    #[test]
+    fn a_tender_and_a_mana_creature_are_distinct_sources() {
+        use crate::support::{game::force_new_card_in_hand, play::castable};
+        let mut s = five_color_unfunded_setup(&["Molt Tender", "Llanowar Elves", "Runeclaw Bear", "Gray Ogre"]);
+        ready_tender(&mut s);
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        clear_summoning_sickness(&mut s, elves);
+        let bear = force_new_card_in_hand(&mut s, 0, "Runeclaw Bear");
+        assert!(
+            !castable(&mut s, bear),
+            "the Tender has nothing to exile, so only the Elves pay"
+        );
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        assert!(castable(&mut s, bear), "Elves plus a graveyard-paid Tender");
+    }
+
+    #[test]
     fn the_mill_ability_uses_the_stack_and_adds_a_graveyard_card() {
         let mut s = five_color_unfunded_setup(&["Molt Tender"]);
         let tender = ready_tender(&mut s);
