@@ -91,9 +91,9 @@ use managym::{
             TurnOccurrence, TurnStep, Whose,
         },
         card::{
-            ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, AlternativeCost,
-            AdditionalTriggerEvent, AdditionalTriggers, BlockRestriction, CardType,
-            DamageRecipient, DamageSource, DamageTransform, EntryScope, GiftKind,
+            ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost,
+            AdditionalTriggerEvent, AdditionalTriggers, AlternativeCost, BlockRestriction,
+            CardType, DamageRecipient, DamageSource, DamageTransform, EntryScope, GiftKind,
             InheritedAbilitySource, InsetSpell, Keyword, Keywords, ManaPaymentAssist,
             ObjectDefinition, PrintedCharacteristics, ReplacementEffect, Restriction,
             SacrificeCost, SetCharacteristics, StaticAbility, StaticKeywordGrant, StaticLandType,
@@ -2417,7 +2417,7 @@ fn alternative_cost_seen(cost: &AlternativeCost) -> Witnessed {
             "elektra_sneaks_in_tapped_and_attacking_by_returning_an_unblocked_attacker",
         ),
         AlternativeCost::Pay { cost: PaymentCost::ExileFromHand(_), .. } => witnessed(
-            "AlternativeCost::Pay(ExileFromHand)",
+            "AlternativeCost::Pay",
             Seen::Actions("the alternative is offered only while another matching card is in hand outside your turn, then its exile choices"),
             "Force of Negation",
             "mh1",

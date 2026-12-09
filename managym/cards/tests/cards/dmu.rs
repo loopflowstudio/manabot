@@ -73,7 +73,10 @@ fn tolarian_terror_reduces_the_adjusted_cost_to_no_less_than_blue() {
         .push(CostModification::increase(CostSubject::spells(CardPredicate::creature()), 8).into());
     s.game_mut().state[terror]
         .alternative_costs
-        .push(AlternativeCost::pay_mana(ManaCost::parse("{1}{U}"), Condition::YourTurn));
+        .push(AlternativeCost::pay_mana(
+            ManaCost::parse("{1}{U}"),
+            Condition::YourTurn,
+        ));
     s.set_player_mana_pool(0, "1U");
     cast_card(&mut s, terror);
     assert_eq!(top_spell(&s).spent.total(), 2);

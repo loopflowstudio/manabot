@@ -9049,7 +9049,10 @@ fn thranduils_decree_keeps_additional_costs_but_not_another_alternative_or_posit
     assert_eq!(zone_of(&s, hydra), Some(ZoneType::Exile));
     s.game_mut().state[hydra]
         .alternative_costs
-        .push(AlternativeCost::pay_mana(ManaCost::parse("{1}"), Condition::Always));
+        .push(AlternativeCost::pay_mana(
+            ManaCost::parse("{1}"),
+            Condition::Always,
+        ));
     s.set_player_mana_pool(0, "5G");
     cast_card(&mut s, hydra);
     assert_eq!(

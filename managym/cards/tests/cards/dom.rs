@@ -287,7 +287,10 @@ fn muldrotha_allows_an_alternative_cost_and_can_be_sacrificed_to_the_spell() {
     // Fixture alternative cost on a catalog creature with a printed sacrifice.
     s.game_mut().state[arbiter]
         .alternative_costs
-        .push(AlternativeCost::pay_mana(ManaCost::parse("{B}"), Condition::YourTurn));
+        .push(AlternativeCost::pay_mana(
+            ManaCost::parse("{B}"),
+            Condition::YourTurn,
+        ));
     cast_card(&mut s, arbiter);
     select_card(&mut s, source);
     assert_eq!(zone_of(&s, source), Some(ZoneType::Graveyard));

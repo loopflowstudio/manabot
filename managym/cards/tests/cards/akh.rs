@@ -315,7 +315,10 @@ fn vizier_keeps_the_next_library_card_private_until_casting_finishes() {
             // sacrifice is still owed on either payment path (CR 118.9d).
             s.game_mut().state[arbiter]
                 .alternative_costs
-                .push(AlternativeCost::pay_mana(ManaCost::parse("{1}{B}"), Condition::YourTurn));
+                .push(AlternativeCost::pay_mana(
+                    ManaCost::parse("{1}{B}"),
+                    Condition::YourTurn,
+                ));
         }
         let looks = |s: &crate::support::game::Scenario, viewer, card: ObjectId| {
             let obs = Observation::for_player(s.game(), PlayerId(viewer));

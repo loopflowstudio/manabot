@@ -1543,6 +1543,9 @@ impl Game {
             // whether its spell was cast with an alternative or additional cost.
             if let Some(spell) = self.state.spell_entry(source_object) {
                 trigger.kicked = spell.kicked;
+                if let Some(keyword) = spell.cast_keyword {
+                    trigger.spent.cast_with(keyword);
+                }
             }
             match event {
                 // A life-gain trigger's "that much" is the life just gained.

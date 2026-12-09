@@ -111,7 +111,10 @@ fn dragonlords_servant_reduces_alternative_and_additional_generic_costs() {
         play::{cast_card, castable},
     };
     use managym::state::{
-        ability::Condition, card::{AdditionalCost, AlternativeCost}, mana::ManaCost, player::ManaPayment,
+        ability::Condition,
+        card::{AdditionalCost, AlternativeCost},
+        mana::ManaCost,
+        player::ManaPayment,
     };
     for kicker in [false, true] {
         let mut s = five_color_unfunded_setup(&["Dragonlord's Servant", "Shivan Dragon"]);
@@ -124,9 +127,9 @@ fn dragonlords_servant_reduces_alternative_and_additional_generic_costs() {
             s.game_mut().state[dragon].mana_cost = Some(ManaCost::parse("{R}{R}"));
             s.game_mut().state[dragon]
                 .additional_costs
-                .push(AdditionalCost::Kicker(managym::state::ability::PaymentCost::Mana(
-                    ManaCost::parse("{1}"),
-                )));
+                .push(AdditionalCost::Kicker(
+                    managym::state::ability::PaymentCost::Mana(ManaCost::parse("{1}")),
+                ));
         } else {
             s.game_mut().state[dragon]
                 .alternative_costs

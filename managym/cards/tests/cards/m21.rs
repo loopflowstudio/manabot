@@ -110,7 +110,10 @@ fn sanguine_indulgence_costs_three_less_after_three_life_gained_this_turn() {
             // The reduction must see the tax even when the base cost has no generic mana.
             s.game_mut().state[spell]
                 .alternative_costs
-                .push(AlternativeCost::pay_mana(ManaCost::parse("{B}"), Condition::YourTurn));
+                .push(AlternativeCost::pay_mana(
+                    ManaCost::parse("{B}"),
+                    Condition::YourTurn,
+                ));
             s.set_player_mana_pool(0, "B");
         }
         cast_card(&mut s, spell);

@@ -191,7 +191,11 @@ fn automatic_payment_spends_the_orbs_unit_first_on_a_dragon_and_last_otherwise()
 #[test]
 fn carnelian_orb_haste_can_come_from_alternative_or_additional_payment() {
     use crate::support::game::move_to_hand;
-    use managym::state::{ability::Condition, card::{AdditionalCost, AlternativeCost}, mana::ManaCost};
+    use managym::state::{
+        ability::Condition,
+        card::{AdditionalCost, AlternativeCost},
+        mana::ManaCost,
+    };
 
     for alternative in [false, true] {
         let mut s = five_color_unfunded_setup(&["Carnelian Orb of Dragonkind", "Shivan Dragon"]);
@@ -201,7 +205,10 @@ fn carnelian_orb_haste_can_come_from_alternative_or_additional_payment() {
         if alternative {
             s.game_mut().state[dragon]
                 .alternative_costs
-                .push(AlternativeCost::pay_mana(ManaCost::parse("{R}"), Condition::YourTurn));
+                .push(AlternativeCost::pay_mana(
+                    ManaCost::parse("{R}"),
+                    Condition::YourTurn,
+                ));
         } else {
             s.game_mut().state[dragon]
                 .additional_costs

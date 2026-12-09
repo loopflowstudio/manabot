@@ -491,16 +491,18 @@ fn web_slinging_and_sneak_keep_their_own_timing_and_return() {
             let context = s.game().decision_context(PlayerId(0)).unwrap();
             assert!(context
                 .instruction
-                .starts_with("Choose whether to web-sling"));
+                .starts_with("Choose whether to cast with sneak"));
+            // Printed alternatives are asked before granted ones.
             command(&mut s, |a| match a {
-                Action::PayCost { .. } => web_sling,
-                Action::Decline { .. } => !web_sling,
+                Action::PayCost { .. } => !web_sling,
+                Action::Decline { .. } => web_sling,
                 _ => false,
             });
+            // Declining sneak leaves web-slinging the only payable route, so it is not asked.
         }
         pay_rest(&mut s);
         let spell = top_spell(&s);
-        assert_eq!(spell.kicked, !web_sling);
+        assert!(!spell.kicked);
         assert_eq!(spell.sneak_defender.is_some(), !web_sling);
         let returned = if web_sling { ogre_object } else { angel_object };
         assert_eq!(zone_of(&s, returned), Some(ZoneType::Hand));
@@ -580,18 +582,17 @@ fn web_slinging_leaves_other_payable_alternatives_on_decline() {
                 ),
             )
         };
-        s.game_mut().state[spell].alternative_costs.push(alternative);
+        s.game_mut().state[spell]
+            .alternative_costs
+            .push(alternative);
         s.set_player_mana_pool(0, "GWUB");
         cast_card(&mut s, spell);
         if payable {
-            let context = s.game().decision_context(PlayerId(0)).unwrap();
-            assert!(context
-                .instruction
-                .starts_with("Choose whether to web-sling"));
-            command(&mut s, |a| matches!(a, Action::Decline { .. }));
+            // The printed alternative is asked before the granted web-slinging.
+            command(&mut s, |a| matches!(a, Action::PayCost { .. }));
         }
         pay_rest(&mut s);
-        assert_eq!(top_spell(&s).kicked, payable);
+        assert!(!top_spell(&s).kicked);
         assert_eq!(
             top_spell(&s).spent.total(),
             if exile {
