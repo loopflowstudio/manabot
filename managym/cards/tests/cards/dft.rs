@@ -5001,6 +5001,20 @@ mod batch_c_activation {
     }
 
     #[test]
+    fn a_batch_discard_of_two_cards_grows_skyray_and_makes_two_zombies_at_once() {
+        let mut s = crate::support::game::five_color_setup(&[
+            "Kiora, the Rising Tide",
+            "Scrounging Skyray",
+            "Cryptcaller Chariot",
+        ]);
+        let skyray = s.force_permanent_on_battlefield(0, "Scrounging Skyray");
+        s.force_permanent_on_battlefield(0, "Cryptcaller Chariot");
+        crate::support::play::enter_and_settle(&mut s, "Kiora, the Rising Tide");
+        assert_eq!(counters(&s, skyray), 2, "one trigger counts both cards");
+        assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 2);
+    }
+
+    #[test]
     fn cryptcaller_chariot_makes_tapped_zombies_for_discards() {
         let mut s = five_color_unfunded_setup(&["Cryptcaller Chariot", "Skybox Ferry", "Forest"]);
         s.force_permanent_on_battlefield(0, "Cryptcaller Chariot");
