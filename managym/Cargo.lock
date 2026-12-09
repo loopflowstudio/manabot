@@ -389,11 +389,21 @@ dependencies = [
 name = "managym-state"
 version = "0.3.2"
 dependencies = [
+ "managym-state-derive",
  "rand",
  "serde",
  "serde_json",
  "smallvec",
  "strum",
+]
+
+[[package]]
+name = "managym-state-derive"
+version = "0.3.2"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn",
 ]
 
 [[package]]

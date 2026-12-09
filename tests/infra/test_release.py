@@ -66,6 +66,8 @@ def test_release_projects_preserve_native_paths_and_runtime_data(
         "src/bin/semantic_conformance.rs",
         "state/Cargo.toml",
         "state/src/lib.rs",
+        "state/derive/Cargo.toml",
+        "state/derive/src/lib.rs",
         "cards/Cargo.toml",
         "cards/src/lib.rs",
         "cards/src/lea.rs",

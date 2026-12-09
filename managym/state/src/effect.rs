@@ -31,7 +31,7 @@ use super::{
 };
 
 /// How a continuous effect changes a player's maximum hand size (CR 402.2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum MaxHandSize {
     Set(u8),
     Adjust(i32),
@@ -43,7 +43,14 @@ pub enum MaxHandSize {
 /// resolving instruction (locked as it resolves, CR 608.2h), and `i32` for
 /// the resulting record.
 #[derive(
-    Clone, Debug, PartialEq, Eq, serde::Serialize, strum::IntoStaticStr, strum::VariantNames,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    strum::IntoStaticStr,
+    strum::VariantNames,
+    crate::walk::Walk,
 )]
 #[strum(const_into_str)]
 pub enum Modification<N = i32> {
@@ -484,7 +491,7 @@ impl<N> Modification<N> {
 
 /// Exceptions applied to copiable characteristics (CR 707.9b). Keep the
 /// serialized vocabulary shared with continuous modifications for saved policies.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 #[serde(rename = "Modification")]
 pub enum CopyException<N = i32> {
     AddSubtypes(Vec<String>),
@@ -863,7 +870,7 @@ mod tests {
 /// A copy effect (CR 707.2) on the object it makes a copy: what it copies
 /// and the exceptions that are part of its copiable values. `Object`'s
 /// definition is the result; this keeps the inputs for observation.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct CopyEffect {
     /// The printed definition at the root of the copy chain.
     pub of: CardDefId,
@@ -873,7 +880,7 @@ pub struct CopyEffect {
 }
 
 /// How long a continuous effect lasts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum EffectDuration {
     /// Ends in the cleanup step (CR 514.2).
     EndOfTurn,
@@ -932,7 +939,7 @@ impl EffectDuration {
 }
 
 /// Whom a continuous effect record affects.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum Affected {
     Player(PlayerId),
     /// Waiting to bind to the next spell this player actually casts (CR 601.2i).
@@ -944,7 +951,7 @@ pub enum Affected {
 }
 
 /// One continuous effect from a resolved spell or ability.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct ContinuousEffect {
     /// From the game's object-id clock, shared with permanents' timestamps
     /// (CR 613.7).
