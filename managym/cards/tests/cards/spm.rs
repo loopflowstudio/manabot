@@ -3022,8 +3022,10 @@ fn web_slinging_filters_teamwork_taps_against_convoke() {
         let ogre_object = s.game().permanent_object(ogre).unwrap();
         let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
         let spell = force_new_card_in_hand(&mut s, 0, spider);
-        s.game_mut().state[spell].additional_costs =
-            vec![AdditionalCost::Convoke, AdditionalCost::Teamwork(2)];
+        s.game_mut().state[spell].additional_costs = vec![
+            AdditionalCost::Convoke,
+            AdditionalCost::Optional(managym::state::ability::PaymentCost::teamwork(2)),
+        ];
         s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, spell);
         command(&mut s, |a| matches!(a, Action::PayCost { .. }));

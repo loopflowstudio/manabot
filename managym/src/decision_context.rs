@@ -27,7 +27,7 @@ use crate::{
         retarget::Retargeted,
     },
     state::{
-        card::{CastOption, SpellProfile},
+        card::{AdditionalCost, SpellProfile},
         game_object::{ObjectId, PlayerId, Target},
         payment::{PaidWith, PaymentReceipt, Toward},
         stack_object::StackObject,
@@ -714,19 +714,19 @@ impl Game {
         // The optional cost choice is named for what the card
         // offers: `CastCostChoice` asks bargain and alternative costs too.
         let cast_option = match &self.pending_choice {
-            Some(PendingChoice::CastCostChoice { object, cast, web_slinging_index, .. }) => self.describe_cast_option(*object, *cast, *web_slinging_index, |option| match option {
-                Some(CastOption::FlashSurcharge(cost)) => format!("Choose whether to pay {} more to cast as though it had flash.", cost_description(cost)),
-                Some(CastOption::ExileFromHand) => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
-                Some(CastOption::WebSlinging(cost)) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
-                Some(CastOption::AlternativeMana(cost)) => format!("Choose whether to pay {} rather than the mana cost.", cost_description(cost)),
-                Some(CastOption::Evoke(cost)) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
-                Some(CastOption::Bargain) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
-                Some(CastOption::Gift(gift)) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
-                Some(CastOption::Teamwork(power)) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
-                Some(CastOption::Sneak(cost)) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
-                Some(CastOption::Kicker) => "Choose whether to pay the kicker cost.".into(),
-                Some(CastOption::OptionalAdditional) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
-                None => String::new(),
+            Some(PendingChoice::CastCostChoice { object, cast, web_slinging_index, .. }) => self.describe_cast_cost(*object, *cast, *web_slinging_index, |cost| match cost {
+                Some(AdditionalCost::FlashSurcharge(cost)) => format!("Choose whether to pay {} more to cast as though it had flash.", cost_description(cost)),
+                Some(AdditionalCost::ExileFromHandAlternative { .. }) => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
+                Some(AdditionalCost::WebSlinging(cost)) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
+                Some(AdditionalCost::AlternativeMana { cost, .. }) => format!("Choose whether to pay {} rather than the mana cost.", cost_description(cost)),
+                Some(AdditionalCost::Evoke(cost)) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
+                Some(AdditionalCost::Bargain) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
+                Some(AdditionalCost::Gift(gift)) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
+                Some(AdditionalCost::Optional(crate::state::ability::PaymentCost::TapPower { power, toward: Toward::Teamwork })) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
+                Some(AdditionalCost::Sneak(cost)) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
+                Some(AdditionalCost::Kicker(_)) => "Choose whether to pay the kicker cost.".into(),
+                Some(AdditionalCost::Optional(_)) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
+                Some(AdditionalCost::Pay(_) | AdditionalCost::Replicate(_) | AdditionalCost::Convoke | AdditionalCost::Improvise | AdditionalCost::Delve | AdditionalCost::Cleave(_)) | None => String::new(),
             }),
             _ => String::new(),
         };
