@@ -1,0 +1,8 @@
+<h1>Drop fin_kicker_land_sacrifice stress override</h1>
+<h2>What changes</h2>
+<p>One line removed from <code>managym/perf/stress_states.json</code>: the <code>fin_kicker_land_sacrifice</code> <code>known_heavy</code> override. Its boards peak at 168 and coupled_forks at 0, far under the default ceilings (30000/20000). Stress run: 1/1 passed, digest unchanged, 0.91G instructions.</p>
+<lf-diff path="managym/perf/stress_states.json"></lf-diff>
+<h2>Trade-offs</h2>
+<p>The planned engine dedupe/prune was probed and stopped: counted-tap repeats are ~3x at payable entry but only ~95 repeats fall within one plan (~1% saving). The rest are cross-plan and need a cross-step cache with invalidation design, which the plan excludes. Remaining overrides (counted-tap, diverse-mana, float-origins, mixed-pools) already equal the 2x-peak 1/2/5 rule in docs/development.md, so they stay. The plan's "+25%" headroom was not followed, in favor of that documented rule.</p>
+<h2>Outside findings</h2>
+<lf-component name="decision" id="cross-plan-cache" title="Cross-plan payable answer cache for counted-tap" recommendation="Drop">Would need a sound source-state key and invalidation; shrinking ceilings only pays off if peaks fall below half of default. File a Task only if counted-tap cost starts to matter.</lf-component>
