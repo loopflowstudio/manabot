@@ -3073,3 +3073,113 @@ fn mistmeadow_council_costs_one_less_with_a_kithkin() {
         assert_eq!(can_cast(&s, council), castable_with_four, "kithkin: {kithkin}");
     }
 }
+
+/// Sapling Nursery makes a 3/4 reach Treefolk for each land entering under
+/// its controller.
+#[test]
+fn sapling_nursery_landfall_creates_a_reach_treefolk() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Sapling Nursery", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Sapling Nursery");
+    enter_and_settle(&mut s, "Forest");
+    resolve_everything(&mut s);
+    crate::assert_creature_tokens(&s, "Treefolk", 1, (3, 4), &[Color::Green], &[managym::state::card::Keyword::Reach]);
+}
+
+/// Exiling Sapling Nursery makes Treefolk and Forests indestructible, and
+/// nothing else.
+#[test]
+fn sapling_nursery_exile_protects_treefolk_and_forests() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Sapling Nursery", "Gray Ogre"]);
+    let nursery = s.force_permanent_on_battlefield(0, "Sapling Nursery");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    activate(&mut s, nursery, 0);
+    resolve_everything(&mut s);
+    assert!(keywords(&s, forest).has(Keyword::Indestructible));
+    assert!(!keywords(&s, ogre).has(Keyword::Indestructible));
+}
+
+/// Sunderflock returns every non-Elemental creature when cast, but not when
+/// it enters without being cast.
+#[test]
+fn sunderflock_bounces_non_elementals_only_when_cast() {
+    use crate::support::{game::move_to_hand, play::enter_and_settle};
+    let setup = || {
+        let mut s = five_color_setup(&["Sunderflock", "Gray Ogre", "Flamebraider"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let braider = s.force_permanent_on_battlefield(1, "Flamebraider");
+        (s, ogre, braider)
+    };
+    let (mut s, ogre, braider) = setup();
+    let flock = move_to_hand(&mut s, "Sunderflock");
+    cast_card(&mut s, flock);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().permanent_object(ogre).is_none());
+    assert!(s.game().permanent_object(braider).is_some());
+
+    let (mut s, ogre, _) = setup();
+    enter_and_settle(&mut s, "Sunderflock");
+    resolve_everything(&mut s);
+    assert!(s.game().permanent_object(ogre).is_some());
+}
+
+/// Springleaf Drum taps itself and an untapped creature, even a
+/// summoning-sick one, for one mana.
+#[test]
+fn springleaf_drum_taps_a_summoning_sick_creature_for_mana() {
+    let mut s = five_color_unfunded_setup(&["Springleaf Drum", "Gray Ogre"]);
+    let drum = s.force_permanent_on_battlefield(0, "Springleaf Drum");
+    clear_summoning_sickness(&mut s, drum);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().mana_floats[0] = managym::state::player::ManaFloats::All;
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    activate(&mut s, drum, 0);
+    let ogre_card = card_of(&s, ogre);
+    select_card(&mut s, ogre_card);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    }
+    assert!(tapped(&s, ogre));
+    assert!(tapped(&s, drum));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+}
+
+/// Selfless Safewright protects only the other permanents of the chosen type.
+#[test]
+fn selfless_safewright_grants_hexproof_and_indestructible_to_chosen_type() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Selfless Safewright", "Llanowar Elves", "Gray Ogre"]);
+    let elf = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spell = crate::support::game::move_to_hand(&mut s, "Selfless Safewright");
+    cast_card(&mut s, spell);
+    pay_rest(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::choose_entry_value(&mut s, "Elf");
+    settle(&mut s);
+    assert!(keywords(&s, elf).has(Keyword::Hexproof));
+    assert!(keywords(&s, elf).has(Keyword::Indestructible));
+    assert!(!keywords(&s, ogre).has(Keyword::Hexproof));
+}
+
+/// Disruptor of Currents returns a chosen other nonland permanent to hand.
+#[test]
+fn disruptor_of_currents_bounces_another_nonland_permanent() {
+    use crate::support::game::move_to_hand;
+    let mut s = five_color_setup(&["Disruptor of Currents", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spell = move_to_hand(&mut s, "Disruptor of Currents");
+    cast_card(&mut s, spell);
+    pay_rest(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert!(s.game().permanent_object(ogre).is_none());
+}
