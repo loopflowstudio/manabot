@@ -87,6 +87,10 @@ fn keyword_help(owed: &[CostComponent]) -> bool {
     matches!(&owed[0], CostComponent::Mana { help, .. } if help.keyworded())
 }
 
+fn any_help(owed: &[CostComponent]) -> bool {
+    matches!(&owed[0], CostComponent::Mana { help, .. } if *help != Help::default())
+}
+
 impl PaymentPreview {
     fn needs_additional_cost() -> Self {
         Self::message(
@@ -325,7 +329,7 @@ impl Game {
                 match suspended.decision {
                     Decision::Payment(payment) => match payment.owed.first().cloned() {
                         Some(CostComponent::Mana { cost, .. }) => {
-                            helped = keyword_help(&payment.owed);
+                            helped = any_help(&payment.owed);
                             resolution = Some((payment, suspended.frame));
                             Some(cost)
                         }
@@ -339,7 +343,7 @@ impl Game {
                     return Ok(PaymentPreview::needs_additional_cost());
                 }
                 Some(PendingChoice::Pay { payment, .. }) => {
-                    helped = keyword_help(&payment.owed);
+                    helped = any_help(&payment.owed);
                     if payment.waterbends() {
                         position.to_mut().pending_choice = None;
                     }

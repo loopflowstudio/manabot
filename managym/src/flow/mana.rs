@@ -5045,11 +5045,15 @@ impl Game {
                 SourcePolicy::All,
             )
             .ok_or_else(|| AgentError("committed cost has no payment witness".into()))?;
-        let next = if self
+        let waterbending = self
             .paying()
             .is_some_and(|(_, payment, _)| payment.waterbends())
             && self.state.suspended_decision.is_none()
-        {
+            || matches!(
+                self.state.suspended_decision.as_ref().map(|s| &s.decision),
+                Some(Decision::Payment(progress)) if progress.waterbends()
+            );
+        let next = if waterbending {
             // Mana abilities are activated before a tap pays (CR 601.2g-h),
             // wherever the witness names them.
             path.iter()
@@ -5174,7 +5178,7 @@ impl Game {
             retained.filter(|_| model.coupled.is_none()),
         );
         let (fixed_payable, can_pay) = self.automatic_payability(&model, &pool, player, cost);
-        if !payment.waterbends() || awaiting {
+        if !payment.waterbends() || awaiting || model.coupled.is_some() {
             if let PaymentTaps::Choose(taps) = self.useful_payment_taps(
                 &model,
                 &pool,
@@ -5278,8 +5282,8 @@ impl Game {
                 Vec::new()
             };
         if tail_payable
-            && !payment.waterbends()
-            && (!self.automatic_mana_payment(player) || model.coupled.is_some())
+            && (model.coupled.is_some()
+                || (!payment.waterbends() && !self.automatic_mana_payment(player)))
         {
             if let PaymentTaps::Choose(taps) = self.useful_payment_taps(
                 &model,
@@ -5376,7 +5380,9 @@ impl Game {
         options: TapOptions,
     ) -> PaymentTaps<'a> {
         let obligations = || {
-            let optional = if LifePayment::available(cost, model.life_colors) {
+            let optional = if LifePayment::available(cost, model.life_colors)
+                || help != Help::default()
+            {
                 match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
                     Some(Decision::Payment(payment)) if payment.can_decline() => Some(payment),
                     _ => None,
@@ -5392,7 +5398,10 @@ impl Game {
                     payment.tail_life_cost(),
                     model.coupled.is_some(),
                 )
-            } else if help.keyworded() || LifePayment::available(cost, model.life_colors) {
+            } else if help != Help::default()
+                || LifePayment::available(cost, model.life_colors)
+                || model.coupled.is_some()
+            {
                 self.payment_obligations_for(player, model)
             } else {
                 let mut obligations = vec![Obligation::mana(cost.clone())];
@@ -5430,7 +5439,7 @@ impl Game {
         if missing == 0 {
             return PaymentTaps::Determined(Vec::new());
         }
-        let helped = help.keyworded();
+        let helped = help != Help::default();
         let color_matters = pool.usable_total(cost) > spendable
             || self
                 .paying()
