@@ -2764,8 +2764,6 @@ impl Game {
         })
     }
 
-    /// "When you cast this spell" abilities of the spell just cast; the spell
-    /// is the source and its caster controls the trigger.
     /// CR 702.179d: whenever an opponent loses life during a player's turn, if
     /// that player has speed less than 4, they increase their speed by 1; this
     /// triggers only once each turn. The ability belongs to the player, so the
@@ -2805,6 +2803,8 @@ impl Game {
         self.enqueue_inline_trigger(None, active, speed_trigger, None);
     }
 
+    /// "When you cast this spell" abilities of the spell just cast; the spell
+    /// is the source and its caster controls the trigger.
     fn cast_triggers(&mut self, event: &GameEvent) {
         let GameEvent::SpellCast {
             object_id: object,
