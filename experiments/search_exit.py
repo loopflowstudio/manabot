@@ -472,7 +472,7 @@ def training_jobs(
                 ),
                 max_hours=2.0 if probe else None,
                 max_usd=PROBE_MAX_USD if probe else TRAINING_MAX_USD,
-                max_attempts=1,
+                max_attempts=2,
                 resources=None if probe else TRAINING_RESOURCES,
             )
         )
@@ -567,7 +567,7 @@ def raw_strength_job(
         # Etude combines compatible hours as well as dollars. Fund the shared
         # GPU by the aggregate dollar cap rather than 2h for every tournament.
         max_usd=RAW_SHARD_USD,
-        max_attempts=1,
+        max_attempts=2,
         resources=DEFAULT_EVAL_RESOURCES,
     )
 
