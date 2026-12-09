@@ -603,14 +603,19 @@ impl Game {
                 _ => {}
             }
         }
-        for (index, card) in into_main.into_iter().zip(into_sideboard) {
+        if !into_main.is_empty() {
             let player = &mut self.state.players[owner.0];
-            let main = player
-                .deck
-                .iter_mut()
-                .find(|id| **id == card)
-                .expect("main-deck card");
-            std::mem::swap(main, &mut player.sideboard[index]);
+            let mut deck = player.deck.to_vec();
+            let mut sideboard = player.sideboard.to_vec();
+            for (index, card) in into_main.into_iter().zip(into_sideboard) {
+                let main = deck
+                    .iter_mut()
+                    .find(|id| **id == card)
+                    .expect("main-deck card");
+                std::mem::swap(main, &mut sideboard[index]);
+            }
+            player.deck = deck.into();
+            player.sideboard = sideboard.into();
         }
         for (_, to, id, row) in assignments {
             self.assign_sampled_printing(to, id, row);

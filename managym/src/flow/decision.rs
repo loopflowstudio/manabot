@@ -5964,7 +5964,7 @@ mod learn_tests {
             let mut game = game(&[(name, 1)]);
             let card = game.state.players[0].sideboard[0];
             assert!(game.state.live(game.state.object_of(card)).is_none());
-            let deck = game.state.players[0].deck.clone();
+            let deck = game.state.players[0].deck.to_vec();
             assert!(!deck.contains(&card));
             learn(&mut game);
             let before = witness(&game);
@@ -5990,7 +5990,7 @@ mod learn_tests {
             ));
             assert_eq!(game.state[game.state.object_of(card)].name, name);
             assert!(game.state.live(game.state.object_of(card)).is_some());
-            assert_eq!(game.state.players[0].deck, deck);
+            assert_eq!(*game.state.players[0].deck, *deck);
             assert_eq!(
                 game.state
                     .zones
@@ -6421,7 +6421,7 @@ mod learn_tests {
         );
         game.keep_opening_hands();
         // One unknown hand slot, a residual pool of two Lessons and two Islands.
-        let deck = game.state.players[0].deck.clone();
+        let deck = game.state.players[0].deck.to_vec();
         for card in deck {
             game.move_object(game.state.object_of(card), ZoneType::Library);
         }

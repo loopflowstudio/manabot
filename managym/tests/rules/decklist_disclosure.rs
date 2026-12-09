@@ -148,7 +148,7 @@ fn closed_decklists_hide_the_opponents_lists_but_never_ones_own() {
 
 fn assert_deck_blocks(game: &Game, deck_size: usize) {
     for (seat, player) in game.state.players.iter().enumerate() {
-        let mut deck = player.deck.clone();
+        let mut deck = player.deck.to_vec();
         deck.sort_unstable_by_key(|&card| game.state.object_of(card).slot());
         assert_eq!(deck.len(), deck_size);
         for (index, card) in deck.into_iter().enumerate() {

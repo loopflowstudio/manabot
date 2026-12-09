@@ -139,7 +139,7 @@ fn game_step_outcome(game: &Game, agent: PlayerId, done: bool) -> (f64, InfoDict
             insert_info(
                 &mut info,
                 "winner_name",
-                InfoValue::String(game.state.players[winner].name.clone()),
+                InfoValue::String(game.state.players[winner].name.to_string()),
             );
         } else {
             insert_info(
