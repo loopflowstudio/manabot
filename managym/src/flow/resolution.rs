@@ -1997,6 +1997,26 @@ impl Game {
         players.next().is_none().then_some(first)
     }
 
+    /// The one spell or ability `what` names on the stack: a chosen target or
+    /// the triggering object. Anything else, or several, selects nothing.
+    fn select_stack_target(&self, what: &ObjectSelector, frame: &EffectFrame) -> Option<Target> {
+        let on_stack = |t: &Target| matches!(t, Target::StackSpell(_) | Target::StackAbility(_));
+        let mut targets: Vec<Target> = match (what, frame.slots(what)) {
+            (ObjectSelector::Triggering, _) => frame.context.into_iter().collect(),
+            (_, Some(slots)) => slots.map(|slot| slot.target).collect(),
+            (_, None) => self
+                .select(what, frame)
+                .into_iter()
+                .map(Target::StackSpell)
+                .collect(),
+        };
+        targets.retain(on_stack);
+        let [target] = targets.as_slice() else {
+            return None;
+        };
+        Some(*target)
+    }
+
     /// Both seats fit on the stack. A missing frame leaves frame-dependent selectors
     /// unavailable, while an absent target in a bound frame selects nobody.
     pub(super) fn players_for_selector(
@@ -5029,16 +5049,15 @@ impl Game {
                     modes: modes.clone(),
                 })
             }
-            Effect::CounterUnlessPays { cost, x, exile_if } => {
-                // CounterUnlessPays serves both chosen-target spells (It'll
-                // Quench Ya!) and ward's triggering spell or ability. No
-                // triggered ability with an optional spell target may use it,
-                // or declining would counter the triggering spell.
+            Effect::CounterUnlessPays {
+                what,
+                cost,
+                x,
+                exile_if,
+            } => {
                 // The spell or ability may already have left the stack (e.g.
                 // it was countered in response) — the effect does nothing.
-                let target = frame
-                    .primary_target()
-                    .or_else(|| frame.context.filter(|_| frame.targets.is_empty()))?;
+                let target = self.select_stack_target(what, frame)?;
                 let index = self.stack_index_of(target)?;
                 let spell_controller = self.state.stack_objects[index].controller();
                 let x = x.as_ref().map_or(frame.x, |x| self.effect_value(x, frame));

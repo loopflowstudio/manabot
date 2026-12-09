@@ -239,6 +239,12 @@ fn triggering_noun(condition: &TriggerCondition) -> &'static str {
         | TriggerCondition::SpellTargetsOnlyThis { .. } => "spell",
         TriggerCondition::PutIntoGraveyard { .. } => "card",
         TriggerCondition::AnyOf(_) => "object",
+        TriggerCondition::BecomesTargeted { spell: Some(_), .. } => "spell",
+        TriggerCondition::BecomesTargeted {
+            abilities_only: true,
+            ..
+        } => "ability",
+        TriggerCondition::BecomesTargeted { .. } => "spell or ability",
         _ => "permanent",
     }
 }
@@ -3452,7 +3458,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         RevealLibraryTop => "Reveal the top card of your library".into(),
         PutTopCardsInHand { count } => format!("Put the top {count} cards of your library into your hand"),
         Learn => "Learn: you may reveal a Lesson you own from outside the game and put it into your hand, or discard a card to draw a card, or decline".into(),
-        CounterUnlessPays { cost, x, exile_if } => format!("Counter the spell unless its controller pays {}{}{}",payment_description(cost), x.as_ref().map_or_else(String::new, |x| format!(", where X is {}", value_description(triggering, x))), countered_exile_description(exile_if.as_ref())),
+        CounterUnlessPays { what, cost, x, exile_if } => format!("Counter {} unless its controller pays {}{}{}",selector_description(triggering, what),payment_description(cost), x.as_ref().map_or_else(String::new, |x| format!(", where X is {}", value_description(triggering, x))), countered_exile_description(exile_if.as_ref())),
         Earthbend { count, what } => { let count = describe_value(count); format!("Earthbend {count} {}: it becomes a 0/0 creature with haste that's still a land; put {count} +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped",selector_description(triggering, what)) },
         AddOneColorManaValue { amount, chosen_color, creature_purposes, restriction } => {
             let color = if *chosen_color { "the chosen color" } else { "any one color" };

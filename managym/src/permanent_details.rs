@@ -136,6 +136,7 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
             }
         }
         [Effect::CounterUnlessPays {
+            what: crate::state::ability::ObjectSelector::Triggering,
             x: None,
             cost,
             exile_if: None,
