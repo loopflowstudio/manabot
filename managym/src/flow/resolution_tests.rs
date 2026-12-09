@@ -4292,6 +4292,59 @@ fn manifest_dread_suspended_replacement_guards_sampling_and_clears_public_prefix
     }
 }
 
+/// A forced one-card Manifest Dread has no private choice, so a face-down entry
+/// replacement pause keeps the opponent's sampling open at rank 0 and the
+/// commit clears the remembered top position.
+#[test]
+fn forced_manifest_dread_entry_replacement_allows_opponent_sampling() {
+    use super::EffectFrame;
+    use crate::flow::resolution::Decision;
+    use crate::state::card::ReplacementEffect;
+    let you = PlayerId(0);
+    let opponent = PlayerId(1);
+    let (mut game, _, _) = fixture(you);
+    let only = game.library_top_objects(you, 1)[0];
+    for object in game.library_top_objects(you, usize::MAX) {
+        if object != only {
+            game.move_object(object, ZoneType::Exile);
+        }
+    }
+    let definition = game.state[only].definition_id;
+    game.state.players[0].known_library.public.insert(0, definition);
+    for (controller, on) in [
+        (you, EntryScope::other_you_control(CardPredicate::default())),
+        (
+            opponent,
+            EntryScope::opponents_control(CardPredicate::default()),
+        ),
+    ] {
+        let source = game
+            .scenario_force_battlefield(controller, "Gray Ogre", true)
+            .unwrap();
+        let source = game.permanent_object(source).unwrap();
+        game.state[source].replacement_effects = vec![ReplacementEffect::EntersTapped { on }];
+    }
+    game.run_frame(EffectFrame::new(you, vec![Effect::ManifestDread]));
+    game.tick().unwrap();
+    assert!(matches!(
+        game.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::OrderReplacement { .. }
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    assert_eq!(game.state.zones.zone_of(only), Some(ZoneType::Library));
+    let branch = game.clone().determinize(opponent, 3);
+    assert!(branch.is_ok(), "{branch:?}");
+    let space = crate::possible_worlds::PossibleWorldSpace::for_viewer(&game, opponent);
+    assert!(space
+        .materialize_index(
+            &game,
+            0,
+            3,
+            crate::possible_worlds::MaterializeMode::PreserveViewerRoot,
+        )
+        .is_ok());
+}
+
 #[test]
 fn mill_preserves_known_library() {
     use super::EffectFrame;
