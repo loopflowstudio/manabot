@@ -431,3 +431,7 @@ For `card-perf` (`managym/examples/bench_states/dft_third.rs`, measuring `action
 - Item 3 DROPPED: Adrenaline Jockey keeps two cast triggers (engine is strictly 2-player). `PlayerTurn(TriggeringPlayer)` would need the triggering player plumbed into `check_intervening_if` (no frame at trigger time) for no behavior change. Existing test `adrenaline_jockey_hurts_a_caster_only_off_their_own_turn` covers it.
 - Item 4 DONE as a witness only: per-player graveyard reads are order-independent, so sequential `ForEachTarget` mill is observably simultaneous; added both-players test. No `per_player` flag.
 - Next: item 5 Sabotage planeswalker-attack witness, 6 Forge/XMage witnesses, 7 slices 2/3/4/6a, 8 handoff.
+
+## Pass 28
+- Item 5 done: sabotage_strategist_ignores_attackers_aimed_at_a_planeswalker; dft:: 221/221.
+- Next: item 6 Forge/XMage witnesses, 7 slices 2/3/4/6a, 8 handoff.
