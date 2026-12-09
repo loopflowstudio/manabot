@@ -489,11 +489,13 @@ records (`managym/cards/src/printings/<set>.tsv`) and the line-per-printing Scry
 Scryfall, and rulings checks:
 
 ```bash
-uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>
-uv run python scripts/refresh_card_fixture.py --bulk <default-cards.jsonl.gz>
+uv run python scripts/cards/refresh_printings.py
+uv run python scripts/refresh_card_fixture.py --bulk .cache/scryfall/default-cards.jsonl.gz
 ```
 
-(Omit `--bulk` on `refresh_card_fixture.py` to fetch live via batched Scryfall
+(`refresh_printings.py` downloads `.cache/scryfall/default-cards.jsonl.gz` when
+absent; pass a path explicitly to override, or omit `--bulk` on
+`refresh_card_fixture.py` to fetch live via batched Scryfall
 `/cards/collection`.) Printing records, the Scryfall snapshot and rulings
 ledgers use per-set files. The printing refresh appends newly admitted cards.
 Local `lf sync` union-merges additions within a set. GitHub can require

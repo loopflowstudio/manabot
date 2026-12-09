@@ -1,8 +1,12 @@
 //! Every mechanic reaches the policy three ways: match state through the
 //! observation tensor (`agent::observation_encoder`), card
 //! rules through learning tokens (`cards::tokens`), and both through the
-//! LLM text (`manabot/semantic/text_observation.py`, guarded in Python). The
-//! guards destructure or match exhaustively, with no wildcard, so a new
+//! LLM text (`manabot/semantic/text_observation.py`, guarded in Python).
+//! Legacy `v11` tensor columns are frozen for `0.4.0` removal — do not widen
+//! `observation_layout.rs`; record new state fields with `Seen::Via(...)` and
+//! `Encoded::Excluded("v11 policy inputs are frozen")` while projecting them
+//! into `Observation`, `Experience`, `Scene`, `text_observation`, and `Academy`.
+//! The guards destructure or match exhaustively, with no wildcard, so a new
 //! keyword, counter kind, `Observation`, `Permanent` or `Player` field, or
 //! `Effect`, `Ability`, `TriggerCondition`, `StaticAbility` or `AdditionalCost`
 //! variant does not compile until it

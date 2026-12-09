@@ -3,11 +3,7 @@
 ## Rust commands and bindings
 
 - Run Cargo and Maturin builds sequentially across checkouts. Use `CARGO_BUILD_JOBS=2` and `--test-threads 2` for nextest or test binaries.
-- Rebuild the Python extension from `managym/`:
-  ```sh
-  uv run --project .. --extra play maturin build --release -i ../.venv/bin/python -m Cargo.toml -o target/wheels
-  ```
-  Extract the matching interpreter `.so` into `managym/` and replace atomically (`mv`) to avoid macOS codesign `SIGKILL`.
+- Rebuild and atomically install `managym/_managym*.so` (avoiding macOS codesign `SIGKILL`) with `uv run python scripts/build_managym_extension.py` (defaults `CARGO_BUILD_JOBS=2` and falls back to `uv run --extra play maturin`).
 - Check Python bindings without linking via `cargo check -p managym --features python` (maturin supplies macOS Python linker flags).
 - Validate Rust changes in debug (`cargo nextest run --profile ci --ignore-default-filter` with the concurrency flags above); `-j` aliases test threads, not build jobs.
 - Match Cargo package selection when comparing local release benchmarks: workspace default members enable `fixtures`, whereas `-p managym` uses only package defaults.
@@ -27,7 +23,7 @@
 - Native priority orders every spell cast before pass, so a sampled pass confirms the retained action prefix still contains all cast offers.
 - Open-ended vocabularies (counter kinds, added subtypes, set names, used abilities, continuous effects, copy effects/exceptions) belong in fact rows, never fixed columns.
 - A stacked activation owns its chosen effects (catalog joins are observation provenance, never resolution authority); project effective activated abilities with `cards::tokens::public_activation` before encoding text.
-- Model rules state and observations directly after the Comprehensive Rules, not derived consequence flags. Extend wire/checkpoint enums by name (or append integer discriminants) and map new variants to append-only named columns, preserving legacy coarse columns for stored checkpoints.
+- Model rules state and observations directly after the Comprehensive Rules, not derived consequence flags. Extend wire/checkpoint enums by name (or append integer discriminants); leave legacy `v11` policy inputs frozen for `0.4.0` removal (project new state into `Observation`, `Experience`, `Scene`, `text_observation`, and `Academy`).
 - Record hidden-info reveals at their rules site and update the viewer ledger before moves/shuffles erase evidence. Deal unseen opponent hand/library/face-down exile/manifests jointly respecting slot constraints; unexposed pending moves keep source zones.
 - Face-down exile can emit `CardMoved` before the look-at effect resolves — public board capture must honor `face_down`. Only `FaceDownExile` grants look-at permission; play grants never do.
 - Card names (`Decision::NameCard`) are not game objects; never allocate card slots or invent definitions for them.
