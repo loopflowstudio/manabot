@@ -2039,10 +2039,6 @@ impl Game {
         if cast.alternative == Some(crate::flow::game::AlternativeCost::ExileFromHand) {
             owed.push(CostComponent::ExileFromHand);
         }
-        let card = cast.spell(&self.state[object]);
-        if cast.kicked && card.bargain() {
-            owed.push(CostComponent::Sacrifice(bargain_cost(), Toward::Bargain));
-        }
         if cast.alternative == Some(crate::flow::game::AlternativeCost::Sneak) {
             owed.push(CostComponent::ReturnToHand(
                 SacrificeCost {
@@ -2053,13 +2049,6 @@ impl Game {
                 },
                 Toward::Printed,
             ));
-        }
-        if let Some(power) = card.teamwork().filter(|_| cast.kicked) {
-            owed.push(CostComponent::TapPower {
-                power: i64::from(power),
-                toward: Toward::Teamwork,
-                selected: Vec::new(),
-            });
         }
         // The selected branch's mana is priced with the spell's;
         // its life is paid as the payment completes.
