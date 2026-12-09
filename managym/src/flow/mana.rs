@@ -632,14 +632,17 @@ fn model_has_classes(model: &PaymentModel) -> bool {
     })
 }
 
-/// The payer's actual total can go below zero while paying for a spell.
+/// What a payment may spend besides mana: life (the payer's actual total can
+/// go below zero while paying for a spell) and graveyard cards, counted
+/// because exiling any card is interchangeable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(super) struct LifeBudget {
+pub(super) struct CostBudget {
     pub(super) life: i32,
     pub(super) cant_change: bool,
+    pub(super) graveyard: u32,
 }
 
-impl LifeBudget {
+impl CostBudget {
     pub(super) fn can_pay(self, amount: u32) -> bool {
         amount <= self.most_payable()
     }
@@ -694,6 +697,13 @@ impl LifeBudget {
         current
             .into_iter()
             .flat_map(move |(cost, owed)| self.substitutions(cost, colors, owed.amount))
+    }
+
+    fn exile(self, count: u32) -> Option<Self> {
+        Some(Self {
+            graveyard: self.graveyard.checked_sub(count)?,
+            ..self
+        })
     }
 
     fn pay(self, amount: u32) -> Option<Self> {
@@ -769,6 +779,8 @@ enum Obligation<C = ManaChoices> {
         life_delta: i32,
     },
     PayLife(LifeCost),
+    /// Cards a mana ability exiles from the payer's graveyard.
+    Exile(u32),
     /// Distinct permanents a cost taps (untapped ones) or sacrifices.
     Choose(ChosenObjects),
 }
@@ -823,6 +835,7 @@ impl<C> Obligation<C> {
                 life_delta: *life_delta,
             },
             Self::PayLife(amount) => Obligation::PayLife(*amount),
+            Self::Exile(count) => Obligation::Exile(*count),
             Self::Choose(choice) => Obligation::Choose(choice.clone()),
         }
     }
@@ -964,6 +977,8 @@ struct ManaActivation {
     outputs: ManaChoices,
     life_cost: u32,
     life_delta: i32,
+    /// Cards the activation exiles from its controller's graveyard.
+    graveyard_exile: u32,
     facts: ActivationFacts,
 }
 
@@ -1002,6 +1017,9 @@ impl ManaActivation {
         if let Some(chosen) = self.chosen.as_ref().filter(|chosen| chosen.remaining > 0) {
             obligations.push(Obligation::Choose(chosen.clone()));
         }
+        if self.graveyard_exile > 0 {
+            obligations.push(Obligation::Exile(self.graveyard_exile));
+        }
         obligations.push(Obligation::mana(self.cost.clone()));
         obligations.push(Obligation::Output {
             choices: self.outputs.clone(),
@@ -1019,6 +1037,7 @@ impl ManaActivation {
             && !self.limited
             && self.life_cost == 0
             && self.life_delta == 0
+            && self.graveyard_exile == 0
     }
 
     fn max_net(&self) -> u64 {
@@ -1359,7 +1378,7 @@ impl PurposeSupply {
 struct SearchState<M = Mana, C = ManaChoices> {
     resources: PaymentResources,
     pool: M,
-    life: LifeBudget,
+    life: CostBudget,
     obligations: Vec<Obligation<C>>,
     /// Fixed-source budget until the first Spend, or zero after a spend starts.
     prefix: Option<usize>,
@@ -1885,7 +1904,7 @@ impl PaymentCache {
 #[derive(Debug)]
 struct CachedPayment {
     sources: Arc<Vec<ManaSource>>,
-    life: LifeBudget,
+    life: CostBudget,
     life_colors: u8,
     pool: Mana,
     obligations: Vec<Obligation>,
@@ -1898,7 +1917,7 @@ struct PaymentModel<'a> {
     scan: Option<&'a ScannedSources>,
     cache: Option<&'a RefCell<PaymentCache>>,
     sources: Arc<Vec<ManaSource>>,
-    life: LifeBudget,
+    life: CostBudget,
     life_colors: u8,
     coupled: Option<CoupledPayment<'a>>,
 }
@@ -2263,7 +2282,7 @@ impl PaymentModel<'_> {
     fn source_bounds(
         &self,
         resources: &PaymentResources,
-        life: Option<LifeBudget>,
+        life: Option<CostBudget>,
         mut fixed_supply: impl FnMut(usize, &Mana) -> (u64, u64),
         mut ability_supply: impl FnMut(usize, usize, &ManaActivation) -> (u64, u64),
         pays_by_tap: impl Fn(&ManaSource) -> bool,
@@ -2429,6 +2448,13 @@ impl PaymentModel<'_> {
                 next.obligations.remove(0);
                 return self.witness(next, policy, visited);
             }
+            Obligation::Exile(count) => {
+                let life = state.life.exile(*count)?;
+                let mut next = state;
+                next.obligations.remove(0);
+                next.life = life;
+                return self.witness(next, policy, visited);
+            }
             Obligation::PayLife(amount) => {
                 if !amount.permits(self.life_colors) {
                     return None;
@@ -2488,7 +2514,9 @@ impl PaymentModel<'_> {
         #[cfg(feature = "benchmark")]
         crate::benchmark_payments::state();
         match &state.obligations[0] {
-            Obligation::PayLife(_) => unreachable!("advanced before branching"),
+            Obligation::PayLife(_) | Obligation::Exile(_) => {
+                unreachable!("advanced before branching")
+            }
             Obligation::Helped(_) => unreachable!("pure search receives lowered help tiers"),
             Obligation::Choose(choice) => {
                 for index in self.chosen_candidates(&state.resources, choice) {
@@ -2659,7 +2687,8 @@ impl PaymentModel<'_> {
                     for (ability_index, ability) in source.abilities.iter().enumerate() {
                         if self.uses(&state.resources, index, ability_index) == 0
                             || ability.cost.mana_value == 0
-                                && !state.life.can_pay(ability.life_cost)
+                                && !(state.life.can_pay(ability.life_cost)
+                                    && state.life.graveyard >= ability.graveyard_exile)
                         {
                             continue;
                         }
@@ -3196,7 +3225,9 @@ impl PaymentModel<'_> {
                         .as_ref()
                         .is_none_or(|cost| cost.remaining == 0)
                 {
-                    return !ability.outputs.is_empty() && self.life.can_pay(ability.life_cost);
+                    return !ability.outputs.is_empty()
+                        && self.life.can_pay(ability.life_cost)
+                        && self.life.graveyard >= ability.graveyard_exile;
                 }
                 let mut owed = ability.obligations();
                 owed.extend_from_slice(query.obligations);
@@ -3970,6 +4001,12 @@ impl Game {
             graveyard,
             tapped_return,
         );
+        // Delve and graveyard-exile costs read the cards a mana ability would
+        // exile, and the coupled search does not simulate that exile: neither
+        // shares the graveyard with one.
+        if model.coupled.is_some() || help.delve.is_some() {
+            model.life.graveyard = 0;
+        }
         if let Some(source) = sacrifice {
             model.reserve(SourceReservation::owed(source, false, true));
         }
@@ -4366,6 +4403,7 @@ impl Game {
                     outputs: outputs.into(),
                     life_cost,
                     life_delta: life_delta.unwrap_or(0),
+                    graveyard_exile: ability.mana_graveyard_exile().map_or(0, u32::from),
                     facts: ActivationFacts {
                         funded_tap_cost: ability.tap_cost().is_some()
                             && ability.mana_cost.mana_value > 0,
@@ -4678,6 +4716,9 @@ impl Game {
                             self.mana_suffix_life_delta(player, source.object, &activation.suffix)
                         })
                         .unwrap_or(0);
+                    if activation.graveyard_exile > 0 {
+                        result.push(Obligation::Exile(activation.graveyard_exile.into()));
+                    }
                     if !fee_in_spend {
                         result.push(Obligation::mana(activation.mana_cost.clone()));
                     }
@@ -7094,12 +7135,27 @@ impl Game {
                 .map(|(kind, count)| (kind, i32::from(count))),
         ];
         let has_counter_cost = counter_costs.iter().any(Option::is_some);
-        if !has_counter_cost && activation.source_departure.is_none() && sacrifices.is_empty() {
+        if !has_counter_cost
+            && activation.source_departure.is_none()
+            && sacrifices.is_empty()
+            && activation.graveyard_exile == 0
+        {
             self.complete_mana_output(output);
             return;
         }
         let mut costs = EffectFrame::new(player, Vec::new());
         costs.bind_source(output.source, output.source);
+        if activation.graveyard_exile > 0 {
+            let count = usize::from(activation.graveyard_exile);
+            costs.queue.push_back(Effect::select_cards(
+                ObjectSelector::Zone(ZoneType::Graveyard),
+                CardPredicate::default(),
+                count,
+                EffectValue::Fixed(count as i32),
+                vec![Effect::exile(ObjectSelector::Selected)],
+                vec![],
+            ));
+        }
         if has_counter_cost || !sacrifices.is_empty() {
             let counters = output.source.into_iter().flat_map(|target| {
                 counter_costs
@@ -7258,6 +7314,7 @@ impl Game {
                 outputs: outputs.into(),
                 life_cost: 0,
                 life_delta: 0,
+                graveyard_exile: 0,
                 facts: ActivationFacts::default(),
             }),
         )

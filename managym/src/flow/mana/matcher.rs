@@ -735,7 +735,7 @@ pub(super) struct Demand<'a> {
 
 impl<'a> Demand<'a> {
     pub(super) fn new(
-        mut life: LifeBudget,
+        mut life: CostBudget,
         obligations: &'a [Obligation],
         policy: SourcePolicy,
         life_colors: u8,

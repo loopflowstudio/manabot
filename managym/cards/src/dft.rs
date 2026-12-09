@@ -43,6 +43,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         spikeshell_harrier(),
         afterburner_expert(),
         pit_automaton(),
+        molt_tender(),
         rangers_refueler(),
         boom_scholar(),
         cloudspire_captain(),
@@ -4057,6 +4058,39 @@ fn spire_mechcycle() -> CardDefinition {
             );
             exhaust.costs = vec![PaymentCost::tap_other(mount_or_vehicle(), 1)];
             p.activated_abilities = vec![exhaust, ActivatedAbilityDefinition::crew(2)];
+        },
+    )
+}
+
+fn molt_tender() -> CardDefinition {
+    card(
+        "dft.molt_tender",
+        "f800bf4e-4bfb-45b6-950b-c76952f52bb1",
+        "Molt Tender",
+        "{G}",
+        &[CardType::Creature],
+        &["Insect", "Druid"],
+        Some((1, 1)),
+        "{T}: Mill a card.\n{T}, Exile a card from your graveyard: Add one mana of any color.",
+        |p| {
+            p.activated_abilities = vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::mill(1)],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::ExileFromGraveyard {
+                            predicate: CardPredicate::default(),
+                            count: 1,
+                        },
+                    ],
+                    effects: vec![Effect::any_color_mana()],
+                    ..Default::default()
+                },
+            ];
         },
     )
 }

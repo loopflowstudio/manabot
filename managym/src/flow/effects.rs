@@ -509,10 +509,11 @@ impl Game {
             .count()
     }
 
-    pub(super) fn life_budget(&self, player: PlayerId) -> super::mana::LifeBudget {
-        super::mana::LifeBudget {
+    pub(super) fn life_budget(&self, player: PlayerId) -> super::mana::CostBudget {
+        super::mana::CostBudget {
             life: self.state.players[player.0].life,
             cant_change: self.life_total_cant_change(player),
+            graveyard: self.state.zone_cards(crate::state::zone::ZoneType::Graveyard, player).count() as u32,
         }
     }
 

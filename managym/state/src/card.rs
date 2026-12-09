@@ -1596,9 +1596,10 @@ impl ActivatedAbilityDefinition {
     /// Output and later instructions of a mana activation supported by the
     /// payment engine. Each activation consumes a resource even if it adds
     /// no usable mana. A counter-only activation cannot replenish counters.
-    /// The payment engine does not pay graveyard-exile costs, or a chosen
-    /// tap together with a chosen sacrifice, so such an activation goes on
-    /// the stack.
+    /// The payment engine pays one unrestricted "exile N cards from your
+    /// graveyard" cost by count, but not other graveyard-exile costs or a
+    /// chosen tap together with a chosen sacrifice, so those activations go
+    /// on the stack.
     pub fn mana_parts(&self) -> Option<(&Effect, &[Effect])> {
         let (output, suffix) = self.effects.split_first()?;
         if self.zone != ActivationZone::Battlefield
@@ -1606,7 +1607,7 @@ impl ActivatedAbilityDefinition {
             || self.waterbend
             || self.loyalty_cost().is_some()
             || self.tap_cost().is_some() && self.sacrifice().is_some()
-            || self.has_graveyard_exile_cost()
+            || self.has_graveyard_exile_cost() && self.mana_graveyard_exile().is_none()
             || self.pays_with(&ObjectSelector::This, How::Returned)
             || self.discards_source()
             || self.discards_card()
@@ -1631,6 +1632,24 @@ impl ActivatedAbilityDefinition {
         self.costs
             .iter()
             .any(|cost| matches!(cost, PaymentCost::ExileFromGraveyard { count, .. } if *count > 0))
+    }
+
+    /// The count of cards a mana ability exiles from its controller's
+    /// graveyard: its only graveyard cost, with any card eligible.
+    pub fn mana_graveyard_exile(&self) -> Option<u8> {
+        let mut exiles = self.costs.iter().filter_map(|cost| match cost {
+            PaymentCost::ExileFromGraveyard { predicate, count } if *count > 0 => {
+                Some((predicate, *count))
+            }
+            _ => None,
+        });
+        let (predicate, count) = exiles.next()?;
+        (exiles.next().is_none()
+            && !self.costs.iter().any(|cost| {
+                matches!(cost, PaymentCost::ExileFromGraveyardSymbols { .. })
+            })
+            && *predicate == CardPredicate::default())
+        .then_some(count)
     }
 
     /// Whether this activation produces mana without using the stack.
@@ -1690,6 +1709,7 @@ impl ActivatedAbilityDefinition {
     pub fn mana_tap_needs_decision(&self) -> bool {
         self.mana_cost.mana_value != 0
             || self.mana_cost.x != 0
+            || self.has_graveyard_exile_cost()
             || self.is_use_limited()
             || self.mana_activation_has_side_effects()
     }

@@ -5219,3 +5219,96 @@ mod batch_c_activation {
         );
     }
 }
+
+mod molt_tender {
+    //! A mana ability that exiles graveyard cards is paid by count and stays off the stack (CR 605.1a, 605.3b).
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, plant_in_graveyard},
+        inspect::{card_of, zone_of},
+        play::{activate, choose_mode, offers_ability, select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    const MILL: usize = 0;
+    const MANA: usize = 1;
+
+    fn ready_tender(s: &mut crate::support::game::Scenario) -> managym::state::game_object::PermanentId {
+        let id = s.force_permanent_on_battlefield(0, "Molt Tender");
+        clear_summoning_sickness(s, id);
+        id
+    }
+
+    #[test]
+    fn exiles_the_chosen_graveyard_card_for_one_mana_of_any_color() {
+        let mut s = five_color_unfunded_setup(&["Molt Tender", "Gray Ogre", "Hill Giant"]);
+        let tender = ready_tender(&mut s);
+        assert!(!offers_ability(&mut s, tender, MANA), "needs a card to exile");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        activate(&mut s, tender, MANA);
+        select_card(&mut s, ogre);
+        choose_mode(&mut s, 3);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+        assert!(s.game().state.stack.is_empty(), "a mana ability never uses the stack");
+    }
+
+    #[test]
+    fn two_tenders_share_one_graveyard_card() {
+        let mut s = five_color_unfunded_setup(&["Molt Tender", "Gray Ogre"]);
+        let first = ready_tender(&mut s);
+        let second = ready_tender(&mut s);
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        assert!(offers_ability(&mut s, first, MANA));
+        activate(&mut s, first, MANA);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert!(
+            !offers_ability(&mut s, second, MANA),
+            "the only card is already exiled"
+        );
+    }
+
+    #[test]
+    fn every_tender_can_pay_when_the_graveyard_is_deep_enough() {
+        let mut s = five_color_unfunded_setup(&["Molt Tender", "Gray Ogre"]);
+        let tenders: Vec<_> = (0..4).map(|_| ready_tender(&mut s)).collect();
+        for _ in 0..4 {
+            plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        }
+        for tender in tenders {
+            assert!(offers_ability(&mut s, tender, MANA));
+            activate(&mut s, tender, MANA);
+            choose_mode(&mut s, 0);
+            settle(&mut s);
+        }
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 4);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+    }
+
+    #[test]
+    fn a_summoning_sick_tender_cannot_tap_for_either_ability() {
+        let mut s = five_color_unfunded_setup(&["Molt Tender", "Gray Ogre"]);
+        let tender = s.force_permanent_on_battlefield(0, "Molt Tender");
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        assert!(!offers_ability(&mut s, tender, MILL));
+        assert!(!offers_ability(&mut s, tender, MANA));
+        clear_summoning_sickness(&mut s, tender);
+        assert!(offers_ability(&mut s, tender, MILL));
+        assert!(offers_ability(&mut s, tender, MANA));
+    }
+
+    #[test]
+    fn the_mill_ability_uses_the_stack_and_adds_a_graveyard_card() {
+        let mut s = five_color_unfunded_setup(&["Molt Tender"]);
+        let tender = ready_tender(&mut s);
+        let before = s.zone_size(0, ZoneType::Graveyard);
+        activate(&mut s, tender, MILL);
+        assert_eq!(s.game().state.stack.len(), 1);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), before + 1);
+        let _ = card_of(&s, tender);
+    }
+}
