@@ -141,3 +141,6 @@ CounterUnlessPays {
 2. Run `uv run --no-sync python -m pytest tests/model/test_checkpoint_binding.py tests/model/test_pinned_pilot.py` to confirm historical checkpoints and the pinned pilot load and bind with zero `token_renames.rs` additions.
 3. Refresh only affected digests in place: `./scripts/record-conformance`, `uv run --extra dev python scripts/refresh_academy_fixtures.py`, and `uv run --no-sync python -m manabot.tactics validate --admit` for any position whose `definitions_digest` changed due to `tla.itll_quench_ya`. Verify diffs show only expected digest/description updates with unchanged game lines and outcomes.
 4. Run `uv run --no-sync python scripts/verify_plan.py run` and fix any remaining test or lint failures.
+
+## Pass 1 done (323ce88eb2)
+Built: AST field, `select_stack_target` (CounterUnlessPays only; Counter/CopySpell/ChangeTarget NOT rerouted — deferred, optional), consumers, 10 catalog spells, audit cleanup, unit test, EffectDuration::EndOfCombat compile fix. Rust acceptance filter passed (178). Not yet: resolution tests for declined optional target / multi-target, description test, `cargo check --features python`. Next: Pass 2 (extension rebuild, python tests, fixture/digest refresh, verify_plan).
