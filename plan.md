@@ -8,6 +8,8 @@
 
 ## Review targets
 
+Review pass 3 (commits 53a2f40dfa and parent): item 1 and 2 done. `dft_third.rs` registered; `reaches_dft_third_decisions_at_each_size` passes at 4/8/16. `bench_states` release run (sequential, `CARGO_BUILD_JOBS=2`), worst layer ms at size 8 -> 16 (size-4 rows truncated by `tail -40`; no panics): molt-tender 13.75 -> 46.83 (3.4x for 2x size, widest growth; payment planner), winter-exile-x 5.05 -> 11.42, skyseer-tax-board 1.38 -> 3.38, coordinator-entries 0.38 -> 5.51, radiant-lotus 0.57 -> 1.36, pit-automaton 1.38 at 16. Fixed engine bug found by the cohort: `characteristics_many` skipped taxed mana-only sources (now `has_activations()`). CR 601.2f witness `dft::skyseers_chariot::increases_apply_before_reductions` passes. Left for card-perf: molt-tender and coordinator-entries growth.
+
 Review pass 2 (at `a7fdd4e37c`). Met with evidence: M1 Molt Tender (tests a-c + no-double-spend d; Delve+Tender completeness gap deferred), M2 Pit Automaton countered-original LKI (dft:: witness passes), Sabotage/Mindspring fixes, Jockey two-trigger (2-player engine, dropped on merit), Riverchurn witness, all 19 remaining cards, item-5 witnesses. Evidence: `cargo test --test d_g dft::` 250/250; `coverage.py report --set dft` 207/271 admitted=indexed=verified; `rulings_census.py --set dft` 0 missing/stale; `judge_qa_census.py check` clean; `public_api.py check` clean.
 
 Unmet (block `advance`):
