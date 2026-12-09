@@ -29,10 +29,10 @@ fn data_files_are_canonical() {
     let mut stale = Vec::new();
     for entry in fs::read_dir(data).unwrap() {
         let path = entry.unwrap().path();
-        if path.extension().is_none_or(|extension| extension != "json") {
+        let file = path.file_name().unwrap().to_str().unwrap();
+        if !file.ends_with(".json") || file.starts_with('.') {
             continue;
         }
-        let file = path.file_name().unwrap().to_str().unwrap();
         let text = fs::read_to_string(&path).unwrap();
         let formatted = match file {
             "tokens.json" => canonical::<TokenDefinition>(file, &text, Some(|token| token.key)),

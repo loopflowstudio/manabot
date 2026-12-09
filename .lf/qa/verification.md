@@ -16,6 +16,11 @@ Read when the change touches local verification or worktree build seeding (`scri
   `3`. The run exits 100 naming
   `aangs_journey_finds_a_basic_land_and_kicked_also_a_shrine` and
   `.cache/verify-plan.json` stays absent.
+- Card authoring mistakes: in a data file try a trailing comma, a `//` comment,
+  a misspelled `effect` and a duplicate `key`. `cargo build -p managym-cards`
+  (from `managym/`) must fail naming the file and the card or line. Append a
+  card at the end of the array, run the format command in
+  `managym/cards/AGENTS.md`, and check it moved to its sorted place.
 - Python route in a fresh checkout: prepare with `uv sync --locked --python
   3.13 --extra dev --extra artifacts --extra play --no-install-package managym`
   (a plain sync builds the engine in release, which the verifier then rebuilds

@@ -29,7 +29,8 @@ fn main() {
         .unwrap_or_else(|error| panic!("{}: {error}", data.display()))
         .map(|entry| entry.expect("data entry").file_name())
         .map(|name| name.into_string().expect("a UTF-8 file name"))
-        .filter(|name| name.ends_with(".json"))
+        // Editors leave hidden `.#lea.json` lock links beside open files.
+        .filter(|name| name.ends_with(".json") && !name.starts_with('.'))
         .collect();
     files.sort();
     let text = |file: &str| {
