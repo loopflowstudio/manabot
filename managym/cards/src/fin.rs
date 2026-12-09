@@ -1188,11 +1188,7 @@ fn vanille() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![
                 Ability::enters(vec![
-                    Effect::MillCards {
-                        player: None,
-                        count: 2.into(),
-                        target: None,
-                    },
+                    Effect::mill(2),
                     Effect::select_cards(
                         ObjectSelector::Zone(ZoneType::Graveyard),
                         CardPredicate::permanent(),
@@ -2541,14 +2537,7 @@ fn shinra_reinforcements() -> CardDefinition {
             subtypes: subtypes(&["Human", "Soldier"]),
             power: Some(2),
             toughness: Some(3),
-            abilities: vec![Ability::enters(vec![
-                Effect::MillCards {
-                    count: EffectValue::Fixed(3),
-                    target: None,
-                    player: None,
-                },
-                Effect::gain_life(3),
-            ])],
+            abilities: vec![Ability::enters(vec![Effect::mill(3), Effect::gain_life(3)])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -4204,11 +4193,7 @@ fn random_encounter() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{4}{R}{R}")),
             spell_effects: vec![
                 Effect::ShuffleLibrary,
-                Effect::MillCards {
-                    count: 4.into(),
-                    target: None,
-                    player: None,
-                },
+                Effect::mill(4),
                 Effect::put_onto_battlefield(
                     ObjectSelector::CardsThisWay.matching(CardPredicate::creature()),
                     false,
@@ -4550,11 +4535,7 @@ fn town_greeter() -> CardDefinition {
             power: Some(1),
             toughness: Some(1),
             abilities: vec![Ability::enters(vec![
-                Effect::MillCards {
-                    count: 4.into(),
-                    target: None,
-                    player: None,
-                },
+                Effect::mill(4),
                 Effect::select_cards(
                     ObjectSelector::CardsThisWay,
                     CardPredicate::card_type(CardType::Land),
@@ -4776,11 +4757,7 @@ fn eden_seat_of_the_sanctum() -> CardDefinition {
                 mana_cost: ManaCost::parse("{5}"),
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![
-                    Effect::MillCards {
-                        count: 2.into(),
-                        target: None,
-                        player: None,
-                    },
+                    Effect::mill(2),
                     Effect::choose_one(vec![
                         vec![
                             Effect::sacrifice_this(),
@@ -5853,14 +5830,7 @@ fn summon_titan() -> CardDefinition {
         (7, 7),
         &[Keyword::Reach, Keyword::Trample],
         [
-            (
-                &[1],
-                vec![Effect::MillCards {
-                    count: EffectValue::Fixed(5),
-                    target: None,
-                    player: None,
-                }],
-            ),
+            (&[1], vec![Effect::mill(5)]),
             (
                 &[2],
                 vec![Effect::put_onto_battlefield(
@@ -5954,11 +5924,7 @@ fn terra_magical_adept() -> CardDefinition {
             power: Some(4),
             toughness: Some(2),
             abilities: vec![Ability::enters(vec![
-                Effect::MillCards {
-                    count: EffectValue::Fixed(5),
-                    target: None,
-                    player: None,
-                },
+                Effect::mill(5),
                 Effect::select_cards(
                     ObjectSelector::CardsThisWay,
                     CardPredicate::card_type(CardType::Enchantment),
@@ -8105,14 +8071,13 @@ fn hope_estheim() -> CardDefinition {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
                 intervening_if: None,
                 program: vec![Effect::MillCards {
+                    player: PlayerSelector::EachOpponent,
                     count: EffectValue::TurnHistory {
                         who: PlayerSelector::You,
                         count: TurnCount::LifeGained,
                         turn: HistoryTurn::ThisTurn,
                         aggregate: Aggregate::Sum,
                     },
-                    target: None,
-                    player: Some(PlayerSelector::EachOpponent),
                 }]
                 .into(),
             }],
@@ -9592,7 +9557,7 @@ fn ishgard_the_holy_see() -> CardDefinition {
 }
 
 fn jidoor_aristocratic_capital() -> CardDefinition {
-    let opponent = TargetSpec::opponent();
+    let opponent = PlayerSelector::Target(Box::new(TargetSpec::opponent()));
     town_adventure(
         "fin.jidoor_aristocratic_capital",
         "98b2d5b5-f85b-4c42-a0f5-a76f6af304ba",
@@ -9604,13 +9569,12 @@ fn jidoor_aristocratic_capital() -> CardDefinition {
             CardType::Sorcery,
             "Target opponent mills half their library, rounded down. (Then exile this card. You may play the land later from exile.)",
             vec![Effect::MillCards {
+                player: opponent.clone(),
                 count: EffectValue::player(
-                    PlayerSelector::Target(Box::new(opponent.clone())),
+                    opponent,
                     PlayerQuantity::CardsInLibrary,
                 )
                 .div_down(2),
-                target: Some(opponent),
-                player: None,
             }],
         ),
     )
@@ -9801,9 +9765,8 @@ fn the_water_crystal() -> CardDefinition {
                 mana_cost: ManaCost::parse("{4}{U}{U}"),
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::MillCards {
+                    player: PlayerSelector::EachOpponent,
                     count: EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand),
-                    target: None,
-                    player: Some(PlayerSelector::EachOpponent),
                 }],
                 ..Default::default()
             }],

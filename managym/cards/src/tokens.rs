@@ -1977,15 +1977,7 @@ fn moloid() -> TokenDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
-                program: vec![Effect::choose_one(vec![
-                    vec![Effect::MillCards {
-                        count: 1.into(),
-                        target: None,
-                        player: None,
-                    }],
-                    vec![],
-                ])]
-                .into(),
+                program: vec![Effect::choose_one(vec![vec![Effect::mill(1)], vec![]])].into(),
             }],
             ..creature(base, 1, 1, [Color::Green])
         },

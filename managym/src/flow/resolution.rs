@@ -19,8 +19,8 @@ use crate::{
         game::Game,
         payment::{CostComponent, PaymentProgress},
         proposed_event::{
-            DiscardCause, EntryFace, EventBatch, EventBinding, ProposedDamageTarget, ProposedEvent,
-            TokenSource, ZoneEntry,
+            CounterProvenance, DiscardCause, EntryFace, EventBatch, EventBinding, EventCause,
+            ProposedDamageTarget, ProposedEvent, TokenSource, ZoneEntry,
         },
         statics::{Asker, Characteristics, LayerBoard},
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
@@ -2200,30 +2200,36 @@ impl Game {
             }
             _ => {}
         }
-        // "When you next cast a creature spell ... it gains haste": the
-        // triggering spell, while it is still on the stack.
-        if *what == ObjectSelector::Triggering {
-            if let Some(Target::StackSpell(spell)) = frame.context {
-                return self
-                    .spell_on_stack(spell)
-                    .map(|_| Affected::Object(spell))
-                    .into_iter()
-                    .collect();
-            }
-        }
         if let Some(slots) = frame.slots(what) {
             // Target slots name players as well as objects.
             return slots
                 .filter_map(|slot| self.affected_target(slot.target))
                 .collect();
         }
-        self.selected_permanents(what, frame)
+        self.select(what, frame)
             .into_iter()
-            .filter_map(|id| self.affected_permanent(id))
+            .filter(|&object| self.lookup_current_permanent(object).is_ok())
+            .map(Affected::Object)
             .collect()
     }
 
-    fn affected_target(&self, target: Target) -> Option<Affected> {
+    fn continuous_affected(&self, what: &ObjectSelector, frame: &EffectFrame) -> Vec<Affected> {
+        match (what, frame.context) {
+            (ObjectSelector::NextSpellYouCast, _) => vec![Affected::NextSpell(frame.controller)],
+            // "When you next cast a creature spell ... it gains haste."
+            (ObjectSelector::Triggering, Some(Target::StackSpell(spell))) => self
+                .spell_on_stack(spell)
+                .map(|_| Affected::Object(spell))
+                .into_iter()
+                .collect(),
+            (ObjectSelector::Union(members), _) => {
+                select_union(members, |member| self.continuous_affected(member, frame))
+            }
+            _ => self.resolve_affected(what, frame),
+        }
+    }
+
+    pub(super) fn affected_target(&self, target: Target) -> Option<Affected> {
         match target {
             Target::Player(player) if self.target_is_present(target) => {
                 Some(Affected::Player(player))
@@ -2274,11 +2280,7 @@ impl Game {
                 modification,
                 duration,
             } => {
-                let affected = if *affected == ObjectSelector::NextSpellYouCast {
-                    vec![Affected::NextSpell(frame.controller)]
-                } else {
-                    self.resolve_affected(affected, frame)
-                };
+                let affected = self.continuous_affected(affected, frame);
                 if affected.is_empty() {
                     return None;
                 }
@@ -2287,11 +2289,9 @@ impl Game {
                 None
             }
             Effect::Train => {
-                let provenance = crate::flow::proposed_event::CounterProvenance {
+                let provenance = CounterProvenance {
                     training: true,
-                    ..crate::flow::proposed_event::CounterProvenance::new(
-                        crate::flow::proposed_event::EventCause::Effect,
-                    )
+                    ..CounterProvenance::new(EventCause::Effect)
                 };
                 let batch = self.event_batch(
                     EventBinding::None,
@@ -2311,28 +2311,15 @@ impl Game {
                 None
             }
             Effect::PutCounters { on, kind, amount } => {
-                // CR 107.1b: a negative result is zero. Putting counters
-                // cannot become a removal through the signed event delta.
-                let put = |target, count| {
-                    (count > 0).then_some(ProposedEvent::CounterChange {
-                        provenance: crate::flow::proposed_event::CounterProvenance::new(
-                            crate::flow::proposed_event::EventCause::Effect,
-                        ),
-                        target,
-                        kind: *kind,
-                        delta: count,
-                        by: Some(frame.controller),
-                    })
+                let put = |recipient, count| {
+                    ProposedEvent::put_counters(recipient, *kind, count, frame.controller)
                 };
                 let batch = if let Some(slots) = frame.slots(on) {
                     self.event_batch(
                         EventBinding::CountersPut,
                         slots.filter_map(|slot| {
-                            let Target::Permanent(id) = slot.target else {
-                                return None;
-                            };
                             put(
-                                self.permanent_object(id)?,
+                                self.affected_target(slot.target)?,
                                 self.effect_value_in(
                                     amount,
                                     frame,
@@ -2346,9 +2333,9 @@ impl Game {
                     let count = self.effect_value(amount, frame);
                     self.event_batch(
                         EventBinding::CountersPut,
-                        self.selected_permanents(on, frame)
+                        self.resolve_affected(on, frame)
                             .into_iter()
-                            .filter_map(|id| put(self.permanent_object(id)?, count)),
+                            .filter_map(|recipient| put(recipient, count)),
                     )
                 };
                 frame.batch = Some(batch);
@@ -2798,23 +2785,6 @@ impl Game {
             Effect::DistributeCountersToTappedOpponentCreatures { kind, count } => {
                 self.distribute_counters(frame.controller, *kind, *count)
             }
-            Effect::GivePlayerCounters {
-                player,
-                kind,
-                count,
-            } => {
-                let by = frame.controller;
-                let events = self.selected_players(player, frame).map(|player| {
-                    ProposedEvent::PlayerCounterChange {
-                        player,
-                        kind: *kind,
-                        delta: *count,
-                        by: Some(by),
-                    }
-                });
-                frame.batch = Some(self.event_batch(EventBinding::None, events));
-                None
-            }
             Effect::ExchangeLifeTotals { with } => {
                 frame.life_lost = 0;
                 let other = self.selected_player(with, frame)?;
@@ -2906,22 +2876,10 @@ impl Game {
                 ));
                 None
             }
-            Effect::MillCards {
-                count,
-                target,
-                player,
-            } => {
-                let players = match (player, target) {
-                    (Some(player), _) => self.selected_players(player, frame).collect(),
-                    (None, Some(_)) => match self.present_primary_target(frame) {
-                        Some(Target::Player(player)) => vec![player],
-                        _ => Vec::new(),
-                    },
-                    (None, None) => vec![frame.controller],
-                };
+            Effect::MillCards { count, player } => {
                 let count = self.effect_value(count, frame).max(0) as usize;
-                let object_ids: Vec<_> = players
-                    .into_iter()
+                let object_ids = self
+                    .selected_players(player, frame)
                     .flat_map(|player| {
                         let count = if count == 0 {
                             0
@@ -4959,19 +4917,10 @@ impl Game {
                 })
             }
             Effect::AddCounterOfEachKind { what } => {
-                let batch = if let Some(slots) = frame.slots(what) {
-                    let targets = slots
-                        .map(|slot| slot.target)
-                        .filter(|target| self.target_is_present(*target));
-                    self.one_more_of_each_counter_kind(targets, frame.controller)
-                } else {
-                    let targets = self
-                        .selected_permanents(what, frame)
-                        .into_iter()
-                        .map(Target::Permanent);
-                    self.one_more_of_each_counter_kind(targets, frame.controller)
-                };
-                frame.batch = Some(batch);
+                frame.batch = Some(self.one_more_of_each_counter_kind(
+                    self.resolve_affected(what, frame),
+                    frame.controller,
+                ));
                 None
             }
             Effect::Surveil { count } => {

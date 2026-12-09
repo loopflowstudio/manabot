@@ -562,7 +562,7 @@
     },
     "holding_up/leave_two_for_food": {
       "band": "beyond_heuristic",
-      "digest": "7ff6d4e936cf8dc7574161b8a27d89f5fc93fb554b6cbf8686c1056dbce2f01f",
+      "digest": "6083fc982e6975875d7a55f644919ced3cf79d74813ccf08de582d64827735d3",
       "ladder": {
         "heuristic": {
           "solved": 0,

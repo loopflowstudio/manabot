@@ -6859,11 +6859,7 @@ fn hydra_troopers() -> CardDefinition {
                     tapped: true,
                     base_pt: None,
                 }],
-                otherwise: vec![Effect::MillCards {
-                    count: 2.into(),
-                    target: None,
-                    player: None,
-                }],
+                otherwise: vec![Effect::mill(2)],
             }])],
             text_box: "When this creature enters, create a tapped 2/1 black Villain creature token with menace if there are two or more creature cards in your graveyard. Otherwise, mill two cards. (Put the top two cards of your library into your graveyard.)".into(),
             ..Default::default()
@@ -6880,11 +6876,7 @@ fn rapid_rescue() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{G}")),
             types: instant(),
             spell_effects: vec![
-                Effect::MillCards {
-                    count: 2.into(),
-                    target: None,
-                    player: None,
-                },
+                Effect::mill(2),
                 Effect::select_cards(
                     ObjectSelector::CardsThisWay,
                     CardPredicate::permanent(),
@@ -7228,11 +7220,7 @@ fn rick_jones() -> CardDefinition {
                 mana_cost: ManaCost::parse("{3}"),
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![
-                    Effect::MillCards {
-                        count: 4.into(),
-                        target: None,
-                        player: None,
-                    },
+                    Effect::mill(4),
                     Effect::select_cards(
                         ObjectSelector::CardsThisWay,
                         CardPredicate {

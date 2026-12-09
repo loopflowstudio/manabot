@@ -22,9 +22,8 @@ fn dread_summons() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
                 Effect::MillCards {
+                    player: PlayerSelector::EachPlayer,
                     count: EffectValue::X,
-                    target: None,
-                    player: Some(PlayerSelector::EachPlayer),
                 },
                 // A milled card a replacement exiled was not put into a
                 // graveyard this way.

@@ -3060,13 +3060,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             let cost = payment_description(cost);
             format!("You may pay {cost}. If paid: {}. Otherwise: {}", effects_description_in(triggering, if_paid), effects_description_in(triggering, if_declined))
         },
-        GivePlayerCounters {player, kind, count} => format!("Give {} {count} {} counters", player_description(triggering, player), kind.name()),
         ExchangeLifeTotals { with } => format!("Exchange life totals with {}",player_description(triggering, with)),
         RevealTopCrossLoseLife { players } => format!("{} each reveal the top card of their library, then each loses life equal to the mana value of the card the other revealed", player_description(triggering, players)),
         DrainLife { amount } => format!("Each opponent loses {0} life and you gain {0} life",value_description(triggering, amount)),
-        MillCards { count, player: Some(player), .. } => format!("{} mills {} cards", player_description(triggering, player), describe_value(count)),
-        MillCards { count, target: None, .. } => format!("Mill {} cards", describe_value(count)),
-        MillCards { count, target: Some(target), .. } => format!("{} mills {} cards", target_description(target), describe_value(count)),
+        MillCards { count, player: PlayerSelector::You } => format!("Mill {} cards", value_description(triggering, count)),
+        MillCards { count, player } => format!("{} mills {} cards", player_description(triggering, player), value_description(triggering, count)),
         MillUntil { player, predicate } => format!("{} reveals cards from the top of their library until they reveal {}, then puts those cards into their graveyard", player_description(triggering, player), predicate_description(predicate, "card")),
         SelectCards { from: from @ (ObjectSelector::Zone(ZoneType::Hand) | ObjectSelector::TargetPlayersZone { zone: ZoneType::Hand, .. }), predicate, max, random: true, effects, .. } if effects == &[Effect::move_to(ObjectSelector::Selected, ZoneType::Graveyard)] && *predicate == CardPredicate::default() => {
             let cards = match max {
@@ -4514,6 +4512,28 @@ mod tests {
             }]),
             "It deals 2 damage to each opponent and each creature"
         );
+    }
+
+    #[test]
+    fn counter_and_mill_descriptions_name_the_bound_recipients() {
+        assert_eq!(
+            effects_description(&[Effect::put_counters(
+                ObjectSelector::Players(PlayerSelector::TriggeringPlayer),
+                CounterKind::Poison,
+                2,
+            )]),
+            "Put 2 poison counters on that player"
+        );
+        assert_eq!(effects_description(&[Effect::mill(2)]), "Mill 2 cards");
+        let text = effects_description_in(
+            TriggerText::symbolic("creature"),
+            &[Effect::MillCards {
+                player: PlayerSelector::EachOpponent,
+                count: ObjectSelector::Triggering.property(ObjectProperty::Power, Aggregate::Sum),
+            }],
+        );
+        assert!(text.contains("each opponent mills"), "{text}");
+        assert!(text.contains("that creature"), "{text}");
     }
 
     #[test]

@@ -3,8 +3,8 @@ use managym_state::ability::Modes;
 use managym_state::ability::PaymentCost;
 use managym_state::ability::TriggerProgram;
 use managym_state::ability::{
-    Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, Per, TargetSpec,
-    TriggerCondition, TriggerSubject, TurnStep,
+    Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, Per, PlayerSelector,
+    TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
@@ -47,9 +47,8 @@ fn sphinx_s_tutelage() -> CardDefinition {
                 intervening_if: None,
                 program: vec![Effect::RepeatWhile {
                     effects: vec![Effect::MillCards {
+                        player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                         count: EffectValue::Fixed(2),
-                        target: Some(TargetSpec::opponent()),
-                        player: None,
                     }],
                     condition: Condition::ObjectsShareColor {
                         of: Box::new(ObjectSelector::Matching {

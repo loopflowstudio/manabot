@@ -28,7 +28,7 @@ use crate::{
     flow::{event::GameEvent, game::Game},
     state::{
         card::{CardDefId, Keyword, ReplacementEffect, StaticAbility},
-        effect::{ContinuousEffect, Modification},
+        effect::{Affected, ContinuousEffect, Modification},
         game_object::{
             AbilitySource, CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId,
             PublicId, Target,
@@ -400,14 +400,18 @@ impl TokenSource {
                 .token_id(key)
                 .and_then(|id| pack.definition(id))
                 .is_some_and(|row| {
-                    predicate.matches_printed_spell(&row.printed, ObjectKind::Token, source)
+                    predicate.matches_printed_spell(
+                        &row.printed,
+                        ObjectKind::Token,
+                        source.as_ref(),
+                    )
                 }),
             Self::Copy { values, exceptions } => {
                 let mut face = std::borrow::Cow::Borrowed(&*values.definition.printed);
                 for exception in exceptions {
                     exception.apply(face.to_mut());
                 }
-                predicate.matches_printed_spell(&face, ObjectKind::Token, source)
+                predicate.matches_printed_spell(&face, ObjectKind::Token, source.as_ref())
             }
         }
     }
@@ -479,6 +483,37 @@ pub(crate) enum ProposedEvent {
         conniver: ObjectId,
         controller: PlayerId,
     },
+}
+
+impl ProposedEvent {
+    pub(super) fn put_counters(
+        recipient: Affected,
+        kind: CounterKind,
+        count: i32,
+        by: PlayerId,
+    ) -> Option<Self> {
+        // CR 107.1b: a negative placement cannot become a removal.
+        if count <= 0 {
+            return None;
+        }
+        let by = Some(by);
+        match recipient {
+            Affected::Player(player) => Some(Self::PlayerCounterChange {
+                player,
+                kind,
+                delta: count,
+                by,
+            }),
+            Affected::Object(target) => Some(Self::CounterChange {
+                target,
+                provenance: CounterProvenance::new(EventCause::Effect),
+                kind,
+                delta: count,
+                by,
+            }),
+            Affected::NextSpell(_) => None,
+        }
+    }
 }
 
 // V16 records the former bare row and optional exact identity. Project both

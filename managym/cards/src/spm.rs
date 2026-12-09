@@ -748,11 +748,7 @@ fn venomized_cat() -> CardDefinition {
             power: Some(2),
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Deathtouch]),
-            abilities: vec![Ability::enters(vec![Effect::MillCards {
-                count: 2.into(),
-                target: None,
-                player: None,
-            }])],
+            abilities: vec![Ability::enters(vec![Effect::mill(2)])],
             text_box: "Deathtouch\nWhen this creature enters, mill two cards. (Put the top two cards of your library into your graveyard.)".into(),
             ..Default::default()
         },
@@ -1120,7 +1116,7 @@ fn mysterio_s_phantasm() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
-                program: vec![Effect::MillCards { count: 1.into(), target: None, player: None }].into(),
+                program: vec![Effect::mill(1)].into(),
             }],
             text_box: "Flying, vigilance\nWhenever this creature attacks, mill a card. (Put the top card of your library into your graveyard.)".into(),
             ..Default::default()
@@ -3003,11 +2999,7 @@ fn madame_web_clairvoyant() -> CardDefinition {
                 ),
                 intervening_if: None,
                 program: vec![Effect::choose_one(vec![
-                    vec![Effect::MillCards {
-                        count: 1.into(),
-                        target: None,
-                        player: None,
-                    }],
+                    vec![Effect::mill(1)],
                     vec![],
                 ])]
                 .into(),
@@ -4458,11 +4450,7 @@ fn kravens_last_hunt() -> CardDefinition {
                 Ability::chapter(
                     1,
                     vec![
-                        Effect::MillCards {
-                            count: 5.into(),
-                            target: None,
-                            player: None,
-                        },
+                        Effect::mill(5),
                         // "When you do" needs at least one card actually milled.
                         Effect::If {
                             condition: Condition::CardsThisWayMatch(CardPredicate::default()),
@@ -4801,11 +4789,7 @@ fn scout_the_city() -> CardDefinition {
         PrintedCharacteristics {
             spell_effects: vec![Effect::choose_one(vec![
                 vec![
-                    Effect::MillCards {
-                        count: 3.into(),
-                        target: None,
-                        player: None,
-                    },
+                    Effect::mill(3),
                     Effect::select_cards(
                         ObjectSelector::CardsThisWay,
                         CardPredicate::permanent(),
@@ -6676,11 +6660,7 @@ fn eerie_gravestone() -> CardDefinition {
                 mana_cost: ManaCost::parse("{1}{B}"),
                 costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![
-                    Effect::MillCards {
-                        count: EffectValue::Fixed(4),
-                        target: None,
-                        player: None,
-                    },
+                    Effect::mill(4),
                     Effect::select_cards(
                         ObjectSelector::CardsThisWay,
                         CardPredicate::creature(),

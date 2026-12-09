@@ -70,9 +70,10 @@ pub struct PredicateSource<'a> {
 }
 
 impl SourceRelation {
+    #[inline(never)]
     fn matches(
         self,
-        source: PredicateSource<'_>,
+        source: &PredicateSource<'_>,
         name: &str,
         has_color: impl FnOnce(Color) -> bool,
         has_subtype: impl FnOnce(&str) -> bool,
@@ -309,13 +310,19 @@ impl CardPredicate {
     pub fn only_card_types(&self) -> bool {
         self.subtype.is_none()
             && self.subtypes_any.is_empty()
-            && self.children().next().is_none()
+            && self.any_of.is_empty()
+            && self.none_of.is_empty()
             && self.type_fields_only()
     }
 
     /// Whether card types and subtypes suffice, including all alternatives and exclusions.
     pub fn only_types_and_subtypes(&self) -> bool {
-        self.type_fields_only() && self.children().all(Self::only_types_and_subtypes)
+        self.type_fields_only()
+            && self
+                .any_of
+                .iter()
+                .chain(&self.none_of)
+                .all(Self::only_types_and_subtypes)
     }
 
     /// Return the subtype of the canonical subtype-only predicate.
@@ -324,7 +331,8 @@ impl CardPredicate {
             self.card_type.is_none()
                 && self.card_types_any.is_empty()
                 && self.subtypes_any.is_empty()
-                && self.children().next().is_none()
+                && self.any_of.is_empty()
+                && self.none_of.is_empty()
                 && self.type_fields_only()
         })
     }
@@ -377,12 +385,14 @@ impl CardPredicate {
         )
     }
 
+    #[inline]
     pub fn matches_card_types(&self, has_type: impl Fn(CardType) -> bool) -> bool {
         self.card_type.is_none_or(&has_type)
             && (self.card_types_any.is_empty() || self.card_types_any.iter().copied().any(has_type))
     }
 
     /// Read the mana cost only when this atom is present.
+    #[inline]
     pub fn matches_mana_symbols<'a>(
         &self,
         mana_cost: impl FnOnce() -> Option<&'a ManaCost>,
@@ -392,6 +402,7 @@ impl CardPredicate {
         })
     }
 
+    #[inline]
     pub(crate) fn matches_subtypes(&self, has_subtype: impl Fn(&str) -> bool) -> bool {
         self.subtype.as_deref().is_none_or(&has_subtype)
             && (self.subtypes_any.is_empty() || self.subtypes_any.iter().any(|s| has_subtype(s)))
@@ -543,49 +554,57 @@ impl CardPredicate {
         Self::default().with_source(SourceRelation::Namesake)
     }
 
-    fn children(&self) -> impl Iterator<Item = &Self> {
-        self.any_of.iter().chain(&self.none_of)
+    #[inline]
+    fn any_child(&self, test: impl Fn(&Self) -> bool) -> bool {
+        self.any_of.iter().any(&test) || self.none_of.iter().any(test)
     }
 
     /// Whether matching needs the asking ability's source object.
+    #[inline]
     pub fn reads_source(&self) -> bool {
         self.source_relation.is_some()
             || self.counter_put_by_you_this_turn.is_some()
             || self.crewed_source_this_turn
-            || self.children().any(Self::reads_source)
+            || self.any_child(Self::reads_source)
     }
 
     /// Whether matching compares power, here or in a nested predicate.
+    #[inline]
     pub fn reads_power(&self) -> bool {
         self.min_power.is_some()
             || self.max_power.is_some()
             || self.toughness_greater_than_power
             || self.source_relation == Some(SourceRelation::PowerGreaterThanSource)
-            || self.children().any(Self::reads_power)
+            || self.any_child(Self::reads_power)
     }
 
+    #[inline]
     pub fn reads_abilities(&self) -> bool {
-        self.no_abilities || self.children().any(Self::reads_abilities)
+        self.no_abilities || self.any_child(Self::reads_abilities)
     }
 
     /// Whether matching reads what is attached to the permanent.
+    #[inline]
     pub fn reads_equipped(&self) -> bool {
-        self.equipped || self.children().any(Self::reads_equipped)
+        self.equipped || self.any_child(Self::reads_equipped)
     }
 
     /// Whether matching reads counters and attachments (CR 700.9).
+    #[inline]
     pub fn reads_modified(&self) -> bool {
-        self.modified || self.children().any(Self::reads_modified)
+        self.modified || self.any_child(Self::reads_modified)
     }
 
+    #[inline]
     pub fn reads_graveyard_arrival(&self) -> bool {
         self.from_battlefield_this_turn
             || self.put_into_graveyard_this_turn
             || self.discarded_this_turn
-            || self.children().any(Self::reads_graveyard_arrival)
+            || self.any_child(Self::reads_graveyard_arrival)
     }
 
-    fn source_available(&self, source: Option<PredicateSource<'_>>) -> bool {
+    #[inline]
+    fn source_available(&self, source: Option<&PredicateSource<'_>>) -> bool {
         source.is_some() || !self.reads_source()
     }
 
@@ -593,7 +612,7 @@ impl CardPredicate {
     /// fail the whole expression, even when only an excluded child needs it.
     pub fn matches(
         &self,
-        source: Option<PredicateSource<'_>>,
+        source: Option<&PredicateSource<'_>>,
         matches_fields: impl Fn(&Self) -> bool,
     ) -> bool {
         let available = self.source_available(source);
@@ -611,9 +630,10 @@ impl CardPredicate {
             && !self.none_of.iter().any(matches)
     }
 
+    #[inline]
     pub fn matches_source_relation(
         &self,
-        source: Option<PredicateSource<'_>>,
+        source: Option<&PredicateSource<'_>>,
         name: &str,
         has_color: impl FnOnce(Color) -> bool,
         has_subtype: impl FnOnce(&str) -> bool,
@@ -637,6 +657,7 @@ impl CardPredicate {
     }
 
     /// Whether matching compares mana value, here or in an alternative.
+    #[inline]
     pub fn reads_mana_value(&self) -> bool {
         self.even_mana_value
             || matches!(
@@ -649,10 +670,11 @@ impl CardPredicate {
             )
             || self.min_mana_value.is_some()
             || self.max_mana_value.is_some()
-            || self.children().any(Self::reads_mana_value)
+            || self.any_child(Self::reads_mana_value)
     }
 
     /// Whether an object named `name` satisfies `named` (CR 201.2).
+    #[inline]
     pub fn accepts_name(&self, name: &str) -> bool {
         self.named
             .as_deref()
@@ -664,7 +686,7 @@ impl CardPredicate {
         &self,
         spell: &PrintedCharacteristics,
         kind: ObjectKind,
-        source: Option<PredicateSource<'_>>,
+        source: Option<&PredicateSource<'_>>,
     ) -> bool {
         self.matches_printing_with_source(
             spell,
@@ -685,7 +707,7 @@ impl CardPredicate {
         mana_value: u8,
         power: i32,
         arrival: Option<GraveyardArrival>,
-        source: Option<PredicateSource<'_>>,
+        source: Option<&PredicateSource<'_>>,
     ) -> bool {
         let has_type = |ty| object.types.types.contains(&ty);
         let has_color = |color: Color| object.color_bits() & color.bit() != 0;
@@ -828,8 +850,9 @@ mod tests {
             object: None,
         });
         let printing = PrintedCharacteristics::default();
-        let matches =
-            |p: CardPredicate| p.matches_printed_spell(&printing, ObjectKind::Card, source);
+        let matches = |p: CardPredicate| {
+            p.matches_printed_spell(&printing, ObjectKind::Card, source.as_ref())
+        };
         assert!(!matches(CardPredicate::namesake()));
         let chosen = CardPredicate::default().with_source(SourceRelation::ChosenSubtype);
         assert!(!matches(chosen.clone()));
@@ -922,7 +945,7 @@ mod tests {
         };
         CardPredicate::default()
             .with_source(SourceRelation::SharesNoLandTypeWithYourLands)
-            .matches_printed_spell(&land, ObjectKind::Card, Some(source));
+            .matches_printed_spell(&land, ObjectKind::Card, Some(&source));
     }
 
     #[test]
@@ -930,7 +953,7 @@ mod tests {
         let excluded = CardPredicate::default().with_source(SourceRelation::ChosenSubtype);
         let predicate = CardPredicate::excluding(excluded);
         assert!(!predicate.source_available(None));
-        assert!(predicate.source_available(Some(PredicateSource {
+        assert!(predicate.source_available(Some(&PredicateSource {
             name: "",
             chosen: None,
             exiled_name: None,
