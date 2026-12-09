@@ -142,12 +142,62 @@ pub(crate) struct ZoneEntry {
         serialize_with = "crate::state::game_object::exact"
     )]
     pub attached_to: Option<crate::state::game_object::AttachmentTarget>,
-    /// The instruction removes the publicly identified top position.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub library_top_departure: bool,
-    /// The owner selected this departure from a privately inspected prefix.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub inspected_library_departure: bool,
+    /// How a card leaving a library relates to remembered library order.
+    #[serde(flatten)]
+    pub library_departure: LibraryDeparture,
+}
+
+/// Which remembered library positions a departure from a library consumes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum LibraryDeparture {
+    /// Unknown provenance: remembered order is forgotten.
+    #[default]
+    Unspecified,
+    /// Sequential removal from the top prefix (draw, mill, top exile, top
+    /// cast or play).
+    Top,
+    /// A private choice from a looked-at prefix (surveil, pile split,
+    /// selected move, state edit).
+    Inspected,
+}
+
+impl LibraryDeparture {
+    /// The departure of the top card when `is_top`, else unspecified.
+    pub(crate) fn top_if(is_top: bool) -> Self {
+        if is_top {
+            Self::Top
+        } else {
+            Self::Unspecified
+        }
+    }
+}
+
+/// Recorded bytes keep the historical optional boolean keys.
+impl serde::Serialize for LibraryDeparture {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(serde::Serialize)]
+        struct Keys {
+            #[serde(skip_serializing_if = "std::ops::Not::not")]
+            library_top_departure: bool,
+            #[serde(skip_serializing_if = "std::ops::Not::not")]
+            inspected_library_departure: bool,
+        }
+        Keys {
+            library_top_departure: *self == Self::Top,
+            inspected_library_departure: *self == Self::Inspected,
+        }
+        .serialize(serializer)
+    }
+}
+
+impl ZoneEntry {
+    /// An entry for a sequential departure from the top of a library.
+    pub(crate) fn library_top() -> Self {
+        Self {
+            library_departure: LibraryDeparture::Top,
+            ..Self::default()
+        }
+    }
 }
 
 /// Continuous effects already applying when an object enters (CR 611.2e),
@@ -329,8 +379,7 @@ impl ZoneEntry {
             entry.library_end = self.library_end;
         }
         entry.discard = self.discard;
-        entry.inspected_library_departure = self.inspected_library_departure;
-        entry.library_top_departure = self.library_top_departure;
+        entry.library_departure = self.library_departure;
         entry
     }
 }
@@ -1849,7 +1898,7 @@ impl Game {
             };
             for object in self.library_top_objects(player, count) {
                 let event =
-                    self.zone_move_proposal(object, ZoneType::Graveyard, ZoneEntry::default());
+                    self.zone_move_proposal(object, ZoneType::Graveyard, ZoneEntry::library_top());
                 batch
                     .events
                     .extend(self.pending_event(pending.ordinal, event));

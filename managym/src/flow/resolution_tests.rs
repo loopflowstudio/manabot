@@ -4143,6 +4143,30 @@ fn mill_uses_one_player_selector_and_skips_illegal_clause_slots() {
 }
 
 #[test]
+fn mill_preserves_known_library() {
+    use super::EffectFrame;
+    let you = PlayerId(0);
+    let (mut game, _, _) = fixture(you);
+    let objects = game.library_top_objects(you, 6);
+    let definition = |position: usize| game.state[objects[position]].definition_id;
+    let (public, own) = (definition(3), definition(4));
+    game.state.players[0].known_library.public.insert(3, public);
+    game.state.players[0].known_library.own.insert(4, own);
+    game.run_frame(EffectFrame::new(you, vec![Effect::mill(2)]));
+    let known = &game.state.players[0].known_library;
+    assert_eq!(known.public.get(&1), Some(&public));
+    assert_eq!(known.own.get(&2), Some(&own));
+    assert_eq!(known.public.len() + known.own.len(), 2);
+    // Milling past a known card forgets only that card.
+    game.run_frame(EffectFrame::new(you, vec![Effect::mill(2)]));
+    let known = &game.state.players[0].known_library;
+    assert!(known.public.is_empty());
+    assert_eq!(known.own.get(&0), Some(&own));
+    // The opponent's own memory is untouched.
+    assert!(game.state.players[1].known_library.is_empty());
+}
+
+#[test]
 fn selected_cards_bind_exact_objects_and_keep_the_callers_mill_result() {
     for player in [PlayerId(0), PlayerId(1)] {
         let (mut game, _, _) = fixture(player);
@@ -8191,7 +8215,7 @@ fn hypothesize_decklist_keeps_top_departures_at_their_library_ranks() {
             ZoneType::Battlefield,
             ZoneEntry {
                 face: EntryFace::Manifested,
-                library_top_departure: true,
+                library_departure: crate::flow::proposed_event::LibraryDeparture::Top,
                 counters,
                 ..Default::default()
             },

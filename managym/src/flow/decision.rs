@@ -30,7 +30,7 @@ use crate::{
         payment::{CostComponent, LifeCost, LifePayment, Payment, PaymentProgress},
         proposed_event::{
             BatchProgress, DiscardCause, EntryFace, EventBatch, EventBinding, EventResult,
-            ProposedEvent, ReplacementCandidate, ZoneEntry,
+            LibraryDeparture, ProposedEvent, ReplacementCandidate, ZoneEntry,
         },
         retarget::Retargeted,
         sba::SbaProgress,
@@ -4728,7 +4728,7 @@ impl Game {
                         *object,
                         to,
                         ZoneEntry {
-                            inspected_library_departure: true,
+                            library_departure: LibraryDeparture::Inspected,
                             ..Default::default()
                         },
                     )
@@ -5568,7 +5568,7 @@ impl Game {
                 *object,
                 ZoneType::Graveyard,
                 ZoneEntry {
-                    inspected_library_departure: true,
+                    library_departure: LibraryDeparture::Inspected,
                     ..Default::default()
                 },
             )
