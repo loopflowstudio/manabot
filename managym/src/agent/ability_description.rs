@@ -4170,8 +4170,14 @@ mod tests {
             count: Box::new(EffectValue::Fixed(2)),
         };
         let text = |what| effects_description(&[Effect::exile(what)]);
-        assert_eq!(text(zone(PlayerSelector::TargetClause(0))), "Exile target player's graveyard");
-        assert_eq!(text(zone(PlayerSelector::EachOpponent)), "Exile each opponent's graveyard");
+        assert_eq!(
+            text(zone(PlayerSelector::TargetClause(0))),
+            "Exile target player's graveyard"
+        );
+        assert_eq!(
+            text(zone(PlayerSelector::EachOpponent)),
+            "Exile each opponent's graveyard"
+        );
         assert!(text(top).contains("cards of your library"));
     }
 

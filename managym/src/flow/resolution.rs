@@ -3093,8 +3093,7 @@ impl Game {
                 let min = (*min).min(max);
                 let can_select = max > 0 && available > 0 && (!*may || available >= min);
                 let min = min.min(available);
-                if self.selection_zone(from, frame)
-                    == Some((frame.controller, ZoneType::Library))
+                if self.selection_zone(from, frame) == Some((frame.controller, ZoneType::Library))
                     || searches_both
                 {
                     frame.complete_with_event(GameEvent::LibrarySearched {

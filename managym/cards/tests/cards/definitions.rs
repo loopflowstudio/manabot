@@ -858,8 +858,20 @@ impl TargetAudit {
                 | Effect::EachPlayerChooses { effects, .. }
                 | Effect::EachPlayerMay { effects }
                 | Effect::RevealUntil { effects, .. }
+                | Effect::ExileUntil { effects, .. }
                 | Effect::MayOnceEachTurn { effects } => children("effects", effects),
-                Effect::TakeExtraTurn { during, .. } => children("during", during),
+                // The extra turn's program runs from a fresh, targetless frame.
+                Effect::TakeExtraTurn { during, .. } => {
+                    body.as_object_mut().unwrap().remove("during");
+                    let targetless = TargetScope {
+                        clauses: &[],
+                        per_target: false,
+                        ..scope
+                    };
+                    for (i, child) in during.iter().enumerate() {
+                        self.effect(child, targetless, false, &format!("{path}/during/{i}"));
+                    }
+                }
                 Effect::OwnerPutsIntoLibrary { if_top, .. } => children("if_top", if_top),
                 Effect::MayCast(CastWindow { if_none_cast, .. }) => {
                     children("if_none_cast", if_none_cast)
@@ -910,7 +922,95 @@ impl TargetAudit {
                         "a non-triggered counter tax needs one mandatory stack target",
                     )
                 }
-                _ => {}
+                Effect::PutCounters { .. }
+                | Effect::Train
+                | Effect::PutCountersFrom { .. }
+                | Effect::Sacrifice { .. }
+                | Effect::Tap { .. }
+                | Effect::Prepare { .. }
+                | Effect::Unprepare { .. }
+                | Effect::Unattach { .. }
+                | Effect::SetClassLevel(_)
+                | Effect::Harness { .. }
+                | Effect::Suspect { .. }
+                | Effect::Untap { .. }
+                | Effect::RemoveAllCounters { .. }
+                | Effect::CumulativeUpkeep { .. }
+                | Effect::ExchangeLifeTotals { .. }
+                | Effect::RevealTopCrossLoseLife { .. }
+                | Effect::DrainLife { .. }
+                | Effect::MillCards { .. }
+                | Effect::MillUntil { .. }
+                | Effect::SelectTargetRequirement { .. }
+                | Effect::Discard { .. }
+                | Effect::DiscardHand { .. }
+                | Effect::Destroy { .. }
+                | Effect::Airbend { .. }
+                | Effect::AdditionalCombatPhase { .. }
+                | Effect::AdditionalEndStep
+                | Effect::PayLifeBid { .. }
+                | Effect::NameAndExileFromTargetPlayer { .. }
+                | Effect::ExileNamed { .. }
+                | Effect::SearchAndExileNamed { .. }
+                | Effect::MayExileTriggeringWithSource
+                | Effect::ChooseExiledWithSource { .. }
+                | Effect::HaveAbilitiesOf { .. }
+                | Effect::EndTheTurn
+                | Effect::LoseGame
+                | Effect::WinGame
+                | Effect::ControlPlayer { .. }
+                | Effect::Transform { .. }
+                | Effect::SetDayNight(_)
+                | Effect::ExileMeldPair { .. }
+                | Effect::MeldExiled { .. }
+                | Effect::GainControl { .. }
+                | Effect::ExchangeControl { .. }
+                | Effect::GrantPlay { .. }
+                | Effect::MayLookAtWhileExiled { .. }
+                | Effect::Remember { .. }
+                | Effect::RecordSourceChoice { .. }
+                | Effect::ExileLinked { .. }
+                | Effect::ShuffleGraveyardIntoLibrary
+                | Effect::Reveal { .. }
+                | Effect::RevealHandDiscardChosen { .. }
+                | Effect::Counter { .. }
+                | Effect::DrawCards { .. }
+                | Effect::Connive { .. }
+                | Effect::LoseLife { .. }
+                | Effect::CreateEmblem { .. }
+                | Effect::CreateToken { .. }
+                | Effect::Amass { .. }
+                | Effect::Attach { .. }
+                | Effect::DistributeCountersToTappedOpponentCreatures { .. }
+                | Effect::RestoreController(_)
+                | Effect::GainLife { .. }
+                | Effect::ChangeSpeed { .. }
+                | Effect::Scry { .. }
+                | Effect::ManifestDread
+                | Effect::SeparatePiles { .. }
+                | Effect::Surveil { .. }
+                | Effect::Proliferate
+                | Effect::AddCounterOfEachKind { .. }
+                | Effect::FlipCoin
+                | Effect::RevealLibraryTop
+                | Effect::PutTopCardsInHand { .. }
+                | Effect::CopyTriggeringObject
+                | Effect::ChangeTarget { .. }
+                | Effect::Learn
+                | Effect::CounterUnlessPays { .. }
+                | Effect::Earthbend { .. }
+                | Effect::AddMana { .. }
+                | Effect::AddOneColorManaValue { .. }
+                | Effect::AddManaCombination { .. }
+                | Effect::Fight { .. }
+                | Effect::ShuffleLibrary
+                | Effect::ShuffleAndPlace { .. }
+                | Effect::ShuffleIntoLibrary { .. }
+                | Effect::RemoveCounters { .. }
+                | Effect::AddManaPerColor { .. }
+                | Effect::AddSpellEntryCounters { .. }
+                | Effect::MoveCounters { .. }
+                | Effect::DealDamage { .. } => {}
             }
             self.reads(body, scope, &path);
         }
@@ -1022,6 +1122,49 @@ fn damage_from_the_resolving_source_omits_the_source_selector() {
     assert_eq!(
         audit.0,
         ["/damage/effects/0: damage from the resolving source must omit by"]
+    );
+}
+
+#[test]
+fn exile_until_and_extra_turn_programs_get_the_effect_audit() {
+    use managym::state::ability::PlayerSelector;
+
+    let bad = || Effect::DealDamage {
+        amount: 1.into(),
+        what: ObjectSelector::you(),
+        by: Some(ObjectSelector::This),
+    };
+    let reads_target = || Effect::destroy(ObjectSelector::ClauseTarget(0));
+    let clause = TargetRequirement::one(managym::state::ability::TargetSpec::creature());
+    let exile_until = |effects| Effect::ExileUntil {
+        player: PlayerSelector::You,
+        predicate: CardPredicate::default(),
+        effects,
+        linked: false,
+    };
+    let mut audit = TargetAudit::default();
+    audit.program(&[exile_until(vec![bad()])], &[], Placement::Spell, "/x");
+    assert_eq!(
+        audit.0,
+        ["/x/effects/0/ExileUntil/effects/0: damage from the resolving source must omit by"]
+    );
+    // The extra turn's program has a fresh frame: the spell's targets are gone.
+    let mut audit = TargetAudit::default();
+    audit.program(
+        &[Effect::TakeExtraTurn {
+            during: vec![reads_target()],
+        }],
+        &[clause],
+        Placement::Spell,
+        "/x",
+    );
+    assert!(
+        audit
+            .0
+            .iter()
+            .any(|f| f.ends_with("target clause index is out of bounds")),
+        "{:?}",
+        audit.0
     );
 }
 
