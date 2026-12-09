@@ -1625,7 +1625,11 @@ fn coupled_waterbend_offers_fixed_taps_before_helper_taps() {
 
     assert!(offer(&game, &tap(forest)) || offer(&game, &tap(other)));
     for _ in 0..2 {
-        let next = if offer(&game, &tap(forest)) { forest } else { other };
+        let next = if offer(&game, &tap(forest)) {
+            forest
+        } else {
+            other
+        };
         assert!(offer(&game, &tap(next)));
         step_action(&mut game, tap(next)).unwrap();
     }
@@ -2505,7 +2509,11 @@ fn coupled_resolution_waterbend_offers_fixed_taps_in_both_modes() {
             let next = actions
                 .iter()
                 .find(|a| matches!(a, Action::TapForMana { .. }))
-                .or_else(|| actions.iter().find(|a| matches!(a, Action::WaterbendTap { .. })))
+                .or_else(|| {
+                    actions
+                        .iter()
+                        .find(|a| matches!(a, Action::WaterbendTap { .. }))
+                })
                 .or_else(|| actions.iter().find(|a| matches!(a, Action::PayCost { .. })))
                 .unwrap()
                 .clone();

@@ -884,7 +884,11 @@ impl CoupledSearch<'_, '_> {
         {
             return false;
         }
-        let eligible = model.sources.iter().filter(|source| source.waterbend).count();
+        let eligible = model
+            .sources
+            .iter()
+            .filter(|source| source.waterbend)
+            .count();
         let taps = eligible
             .min(usize::from(helped.permissions.waterbend))
             .min(usize::from(cost.generic())) as u8;
