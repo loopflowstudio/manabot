@@ -3171,6 +3171,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         EffectDuration::UntilSourceCastFromExile,
         EffectDuration::ControllersNextUntapStep,
         EffectDuration::WhileSourceOnBattlefield,
+        EffectDuration::EndOfCombat,
     ] {
         let effect = Effect::ApplyContinuous {
             affected: ObjectSelector::This,

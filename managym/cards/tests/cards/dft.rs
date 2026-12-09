@@ -2443,3 +2443,131 @@ fn outpace_oblivion_damages_only_players_without_max_speed() {
         assert_eq!(s.life(1), 20 - 2 * i32::from(theirs < 4), "theirs={theirs}");
     }
 }
+
+/// Drive the stack to rest, taking (or declining) the optional `{1}` payment.
+fn settle_paying(s: &mut crate::support::game::Scenario, pay: bool) {
+    use crate::support::play::choose;
+    use managym::agent::action::Action;
+    for _ in 0..40 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            // A copy's "may choose new targets": keep the original target.
+            choose(s, |a| matches!(a, Action::Decline { .. }));
+            continue;
+        }
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            // The {1} payment asks which floating mana to spend.
+            choose(s, |a| matches!(a, Action::ChooseMode { .. }));
+            continue;
+        }
+        if crate::support::inspect::has_action(s, |a| matches!(a, Action::PayCost { .. })) {
+            if pay {
+                choose(s, |a| matches!(a, Action::PayCost { .. }));
+            } else {
+                choose(s, |a| matches!(a, Action::Decline { .. }));
+            }
+            continue;
+        }
+        if s.game().state.stack_objects.is_empty()
+            && s.action_space().kind == ActionSpaceKind::Priority
+        {
+            return;
+        }
+        s.pass_priority();
+    }
+    panic!("stack never settled");
+}
+
+/// Mendicant Core at max speed copies an artifact spell only when {1} is paid.
+#[test]
+fn mendicant_core_copies_an_artifact_spell_only_when_paid() {
+    use crate::support::game::set_speed;
+    use crate::support::play::cast;
+    for pay in [false, true] {
+        let mut s = five_color_setup(&["Mendicant Core, Guidelight", "Nesting Bot"]);
+        put_onto_battlefield(&mut s, 0, "Mendicant Core, Guidelight");
+        set_speed(&mut s, 0, 4);
+        cast(&mut s, "Nesting Bot");
+        settle_paying(&mut s, pay);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Nesting Bot").len(),
+            1 + usize::from(pay),
+            "pay={pay}"
+        );
+    }
+    let mut s = five_color_setup(&["Mendicant Core, Guidelight", "Nesting Bot"]);
+    put_onto_battlefield(&mut s, 0, "Mendicant Core, Guidelight");
+    set_speed(&mut s, 0, 3);
+    cast(&mut s, "Nesting Bot");
+    settle_paying(&mut s, true);
+    assert_eq!(s.battlefield_permanents_named(0, "Nesting Bot").len(), 1, "below max speed");
+}
+
+/// Samut reduces only noncreature spells, by the controller's speed.
+#[test]
+fn samut_reduces_noncreature_spells_by_speed() {
+    use crate::support::game::{five_color_unfunded_setup, set_speed};
+    use crate::support::play::cast;
+    // (speed, spell, pool, mana left after casting)
+    for (speed, spell, pool, left) in [
+        (3u8, "Divination", "UUU", 2usize),
+        (1, "Divination", "UUU", 1),
+        (3, "Gray Ogre", "RRR", 0),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Samut, the Driving Force", spell]);
+        put_onto_battlefield(&mut s, 0, "Samut, the Driving Force");
+        set_speed(&mut s, 0, speed);
+        s.set_player_mana_pool(0, pool);
+        cast(&mut s, spell);
+        assert_eq!(
+            s.game().state.players[0].mana_pool.total() as usize,
+            left,
+            "{spell} at speed {speed}"
+        );
+    }
+}
+
+/// Slick Imitator at max speed sacrifices itself to copy a spell you control:
+/// a permanent spell becomes a token, and a targeted spell may be retargeted.
+#[test]
+fn slick_imitator_copies_a_permanent_spell_and_a_targeted_spell() {
+    use crate::support::{
+        game::set_speed,
+        inspect::stack_spell_card,
+        play::{activate, cast, target_opponent},
+    };
+    use managym::state::game_object::Target;
+    // Permanent spell: the sacrifice pays, then the copy resolves as a token.
+    let mut s = five_color_setup(&["Slick Imitator", "Nesting Bot"]);
+    let slick = put_onto_battlefield(&mut s, 0, "Slick Imitator");
+    set_speed(&mut s, 0, 4);
+    cast(&mut s, "Nesting Bot");
+    let bot = stack_spell_card(&s, "Nesting Bot");
+    activate(&mut s, slick, 0);
+    assert!(s.choose_target(Target::StackSpell(bot)));
+    settle_paying(&mut s, true);
+    assert!(s.battlefield_permanents_named(0, "Slick Imitator").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Nesting Bot").len(), 2);
+
+    // Below max speed the ability is not offered.
+    let mut s = five_color_setup(&["Slick Imitator", "Nesting Bot"]);
+    put_onto_battlefield(&mut s, 0, "Slick Imitator");
+    set_speed(&mut s, 0, 3);
+    cast(&mut s, "Nesting Bot");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!crate::support::inspect::has_action(&s, |a| matches!(
+        a,
+        managym::agent::action::Action::ActivateAbility { .. }
+    )));
+
+    // Targeted spell: the copy may choose a new target and deals its damage.
+    let mut s = five_color_setup(&["Slick Imitator", "Lightning Bolt"]);
+    let slick = put_onto_battlefield(&mut s, 0, "Slick Imitator");
+    set_speed(&mut s, 0, 4);
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    let bolt = stack_spell_card(&s, "Lightning Bolt");
+    activate(&mut s, slick, 0);
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    settle_paying(&mut s, true);
+    assert_eq!(s.life(1), 20 - 6, "the original and the copy each deal 3");
+}
