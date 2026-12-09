@@ -6080,11 +6080,11 @@ mod tests {
                 2,
                 &[6, 7, 8],
             ),
-            // The effects-only doubler wakes once the first copy has applied.
+            // One copy applies unprompted, then the effects-only doubler joins the offer.
             (
                 EventCause::Cost,
                 &[(false, 1, 1), (false, 1, 1), (true, 2, 0)],
-                0,
+                2,
                 &[7, 8],
             ),
         ] {
