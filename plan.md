@@ -435,3 +435,6 @@ For `card-perf` (`managym/examples/bench_states/dft_third.rs`, measuring `action
 ## Pass 28
 - Item 5 done: sabotage_strategist_ignores_attackers_aimed_at_a_planeswalker; dft:: 221/221.
 - Next: item 6 Forge/XMage witnesses, 7 slices 2/3/4/6a, 8 handoff.
+
+## Pass 29
+- Item 6 started: gastal_blockbuster_declining_the_sacrifice_destroys_nothing committed. Still owed from review item 5: Sita Varma edge cases, Agonasaur/Howler cycling counter independence, batch discard 2+ (Cryptcaller/Skyray), Roadside cleanup, Broodheart upkeep surveil. Then slices 2,3,4,6a (19 cards), slice 7 handoff.
