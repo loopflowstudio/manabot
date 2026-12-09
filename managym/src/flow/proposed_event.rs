@@ -6196,8 +6196,11 @@ mod tests {
         // CR 614.7: a mill replaced down to nothing cannot be revived by +4.
         let (game, batch) = mill_fixture(&[(0, 0), (1, 4)], &[PlayerId(0)], 2);
         let (found, _) = explored_outcomes(&game, &batch, &read);
-        assert!(found.iter().all(|&count| count <= 4));
-        assert!(found.contains(&0), "{found:?}");
+        assert_eq!(found, BTreeSet::from([0]));
+        // A negative adjustment clamps to zero, which then ends the mill.
+        let (game, batch) = mill_fixture(&[(1, -2), (1, 4)], &[PlayerId(0)], 2);
+        let (found, _) = explored_outcomes(&game, &batch, &read);
+        assert_eq!(found, BTreeSet::from([0, 4]));
         let (game, batch) = mill_fixture(&[(1, -5)], &[PlayerId(0)], 2);
         let (found, _) = explored_outcomes(&game, &batch, &read);
         assert_eq!(found, BTreeSet::from([0]));

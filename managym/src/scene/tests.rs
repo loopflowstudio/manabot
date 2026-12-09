@@ -2015,8 +2015,22 @@ fn mill_replacement_order_projects_in_scene() {
     let scene = project(&game).unwrap().admit().unwrap();
     assert!(ask_text(&scene).contains(&EventWord::Mill.word()));
     assert_eq!(offers(&scene).count(), 2);
-    let execution = crate::agent::effect_execution::EXECUTION_TEXT;
-    assert!(execution.contains(&"mill"));
+    let viewer = opponent;
+    let mut frames = game.continuation_frames(viewer);
+    game.project_effect_execution(viewer, &mut frames, true)
+        .unwrap();
+    let mill = (
+        crate::scene::TokenKind::Text as u16,
+        crate::cards::tokens::name_value("mill"),
+    );
+    let frame = frames
+        .iter()
+        .find(|frame| frame.effect_execution.contains(&mill))
+        .expect("a frame projects the pending mill");
+    assert!(frame
+        .effect_execution_summary
+        .iter()
+        .any(|line| line == "Pending: player 1 mills 3 cards."));
 }
 
 pub(crate) fn check_resolving_ability(game: &Game, stack_slot: usize, definition: CardDefId) {
