@@ -365,3 +365,7 @@ For `card-perf` (`managym/examples/bench_states/dft_third.rs`, measuring `action
 ## Pass 13 log
 - Added witnesses: Burner Rocket pumps another creature (uncrewed Rocket not targetable), Roadside Assistance on an uncrewed Vehicle (lifelink + Pilot token). Both pass.
 - Next: Thopter Fabricator opp-turn draw, Spotcycle scry, Apocalypse Runner unblockable; Pass 7 witnesses (Boostbuggy Treasure, Earthrumbler expiry, Broadside Barrage, Wretched Doll, Aetherjacket); Molt Tender; Slice 7 (refresh_card_fixture.py, refresh_printings.py, rulings ledger, handoff checks).
+
+## Pass 14 log
+- Added Thopter Fabricator witness (second draw on the opponent's turn makes a Thopter; first draw does not). Needed `pass_priority()` first since p1 is the active player. Passes.
+- Next: Spotcycle scry, Apocalypse Runner unblockable/already-blocked; Pass 7 witnesses (Boostbuggy Treasure, Earthrumbler expiry, Broadside Barrage, Wretched Doll, Aetherjacket); Molt Tender; Slice 7 (refresh_card_fixture.py, refresh_printings.py, rulings ledger, handoff checks).
