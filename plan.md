@@ -147,13 +147,7 @@ Built: AST field, `select_stack_target` (CounterUnlessPays only; Counter/CopySpe
 
 ## Review targets
 
-(Pass 1 targets 1–2 met in `fc7aa6f089`: `select_stack_targets` / `select_stack_target` split, off-stack filtering fixed, and `Counter` / `CounterUnlessPays` / `CopySpell` / `ChangeTarget` unified. Remaining items from Pass 1 targets 3–5:)
-
-1. **Add the two remaining resolution tests in `managym/src/flow/resolution_tests.rs`:**
-   - A triggered ability with an optional spell target (`TargetRequirement::up_to(1, TargetSpec::spell())`), a live spell in `trigger.context`, and `Effect::CounterUnlessPays { what: ObjectSelector::Target(TargetSpec::spell()), .. }` does nothing (no suspended payment decision, triggering spell remains on the stack) when the target is declined instead of falling back to `frame.context`.
-   - `Effect::ChangeTarget { what: ObjectSelector::ClauseTarget(1), .. }` with distinct single targets in clause 0 and clause 1 opens retargeting for clause 1's stack object (not clause 0's).
-2. **Cover `BecomesTargeted { spell: Some(_) }` and `Ability::ward` in `managym/src/agent/ability_description.rs`:** Extend `ward_text_names_the_triggering_spell_or_ability` to also assert `BecomesTargeted { spell: Some(CardPredicate::default()), abilities_only: false, .. }` renders `"Counter that spell unless..."` (exercising `triggering_noun` line 242) and assert through `Ability::ward(PaymentCost::Mana(ManaCost::parse("{2}")))` directly.
-3. **Rebuild the extension and verify on HEAD:** Run the targeted `cargo nextest` suite, `uv run --no-sync python scripts/build_managym_extension.py` (current `_managym*.so` predates `fc7aa6f089`), and `uv run --no-sync python scripts/verify_plan.py run`.
+All review targets met on `245c3928b7` (Pass 1 targets 1–2 met in `fc7aa6f089`; Pass 2 targets 1–3 met in `245c3928b7` — declined optional spell target and `ClauseTarget(1)` retargeting tests added in `managym/src/flow/resolution_tests.rs`, `BecomesTargeted { spell: Some(_) }` and `Ability::ward` wording checks added in `managym/src/agent/ability_description.rs`, `_managym.cpython-313-darwin.so` rebuilt, `.cache/verify-plan.json` passed on `245c3928b7`, and `tests/model/test_checkpoint_binding.py` + `tests/model/test_pinned_pilot.py` passed 54/54). No remaining targets.
 
 ## Deferred findings
 
