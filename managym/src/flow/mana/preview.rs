@@ -82,13 +82,8 @@ fn will_owe_a_choice(owed: &[CostComponent]) -> bool {
         || matches!(&owed[0], CostComponent::Mana { help, .. } if help.waterbend > 0)
 }
 
-/// Whether convoke, improvise or delve may pay part of the mana `owed`.
-fn keyword_help(owed: &[CostComponent]) -> bool {
-    matches!(&owed[0], CostComponent::Mana { help, .. } if help.keyworded())
-}
-
 fn any_help(owed: &[CostComponent]) -> bool {
-    matches!(&owed[0], CostComponent::Mana { help, .. } if *help != Help::default())
+    matches!(&owed[0], CostComponent::Mana { help, .. } if !help.is_empty())
 }
 
 impl PaymentPreview {
@@ -142,7 +137,7 @@ impl Game {
         let mut position = std::borrow::Cow::Borrowed(self);
         let mut sources = Vec::new();
         let mut resolution = None;
-        // Whether convoke, improvise or delve may pay where mana cannot.
+        // Whether waterbend, convoke, improvise or delve may pay where mana cannot.
         let mut helped = false;
         // A deliberate tap in a payment previews its own production first.
         if let Action::TapForMana { permanent, .. } = action {
@@ -232,7 +227,7 @@ impl Game {
                 if will_owe_a_choice(&owed) {
                     return Ok(PaymentPreview::needs_additional_cost());
                 }
-                helped = keyword_help(&owed);
+                helped = any_help(&owed);
                 if self.spell_priced_by_targets(*object, cast) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
@@ -249,7 +244,7 @@ impl Game {
                     if will_owe_a_choice(&owed) {
                         return Ok(PaymentPreview::needs_additional_cost());
                     }
-                    helped = keyword_help(&owed);
+                    helped = any_help(&owed);
                     let requirements = card.target_requirements_for_modes(&targeting.chosen_modes);
                     let completes = targeting.targets.clause + 1 == requirements.len()
                         && targeting.targets.current_count() + 1

@@ -2128,8 +2128,10 @@ the color modal, because `{G}` leaves a choice between Plains and Forest while
   boards, completing choice taps stay available alongside Pay, and both
   announced and resolution waterbend payments offer each legal fixed-source
   `TapForMana` that leaves a complete payment. For example, with Ozai, the
-  Phoenix King on either battlefield alongside an untapped Island, Plains, and
-  Katara, Water Tribe's Hope (0 mana floating), activating Katara for
+  Phoenix King and a flying-reading static such as Air Nomad Legacy on the
+  battlefield (so mana state is payment-relevant) alongside an untapped
+  Island, Plains, and Katara, Water Tribe's Hope (0 mana floating), activating
+  Katara for
   `Waterbend {3}` cannot waterbend Katara first (tapping her would close the
   mana-ability window on the coupled board) and cannot pay with mana alone, so
   the `Waterbend` prompt offers both fixed taps first:
@@ -2140,10 +2142,11 @@ the color modal, because `{G}` leaves a choice between Plains and Forest while
   ```
 
   Tapping both lands floats `{U}{W}`, after which `WaterbendTap` for Katara
-  completes the payment. Under `mana_payment="auto"`, automatic payment runs
-  fixed taps and mana abilities before waterbend taps on both announced and
-  resolution waterbend payments; uncoupled waterbend boards keep their compact
-  action space without extra fixed-land taps.
+  completes the payment. Under `mana_payment="auto"`, an offered
+  `WaterbendTap` still runs when legal; when none is legal yet, the witness's
+  fixed taps, activations and outputs run first, and optional resolution
+  payments still wait for the player. Uncoupled waterbend boards keep their
+  compact action space without extra fixed-land taps.
 
 Cast, activation and resolution payments use the same feasibility check.
 Each offered payment step leaves a way to finish.

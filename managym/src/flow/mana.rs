@@ -5427,28 +5427,28 @@ impl Game {
         options: TapOptions,
     ) -> PaymentTaps<'a> {
         let obligations = || {
-            let optional = if LifePayment::available(cost, model.life_colors)
-                || help != Help::default()
-            {
-                match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
-                    Some(Decision::Payment(payment)) if payment.can_decline() => Some(payment),
-                    _ => None,
+            let widened = LifePayment::available(cost, model.life_colors)
+                || !help.is_empty()
+                || model.coupled.is_some();
+            let optional = match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
+                Some(Decision::Payment(payment)) if widened && payment.can_decline() => {
+                    Some(payment)
                 }
-            } else {
-                None
+                _ => None,
             };
             if let Some(payment) = optional {
-                self.cost_obligations(
+                // A declinable payment contributes no obligation of its own to
+                // the suspended chain, so its callers follow it.
+                let mut obligations = self.cost_obligations(
                     player,
                     cost,
                     CostPermissionContext::for_receipt(help, cost, &payment.receipt),
                     payment.tail_life_cost(),
                     model.coupled.is_some(),
-                )
-            } else if help != Help::default()
-                || LifePayment::available(cost, model.life_colors)
-                || model.coupled.is_some()
-            {
+                );
+                obligations.extend(self.payment_obligations_for(player, model));
+                obligations
+            } else if widened {
                 self.payment_obligations_for(player, model)
             } else {
                 let mut obligations = vec![Obligation::mana(cost.clone())];
