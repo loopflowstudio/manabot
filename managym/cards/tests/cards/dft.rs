@@ -2470,6 +2470,22 @@ fn outpace_oblivion_damages_only_players_without_max_speed() {
     }
 }
 
+/// Outpace Oblivion's enters trigger deals 5 damage to up to one target.
+#[test]
+fn outpace_oblivion_enters_for_five_damage_to_its_target() {
+    use managym::state::game_object::Target;
+    let mut s = crate::support::game::five_color_setup(&["Outpace Oblivion", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::enter_until_target(&mut s, "Outpace Oblivion");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Outpace Oblivion").len(),
+        1
+    );
+}
+
 /// Drive the stack to rest, taking (or declining) the optional `{1}` payment.
 fn settle_paying(s: &mut crate::support::game::Scenario, pay: bool) {
     use crate::support::play::choose;

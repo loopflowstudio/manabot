@@ -2799,11 +2799,25 @@ fn mendicant_core_guidelight() -> CardDefinition {
 
 fn outpace_oblivion() -> CardDefinition {
     let speed = |who| EffectValue::player(who, PlayerQuantity::Speed);
-    let without_max_speed = |who: PlayerSelector| Effect::If {
-        condition: Condition::compare(speed(who.clone()), CompareOp::Lt, 4),
-        then: vec![Effect::deal_damage(2, ObjectSelector::Players(who))],
-        otherwise: vec![],
+    // Damage to every player below max speed is one simultaneous event
+    // (CR 120.4), so the speed checks nest around one `deal_damage` per set.
+    let hurt = |who: PlayerSelector| vec![Effect::deal_damage(2, ObjectSelector::Players(who))];
+    let without_max_speed = |who: PlayerSelector, then: Vec<Effect>, otherwise: Vec<Effect>| {
+        vec![Effect::If {
+            condition: Condition::compare(speed(who), CompareOp::Lt, 4),
+            then,
+            otherwise,
+        }]
     };
+    let sacrifice_damage = without_max_speed(
+        PlayerSelector::You,
+        without_max_speed(
+            PlayerSelector::EachOpponent,
+            hurt(PlayerSelector::EachPlayer),
+            hurt(PlayerSelector::You),
+        ),
+        without_max_speed(PlayerSelector::EachOpponent, hurt(PlayerSelector::EachOpponent), vec![]),
+    );
     with(
         engine_card(
             "dft.outpace_oblivion",
@@ -2824,10 +2838,7 @@ fn outpace_oblivion() -> CardDefinition {
             p.activated_abilities = vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Sacrificed)],
                 mana_cost: ManaCost::parse("{2}"),
-                effects: vec![
-                    without_max_speed(PlayerSelector::You),
-                    without_max_speed(PlayerSelector::EachOpponent),
-                ],
+                effects: sacrifice_damage,
                 ..Default::default()
             }];
         },
