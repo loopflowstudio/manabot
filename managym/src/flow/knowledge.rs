@@ -495,6 +495,12 @@ impl Game {
                     facts.extend(self.library_positions_of(owner, objects));
                 }
             }
+            let pending = self.inspected_library_movers(viewer);
+            let own: Vec<_> = pending
+                .into_iter()
+                .filter(|object| self.state.zones.contains(*object, ZoneType::Library, owner))
+                .collect();
+            facts.extend(self.library_positions_of(owner, &own));
         }
         if let Some(suspended) = &self.state.suspended_decision {
             for decision in suspended.decisions() {

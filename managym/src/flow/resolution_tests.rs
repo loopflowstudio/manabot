@@ -4179,6 +4179,83 @@ fn manifest_dread_preserves_known_library_below_top_two_and_hides_choice() {
     }
 }
 
+/// The graveyard half of Manifest Dread pauses on a replacement order: the
+/// inspector keeps the exact card it put there, and an unseen opponent cannot
+/// sample around the hidden choice.
+#[test]
+fn manifest_dread_suspended_replacement_guards_sampling_and_clears_public_prefix() {
+    use super::EffectFrame;
+    use crate::flow::resolution::Decision;
+    use crate::state::card::{GraveyardMover, Redirect, ReplacementEffect};
+    let you = PlayerId(0);
+    let opponent = PlayerId(1);
+    let expected = "cannot sample while an unseen opponent card move is resolving replacements";
+    for index in 0..2 {
+        let (mut game, _, _) = fixture(you);
+        for to in [
+            Redirect::Exile,
+            Redirect::OwnerLibrary {
+                end: None,
+                reveal: false,
+            },
+        ] {
+            let source = game
+                .scenario_force_battlefield(you, "Gray Ogre", true)
+                .unwrap();
+            let source = game.permanent_object(source).unwrap();
+            game.state[source]
+                .replacement_effects
+                .push(ReplacementEffect::GraveyardInstead {
+                    what: GraveyardMover::all_cards(CardPredicate::default()),
+                    to,
+                });
+        }
+        let objects = game.library_top_objects(you, 6);
+        let top = game.state[objects[0]].definition_id;
+        let below = game.state[objects[2]].definition_id;
+        let known = &mut game.state.players[0].known_library;
+        known.public.insert(0, top);
+        known.public.insert(2, below);
+        game.run_frame(EffectFrame::new(you, vec![Effect::ManifestDread]));
+        game.tick().unwrap();
+        checked_command(
+            &mut game,
+            Action::SelectCard {
+                player: you,
+                object: objects[index],
+            },
+        );
+        assert!(matches!(
+            game.state.suspended_decision.as_ref().unwrap().decision,
+            Decision::OrderReplacement { .. }
+        ));
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        let known = &game.state.players[0].known_library;
+        // The manifest left; the pending graveyard card still sits on top.
+        assert_eq!(
+            known.public.iter().collect::<Vec<_>>(),
+            vec![(&1, &below)],
+            "choice {index}"
+        );
+        assert_eq!(game.determinize(opponent, 3).unwrap_err().0, expected);
+        let graveyard_card = objects[1 - index];
+        for seed in 0..6 {
+            let mut branch = game.clone();
+            branch.determinize(you, seed).unwrap();
+            assert_eq!(
+                branch.state.zones.zone_of(graveyard_card),
+                Some(ZoneType::Library),
+                "choice {index} seed {seed}"
+            );
+            assert_eq!(
+                branch.state[graveyard_card].definition_id,
+                game.state[graveyard_card].definition_id,
+                "choice {index} seed {seed}"
+            );
+        }
+    }
+}
+
 #[test]
 fn mill_preserves_known_library() {
     use super::EffectFrame;
