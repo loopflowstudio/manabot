@@ -1310,7 +1310,7 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::Selected,
         },
         Effect::ExileLinked {
-            chooser: LinkedChooser::TargetPlayer,
+            chooser: LinkedChooser::Owner,
             zone: ZoneType::Battlefield,
             predicate: CardPredicate {
                 card_type: Some(CardType::Creature),
@@ -1324,7 +1324,7 @@ fn effect_witnesses() -> Vec<Effect> {
                 spending: Some(managym::state::mana::ManaSpending::AnyType),
                 ..PlayTerms::default()
             }),
-            target: TargetSpec::opponent(),
+            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
         },
         Effect::CumulativeUpkeep {
             each: ManaCost::parse("{1}"),
@@ -1348,7 +1348,7 @@ fn effect_witnesses() -> Vec<Effect> {
             }),
         },
         Effect::RevealHandDiscardChosen {
-            target: TargetSpec::opponent(),
+            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
             predicate: CardPredicate {
                 none_of: vec![
                     CardPredicate::card_type(CardType::Land),
@@ -1398,7 +1398,7 @@ fn effect_witnesses() -> Vec<Effect> {
             from: ObjectSelector::each(ObjectClause::creature()),
             own: true,
             starting_with_you: true,
-            chooser: None,
+            chooser: PlayerSelector::EachPlayer,
             per_chooser: false,
             min: 0.into(),
             max: Some(1.into()),
@@ -1423,7 +1423,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::transform_this(),
         Effect::SetDayNight(DayNight::Night),
         Effect::ControlPlayer {
-            what: ObjectSelector::Target(TargetSpec::opponent()),
+            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
             duration: managym::state::ability::PlayerControlDuration::NextCombat,
         },
         Effect::take_extra_turn(),
@@ -1447,6 +1447,7 @@ fn effect_witnesses() -> Vec<Effect> {
             token: "token.black_rat".to_string(),
         },
         Effect::NameAndExileFromTargetPlayer {
+            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
             count: Some(4),
             artifact_only: false,
         },
@@ -1458,6 +1459,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::ExileNamed {
             name: "Gray Ogre".into(),
+            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
             count: Some(4),
         },
         Effect::OptionalManaPaymentX {

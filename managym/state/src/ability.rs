@@ -1885,6 +1885,10 @@ impl PlayerSelector {
         *self == Self::You
     }
 
+    pub fn is_each_player(&self) -> bool {
+        *self == Self::EachPlayer
+    }
+
     pub fn target_spec(&self) -> Option<&TargetSpec> {
         match self {
             Self::Target(spec) => Some(spec),
@@ -3003,7 +3007,7 @@ pub enum LinkedExile {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum LinkedChooser {
     Controller,
-    TargetPlayer,
+    Owner,
 }
 
 /// The next interval actually taken by a controlled player (CR 720).
@@ -3524,9 +3528,9 @@ pub enum Effect {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         starting_with_you: bool,
         /// Only these players choose ("target player chooses cards from
-        /// their hand"); `None` is each player.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        chooser: Option<PlayerSelector>,
+        /// their hand"); `EachPlayer` is everyone.
+        #[serde(skip_serializing_if = "PlayerSelector::is_each_player")]
+        chooser: PlayerSelector,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         per_chooser: bool,
         min: EffectValue,
@@ -3539,6 +3543,7 @@ pub enum Effect {
     /// Name a card, then search the target player's graveyard, hand and
     /// library for cards with that name to exile. An absent bound means all.
     NameAndExileFromTargetPlayer {
+        player: PlayerSelector,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         count: Option<usize>,
         #[serde(default, skip_serializing_if = "crate::is_zero")]
@@ -3547,6 +3552,7 @@ pub enum Effect {
     /// The named search continuation after choosing a name.
     ExileNamed {
         name: String,
+        player: PlayerSelector,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         count: Option<usize>,
     },
@@ -3600,7 +3606,7 @@ pub enum Effect {
     /// Control the selected player during their next actual turn or combat.
     /// This changes decision authority, never ownership of their resources.
     ControlPlayer {
-        what: ObjectSelector,
+        player: PlayerSelector,
         duration: PlayerControlDuration,
     },
     /// "Transform [what]" (CR 701.27): each selected permanent turns over and
@@ -3669,7 +3675,7 @@ pub enum Effect {
         up_to: bool,
         until: PlayDuration,
         terms: Box<PlayTerms>,
-        target: TargetSpec,
+        player: PlayerSelector,
     },
     /// "You may cast ..." while this instruction resolves (CR 608.2g): the
     /// instruction itself permits casting from `window.from` now, ignoring
@@ -3729,7 +3735,7 @@ pub enum Effect {
     /// discards it. With `optional` ("you may choose"), the controller may
     /// choose none; the discard binds `Condition::Moved` ("if you do").
     RevealHandDiscardChosen {
-        target: TargetSpec,
+        player: PlayerSelector,
         predicate: CardPredicate,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         optional: bool,
@@ -4738,15 +4744,6 @@ pub enum AttachHost {
     Permanent(Box<ObjectSelector>),
 }
 
-impl AttachHost {
-    pub fn target_spec(&self) -> Option<&TargetSpec> {
-        match self {
-            Self::Player(player) => player.target_spec(),
-            Self::Permanent(object) => object.target_spec(),
-        }
-    }
-}
-
 /// How the targets of one clause must stand to each other as a group
 /// (CR 115.1, 608.2b). Each kind is checked as targets are announced and
 /// again, against the clause as a whole, on resolution.
@@ -5136,12 +5133,9 @@ impl Effect {
             _ => false,
         };
         match self {
-            Self::MayExileTriggeringWithSource
-            | Self::CopyTriggeringObject
-            | Self::ChangeTarget {
-                what: ObjectSelector::Triggering,
-                ..
-            } => read == ContextRead::TriggeringObject,
+            Self::MayExileTriggeringWithSource | Self::CopyTriggeringObject => {
+                read == ContextRead::TriggeringObject
+            }
             Self::ChooseExiledWithSource { .. } | Self::HaveAbilitiesOf { .. } => {
                 read == ContextRead::SourceRecordedState
             }
@@ -5338,7 +5332,7 @@ impl Effect {
                 affected: selector, ..
             }
             | Effect::Sacrifice { what: selector, .. }
-            | Effect::Move { what: selector, .. }
+            | Effect::ChangeTarget { what: selector, .. }
             | Effect::ShuffleAndPlace { what: selector, .. }
             | Effect::ShuffleIntoLibrary { what: selector, .. }
             | Effect::GrantPlay { what: selector, .. }
@@ -5357,7 +5351,6 @@ impl Effect {
             | Effect::Airbend { what: selector }
             | Effect::GainControl { what: selector, .. }
             | Effect::ExchangeControl { what: selector }
-            | Effect::ControlPlayer { what: selector, .. }
             | Effect::Counter { what: selector, .. }
             | Effect::Earthbend { what: selector, .. }
             | Effect::Discard { what: selector, .. }
@@ -5367,6 +5360,12 @@ impl Effect {
             | Effect::MayLookAtWhileExiled { what: selector, .. }
             | Effect::RemoveCounters { from: selector, .. }
             | Effect::RemoveAllCounters { from: selector, .. } => f(selector),
+            Effect::Move {
+                what, attach_to, ..
+            } => f(what).or_else(|| match attach_to {
+                Some(AttachHost::Permanent(host)) => f(host),
+                _ => None,
+            }),
             _ => None,
         }
     }
@@ -5389,13 +5388,26 @@ impl Effect {
             | Self::ForPlayer { player: who, .. }
             | Self::GainControl { player: who, .. }
             | Self::SearchAndExileNamed { player: who, .. }
-            | Self::ShuffleIntoLibrary { player: who, .. } => f(who),
-            Self::EachPlayerChooses { chooser, .. } => chooser.as_ref().and_then(f),
+            | Self::ShuffleIntoLibrary { player: who, .. }
+            | Self::ControlPlayer { player: who, .. }
+            | Self::EachPlayerChooses { chooser: who, .. }
+            | Self::ExileLinked { player: who, .. }
+            | Self::RevealHandDiscardChosen { player: who, .. }
+            | Self::NameAndExileFromTargetPlayer { player: who, .. }
+            | Self::ExileNamed { player: who, .. } => f(who),
             Self::Move {
                 attacking_player,
                 under,
+                attach_to,
                 ..
-            } => [attacking_player, under].into_iter().flatten().find_map(f),
+            } => [attacking_player, under]
+                .into_iter()
+                .flatten()
+                .find_map(&mut f)
+                .or_else(|| match attach_to {
+                    Some(AttachHost::Player(player)) => f(player),
+                    _ => None,
+                }),
             _ => None,
         }
     }
@@ -5530,14 +5542,7 @@ impl Effect {
         }
         match self {
             Effect::TargetClause { requirement, .. } => Some(&requirement.spec),
-            Effect::ExileLinked { target, .. } => Some(target),
-            Effect::ChangeTarget {
-                what: ObjectSelector::Target(target),
-                ..
-            }
-            | Effect::OwnerPutsIntoLibrary { target, .. }
-            | Effect::RevealHandDiscardChosen { target, .. } => Some(target),
-            Effect::ChangeTarget { .. } => None,
+            Effect::OwnerPutsIntoLibrary { target, .. } => Some(target),
             Effect::Repeat { effect, .. } | Effect::OnNthResolutionThisTurn { effect, .. } => {
                 effect.target_spec()
             }
@@ -5557,10 +5562,6 @@ impl Effect {
                 .iter()
                 .chain(otherwise.iter())
                 .find_map(Effect::target_spec),
-            Effect::Move {
-                attach_to: Some(host),
-                ..
-            } => host.target_spec(),
             Effect::MayOnceEachTurn { effects }
             | Effect::ForPlayer { effects, .. }
             | Effect::EachPlayerChooses { effects, .. }
@@ -5635,6 +5636,9 @@ impl Effect {
             | Effect::LoseGame
             | Effect::EndTheTurn
             | Effect::ControlPlayer { .. }
+            | Effect::ExileLinked { .. }
+            | Effect::RevealHandDiscardChosen { .. }
+            | Effect::ChangeTarget { .. }
             | Effect::AdditionalCombatPhase { .. }
             | Effect::AdditionalEndStep
             | Effect::PayLifeBid { .. }
@@ -5749,7 +5753,7 @@ impl Effect {
             from: ObjectSelector::each(ObjectClause::permanent(predicate)),
             own: true,
             starting_with_you: false,
-            chooser: None,
+            chooser: PlayerSelector::EachPlayer,
             per_chooser: false,
             min: count.clone(),
             max: Some(count),
@@ -6858,6 +6862,76 @@ mod tests {
             assert!(effect.reads(ContextRead::TriggeringEventValue));
             assert!(effect.target_spec().is_none());
         }
+    }
+
+    #[test]
+    fn player_only_verbs_and_attach_hosts_share_selector_walkers() {
+        use super::{
+            AttachHost, ContextRead, Effect, ObjectSelector, PlayerControlDuration, PlayerSelector,
+            TargetSpec,
+        };
+        use crate::predicate::CardPredicate;
+
+        let spec = TargetSpec::opponent();
+        let target = PlayerSelector::Target(Box::new(spec.clone()));
+        for effect in [
+            Effect::RevealHandDiscardChosen {
+                player: target.clone(),
+                predicate: CardPredicate::nonland(),
+                optional: false,
+            },
+            Effect::NameAndExileFromTargetPlayer {
+                player: target.clone(),
+                count: None,
+                artifact_only: false,
+            },
+            Effect::ExileNamed {
+                name: "Gray Ogre".into(),
+                player: target.clone(),
+                count: None,
+            },
+            Effect::ControlPlayer {
+                player: target.clone(),
+                duration: PlayerControlDuration::NextTurn,
+            },
+            Effect::EachPlayerChooses {
+                from: ObjectSelector::Selected,
+                own: false,
+                starting_with_you: false,
+                chooser: target.clone(),
+                per_chooser: false,
+                min: 0.into(),
+                max: None,
+                max_total_power: None,
+                effects: vec![],
+            },
+        ] {
+            assert_eq!(effect.target_spec(), Some(&spec));
+        }
+        let triggering = Effect::ControlPlayer {
+            player: PlayerSelector::TriggeringPlayer,
+            duration: PlayerControlDuration::NextTurn,
+        };
+        assert!(triggering.target_spec().is_none());
+        assert!(triggering.reads(ContextRead::TriggeringEventValue));
+
+        let moved_to = |host| {
+            let mut effect = Effect::exile(ObjectSelector::This);
+            if let Effect::Move { attach_to, .. } = &mut effect {
+                *attach_to = Some(host);
+            }
+            effect
+        };
+        let player_host = moved_to(AttachHost::Player(target));
+        assert_eq!(player_host.target_spec(), Some(&spec));
+        let object_host = moved_to(AttachHost::Permanent(Box::new(ObjectSelector::Triggering)));
+        assert!(object_host.target_spec().is_none());
+        assert!(object_host.reads(ContextRead::TriggeringObject));
+        let change = Effect::ChangeTarget {
+            what: ObjectSelector::Triggering,
+            may_keep: false,
+        };
+        assert!(change.reads(ContextRead::TriggeringObject));
     }
 
     #[test]

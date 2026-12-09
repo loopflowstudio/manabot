@@ -303,7 +303,9 @@ fn authored_predicates_only_read_source_where_available() {
 fn rejects_nested_source_relation_in_sourceless_choice() {
     let mut definition = PrintedCharacteristics {
         spell_effects: vec![Effect::RevealHandDiscardChosen {
-            target: managym::state::ability::TargetSpec::opponent(),
+            player: managym::state::ability::PlayerSelector::Target(Box::new(
+                managym::state::ability::TargetSpec::opponent(),
+            )),
             predicate: CardPredicate::excluding(CardPredicate::namesake()),
             optional: false,
         }],
@@ -1008,6 +1010,29 @@ fn damage_from_the_resolving_source_omits_the_source_selector() {
         audit.0,
         ["/damage/effects/0: damage from the resolving source must omit by"]
     );
+}
+
+#[test]
+fn untargeted_exile_linked_owner_passes_the_target_audit() {
+    use managym::state::ability::{LinkedChooser, PlayerSelector};
+    use managym::state::permission::{PlayDuration, PlayTerms};
+
+    let mut audit = TargetAudit::default();
+    audit.program(
+        &[Effect::ExileLinked {
+            chooser: LinkedChooser::Owner,
+            zone: ZoneType::Hand,
+            predicate: CardPredicate::nonland(),
+            up_to: false,
+            until: PlayDuration::WhileControllingSource,
+            terms: Box::new(PlayTerms::default()),
+            player: PlayerSelector::EachOpponent,
+        }],
+        &[],
+        Placement::Spell,
+        "/exile_linked",
+    );
+    assert!(audit.0.is_empty(), "{:?}", audit.0);
 }
 
 #[test]

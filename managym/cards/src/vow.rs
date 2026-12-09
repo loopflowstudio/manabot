@@ -1028,7 +1028,7 @@ fn concealing_curtains() -> CardDefinition {
                 intervening_if: None,
                 program: vec![
                     Effect::RevealHandDiscardChosen {
-                        target: TargetSpec::opponent(),
+                        player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                         predicate: CardPredicate::nonland(),
                         optional: true,
                     },
@@ -7013,7 +7013,7 @@ fn winged_portent() -> CardDefinition {
 fn dread_fugue() -> CardDefinition {
     let discard = |predicate| {
         vec![Effect::RevealHandDiscardChosen {
-            target: TargetSpec::player(),
+            player: PlayerSelector::Target(Box::new(TargetSpec::player())),
             predicate,
             optional: false,
         }]
@@ -8327,7 +8327,7 @@ fn consuming_tide() -> CardDefinition {
                     from: ObjectSelector::each(ObjectClause::permanent(CardPredicate::nonland())),
                     own: true,
                     starting_with_you: false,
-                    chooser: None,
+                    chooser: PlayerSelector::EachPlayer,
                     per_chooser: false,
                     min: 1.into(),
                     max: Some(1.into()),

@@ -41,6 +41,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     ),
     // Static restrictions already learned their own tokens. Their resolved
     // effect records keep their existing Modification::* keys.
+    (
+        Variant,
+        "LinkedChooser::TargetPlayer",
+        Some("LinkedChooser::Owner"),
+    ),
     (Variant, "Modification::CantBeBlocked", None),
     (Variant, "Modification::CantBlock", None),
     (Variant, "Modification::DoesntUntap", None),

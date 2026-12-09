@@ -1974,7 +1974,11 @@ impl Game {
             .expect("a resolution frame supplies every player selector")
     }
 
-    fn selected_player(&self, who: &PlayerSelector, frame: &EffectFrame) -> Option<PlayerId> {
+    pub(crate) fn selected_player(
+        &self,
+        who: &PlayerSelector,
+        frame: &EffectFrame,
+    ) -> Option<PlayerId> {
         let mut players = self.selected_players(who, frame);
         let first = players.next()?;
         players.next().is_none().then_some(first)
@@ -2127,9 +2131,7 @@ impl Game {
     fn library_top_owner(&self, what: &ObjectSelector, frame: &EffectFrame) -> Option<PlayerId> {
         match what {
             ObjectSelector::LibraryTop(_) => Some(frame.controller),
-            ObjectSelector::LibraryTopOf { player, .. } => {
-                self.selected_players(player, frame).next()
-            }
+            ObjectSelector::LibraryTopOf { player, .. } => self.selected_player(player, frame),
             _ => None,
         }
     }
@@ -3407,19 +3409,17 @@ impl Game {
                 };
                 None
             }
-            Effect::ControlPlayer { what, duration } => {
-                for affected in self.resolve_affected(what, frame) {
-                    if let Affected::Player(player) = affected {
-                        self.state
-                            .turn
-                            .player_controls
-                            .push(crate::flow::turn::PlayerControl {
-                                player,
-                                controller: frame.controller,
-                                duration: *duration,
-                                active: false,
-                            });
-                    }
+            Effect::ControlPlayer { player, duration } => {
+                for player in self.selected_players(player, frame).collect::<Vec<_>>() {
+                    self.state
+                        .turn
+                        .player_controls
+                        .push(crate::flow::turn::PlayerControl {
+                            player,
+                            controller: frame.controller,
+                            duration: *duration,
+                            active: false,
+                        });
                 }
                 None
             }
@@ -3648,18 +3648,17 @@ impl Game {
                 up_to,
                 until,
                 terms,
+                player,
                 ..
             } => {
-                let Some(Target::Player(owner)) = self.present_primary_target(frame) else {
-                    return None;
-                };
+                let owner = self.selected_player(player, frame)?;
                 if *zone == ZoneType::Hand {
                     self.reveal_hand(owner);
                 }
                 let decision = Decision::ExileLinked {
                     player: match chooser {
                         LinkedChooser::Controller => frame.controller,
-                        LinkedChooser::TargetPlayer => owner,
+                        LinkedChooser::Owner => owner,
                     },
                     owner,
                     zone: *zone,
@@ -3780,15 +3779,13 @@ impl Game {
                 None
             }
             Effect::RevealHandDiscardChosen {
+                player,
                 predicate,
                 optional,
-                ..
             } => {
                 frame.moved.clear();
                 frame.moved_from = Default::default();
-                let Some(Target::Player(owner)) = self.present_primary_target(frame) else {
-                    return None;
-                };
+                let owner = self.selected_player(player, frame)?;
                 self.reveal_hand(owner);
                 let decision = Decision::DiscardFromRevealedHand {
                     player: frame.controller,
@@ -4039,7 +4036,7 @@ impl Game {
                 None
             }
             Effect::ShuffleIntoLibrary { player, what } => {
-                let owner = self.selected_players(player, frame).into_iter().next()?;
+                let owner = self.selected_player(player, frame)?;
                 let events = self.select(what, frame).into_iter().map(|object| {
                     self.zone_move_proposal(object, ZoneType::Library, ZoneEntry::default())
                 });
@@ -4549,9 +4546,11 @@ impl Game {
                 None
             }
             Effect::NameAndExileFromTargetPlayer {
+                player,
                 count,
                 artifact_only,
             } => {
+                self.selected_player(player, frame)?;
                 let names = default_content_pack().name_candidates();
                 Some(Decision::NameCard {
                     scope: if *artifact_only {
@@ -4561,13 +4560,18 @@ impl Game {
                     },
                     names,
                     player: frame.controller,
-                    after: super::decision::AfterNaming::Exile { count: *count },
+                    after: super::decision::AfterNaming::Exile {
+                        player: player.clone(),
+                        count: *count,
+                    },
                 })
             }
-            Effect::ExileNamed { name, count } => {
-                let Some(Target::Player(player)) = self.present_primary_target(frame) else {
-                    return None;
-                };
+            Effect::ExileNamed {
+                name,
+                player,
+                count,
+            } => {
+                let player = self.selected_player(player, frame)?;
                 self.search_and_exile_named(
                     frame.controller,
                     player,
@@ -4577,7 +4581,7 @@ impl Game {
                 )
             }
             Effect::SearchAndExileNamed { player, named } => {
-                let owner = self.selected_players(player, frame).into_iter().next()?;
+                let owner = self.selected_player(player, frame)?;
                 let name = self
                     .select(named, frame)
                     .first()
@@ -4686,15 +4690,15 @@ impl Game {
                 max_total_power,
                 effects,
             } => {
-                let first = if *starting_with_you {
-                    frame.controller
-                } else {
-                    self.active_player()
-                };
-                let waiting = match chooser {
-                    Some(chooser) => self.selected_players(chooser, frame).collect(),
-                    None => vec![first, PlayerId(1 - first.0)],
-                };
+                let mut waiting: Vec<PlayerId> = self.selected_players(chooser, frame).collect();
+                if waiting.is_empty() {
+                    return None;
+                }
+                if *starting_with_you {
+                    if let Some(pos) = waiting.iter().position(|&p| p == frame.controller) {
+                        waiting.rotate_left(pos);
+                    }
+                }
                 let bound = |value: &EffectValue| {
                     if *per_chooser {
                         value.clone()
@@ -5552,8 +5556,7 @@ impl Game {
             }
             ObjectSelector::LibraryTopOf { player, count } => {
                 let count = self.effect_value(count, frame).max(0) as usize;
-                self.selected_players(player, frame)
-                    .next()
+                self.selected_player(player, frame)
                     .map(|owner| self.library_top_objects(owner, count))
                     .unwrap_or_default()
             }

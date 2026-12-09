@@ -1,6 +1,6 @@
 //! Urza's Saga.
 use managym_state::{
-    ability::{Effect, EffectValue, ObjectSelector, TargetRequirement, TargetSpec},
+    ability::{Effect, EffectValue, ObjectSelector, PlayerSelector, TargetRequirement, TargetSpec},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, DamageRecipient,
         DamageSource, DamageTransform, Keyword, Keywords, PrintedCharacteristics,
@@ -87,7 +87,7 @@ fn duress() -> CardDefinition {
         scryfall_id: "ca367f49-0f4a-4b7f-8104-851893fbcd8a",
         printed: PrintedCharacteristics {
             spell_effects: vec![Effect::RevealHandDiscardChosen {
-                target: TargetSpec::opponent(),
+                player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                 predicate: CardPredicate {
                     none_of: vec![
                         CardPredicate::card_type(CardType::Land),

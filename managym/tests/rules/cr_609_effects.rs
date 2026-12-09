@@ -195,7 +195,7 @@ fn players_selector_for_opponent_restricts_controls_and_discards() {
                 effects: vec![Effect::GainLife { amount: 1.into() }],
             },
             Effect::ControlPlayer {
-                what: opponent.clone(),
+                player: PlayerSelector::EachOpponent,
                 duration: PlayerControlDuration::NextTurn,
             },
             Effect::Discard {
@@ -231,7 +231,7 @@ fn players_selector_without_trigger_resolves_to_no_recipients() {
         vec![
             Effect::until_end_of_turn(nobody.clone(), Modification::CantGainLife),
             Effect::ControlPlayer {
-                what: nobody.clone(),
+                player: PlayerSelector::TriggeringPlayer,
                 duration: PlayerControlDuration::NextTurn,
             },
             Effect::deal_damage(5, nobody.clone()),
@@ -245,6 +245,54 @@ fn players_selector_without_trigger_resolves_to_no_recipients() {
     assert_eq!((s.life(0), s.life(1)), (21, 20));
     assert!(s.game().state.turn.player_controls.is_empty());
     assert_eq!(hand(&s, 0), vec![card]);
+    assert!(s.game().state.suspended_decision.is_none());
+}
+
+#[test]
+fn single_player_verbs_do_nothing_unless_the_selector_names_one_player() {
+    for player in [PlayerSelector::TriggeringPlayer, PlayerSelector::EachPlayer] {
+        let mut s = five_color_setup(&["Day of Judgment"]);
+        let spell = move_to_hand(&mut s, "Day of Judgment");
+        resolve_spell_with(
+            &mut s,
+            spell,
+            vec![
+                Effect::NameAndExileFromTargetPlayer {
+                    player: player.clone(),
+                    count: None,
+                    artifact_only: false,
+                },
+                Effect::RevealHandDiscardChosen {
+                    player,
+                    predicate: CardPredicate::nonland(),
+                    optional: false,
+                },
+            ],
+        );
+        assert!(s.game().state.suspended_decision.is_none());
+    }
+}
+
+#[test]
+fn each_player_chooses_over_no_players_does_nothing() {
+    let mut s = five_color_setup(&["Day of Judgment"]);
+    let spell = move_to_hand(&mut s, "Day of Judgment");
+    resolve_spell_with(
+        &mut s,
+        spell,
+        vec![Effect::EachPlayerChooses {
+            from: ObjectSelector::Zone(ZoneType::Hand),
+            own: true,
+            starting_with_you: false,
+            chooser: PlayerSelector::TriggeringPlayer,
+            per_chooser: false,
+            min: 0.into(),
+            max: Some(1.into()),
+            max_total_power: None,
+            effects: vec![Effect::GainLife { amount: 5.into() }],
+        }],
+    );
+    assert_eq!((s.life(0), s.life(1)), (20, 20));
     assert!(s.game().state.suspended_decision.is_none());
 }
 
@@ -276,7 +324,7 @@ fn players_selector_discards_bind_this_way_without_exporting_nested_choice_resul
                 from: ObjectSelector::Zone(ZoneType::Hand),
                 own: true,
                 starting_with_you: false,
-                chooser: None,
+                chooser: PlayerSelector::EachPlayer,
                 per_chooser: false,
                 min: 2.into(),
                 max: Some(2.into()),
