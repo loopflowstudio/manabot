@@ -151,7 +151,12 @@ fn forks_drop_projections_without_touching_the_parent() {
 
     for fork in [game.fork_observed(), game.fork_unobserved()] {
         assert!(fork.state.observation_events.is_empty());
-        assert!(fork.semantic_object_candidates.borrow().keys().next().is_none());
+        assert!(fork
+            .semantic_object_candidates
+            .borrow()
+            .keys()
+            .next()
+            .is_none());
         assert_eq!(fork.state.loop_fingerprint(), game.state.loop_fingerprint());
     }
     let unobserved = game.fork_unobserved();
@@ -161,12 +166,27 @@ fn forks_drop_projections_without_touching_the_parent() {
     let mut playout = game.clone();
     playout.enter_unobserved_playout();
     assert!(playout.state.observation_events.is_empty());
-    assert!(playout.semantic_object_candidates.borrow().keys().next().is_none());
+    assert!(playout
+        .semantic_object_candidates
+        .borrow()
+        .keys()
+        .next()
+        .is_none());
     assert!(!playout.record_viewer_history && playout.seen.is_none());
 
     let exact = game.clone();
     assert_eq!(exact.state.observation_events.len(), events);
-    assert!(exact.semantic_object_candidates.borrow().keys().next().is_some());
+    assert!(exact
+        .semantic_object_candidates
+        .borrow()
+        .keys()
+        .next()
+        .is_some());
     assert_eq!(game.state.observation_events.len(), events);
-    assert!(game.semantic_object_candidates.borrow().keys().next().is_some());
+    assert!(game
+        .semantic_object_candidates
+        .borrow()
+        .keys()
+        .next()
+        .is_some());
 }

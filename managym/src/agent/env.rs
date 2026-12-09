@@ -2237,7 +2237,11 @@ impl Env {
         mut prepare: F,
     ) -> Result<FlatMcResult, DeterminizeError>
     where
-        F: FnMut(&Game, PlayerId, usize) -> Result<(std::borrow::Cow<'_, Game>, u64), DeterminizeError>,
+        F: FnMut(
+            &Game,
+            PlayerId,
+            usize,
+        ) -> Result<(std::borrow::Cow<'_, Game>, u64), DeterminizeError>,
     {
         let game = self
             .game
