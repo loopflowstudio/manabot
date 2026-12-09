@@ -117,10 +117,26 @@ fn consuming_aberration_reveals_the_whole_library_if_it_contains_no_land() {
     for card in lands {
         move_card(&mut s, card, ZoneType::Exile);
     }
+    let second = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, PlayerId(1))
+        .iter()
+        .rev()
+        .nth(1)
+        .copied()
+        .unwrap();
+    let remembered = s.game().state[second].definition_id;
+    s.game_mut().state.players[1]
+        .known_library
+        .public
+        .insert(1, remembered);
     let spell = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     cast_card(&mut s, spell);
     settle(&mut s);
     assert_eq!(s.zone_size(1, ZoneType::Library), 0);
+    assert!(s.game().state.players[1].known_library.is_empty());
     for card in creatures {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     }
