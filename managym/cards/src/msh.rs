@@ -1040,7 +1040,7 @@ fn wonder_man_hollywood_hero() -> CardDefinition {
             power: Some(4),
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::ExtraPowerUpActivation],
+            statics: vec![StaticAbility::controller_has(Modification::ExtraPowerUpActivation)],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 restrictions: power_up(),
                 mana_cost: ManaCost::parse("{5}{R}{R}"),

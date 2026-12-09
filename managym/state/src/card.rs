@@ -2420,12 +2420,6 @@ pub enum InheritedAbilitySource {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[cfg_attr(test, derive(strum::VariantNames))]
 pub enum StaticAbility {
-    /// "The first time you flip a coin each turn, you win the flip."
-    FirstCoinFlipWins,
-    /// During your turn, reuse an exhaust ability if you have begun none this turn.
-    ReuseExhaustOnceEachTurn,
-    /// You may activate each power-up ability of your permanents one more time (CR 702.193).
-    ExtraPowerUpActivation,
     /// Matching permanents you control may pay {T} costs of activated abilities
     /// as though they had haste (CR 302.6). They still can't attack, and gain
     /// no haste keyword.
@@ -2501,9 +2495,6 @@ pub enum StaticAbility {
     LookAtLibraryTop,
     /// Both players see the top card of this permanent's controller's library.
     RevealLibraryTop,
-    /// This permanent's controller sees their opponents' hands (CR 402.3).
-    OpponentsRevealHands,
-    SpendAnyManaToCast(CardPredicate),
     /// "Equipped creature has \"...\"": an activated ability the creature
     /// this is attached to has, listed after its own in printed order.
     AttachedHas(ActivatedAbilityDefinition),
@@ -2560,10 +2551,6 @@ pub enum StaticAbility {
     SpellsHave {
         predicate: crate::predicate::CardPredicate,
         cost: AdditionalCost,
-    },
-    /// Each pip of this color in a cost its controller pays may cost two life.
-    PayLifeForMana {
-        color: crate::mana::Color,
     },
 }
 

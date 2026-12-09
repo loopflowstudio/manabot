@@ -1947,9 +1947,8 @@ impl Game {
             !std::mem::replace(&mut self.state.turn_history_mut(player).flipped_coin, true);
         // Replaced flips draw no randomness (CR 614.1a, 705.1).
         let won = if first_flip
-            && self.has_functioning_static(Some(player), |_, ability| {
-                matches!(ability, StaticAbility::FirstCoinFlipWins)
-            }) {
+            && self.player_has(player, &Modification::FirstCoinFlipWins)
+        {
             true
         } else {
             self.state.rng_mut().gen_bool(0.5)

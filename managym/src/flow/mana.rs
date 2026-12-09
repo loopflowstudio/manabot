@@ -4418,7 +4418,7 @@ impl Game {
                         life: life_cost > 0
                             || LifePayment::available(
                                 &ability.mana_cost,
-                                board.play_rules[player.0].pay_life_for_mana,
+                                self.life_payment_colors_on(&board, player),
                             )
                             || !is_payment_inert_mana_suffix(suffix),
                         sacrifices: source_departure.is_some() || ability.sacrifice().is_some(),
@@ -4601,7 +4601,22 @@ impl Game {
     }
 
     pub(super) fn life_payment_colors(&self, player: PlayerId) -> u8 {
-        self.with_layer_board(|board| board.play_rules[player.0].pay_life_for_mana)
+        self.life_payment_colors_on(&self.layer_board(), player)
+    }
+
+    /// Colors whose pips `player` may pay two life for, from every
+    /// functioning rule and effect.
+    pub(super) fn life_payment_colors_on(&self, board: &LayerBoard, player: PlayerId) -> u8 {
+        let color = |modification: &crate::state::effect::Modification| match modification {
+            crate::state::effect::Modification::PayLifeForMana(color) => color.bit(),
+            _ => 0,
+        };
+        let from_rules = board.player_modifications[player.0]
+            .iter()
+            .filter(|rule| rule.applies(self))
+            .fold(0, |colors, rule| colors | color(&rule.modification));
+        self.player_effects(player)
+            .fold(from_rules, |colors, effect| colors | color(&effect.modification))
     }
 
     pub(crate) fn offers_life_for_mana(&self, player: PlayerId, cost: &ManaCost) -> bool {
