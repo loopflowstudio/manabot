@@ -1652,17 +1652,14 @@ impl EvalNode {
             else {
                 unreachable!();
             };
-            return (
-                operation.writes(),
-                matches!(operation, Operation::Modify(Modification::GrantStatic(_))),
-            );
+            return (operation.writes(), operation.grants_same_layer_static());
         };
         let mut writes = 0;
         let mut grants_static = false;
         for (part_layer, op) in &plan.parts {
             if *part_layer == layer {
                 writes |= op.writes();
-                grants_static |= matches!(op, Operation::Modify(Modification::GrantStatic(_)));
+                grants_static |= op.grants_same_layer_static();
             }
         }
         (writes, grants_static)
@@ -1704,12 +1701,21 @@ const COLORS: u16 = 16;
 const KEYWORDS: u16 = 32;
 const POWER: u16 = 64;
 const ABILITIES: u16 = 128;
+/// Can delete a generating static from `statics_override`; read by an unbound
+/// instruction's `!is_bound()` existence check. Granting never writes it.
+const ABILITY_LOSS: u16 = 1024;
 const OBJECT_KIND: u16 = 512;
 
 impl<N> Operation<N> {
+    /// A granted static with a layer-6 part must be rediscovered in that pass.
+    fn grants_same_layer_static(&self) -> bool {
+        matches!(self, Self::Modify(Modification::GrantStatic(a)) if static_acts_in_layer_ability(a))
+    }
+
     fn writes(&self) -> u16 {
         match self {
             Self::Control(_) => CONTROL,
+            Self::LandType { strips: true, .. } => SUBTYPES | ABILITIES | ABILITY_LOSS | KEYWORDS,
             Self::LandType { .. } => SUBTYPES | ABILITIES | KEYWORDS,
             Self::Inherit
             | Self::CatalogTrigger(_)
@@ -1729,11 +1735,11 @@ impl<N> Operation<N> {
                 | Modification::AddColors(_)
                 | Modification::SetChosenColor => COLORS,
                 Modification::LoseKeywords(keywords) if keywords.has(Keyword::Hexproof) => {
-                    ABILITIES | KEYWORDS
+                    ABILITIES | ABILITY_LOSS | KEYWORDS
                 }
                 Modification::AddKeywords(_) | Modification::LoseKeywords(_) => KEYWORDS,
                 Modification::LoseAllAbilities | Modification::LoseNonManaAbilities => {
-                    ABILITIES | KEYWORDS
+                    ABILITIES | ABILITY_LOSS | KEYWORDS
                 }
                 Modification::GrantStatic(_) => ABILITIES,
                 Modification::Suspected => ABILITIES | KEYWORDS,
@@ -3148,7 +3154,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         // before/after semantic comparison. Granted statics force rediscovery.
         let read_fields = |node: &EvalNode| {
             // An unbound instruction also reads whether its ability still exists.
-            node.reads(seeds).fields | if node.is_bound() { 0 } else { ABILITIES }
+            node.reads(seeds).fields | if node.is_bound() { 0 } else { ABILITY_LOSS }
         };
         writes.clear();
         let mut batch_reads = 0;
@@ -4524,6 +4530,24 @@ impl<I: LayerInput> Eval<'_, '_, I> {
     }
 }
 
+/// Whether a static contributes a `Layer::Ability` part (mirrors
+/// `build_source_plan`; checked there in debug builds).
+fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
+    match ability {
+        StaticAbility::Continuous(effect) => effect
+            .modifications
+            .iter()
+            .any(|m| layer(m) == Some(Layer::Ability)),
+        StaticAbility::KeywordGrant(_)
+        | StaticAbility::AttachedSetsCharacteristics(_)
+        | StaticAbility::AttachedHas(_)
+        | StaticAbility::TriggeredGrant(_)
+        | StaticAbility::GrantsAnyColorManaAbility(_)
+        | StaticAbility::HasActivatedAbilitiesOf { .. } => true,
+        _ => false,
+    }
+}
+
 fn build_source_plan(
     object: &Object,
     chosen: Option<&EntryChoice>,
@@ -4663,8 +4687,15 @@ fn build_source_plan(
                 },
             ));
         }
-        _ => return None,
+        _ => {
+            debug_assert!(!static_acts_in_layer_ability(&entry.ability));
+            return None;
+        }
     }
+    debug_assert_eq!(
+        plan.parts.iter().any(|(l, _)| *l == Layer::Ability),
+        static_acts_in_layer_ability(&entry.ability)
+    );
     Some(plan.summarize())
 }
 
