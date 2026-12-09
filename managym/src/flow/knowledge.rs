@@ -58,6 +58,16 @@ impl LibraryTopAnnouncement {
 }
 
 impl Game {
+    /// A private choice among the top `count` cards hides what the public
+    /// remembers there; the decklist keeps the printings already seen.
+    pub(super) fn forget_public_library_prefix(&mut self, owner: PlayerId, count: usize) {
+        self.remember_library_decklist(owner);
+        self.state
+            .known_library_mut(owner)
+            .public
+            .retain(|position, _| *position >= count);
+    }
+
     /// Whether this library appearance is revealed, by a continuous
     /// library-top effect (CR 401.6) or by the resolving instruction
     /// (CR 701.20a). Reordering it ends that appearance (CR 701.20d).

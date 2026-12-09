@@ -4150,6 +4150,36 @@ fn mill_uses_one_player_selector_and_skips_illegal_clause_slots() {
 }
 
 #[test]
+fn manifest_dread_preserves_known_library_below_top_two_and_hides_choice() {
+    use super::EffectFrame;
+    let you = PlayerId(0);
+    for index in 0..2 {
+        let (mut game, _, _) = fixture(you);
+        let objects = game.library_top_objects(you, 6);
+        let definition = |position: usize| game.state[objects[position]].definition_id;
+        let (top, below, own) = (definition(0), definition(2), definition(3));
+        let known = &mut game.state.players[0].known_library;
+        known.public.insert(0, top);
+        known.public.insert(2, below);
+        known.own.insert(3, own);
+        game.run_frame(EffectFrame::new(you, vec![Effect::ManifestDread]));
+        game.tick().unwrap();
+        checked_command(
+            &mut game,
+            Action::SelectCard {
+                player: you,
+                object: objects[index],
+            },
+        );
+        let known = &game.state.players[0].known_library;
+        assert_eq!(known.public.len(), 1, "manifest {index}");
+        assert_eq!(known.public.get(&0), Some(&below));
+        assert_eq!(known.own.len(), 1);
+        assert_eq!(known.own.get(&1), Some(&own));
+    }
+}
+
+#[test]
 fn mill_preserves_known_library() {
     use super::EffectFrame;
     let you = PlayerId(0);

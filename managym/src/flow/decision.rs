@@ -4447,11 +4447,25 @@ impl Game {
                 if looked.contains(object) =>
             {
                 let player = *player;
-                let manifest = self.manifest_batch(*object, player);
-                suspended.frame.batch = Some(self.graveyard_batch(
-                    EventBinding::None,
-                    looked.iter().copied().filter(|other| other != object),
-                ));
+                let (object, looked_len) = (*object, looked.len());
+                let others: Vec<ObjectId> = looked
+                    .iter()
+                    .copied()
+                    .filter(|other| *other != object)
+                    .collect();
+                self.forget_public_library_prefix(player, looked_len);
+                let manifest = self.manifest_batch(object, player, LibraryDeparture::Inspected);
+                let milled = others.into_iter().map(|other| {
+                    self.zone_move_proposal(
+                        other,
+                        ZoneType::Graveyard,
+                        ZoneEntry {
+                            library_departure: LibraryDeparture::Inspected,
+                            ..ZoneEntry::default()
+                        },
+                    )
+                });
+                suspended.frame.batch = Some(self.event_batch(EventBinding::None, milled));
                 self.run_frame(EffectFrame {
                     batch: Some(manifest),
                     completion: FrameCompletion::Frame(Box::new(suspended.frame)),
@@ -5557,11 +5571,7 @@ impl Game {
         // A private selection can change any position in the inspected prefix.
         // The public suffix still shifts predictably with each actual departure.
         if !graveyard.is_empty() {
-            self.remember_library_decklist(*player);
-            self.state
-                .known_library_mut(*player)
-                .public
-                .retain(|position, _| *position >= looked.len());
+            self.forget_public_library_prefix(*player, looked.len());
         }
         let events = graveyard.iter().map(|object| {
             self.zone_move_proposal(
@@ -5605,10 +5615,7 @@ impl Game {
                     .into_id();
             }
         }
-        let knowledge = self.state.known_library_mut(player);
-        knowledge
-            .public
-            .retain(|position, _| *position >= objects.len());
+        self.forget_public_library_prefix(player, objects.len());
         for object in objects.iter().rev() {
             self.state
                 .zones
