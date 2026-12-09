@@ -4,15 +4,16 @@ use managym_state::{
         Ability, Actor, Aggregate, Condition, DamageKind, DamageRecipientFilter, DelayedEvent,
         DelayedExpiry, DelayedFrequency, Effect, EffectValue, Modes, ObjectClause,
         ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerSubject, TurnStep, WhenKicked,
+        TriggerCondition, TriggerSubject, TurnStep, WhenKicked, Whose,
     },
+    cost_modification::{CostModification, CostSubject},
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
-        CardDefinition, CardType, CardTypes, EntryChoiceKind, EntryScope, TriggeredManaAbility, TriggeredManaOutput, Keyword, Keywords, PrintedCharacteristics,
+        CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform, EntryChoiceKind, EntryScope, TriggeredManaAbility, TriggeredManaOutput, Keyword, Keywords, PrintedCharacteristics,
         ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope, TapCost,
     },
     effect::Modification,
-    mana::{Mana, ManaCost},
+    mana::{Mana, ManaCost, ManaRestriction},
     payment::{How, Toward},
     permanent::CounterKind,
     permission::PlayDuration,
@@ -115,6 +116,14 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         sun_dappled_celebrant(),
         unexpected_assistance(),
         selfless_safewright(),
+        harmonized_crescendo(),
+        bloodline_bidding(),
+        collective_inferno(),
+        flamebraider(),
+        lavaleaper(),
+        mistmeadow_council(),
+        sapling_nursery(),
+        sunderflock(),
     ]
 }
 
@@ -3030,5 +3039,240 @@ fn selfless_safewright() -> CardDefinition {
             )],
         }])],
         "Flash\nConvoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nWhen this creature enters, choose a creature type. Other permanents you control of that type gain hexproof and indestructible until end of turn.",
+    )
+}
+
+fn convoke_spell(
+    id: (&'static str, &'static str, &str),
+    mana_cost: &str,
+    card_type: CardType,
+    printed: PrintedCharacteristics,
+    text_box: &str,
+) -> CardDefinition {
+    CardDefinition {
+        key: id.0,
+        scryfall_id: id.1,
+        printed: PrintedCharacteristics {
+            name: id.2.into(),
+            mana_cost: Some(ManaCost::parse(mana_cost)),
+            types: CardTypes::new([card_type]),
+            additional_costs: vec![AdditionalCost::Convoke],
+            text_box: text_box.into(),
+            ..printed
+        },
+        ..Default::default()
+    }
+}
+
+fn chosen_type() -> CardPredicate {
+    CardPredicate::default().with_source(SourceRelation::ChosenSubtype)
+}
+
+fn harmonized_crescendo() -> CardDefinition {
+    convoke_spell(
+        ("ecl.harmonized_crescendo", "2715e0c0-9913-4bea-9a42-ad1164f6130a", "Harmonized Crescendo"),
+        "{4}{U}{U}",
+        CardType::Instant,
+        PrintedCharacteristics {
+            spell_effects: vec![Effect::ChooseValue {
+                kind: EntryChoiceKind::CreatureType,
+                effects: vec![Effect::draw_cards(
+                    ObjectSelector::each_you_control(chosen_type()).count(),
+                )],
+            }],
+            ..Default::default()
+        },
+        "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nChoose a creature type. Draw a card for each permanent you control of that type.",
+    )
+}
+
+fn bloodline_bidding() -> CardDefinition {
+    convoke_spell(
+        ("ecl.bloodline_bidding", "877d9b75-ad2f-45a6-94d8-68e80d7db789", "Bloodline Bidding"),
+        "{6}{B}{B}",
+        CardType::Sorcery,
+        PrintedCharacteristics {
+            spell_effects: vec![Effect::ChooseValue {
+                kind: EntryChoiceKind::CreatureType,
+                effects: vec![Effect::put_onto_battlefield(
+                    ObjectSelector::graveyard(
+                        Actor::You,
+                        CardPredicate::creature().with_source(SourceRelation::ChosenSubtype),
+                    ),
+                    false,
+                )],
+            }],
+            ..Default::default()
+        },
+        "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nChoose a creature type. Return all creature cards of the chosen type from your graveyard to the battlefield.",
+    )
+}
+
+fn collective_inferno() -> CardDefinition {
+    convoke_spell(
+        ("ecl.collective_inferno", "1ec084cc-997d-4079-b445-8f701ec3c277", "Collective Inferno"),
+        "{3}{R}{R}",
+        CardType::Enchantment,
+        PrintedCharacteristics {
+            replacement_effects: vec![
+                ReplacementEffect::AsEntersChoose {
+                    kind: EntryChoiceKind::CreatureType,
+                    look_at_opponent_hand: false,
+                },
+                ReplacementEffect::ModifyDamage {
+                    source: DamageSource::matching(Whose::controlled_by(Actor::You), chosen_type()),
+                    recipient: DamageRecipient::any(),
+                    combat: None,
+                    transform: DamageTransform::Double,
+                },
+            ],
+            ..Default::default()
+        },
+        "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nAs this enchantment enters, choose a creature type.\nDouble all damage that sources you control of the chosen type would deal.",
+    )
+}
+
+fn two_mana_in_any_combination(spend: &ManaRestriction) -> Effect {
+    Effect::mana_choice((0..5).flat_map(|first| {
+        (first..5).map(move |second| {
+            let mut amounts = [0; 6];
+            amounts[first] += 1;
+            amounts[second] += 1;
+            amounts
+        })
+    }).map(|amounts| Mana::restricted_to(spend.clone(), amounts)))
+}
+
+fn flamebraider() -> CardDefinition {
+    let restriction = ManaRestriction::only(["Elemental"], ["Elemental"]);
+    lorwyn_creature(
+        ("ecl.flamebraider", "b8aa428c-5a77-444f-b75e-a113e46fe4e0", "Flamebraider"),
+        "{1}{R}",
+        &["Elemental", "Bard"],
+        (2, 2),
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![two_mana_in_any_combination(&restriction)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        "{T}: Add two mana in any combination of colors. Spend this mana only to cast Elemental spells or activate abilities of Elemental sources.",
+    )
+}
+
+fn lavaleaper() -> CardDefinition {
+    lorwyn_creature(
+        ("ecl.lavaleaper", "82902488-d178-4752-bcfb-dd3050654d23", "Lavaleaper"),
+        "{3}{R}",
+        &["Elemental"],
+        (4, 4),
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::all(CardPredicate::creature()),
+                condition: None,
+                keywords: Keywords::of(&[Keyword::Haste]),
+            })],
+            triggered_mana_abilities: vec![TriggeredManaAbility {
+                who: Actor::AnyPlayer,
+                attached: false,
+                predicate: CardPredicate::basic_land(),
+                output: TriggeredManaOutput::OneProducedType,
+            }],
+            ..Default::default()
+        },
+        "All creatures have haste.\nWhenever a player taps a basic land for mana, that player adds one mana of any type that land produced.",
+    )
+}
+
+fn mistmeadow_council() -> CardDefinition {
+    lorwyn_creature(
+        ("ecl.mistmeadow_council", "d4a7c9bc-81c8-4c31-96a9-eb6ba7715e7f", "Mistmeadow Council"),
+        "{4}{G}",
+        &["Kithkin", "Advisor"],
+        (4, 3),
+        PrintedCharacteristics {
+            statics: vec![CostModification::reduce(CostSubject::This, 1)
+                .when(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Kithkin")).count(),
+                    1,
+                ))
+                .into()],
+            abilities: vec![Ability::enters(vec![Effect::draw_cards(EffectValue::Fixed(1))])],
+            ..Default::default()
+        },
+        "This spell costs {1} less to cast if you control a Kithkin.\nWhen this creature enters, draw a card.",
+    )
+}
+
+fn sapling_nursery() -> CardDefinition {
+    let indestructible = Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible]));
+    CardDefinition {
+        key: "ecl.sapling_nursery",
+        scryfall_id: "3199bea9-fef7-45fe-8777-2103d84a9347",
+        printed: PrintedCharacteristics {
+            name: "Sapling Nursery".into(),
+            mana_cost: Some(ManaCost::parse("{6}{G}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
+                ObjectSelector::each_you_control(CardPredicate::subtype("Forest")).count(),
+            )
+            .into()],
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::land()),
+                vec![Effect::create_tokens("token.treefolk_3_4_g_reach", 1)],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}{G}"),
+                costs: vec![PaymentCost::source(How::Exiled)],
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(
+                        CardPredicate {
+                            subtypes_any: vec!["Treefolk".into(), "Forest".into()],
+                            ..Default::default()
+                        },
+                    ),
+                    indestructible,
+                )],
+                ..Default::default()
+            }],
+            text_box: "Affinity for Forests (This spell costs {1} less to cast for each Forest you control.)\nLandfall — Whenever a land you control enters, create a 3/4 green Treefolk creature token with reach.\n{1}{G}, Exile this enchantment: Treefolk and Forests you control gain indestructible until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn sunderflock() -> CardDefinition {
+    let greatest = ObjectSelector::each_you_control(CardPredicate::subtype("Elemental"))
+        .property(ObjectProperty::ManaValue, Aggregate::Max);
+    lorwyn_creature(
+        ("ecl.sunderflock", "e5b6221e-cb22-45e4-bb98-2b960afc614c", "Sunderflock"),
+        "{7}{U}{U}",
+        &["Elemental"],
+        (5, 5),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![CostModification::reduce(CostSubject::This, greatest).into()],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::WasCast {
+                    condition: Box::new(TriggerCondition::EntersTheBattlefield {
+                        subject: TriggerSubject::This,
+                        per: managym_state::ability::Per::Object,
+                    }),
+                },
+                intervening_if: None,
+                program: vec![Effect::return_to_hand(ObjectSelector::each(
+                    ObjectClause::permanent(
+                        CardPredicate::creature().and_not(CardPredicate::subtype("Elemental")),
+                    ),
+                ))]
+                .into(),
+            }],
+            ..Default::default()
+        },
+        "This spell costs {X} less to cast, where X is the greatest mana value among Elementals you control.\nFlying\nWhen this creature enters, if you cast it, return all non-Elemental creatures to their owners' hands.",
     )
 }

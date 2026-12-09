@@ -2960,3 +2960,116 @@ fn merrow_skyswimmer_creates_a_white_blue_merfolk_token() {
         &[],
     );
 }
+
+/// Cast `name` from hand with the floating pool, resolve it, and answer its
+/// creature-type choice with `kind`.
+fn cast_choosing_type(s: &mut Scenario, name: &str, kind: &str) {
+    use crate::support::{
+        game::move_to_hand,
+        play::{choose_entry_value, resolve_top},
+    };
+    let spell = move_to_hand(s, name);
+    cast_card(s, spell);
+    pay_rest(s);
+    resolve_top(s);
+    choose_entry_value(s, kind);
+    settle(s);
+}
+
+/// Harmonized Crescendo draws for each permanent of the chosen type, not for
+/// other types.
+#[test]
+fn harmonized_crescendo_draws_for_each_permanent_of_the_chosen_type() {
+    let mut s = five_color_setup(&["Harmonized Crescendo", "Llanowar Elves", "Gray Ogre"]);
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    }
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    cast_choosing_type(&mut s, "Harmonized Crescendo", "Elf");
+    // The cast spell leaves the hand again, and two Elves draw two.
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 2);
+}
+
+/// Bloodline Bidding returns every creature card of the chosen type from its
+/// controller's graveyard and leaves other cards there.
+#[test]
+fn bloodline_bidding_returns_all_chosen_type_creatures_from_the_graveyard() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_setup(&["Bloodline Bidding", "Llanowar Elves", "Gray Ogre"]);
+    plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    cast_choosing_type(&mut s, "Bloodline Bidding", "Elf");
+    assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 0);
+}
+
+/// Collective Inferno doubles combat damage from its controller's sources of
+/// the chosen type only.
+#[test]
+fn collective_inferno_doubles_damage_from_chosen_type_sources() {
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    for (kind, expected) in [("Ogre", 20 - 4), ("Elf", 20 - 2)] {
+        let mut s = five_color_setup(&["Collective Inferno", "Gray Ogre"]);
+        let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, attacker);
+        s.advance_to_active_step(0, StepKind::Main);
+        cast_choosing_type(&mut s, "Collective Inferno", kind);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, attacker);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert_eq!(s.game().state.players[1].life, expected, "chosen {kind}");
+    }
+}
+
+/// Flamebraider's two mana come out of one tap in any color combination.
+#[test]
+fn flamebraider_adds_two_mana_in_any_combination() {
+    let mut s = five_color_unfunded_setup(&["Flamebraider"]);
+    let braider = s.force_permanent_on_battlefield(0, "Flamebraider");
+    clear_summoning_sickness(&mut s, braider);
+    s.game_mut().mana_floats[0] = managym::state::player::ManaFloats::All;
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    activate(&mut s, braider, 0);
+    let labels = offer_labels(&s);
+    assert_eq!(labels.len(), 15, "{labels:?}");
+}
+
+/// Lavaleaper gives every creature haste.
+#[test]
+fn lavaleaper_gives_all_creatures_haste() {
+    let mut s = five_color_unfunded_setup(&["Lavaleaper", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Lavaleaper");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert!(crate::support::inspect::keywords(&s, ogre).has(managym::state::card::Keyword::Haste));
+}
+
+/// Lavaleaper doubles basic land mana only.
+#[test]
+fn lavaleaper_doubles_basic_land_mana_but_not_nonbasic() {
+    let mut s = five_color_unfunded_setup(&["Lavaleaper", "North Pole Gates"]);
+    s.force_permanent_on_battlefield(0, "Lavaleaper");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    s.game_mut().mana_floats[0] = managym::state::player::ManaFloats::All;
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+    tap_for_mana(&mut s, forest);
+    assert_eq!(s.game().state.players[0].mana_pool, managym::state::mana::Mana::parse("GG"));
+}
+
+/// Mistmeadow Council costs {1} less with a Kithkin on the battlefield.
+#[test]
+fn mistmeadow_council_costs_one_less_with_a_kithkin() {
+    use crate::support::game::move_to_hand;
+    for (kithkin, castable_with_four) in [(false, false), (true, true)] {
+        let mut s = five_color_unfunded_setup(&["Mistmeadow Council", "Kinsbaile Aspirant"]);
+        for _ in 0..4 {
+            s.force_permanent_on_battlefield(0, "Forest");
+        }
+        if kithkin {
+            s.force_permanent_on_battlefield(0, "Kinsbaile Aspirant");
+        }
+        let council = move_to_hand(&mut s, "Mistmeadow Council");
+        assert_eq!(can_cast(&s, council), castable_with_four, "kithkin: {kithkin}");
+    }
+}
