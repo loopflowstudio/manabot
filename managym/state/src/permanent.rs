@@ -535,6 +535,61 @@ impl serde::Serialize for PermanentDamageHistory {
     }
 }
 
+/// Designations a permanent carries until it leaves the battlefield
+/// (CR 400.7): never copiable, never layered.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PermanentDesignations(u8);
+
+impl PermanentDesignations {
+    const NAMES: [(u8, &'static str); 3] = [(1, "harnessed"), (2, "suspected"), (4, "prepared")];
+    const HARNESSED: u8 = 1;
+    const SUSPECTED: u8 = 2;
+    const PREPARED: u8 = 4;
+
+    /// The one list every projection reads, in ascending bit order.
+    pub fn names(self) -> impl Iterator<Item = &'static str> {
+        Self::NAMES
+            .into_iter()
+            .filter(move |(bit, _)| self.0 & bit != 0)
+            .map(|(_, name)| name)
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    pub fn bits(self) -> u8 {
+        self.0
+    }
+
+    fn set(&mut self, bit: u8, on: bool) -> bool {
+        let before = self.0;
+        if on {
+            self.0 |= bit;
+        } else {
+            self.0 &= !bit;
+        }
+        before != self.0
+    }
+}
+
+impl serde::Serialize for PermanentDesignations {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(None)?;
+        for name in self.names() {
+            map.serialize_entry(name, &true)?;
+        }
+        map.end()
+    }
+}
+
+impl crate::walk::Walk for PermanentDesignations {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct Permanent {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -556,6 +611,23 @@ pub struct Permanent {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub control_differs_from_entry: bool,
     pub tapped: bool,
+    /// Phased out (CR 110.5, 702.26): a status like `tapped`, ended by
+    /// phasing in. The game treats the permanent as though it doesn't exist.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub phased_out: bool,
+    #[serde(flatten)]
+    pub designations: PermanentDesignations,
+    /// Class level (CR 716.2a); `0` is the initial level 1.
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub class_level: u8,
+    /// Mode indices chosen by "choose one that hasn't been chosen" triggers
+    /// (bitmask, `0..8`); kept until the permanent leaves.
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub chosen_modes: u8,
+    /// Mode indices chosen by "hasn't been chosen this turn" triggers; turn
+    /// history like `activated_this_turn`, cleared in cleanup.
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub chosen_modes_this_turn: u8,
     pub summoning_sick: bool,
     pub damage: i32,
     /// Whether a source with deathtouch dealt damage since the last SBA check
@@ -704,6 +776,11 @@ impl Permanent {
             controller: object.owner,
             control_differs_from_entry: false,
             tapped: false,
+            phased_out: false,
+            designations: PermanentDesignations::default(),
+            class_level: 0,
+            chosen_modes: 0,
+            chosen_modes_this_turn: 0,
             // CR 302.6: control since the turn began, whatever the
             // permanent is now; `permanent_can_tap` reads whether it is a
             // creature without haste when that matters.
@@ -776,6 +853,73 @@ impl Permanent {
         self.damage_history.clear_turn();
         self.activated_this_turn.clear();
         self.loyalty_activated_this_turn = false;
+        self.chosen_modes_this_turn = 0;
+    }
+
+    pub fn is_phased_out(&self) -> bool {
+        self.phased_out
+    }
+
+    /// Returns whether the status changed.
+    pub fn set_phased_out(&mut self, phased_out: bool) -> bool {
+        std::mem::replace(&mut self.phased_out, phased_out) != phased_out
+    }
+
+    pub fn is_harnessed(&self) -> bool {
+        self.designations.0 & PermanentDesignations::HARNESSED != 0
+    }
+
+    pub fn set_harnessed(&mut self, on: bool) -> bool {
+        self.designations.set(PermanentDesignations::HARNESSED, on)
+    }
+
+    pub fn is_suspected(&self) -> bool {
+        self.designations.0 & PermanentDesignations::SUSPECTED != 0
+    }
+
+    pub fn set_suspected(&mut self, on: bool) -> bool {
+        self.designations.set(PermanentDesignations::SUSPECTED, on)
+    }
+
+    pub fn is_prepared(&self) -> bool {
+        self.designations.0 & PermanentDesignations::PREPARED != 0
+    }
+
+    pub fn set_prepared(&mut self, on: bool) -> bool {
+        self.designations.set(PermanentDesignations::PREPARED, on)
+    }
+
+    pub fn class_level(&self) -> u8 {
+        self.class_level.max(1)
+    }
+
+    /// Levels only go up. Returns whether it changed.
+    pub fn set_class_level(&mut self, level: u8) -> bool {
+        if level > self.class_level() {
+            self.class_level = level;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn has_chosen_mode(&self, mode: usize) -> bool {
+        mode < 8 && (self.chosen_modes | self.chosen_modes_this_turn) & (1 << mode) != 0
+    }
+
+    pub fn record_chosen_mode(&mut self, mode: usize, this_turn: bool) {
+        debug_assert!(mode < 8);
+        let bit = 1u8 << (mode & 7);
+        if this_turn {
+            self.chosen_modes_this_turn |= bit;
+        } else {
+            self.chosen_modes |= bit;
+        }
+    }
+
+    pub fn chosen_mode_indices(&self) -> impl Iterator<Item = usize> {
+        let mask = self.chosen_modes | self.chosen_modes_this_turn;
+        (0..8).filter(move |mode| mask & (1 << mode) != 0)
     }
 }
 

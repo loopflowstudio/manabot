@@ -3116,6 +3116,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         SetClassLevel(level) => format!("Level {level}"),
         Suspect { what } => format!("Suspect {}", selector_description(triggering, what)),
         Harness { what } => format!("Harness {}", selector_description(triggering, what)),
+        PhaseOut { what } => format!("Phase out {}", selector_description(triggering, what)),
         Tap { what } => format!("Tap {}", selector_description(triggering, what)),
         Unattach { what } => format!("Unattach {}", selector_description(triggering, what)),
         Untap { what } => format!("Untap {}", selector_description(triggering, what)),
@@ -3867,10 +3868,6 @@ fn continuous_description_in(
             ),
         },
         Modification::Saddled => format!("{subject} becomes saddled{until}"),
-        Modification::Prepared => format!("{subject} becomes prepared{until}"),
-        Modification::Harnessed => format!("{subject} becomes harnessed{until}"),
-        Modification::ClassLevel(level) => format!("{subject} becomes level {level}{until}"),
-        Modification::Suspected => format!("{subject} becomes suspected{until}"),
         Modification::LoseKeywords(keywords) => {
             format!("{subject} loses {}{until}", keywords_description(keywords))
         }
@@ -3976,11 +3973,9 @@ fn continuous_description_in(
         Modification::ProtectionFromOpponents => {
             format!("{subject}: protection from each opponent{until}")
         }
-        Modification::PhasedOut => format!("{subject} phase out{until}"),
         Modification::Control => {
             format!("You control {}{until}", subject.to_lowercase())
         }
-        Modification::ModeChosen { mode } => format!("{subject} has chosen mode {}", mode + 1),
         Modification::HasAbilitiesOfSource => {
             format!("{subject} has all activated and triggered abilities of the chosen card")
         }

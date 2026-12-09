@@ -439,6 +439,7 @@ impl Game {
                     permanent.loyalty_activated_this_turn
                         || !permanent.activated_this_turn.is_empty()
                         || permanent.damage_history.any_this_turn()
+                        || permanent.chosen_modes_this_turn != 0
                 })
             {
                 self.state.clear_permanent_turn_history(permanent_id);

@@ -1377,6 +1377,32 @@ impl TrackedState {
             .tapped = tapped;
     }
 
+    /// Edit status or designation fields that layers, statics and triggers
+    /// read (phasing, designations, Class level); evicts every derived cache.
+    /// Callers test for a no-op before borrowing mutably.
+    pub(super) fn edit_permanent<R>(
+        &mut self,
+        permanent: PermanentId,
+        edit: impl FnOnce(&mut Permanent) -> R,
+    ) -> Option<R> {
+        let permanent = self.permanents.get_mut(permanent.0)?.as_mut()?;
+        Some(edit(permanent))
+    }
+
+    /// Remember a mode chosen by "hasn't been chosen" triggers. Nothing
+    /// derived reads it, so no cache is evicted.
+    pub(super) fn record_chosen_mode(
+        &mut self,
+        permanent: PermanentId,
+        mode: usize,
+        this_turn: bool,
+    ) {
+        self.note_turn_or_stack_write();
+        if let Some(permanent) = self.permanent_untracked(permanent) {
+            permanent.record_chosen_mode(mode, this_turn);
+        }
+    }
+
     pub(super) fn set_damage(&mut self, permanent: PermanentId, damage: i32) {
         self.note_write();
         let permanent = self.permanent_untracked(permanent).expect("live permanent");
@@ -1863,7 +1889,7 @@ const _: () = {
     use std::mem::size_of;
 
     assert!(size_of::<Object>() <= 40);
-    assert!(size_of::<Permanent>() <= 168);
+    assert!(size_of::<Permanent>() <= 176);
     assert!(size_of::<GameState>() <= 4096);
     assert!(size_of::<TrackedState>() <= 4136);
     assert!(size_of::<Game>() <= 5248);
