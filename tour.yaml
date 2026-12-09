@@ -1,0 +1,17 @@
+at: 7fa41c7a9a97333970b7521ce0483ba92ad10a94
+first:
+  - path: managym/state/src/walk.rs
+    why: Visitor and Walk traits, hand impls
+  - path: managym/state/derive/
+    why: "#[derive(Walk)] proc macro"
+  - path: managym/src/flow/history_reads.rs
+    why: Reader rewritten as a Visitor, plus coverage test
+  - path: managym/src/cards/content_pack.rs
+    why: spent_mana_read on the walk
+  - path: managym/pyproject.toml
+    why: Keeps derive crate out of wheels
+hide:
+  - path: managym/Cargo.lock
+    why: lock file
+  - path: managym/state/src/
+    why: mechanical Walk derives and mirrors on state types
