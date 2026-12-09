@@ -2885,3 +2885,60 @@ fn loch_mare_removes_a_counter_to_draw_a_card() {
     assert_eq!(counters_of(&s, mare, CounterKind::MinusOneMinusOne), 2);
     assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
 }
+
+/// Put Shimmerwilds Growth on a Forest with `color` chosen (or none).
+fn shimmerwilds_forest(s: &mut Scenario, color: Option<Color>) -> PermanentId {
+    use managym::state::{game_object::AttachmentTarget, permanent::EntryChoice};
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let host = s.game().state.permanents[forest].as_ref().unwrap().object;
+    let aura = s.force_permanent_on_battlefield(0, "Shimmerwilds Growth");
+    let aura = s.game_mut().state.permanents[aura].as_mut().unwrap();
+    aura.attached_to = Some(AttachmentTarget::Permanent(host));
+    aura.chosen = color.map(|c| std::sync::Arc::new(EntryChoice::Color(c)));
+    s.game_mut().mana_floats[0] = managym::state::player::ManaFloats::All;
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+    forest
+}
+
+/// Shimmerwilds Growth makes the land the chosen color and adds one more
+/// mana of it whenever that land is tapped for mana, in the same tap.
+#[test]
+fn shimmerwilds_growth_recolors_the_land_and_adds_chosen_mana() {
+    let mut s = five_color_unfunded_setup(&["Shimmerwilds Growth"]);
+    let forest = shimmerwilds_forest(&mut s, Some(Color::Blue));
+    assert_eq!(s.game().characteristics(forest).colors, [Color::Blue].into());
+    tap_for_mana(&mut s, forest);
+    assert_eq!(s.game().state.players[0].mana_pool, managym::state::mana::Mana::parse("GU"));
+}
+
+/// An Aura that entered with no chosen color recolors nothing and adds nothing.
+#[test]
+fn shimmerwilds_growth_without_a_choice_does_nothing() {
+    let mut s = five_color_unfunded_setup(&["Shimmerwilds Growth"]);
+    let forest = shimmerwilds_forest(&mut s, None);
+    assert!(s.game().characteristics(forest).colors.is_empty());
+    tap_for_mana(&mut s, forest);
+    assert_eq!(s.game().state.players[0].mana_pool, managym::state::mana::Mana::parse("G"));
+}
+
+/// Only the enchanted land triggers it; another land taps for just its own mana.
+#[test]
+fn shimmerwilds_growth_ignores_other_lands() {
+    let mut s = five_color_unfunded_setup(&["Shimmerwilds Growth"]);
+    let other = s.force_permanent_on_battlefield(0, "Forest");
+    shimmerwilds_forest(&mut s, Some(Color::Blue));
+    tap_for_mana(&mut s, other);
+    assert_eq!(s.game().state.players[0].mana_pool, managym::state::mana::Mana::parse("G"));
+}
+
+/// Puca's Eye draws, then becomes the color its controller chooses.
+#[test]
+fn pucas_eye_draws_then_becomes_the_chosen_color() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Puca's Eye"]);
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    let entered = enter_and_settle(&mut s, "Puca's Eye");
+    let eye = s.game().state.permanent_of(entered).unwrap();
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
+    assert_eq!(s.game().characteristics(eye).colors.len(), 1);
+}

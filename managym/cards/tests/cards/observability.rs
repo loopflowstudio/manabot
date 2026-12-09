@@ -341,6 +341,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
             subtypes: vec![],
         }),
         permanent(Modification::SetColors([Color::Red].into_iter().collect())),
+        permanent(Modification::SetChosenColor),
         permanent(Modification::AddColors([Color::Blue].into_iter().collect())),
         permanent(Modification::GrantActivated(Box::default())),
         permanent(Modification::GrantTriggered(Box::new(Ability::Triggered {
@@ -2818,6 +2819,7 @@ fn every_triggered_mana_output_and_actor_reaches_the_learning_tokens() {
             TriggeredManaOutput::Fixed(_) => "TriggeredManaOutput::Fixed",
             TriggeredManaOutput::FixedIfProduced { .. } => "TriggeredManaOutput::FixedIfProduced",
             TriggeredManaOutput::OneProducedType => "TriggeredManaOutput::OneProducedType",
+            TriggeredManaOutput::ChosenColor => "TriggeredManaOutput::ChosenColor",
         }
     }
     for (who, actor) in [
@@ -2831,6 +2833,7 @@ fn every_triggered_mana_output_and_actor_reaches_the_learning_tokens() {
                 mana: Mana::parse("C"),
             },
             TriggeredManaOutput::OneProducedType,
+            TriggeredManaOutput::ChosenColor,
         ] {
             let definition = ObjectDefinition::face(PrintedCharacteristics {
                 name: "Gray Ogre".into(),

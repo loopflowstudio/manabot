@@ -8,7 +8,7 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
-        CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords, PrintedCharacteristics,
+        CardDefinition, CardType, CardTypes, EntryChoiceKind, EntryScope, TriggeredManaAbility, TriggeredManaOutput, Keyword, Keywords, PrintedCharacteristics,
         ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope, TapCost,
     },
     effect::Modification,
@@ -27,6 +27,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         emptiness(),
         vibrance(),
         wistfulness(),
+        pucas_eye(),
+        shimmerwilds_growth(),
         explosive_prodigy(),
         glister_bairn(),
         kithkeeper(),
@@ -2784,4 +2786,73 @@ fn slumbering_walker() -> CardDefinition {
         },
         "This creature enters with two -1/-1 counters on it.\nAt the beginning of your end step, you may remove a counter from this creature. When you do, return target creature card with power 2 or less from your graveyard to the battlefield.",
     )
+}
+
+fn pucas_eye() -> CardDefinition {
+    let text_box = "When this artifact enters, draw a card, then choose a color. This artifact becomes the chosen color.\n{3}, {T}: Draw a card. Activate only if there are five colors among permanents you control.";
+    CardDefinition {
+        key: "ecl.pucas_eye",
+        scryfall_id: "c3a5ca02-3829-4c42-b0dc-98b660f8a8f0",
+        printed: PrintedCharacteristics {
+            name: "Puca's Eye".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            types: CardTypes::new([CardType::Artifact]),
+            abilities: vec![Ability::enters(vec![
+                Effect::draw_cards(EffectValue::Fixed(1)),
+                Effect::ChooseValue {
+                    kind: EntryChoiceKind::Color,
+                    effects: vec![Effect::indefinitely(
+                        ObjectSelector::This,
+                        Modification::SetChosenColor,
+                    )],
+                },
+            ])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{3}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                restrictions: ActivationRestrictions {
+                    condition: Some(Condition::at_least(vivid(), 5)),
+                    ..Default::default()
+                },
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn shimmerwilds_growth() -> CardDefinition {
+    let text_box = "Enchant land\nAs this Aura enters, choose a color.\nEnchanted land is the chosen color.\nWhenever enchanted land is tapped for mana, its controller adds an additional one mana of the chosen color.";
+    CardDefinition {
+        key: "ecl.shimmerwilds_growth",
+        scryfall_id: "c122719c-f0d1-4170-a0d1-d62172df1d21",
+        printed: PrintedCharacteristics {
+            name: "Shimmerwilds Growth".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Aura".into()],
+            spell_effects: vec![Effect::enchant(TargetSpec::permanent(CardPredicate::land()))],
+            replacement_effects: vec![ReplacementEffect::AsEntersChoose {
+                kind: EntryChoiceKind::Color,
+                look_at_opponent_hand: false,
+            }],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::SetChosenColor],
+            )],
+            triggered_mana_abilities: vec![TriggeredManaAbility {
+                who: Actor::AnyPlayer,
+                attached: true,
+                predicate: CardPredicate::default(),
+                output: TriggeredManaOutput::ChosenColor,
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

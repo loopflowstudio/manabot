@@ -2335,7 +2335,16 @@ impl Game {
                 if affected.is_empty() {
                     return None;
                 }
-                let modification = modification.resolve(|value| self.effect_value(value, frame));
+                let modification = match (modification, frame.chosen_value.as_deref()) {
+                    (
+                        Modification::SetChosenColor,
+                        Some(crate::state::permanent::EntryChoice::Color(color)),
+                    ) => Modification::SetColors([*color].into_iter().collect()),
+                    (Modification::SetChosenColor, _) => return None,
+                    (modification, _) => {
+                        modification.resolve(|value| self.effect_value(value, frame))
+                    }
+                };
                 self.apply_continuous_in_frame(frame, affected, modification, *duration);
                 None
             }
