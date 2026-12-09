@@ -11,3 +11,6 @@
 - tests/model/test_record_coverage.py[76] fails: game 77 (decks have no DFT cards) Repulsor Blast (msh Teamwork) -> "empty non-terminal action space: LookAndSelect" after ChooseTarget. Not in this cohort; likely pre-existing msh bug exposed by pool deal shift. Needs a bug Task.
 - Local clippy 1.98 flags managym-state lints in untouched lines; defer to CI.
 - Open: Slice 7 dft_third.rs bench_states cohort, refresh_academy_fixtures only if hash/rules changed (not), final CI.
+
+## Pass 24 notes
+- Molt Tender + Delve: planner zeroes the graveyard-exile budget whenever delve help is present (mana.rs ~4012), so a Tender is never used together with delve. Sound but incomplete: two graveyard cards (one delve, one Tender) can't cast a {1}{G} spell under Teval. Test (d) asserts only the no-double-spend half. Completeness gap = low-value, unfiled (no real card pair outside Teval).
