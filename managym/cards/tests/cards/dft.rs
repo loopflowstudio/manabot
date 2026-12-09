@@ -3009,6 +3009,42 @@ fn run_over_costs_one_less_only_when_targeting_your_mount_or_vehicle() {
     }
 }
 
+/// Cast path: the discount is read from the chosen targets (not only the
+/// castable preview). Targeting your Mount costs `{G}`; targeting a
+/// non-Mount of yours (even with an opposing Mount) costs `{1}{G}`.
+#[test]
+fn run_over_cast_pays_by_chosen_targets_and_deals_damage_equal_to_power() {
+    use crate::support::play::{cast, resolve_top};
+    use managym::state::game_object::Target;
+    for (mine, theirs, pool, spent_all) in [
+        ("Alacrian Jaguar", "Gray Ogre", "G", true),
+        ("Gray Ogre", "Alacrian Jaguar", "1G", true),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Run Over", "Gray Ogre", "Alacrian Jaguar"]);
+        let ours = put_onto_battlefield(&mut s, 0, mine);
+        let foe = put_onto_battlefield(&mut s, 1, theirs);
+        s.set_player_mana_pool(0, pool);
+        s.allow_priority_floats();
+        cast(&mut s, "Run Over");
+        assert!(s.choose_target(Target::Permanent(ours)));
+        assert!(s.choose_target(Target::Permanent(foe)));
+        assert_eq!(
+            s.game().state.players[0].mana_pool.total() == 0,
+            spent_all,
+            "{mine} vs {theirs}: the whole pool paid the price"
+        );
+        let power = crate::support::inspect::observed(&s, ours).power;
+        let foe_toughness = crate::support::inspect::observed(&s, foe).toughness;
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(1, theirs).is_empty(),
+            power >= foe_toughness,
+            "{mine} deals {power} to {theirs}"
+        );
+    }
+}
+
 /// Ride's End costs {3} less targeting a tapped permanent; Roadside Blowout
 /// costs {2} less targeting a mana value 1 permanent.
 #[test]
