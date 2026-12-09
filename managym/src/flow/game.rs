@@ -1469,6 +1469,15 @@ impl TrackedState {
         &mut self.state.cast_permissions
     }
 
+    /// Links from a source to the cards it exiled. Layers read them through
+    /// `ExiledWithSource*` watches on the graveyard/exile revision and the
+    /// SBA pass through the same slot, so a write advances it.
+    pub(crate) fn exile_links_mut(&mut self) -> &mut Vec<crate::flow::trigger::ExileLink> {
+        self.note_write();
+        self.revisions.graveyard_and_exile += 1;
+        &mut self.state.exile_links
+    }
+
     /// An appearance arrived in a graveyard this turn.
     pub(crate) fn record_graveyard_arrival(&mut self, object: ObjectId, origin: GraveyardArrival) {
         self.note_turn_or_stack_write();

@@ -1695,7 +1695,7 @@ impl Game {
             for exiled_object in linked_exiles {
                 if self.state.zones.zone_of(exiled_object) == Some(ZoneType::Exile) {
                     let ability_set = self.linked_to_printed(object_id).set;
-                    self.state.exile_links.push(ExileLink {
+                    self.state.exile_links_mut().push(ExileLink {
                         source: object_id,
                         ability_set,
                         exiled_object,
@@ -2070,10 +2070,17 @@ impl Game {
 
         // "Until this creature leaves the battlefield" durations end now:
         // linked exiled cards return under their owners' control.
-        let (ended, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.state.exile_links)
-            .into_iter()
-            .partition(|link| link.source == departing_object && link.return_to.is_some());
-        self.state.exile_links = kept;
+        let departs = |link: &crate::flow::trigger::ExileLink| {
+            link.source == departing_object && link.return_to.is_some()
+        };
+        let ended: Vec<_> = if self.state.exile_links.iter().any(departs) {
+            let links = self.state.exile_links_mut();
+            let (ended, kept) = std::mem::take(links).into_iter().partition(departs);
+            *links = kept;
+            ended
+        } else {
+            Vec::new()
+        };
         for link in ended {
             let Ok(exiled_object) = self.state.object(link.exiled_object) else {
                 continue;

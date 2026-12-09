@@ -2497,7 +2497,7 @@ impl Game {
                         if link.linked {
                             let ability_set = self.linked_to_printed(link.source).set;
                             self.state
-                                .exile_links
+                                .exile_links_mut()
                                 .push(crate::flow::trigger::ExileLink {
                                     source: link.source,
                                     ability_set,
@@ -2643,7 +2643,7 @@ impl Game {
                         }
                         _ => self
                             .state
-                            .exile_links
+                            .exile_links_mut()
                             .push(crate::flow::trigger::ExileLink {
                                 source: linked_source.creator,
                                 ability_set: linked_source.set,
