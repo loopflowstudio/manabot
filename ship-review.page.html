@@ -1,0 +1,13 @@
+<h1>Fold 1-card player statics onto PlayerHas (PR #974)</h1>
+<h2>What changes for the person</h2>
+<p>Nothing visible: six one-card player statics (FirstCoinFlipWins, ReuseExhaustOnceEachTurn, ExtraPowerUpActivation, OpponentsRevealHands→SeesOpponentsHands, PayLifeForMana, SpendAnyManaToCast) are now <code>Modification</code> variants carried by <code>StaticAbility::PlayerHas</code>. Card tests are unedited. Net diff: 22 files, +158/−124.</p>
+<h2>How it works</h2>
+<lf-diff path="managym/src/flow/statics.rs"></lf-diff>
+<lf-note>PlayerPlayRules loses four fields; readers go through <code>player_has</code> / <code>static_player_rules</code>. The visibility pre-scan also matches PlayerHas(SeesOpponentsHands) and effect-sourced rules.</lf-note>
+<h2>Trade-offs &amp; security</h2>
+<ul><li>Kept as StaticAbility: library-top, haste, station rules (object-scoped, not player flags).</li>
+<li>No auth or untrusted input; no security review needed.</li>
+<li>Engine Budget: not measured locally; CI check owns it. Per-seat rule scans are 0–2 entries, same order as the replaced fields.</li></ul>
+<h2>Outside findings</h2>
+<lf-component name="decision" id="budget" title="Engine Budget" recommendation="Drop">Rely on CI Engine Budget; inspect its artifact only if it regresses.</lf-component>
+<p>No other findings left outside the PR. CI on #974 was still queued at review time.</p>
