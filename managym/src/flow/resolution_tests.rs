@@ -3328,8 +3328,10 @@ fn hypothesize_decklist_library_only_search_redraws_unseen_hand_and_manifest() {
                 may: false,
                 distinct_names: false,
                 random: false,
-                from: ObjectSelector::TargetPlayersZone {
-                    spec: Box::new(TargetSpec::opponent()),
+                from: ObjectSelector::ZoneOf {
+                    player: crate::state::ability::PlayerSelector::Target(Box::new(
+                        TargetSpec::opponent(),
+                    )),
                     zone: ZoneType::Library,
                 },
                 predicate: CardPredicate::default(),
@@ -10406,6 +10408,94 @@ fn unrestricted_ability_target_admits_the_source_less_speed_trigger() {
     };
     let opponent = TargetingSource::printed(PlayerId(1), &Default::default());
     assert!(game.target_is_legal(Target::StackAbility(id), &spec, &opponent, Asker::Rules));
+}
+
+#[test]
+fn zone_of_library_search_counts_only_the_controllers_own_library() {
+    use crate::{
+        flow::decision::{EffectFrame, ResolutionTarget},
+        state::{ability::PlayerSelector, player::GameSetup},
+    };
+    let search = |game: &mut Game, who: PlayerSelector, target: Option<PlayerId>| {
+        let mut frame = EffectFrame::new(
+            PlayerId(0),
+            vec![Effect::SelectCards {
+                may: false,
+                distinct_names: false,
+                random: false,
+                from: ObjectSelector::ZoneOf {
+                    player: who,
+                    zone: ZoneType::Library,
+                },
+                predicate: CardPredicate::default(),
+                max_total_mana_value: None,
+                slots: Vec::new(),
+                max_mana_value: None,
+                min: 0,
+                max: 1.into(),
+                effects: vec![Effect::exile(ObjectSelector::Selected)],
+                if_declined: vec![],
+            }],
+        );
+        if let Some(player) = target {
+            frame.targets.push(ResolutionTarget {
+                target: Target::Player(player),
+                requirement: 0,
+                legal: true,
+                division: 0,
+            });
+        }
+        game.run_frame(frame);
+        let suspended = game.state.suspended_decision.is_some();
+        if suspended {
+            game.publish_action_space(game.suspended_decision_action_space().unwrap());
+            checked_command(
+                game,
+                Action::Decline {
+                    player: PlayerId(0),
+                },
+            );
+        }
+        let searched = game
+            .state
+            .events
+            .iter()
+            .filter(|event| matches!(event, GameEvent::LibrarySearched { .. }))
+            .count();
+        (searched, suspended)
+    };
+    let fresh = || {
+        let setup = GameSetup::from(vec![
+            PlayerConfig::new("a", BTreeMap::from([("Mountain".into(), 20)])),
+            PlayerConfig::new("b", BTreeMap::from([("Island".into(), 20)])),
+        ]);
+        let mut game = Game::new(setup, 7, false);
+        game.keep_opening_hands();
+        game
+    };
+    let target = |who: PlayerId| {
+        (
+            PlayerSelector::Target(Box::new(TargetSpec::player())),
+            Some(who),
+        )
+    };
+
+    let mut game = fresh();
+    let (selector, who) = target(PlayerId(0));
+    let (searched, suspended) = search(&mut game, selector, who);
+    assert!(suspended, "yourself: the library offers cards");
+    assert_eq!(searched, 1, "searching your own library is a search");
+
+    let mut game = fresh();
+    let (selector, who) = target(PlayerId(1));
+    let (searched, suspended) = search(&mut game, selector, who);
+    assert!(suspended, "an opponent's library offers cards");
+    assert_eq!(searched, 0, "Bribery-style looks are not searches");
+
+    let mut game = fresh();
+    let (searched, suspended) = search(&mut game, PlayerSelector::EachPlayer, None);
+    assert!(!suspended, "a multi-player selection selects no cards");
+    assert_eq!(searched, 0);
 }
 
 fn mill_modifiers_on_opponents_ogre(

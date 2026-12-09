@@ -1852,12 +1852,36 @@ Overture, the same opponent selector identifies both who mills and whose
 library determines the count.
 [Dispossess definition](../managym/cards/src/akh.rs) · [Overture definition](../managym/cards/src/fin.rs)
 
+To read another player's zone or top library cards in an object slot, use
+`ObjectSelector::ZoneOf { player, zone }` or
+`ObjectSelector::LibraryTopOf { player, count }`. Both follow the same
+single-player contract: they resolve only when `player` selects one player (an
+absent or multi-player selection selects no cards), infer a `TargetRequirement`
+from `PlayerSelector::Target`, and validate `PlayerSelector::TargetClause(i)`
+against an earlier clause's player target. Keep `ObjectSelector::Zone(zone)`
+and `ObjectSelector::LibraryTop(count)` for the controller's own zones; catalog
+checks reject `PlayerSelector::You` inside `ZoneOf` and `LibraryTopOf`.
+
+```rust
+// Angel of Finality: infers one player target from `player`; on resolution,
+// exiles every card in that player's graveyard, or selects nothing if the
+// target is absent.
+Effect::exile(ObjectSelector::ZoneOf {
+    player: PlayerSelector::Target(Box::new(TargetSpec::player())),
+    zone: ZoneType::Graveyard,
+})
+```
+
+[Angel of Finality definition](../managym/cards/src/c13.rs) · [Cloak and Dagger, Entwined definition](../managym/cards/src/msh.rs)
+
 Historical checkpoints map `ObjectSelector::You` and
-`ObjectSelector::TriggeringPlayer` to `ObjectSelector::Players`.
-The variant and structure tokens for `Effect::DealDamageToPlayer` map to
-their `Effect::DealDamage` counterparts, and those for
-`Effect::GivePlayerCounters` map to `Effect::PutCounters`, each preserving a
-previously learned successor row. [Token renames](../managym/src/cards/token_renames.rs)
+`ObjectSelector::TriggeringPlayer` to `ObjectSelector::Players`, and map
+`ObjectSelector::TargetPlayersZone` and `ObjectSelector::ClausePlayersZone`
+(both variant and structure tokens) to `ObjectSelector::ZoneOf`. The variant
+and structure tokens for `Effect::DealDamageToPlayer` map to their
+`Effect::DealDamage` counterparts, and those for `Effect::GivePlayerCounters`
+map to `Effect::PutCounters`, each preserving a previously learned successor
+row. [Token renames](../managym/src/cards/token_renames.rs)
 
 ### Conditions
 
@@ -3555,9 +3579,9 @@ a copy of a card in any zone but the stack or battlefield (CR 704.5e). It keeps
 its kind there; such a token can't return to the battlefield (CR 111.8), exile
 grants skip it, and `flow/sba.rs` removes it by its kind. A selection that
 reads a zone or the cards milled or discarded this way (`Effect::SelectCards`
-over `Zone`, `TargetPlayersZone` or `CardsThisWay`) offers cards alone; a
-selection over other objects, such as the token an effect just created
-(`CreatedThisWay`), still offers that token.
+over `Zone`, `ZoneOf`, `LibraryTop`, `LibraryTopOf`, or `CardsThisWay`) offers
+cards alone; a selection over other objects, such as the token an effect just
+created (`CreatedThisWay`), still offers that token.
 
 Library and hand entries hold an appearance and its optional physical card.
 Non-cards awaiting state-based actions have no card association. Keeping both

@@ -137,8 +137,8 @@ fn lobotomy() -> CardDefinition {
     };
 
     let text_box = "Target player reveals their hand, then you choose a card other than a basic land card from it. Search that player's graveyard, hand, and library for all cards with the same name as the chosen card and exile them. Then that player shuffles.";
-    let hand = ObjectSelector::TargetPlayersZone {
-        spec: Box::new(TargetSpec::player()),
+    let hand = ObjectSelector::ZoneOf {
+        player: PlayerSelector::Target(Box::new(TargetSpec::player())),
         zone: ZoneType::Hand,
     };
     let search = Effect::SearchAndExileNamed {

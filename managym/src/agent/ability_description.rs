@@ -2031,9 +2031,9 @@ fn describe_selector(
             format!("the top {} cards of your library", describe_value(count))
         }
         ObjectSelector::LibraryTopOf { player, count } => format!(
-            "the top {} cards of {}'s library",
+            "the top {} cards of {} library",
             describe_value(count),
-            player_description(triggering, player)
+            possessive(&player_description(triggering, player))
         ),
         ObjectSelector::Paid(how) => {
             format!("the permanent {} to pay", format!("{how:?}").to_lowercase())
@@ -2049,14 +2049,9 @@ fn describe_selector(
             format!("cards in your {}", format!("{zone:?}").to_lowercase())
         }
         ObjectSelector::Zone(zone) => format!("your {}", format!("{zone:?}").to_lowercase()),
-        ObjectSelector::TargetPlayersZone { spec, zone } => format!(
-            "{}'s {}",
-            target_description(spec),
-            format!("{zone:?}").to_lowercase()
-        ),
-        ObjectSelector::ClausePlayersZone { clause, zone } => format!(
-            "clause {}'s player's {}",
-            clause + 1,
+        ObjectSelector::ZoneOf { player, zone } => format!(
+            "{} {}",
+            possessive(&player_description(triggering, player)),
             format!("{zone:?}").to_lowercase()
         ),
         ObjectSelector::Union(members) => members
@@ -3104,15 +3099,16 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         MillCards { count, player: PlayerSelector::You } => format!("Mill {} cards", value_description(triggering, count)),
         MillCards { count, player } => format!("{} mills {} cards", player_description(triggering, player), value_description(triggering, count)),
         MillUntil { player, predicate } => format!("{} reveals cards from the top of their library until they reveal {}, then puts those cards into their graveyard", player_description(triggering, player), predicate_description(predicate, "card")),
-        SelectCards { from: from @ (ObjectSelector::Zone(ZoneType::Hand) | ObjectSelector::TargetPlayersZone { zone: ZoneType::Hand, .. }), predicate, max, random: true, effects, .. } if effects == &[Effect::move_to(ObjectSelector::Selected, ZoneType::Graveyard)] && *predicate == CardPredicate::default() => {
+        SelectCards { from: from @ (ObjectSelector::Zone(ZoneType::Hand) | ObjectSelector::ZoneOf { zone: ZoneType::Hand, .. }), predicate, max, random: true, effects, .. } if effects == &[Effect::move_to(ObjectSelector::Selected, ZoneType::Graveyard)] && *predicate == CardPredicate::default() => {
             let cards = match max {
                 EffectValue::Fixed(1) => "a card".to_string(),
                 max => format!("{} cards", value_description(triggering, max)),
             };
-            if let ObjectSelector::TargetPlayersZone { spec, .. } = from {
-                format!("{} discards {cards} at random", target_description(spec))
-            } else {
-                format!("Discard {cards} at random")
+            match from {
+                ObjectSelector::ZoneOf { player, .. } if *player != PlayerSelector::You => {
+                    format!("{} discards {cards} at random", player_description(triggering, player))
+                }
+                _ => format!("Discard {cards} at random"),
             }
         },
         SelectCards { from, predicate, max, random: true, effects, if_declined, .. } => format!("Choose {} {} at random from {}: {}. If none: {}", value_description(triggering, max), predicate_description(predicate, "cards"), selector_description(triggering, from), effects_description_in(triggering, effects), effects_description_in(triggering, if_declined)),
@@ -4142,8 +4138,8 @@ mod tests {
             exile_if: None,
         };
         let mind_twist = Effect::discard_at_random(
-            ObjectSelector::TargetPlayersZone {
-                spec: Box::new(TargetSpec::player()),
+            ObjectSelector::ZoneOf {
+                player: PlayerSelector::Target(Box::new(TargetSpec::player())),
                 zone: ZoneType::Hand,
             },
             EffectValue::X,
@@ -4162,6 +4158,28 @@ mod tests {
         ] {
             assert_eq!(effects_description(&[effect]), text);
         }
+    }
+
+    #[test]
+    fn zone_of_and_library_top_of_read_possessively() {
+        let zone = |player| ObjectSelector::ZoneOf {
+            player,
+            zone: ZoneType::Graveyard,
+        };
+        let top = ObjectSelector::LibraryTopOf {
+            player: PlayerSelector::You,
+            count: Box::new(EffectValue::Fixed(2)),
+        };
+        let text = |what| effects_description(&[Effect::exile(what)]);
+        assert_eq!(
+            text(zone(PlayerSelector::TargetClause(0))),
+            "Exile target player's graveyard"
+        );
+        assert_eq!(
+            text(zone(PlayerSelector::EachOpponent)),
+            "Exile each opponent's graveyard"
+        );
+        assert!(text(top).contains("cards of your library"));
     }
 
     #[test]

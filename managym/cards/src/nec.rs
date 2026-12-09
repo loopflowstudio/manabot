@@ -1,6 +1,6 @@
 //! Neon Dynasty Commander.
 use managym_state::{
-    ability::{Effect, ObjectSelector, TargetSpec},
+    ability::{Effect, ObjectSelector, PlayerSelector, TargetSpec},
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
     mana::ManaCost,
     predicate::CardPredicate,
@@ -21,8 +21,8 @@ fn release_to_memory() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{3}{W}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
-                Effect::exile(ObjectSelector::TargetPlayersZone {
-                    spec: Box::new(TargetSpec::opponent()),
+                Effect::exile(ObjectSelector::ZoneOf {
+                    player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                     zone: ZoneType::Graveyard,
                 }),
                 Effect::create_tokens(

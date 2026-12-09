@@ -494,8 +494,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Matching { .. } => "ObjectSelector::Matching",
         ObjectSelector::Zone(_) => "ObjectSelector::Zone",
         ObjectSelector::OutsideGame => "ObjectSelector::OutsideGame",
-        ObjectSelector::TargetPlayersZone { .. } => "ObjectSelector::TargetPlayersZone",
-        ObjectSelector::ClausePlayersZone { .. } => "ObjectSelector::ClausePlayersZone",
+        ObjectSelector::ZoneOf { .. } => "ObjectSelector::ZoneOf",
         ObjectSelector::Union(_) => "ObjectSelector::Union",
         ObjectSelector::Players(_) => "ObjectSelector::Players",
         ObjectSelector::NextSpellYouCast => "ObjectSelector::NextSpellYouCast",
@@ -542,12 +541,12 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         },
         ObjectSelector::Zone(ZoneType::Hand),
         ObjectSelector::OutsideGame,
-        ObjectSelector::TargetPlayersZone {
-            spec: Box::new(TargetSpec::opponent()),
+        ObjectSelector::ZoneOf {
+            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
             zone: ZoneType::Library,
         },
-        ObjectSelector::ClausePlayersZone {
-            clause: 0,
+        ObjectSelector::ZoneOf {
+            player: PlayerSelector::TargetClause(0),
             zone: ZoneType::Hand,
         },
         ObjectSelector::Union(vec![ObjectSelector::This, ObjectSelector::Selected]),
