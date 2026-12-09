@@ -2478,7 +2478,7 @@ pub enum PaymentCost {
         how: How,
     },
     /// "Tap N untapped [predicate] you control" (`Toward::Printed`; the
-    /// source itself qualifies), or station's "tap another untapped creature
+    /// source itself qualifies unless the cost is `another`), or station's "tap another untapped creature
     /// you control" (`Toward::Station`, CR 702.184a). Not a {T} cost, so
     /// summoning sickness doesn't matter (CR 302.6).
     Tap(crate::card::TapCost, Toward),
@@ -2585,6 +2585,7 @@ impl PaymentCost {
             crate::card::TapCost {
                 predicate: CardPredicate::creature(),
                 count: 1,
+                another: false,
             },
             Toward::Station,
         )
@@ -2592,7 +2593,26 @@ impl PaymentCost {
 
     /// "Tap N untapped [predicate] you control".
     pub fn tap(predicate: CardPredicate, count: usize) -> Self {
-        Self::Tap(crate::card::TapCost { predicate, count }, Toward::Printed)
+        Self::Tap(
+            crate::card::TapCost {
+                predicate,
+                count,
+                another: false,
+            },
+            Toward::Printed,
+        )
+    }
+
+    /// "Tap N other untapped [predicate] you control": the source can't pay.
+    pub fn tap_other(predicate: CardPredicate, count: usize) -> Self {
+        Self::Tap(
+            crate::card::TapCost {
+                predicate,
+                count,
+                another: true,
+            },
+            Toward::Printed,
+        )
     }
 
     /// "Remove N [kind] counters from this".
@@ -3526,6 +3546,10 @@ pub enum Effect {
         /// `{X}` counts as 0 off the stack, CR 202.3e).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         max_total_mana_value: Option<Box<EffectValue>>,
+        /// "With mana value equal to X", read once at resolution like
+        /// `max_mana_value` and folded into the offered predicate.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        exact_mana_value: Option<Box<EffectValue>>,
         /// "A creature card and/or a land card": when nonempty, each chosen
         /// card fills a distinct slot it matches (a dual-type card fills
         /// either, never both) and `predicate` is unused (CR 608.2c).
@@ -6506,6 +6530,7 @@ impl Effect {
             random: false,
             max_mana_value: None,
             max_total_mana_value: None,
+            exact_mana_value: None,
             slots: Vec::new(),
         }
     }
@@ -6591,6 +6616,7 @@ impl Effect {
             predicate: CardPredicate::default(),
             max_mana_value: None,
             max_total_mana_value: None,
+            exact_mana_value: None,
             slots: Vec::new(),
             min: 1,
             max: count.into(),
@@ -7575,6 +7601,7 @@ mod tests {
                 from: ObjectSelector::Selected,
                 predicate: CardPredicate::default(),
                 max_mana_value: None,
+                exact_mana_value: None,
                 max_total_mana_value: Some(Box::new(x())),
                 slots: vec![],
                 min: 0,

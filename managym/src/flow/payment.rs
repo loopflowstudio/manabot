@@ -1142,7 +1142,9 @@ impl Game {
                     })
                     .collect()
             }
-            CostComponent::Tap(cost, _) => self.tap_cost_objects(player, cost, frame).collect(),
+            CostComponent::Tap(cost, _) => {
+                self.tap_cost_objects(player, source, cost, frame).collect()
+            }
             CostComponent::RemoveCounters { from, kind, .. } => self
                 .select(from, frame)
                 .into_iter()
@@ -1385,7 +1387,7 @@ impl Game {
                     >= cost.count
             }
             CostComponent::Tap(cost, _) => {
-                self.tap_cost_objects(player, cost, frame)
+                self.tap_cost_objects(player, source, cost, frame)
                     .take(cost.count)
                     .count()
                     == cost.count
@@ -2331,29 +2333,40 @@ impl Game {
         }
     }
 
-    /// The untapped permanents `player` controls matching a tap cost.
-    pub(crate) fn tap_candidates<'a>(
+    /// The untapped permanents `player` controls matching a tap cost, other
+    /// than `source` when the cost says "another". Every tap-cost reader
+    /// shares this filter.
+    pub(crate) fn tap_cost_candidates<'a>(
         &'a self,
         player: PlayerId,
-        predicate: &'a CardPredicate,
+        cost: &'a TapCost,
         asker: Asker<'a>,
+        source: Option<PermanentId>,
     ) -> impl Iterator<Item = PermanentId> + 'a {
+        let excluded = source.filter(|_| cost.another);
         self.iter_battlefield_permanents(player).filter(move |&id| {
-            self.state.permanents[id]
-                .as_ref()
-                .is_some_and(|permanent| !permanent.tapped)
-                && self.permanent_matches_predicate(id, predicate, asker)
+            Some(id) != excluded
+                && self.state.permanents[id]
+                    .as_ref()
+                    .is_some_and(|permanent| !permanent.tapped)
+                && self.permanent_matches_predicate(id, &cost.predicate, asker)
         })
     }
 
     fn tap_cost_objects<'a>(
         &'a self,
         player: PlayerId,
+        source: Option<ObjectId>,
         cost: &'a TapCost,
         frame: &'a EffectFrame,
     ) -> impl Iterator<Item = ObjectId> + 'a {
-        self.tap_candidates(player, &cost.predicate, Asker::Frame(frame))
-            .filter_map(|id| self.permanent_object(id))
+        self.tap_cost_candidates(
+            player,
+            cost,
+            Asker::Frame(frame),
+            source.and_then(|object| self.state.permanent_of(object)),
+        )
+        .filter_map(|id| self.permanent_object(id))
     }
 
     /// The untapped permanents `player` controls that can pay a `Tap`
@@ -2378,9 +2391,9 @@ impl Game {
         toward: Toward,
     ) -> impl Iterator<Item = PermanentId> + 'a {
         let asker = Asker::if_present(self.payment_source_object(operation));
-        let station_source = station_source(operation, toward);
-        self.tap_candidates(player, &cost.predicate, asker)
-            .filter(move |id| Some(*id) != station_source)
+        let excluded_source = excluded_tap_source(operation, cost, toward);
+        self.tap_cost_candidates(player, cost, asker, None)
+            .filter(move |id| Some(*id) != excluded_source)
     }
 
     /// Whether `id` is one of `tap_component_candidate_iter`'s candidates,
@@ -2393,7 +2406,7 @@ impl Game {
         toward: Toward,
         id: PermanentId,
     ) -> bool {
-        let accepts = Some(id) != station_source(operation, toward)
+        let accepts = Some(id) != excluded_tap_source(operation, cost, toward)
             && self.state.permanents[id]
                 .as_ref()
                 .is_some_and(|permanent| permanent.controller == player && !permanent.tapped)
@@ -3600,11 +3613,15 @@ pub(super) fn bargain_cost() -> SacrificeCost {
     }
 }
 
-/// Station taps another creature than its source.
-fn station_source<A>(operation: &Operation<A>, toward: Toward) -> Option<PermanentId> {
-    match (toward, operation) {
+/// Station and `another` tap costs tap a permanent other than their source.
+fn excluded_tap_source<A>(
+    operation: &Operation<A>,
+    cost: &TapCost,
+    toward: Toward,
+) -> Option<PermanentId> {
+    match (cost.another || toward == Toward::Station, operation) {
         (
-            Toward::Station,
+            true,
             Operation::Activation {
                 source: ActivationSource::Permanent(source),
                 ..

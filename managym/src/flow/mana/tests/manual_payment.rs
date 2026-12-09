@@ -2348,6 +2348,7 @@ fn active_mana_upfront_decision_context_uses_mana_frame_and_keeps_spell_caller_a
                     ..Default::default()
                 },
                 count: 2,
+                another: false,
             },
             Toward::Printed,
         )],
