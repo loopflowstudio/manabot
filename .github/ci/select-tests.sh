@@ -46,7 +46,7 @@ select_path() {
       managym/academy/*) select_jobs academy_integration protocol_v1 ;;
       managym/cards/src/printings/*) select_jobs rust integration ;;
       managym/tests/fixtures/oracle_rulings/*|managym/tests/fixtures/mechanic_rulings/*) select_jobs rust ;;
-      content/*|conformance/*|manabot/managym/*|managym/src/*|managym/state/src/*|managym/cards/src/*|managym/cards/sets/*|managym/cards/shared/*|managym/cards/tokens/*|managym/*.py|managym/*.pyi)
+      content/*|conformance/*|manabot/managym/*|managym/src/*|managym/state/src/*|managym/cards/src/*|managym/cards/data/*|managym/cards/build.rs|managym/*.py|managym/*.pyi)
         all ;;
       tests/semantic/fixtures/elemental/*) select_jobs academy_integration ;;
       protocol/*) select_jobs rust protocol_v1 frontend semantic_conformance ;;

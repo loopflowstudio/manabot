@@ -67,12 +67,14 @@ def source_identity():
             "src",
             "state/src",
             "cards/src",
-            "cards/sets",
-            "cards/shared",
-            "cards/tokens",
         )
         for path in (ROOT / "managym" / folder).rglob("*")
         if path.suffix == ".rs" or path.name == "Cargo.toml"
+    )
+    paths.add("managym/cards/build.rs")
+    paths.update(
+        path.relative_to(ROOT).as_posix()
+        for path in (ROOT / "managym/cards/data").glob("*.json")
     )
     rows = [
         {"path": path, "sha256": _sha256((ROOT / path).read_bytes())}
