@@ -2661,6 +2661,29 @@ fn howlsquad_heavy_token_has_haste_and_must_attack() {
     assert!(!offered_decline_for_token, "the token attacks if able");
 }
 
+/// "Whenever one or more creatures you control with flying deal combat damage
+/// to a player" is one batch: two flyers connecting draw one card, not two.
+#[test]
+fn mu_yanling_draws_once_for_a_batch_of_flyers() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Mu Yanling, Wind Rider",
+        "Wind Drake",
+    ]);
+    put_onto_battlefield(&mut s, 0, "Mu Yanling, Wind Rider");
+    let first = s.force_permanent_on_battlefield(0, "Wind Drake");
+    let second = s.force_permanent_on_battlefield(0, "Wind Drake");
+    clear_summoning_sickness(&mut s, first);
+    clear_summoning_sickness(&mut s, second);
+    let before = s.zone_size(0, ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[first, second]);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.life(1), 20 - 4);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1, "one draw per batch");
+}
+
 /// Declare attackers, attacking with the token whenever it may; whether a
 /// "does not attack" offer for the token was ever shown.
 fn declare_token_offering_decline(
