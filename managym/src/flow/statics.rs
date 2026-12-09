@@ -1150,7 +1150,10 @@ impl Game {
         let derived = self.derived.borrow();
         if derived.revisions == self.state.revisions() {
             if let Some(board) = &derived.board {
-                return board.play_rules.iter().any(|p| p.library_top != LibraryTopAccess::Hidden)
+                return board
+                    .play_rules
+                    .iter()
+                    .any(|p| p.library_top != LibraryTopAccess::Hidden)
                     || board
                         .player_modifications
                         .iter()
@@ -3290,7 +3293,10 @@ mod cache_tests {
                 Modification::CantLoseAndOpponentsCantWin,
                 Game::protected_from_loss,
             ),
-            (Modification::SeesOpponentsHands, Game::reveals_opponent_hand),
+            (
+                Modification::SeesOpponentsHands,
+                Game::reveals_opponent_hand,
+            ),
         ];
         for (modification, restricted) in rules {
             assert!(!restricted(&game, opponent), "{modification:?} absent");

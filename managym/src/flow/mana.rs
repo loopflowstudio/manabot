@@ -4617,7 +4617,9 @@ impl Game {
             .filter(|rule| rule.applies(self))
             .fold(0, |colors, rule| colors | color(&rule.modification));
         self.player_effects(player)
-            .fold(from_rules, |colors, effect| colors | color(&effect.modification))
+            .fold(from_rules, |colors, effect| {
+                colors | color(&effect.modification)
+            })
     }
 
     pub(crate) fn offers_life_for_mana(&self, player: PlayerId, cost: &ManaCost) -> bool {
