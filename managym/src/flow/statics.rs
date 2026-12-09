@@ -3338,8 +3338,8 @@ mod cache_tests {
         #[test]
         fn tracked_state_narrow_writes_preserve_unrelated_caches() {
             use crate::flow::sba::SbaReads;
-            let players = ["a", "b"]
-                .map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
+            let players =
+                ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
             let mut game = Game::new(Vec::from(players), 91, true);
             game.keep_opening_hands();
             let board = game.layer_board();
@@ -3353,9 +3353,18 @@ mod cache_tests {
             let top = game.state.zones.top(ZoneType::Library, player).unwrap();
             game.state.reposition_library(player, top, usize::MAX);
             game.state.swap_library(player, 0, 1);
-            let hand = game.state.zones.zone_objects(ZoneType::Hand, player).to_vec();
-            let library = game.state.zones.zone_objects(ZoneType::Library, player).to_vec();
-            game.state.reassign_hidden(player, hand.clone(), library.clone());
+            let hand = game
+                .state
+                .zones
+                .zone_objects(ZoneType::Hand, player)
+                .to_vec();
+            let library = game
+                .state
+                .zones
+                .zone_objects(ZoneType::Library, player)
+                .to_vec();
+            game.state
+                .reassign_hidden(player, hand.clone(), library.clone());
             assert!(Arc::ptr_eq(&board, &game.layer_board()));
             assert!(Arc::ptr_eq(&index, &game.trigger_index()));
 
@@ -3363,7 +3372,8 @@ mod cache_tests {
             // and exile links drop it.
             let probe = |game: &mut Game| game.state.stable_sba = Some(SbaReads::BoardOnly);
             probe(&mut game);
-            game.state.reassign_hidden(player, hand.clone(), library.clone());
+            game.state
+                .reassign_hidden(player, hand.clone(), library.clone());
             assert_eq!(game.state.stable_sba, Some(SbaReads::BoardOnly));
             let mut bigger = hand;
             let mut smaller = library;

@@ -4,8 +4,8 @@
 use super::history_reads::{HistoryReads, HistoryWrite, PlayerHistoryFact};
 use crate::state::ability::HistoryTurn;
 use crate::state::card::SpellProfile;
-use crate::state::predicate::GraveyardArrival;
 use crate::state::player::{ManaFloats, ManaPayment};
+use crate::state::predicate::GraveyardArrival;
 use std::{
     borrow::Borrow,
     cell::{Cell, RefCell},
@@ -1526,7 +1526,9 @@ impl TrackedState {
 
     /// Play grants and spent-route records are read by legality and the
     /// action space, never by layered characteristics or trigger sources.
-    pub(crate) fn cast_permissions_mut(&mut self) -> &mut crate::flow::cast_permission::CastPermissions {
+    pub(crate) fn cast_permissions_mut(
+        &mut self,
+    ) -> &mut crate::flow::cast_permission::CastPermissions {
         self.note_turn_or_stack_write();
         &mut self.state.cast_permissions
     }
@@ -1631,7 +1633,10 @@ impl TrackedState {
     }
 
     /// Count a resolution of `key` this turn and return the new total.
-    pub(crate) fn record_ability_resolution(&mut self, key: crate::state::ability::AbilityKey) -> u32 {
+    pub(crate) fn record_ability_resolution(
+        &mut self,
+        key: crate::state::ability::AbilityKey,
+    ) -> u32 {
         self.note_turn_or_stack_write();
         self.state.turn.ability_resolutions_this_turn.increment(key)
     }

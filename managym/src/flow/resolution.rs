@@ -3347,12 +3347,11 @@ impl Game {
                 None
             }
             Effect::TakeExtraTurn { during } => {
-                self.state
-                    .push_extra_turn(crate::flow::turn::ExtraTurn {
-                        player: frame.controller,
-                        during: during.clone(),
-                        source: frame.source_identity.filter(|_| !during.is_empty()),
-                    });
+                self.state.push_extra_turn(crate::flow::turn::ExtraTurn {
+                    player: frame.controller,
+                    during: during.clone(),
+                    source: frame.source_identity.filter(|_| !during.is_empty()),
+                });
                 None
             }
             Effect::CopySpell {

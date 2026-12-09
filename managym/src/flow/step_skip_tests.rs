@@ -125,7 +125,13 @@ fn an_attackerless_declaration_keeps_derived_caches() {
     let index = game.trigger_index();
 
     pass_until(&mut game, |game| at(game, 0, StepKind::DeclareAttackers));
-    assert!(game.state.combat.as_ref().unwrap().attack_targets.is_empty());
+    assert!(game
+        .state
+        .combat
+        .as_ref()
+        .unwrap()
+        .attack_targets
+        .is_empty());
     assert!(std::sync::Arc::ptr_eq(&board, &game.layer_board()));
     assert!(std::sync::Arc::ptr_eq(&index, &game.trigger_index()));
 }

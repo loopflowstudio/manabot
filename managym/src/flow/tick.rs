@@ -408,13 +408,15 @@ impl Game {
                 // CR 508.1 — Active player declares attackers.
                 let active = self.active_player();
                 let eligible = self.eligible_attackers(active);
-                self.state.begin_declaration(DeclarationKind::Attackers, eligible);
+                self.state
+                    .begin_declaration(DeclarationKind::Attackers, eligible);
             }
             StepKind::DeclareBlockers => {
                 // CR 509.1 — Defending player declares blockers.
                 let defender = self.non_active_player();
                 let eligible = self.eligible_blockers(defender);
-                self.state.begin_declaration(DeclarationKind::Blockers, eligible);
+                self.state
+                    .begin_declaration(DeclarationKind::Blockers, eligible);
             }
             _ => {}
         }
@@ -536,7 +538,11 @@ impl Game {
                     // CR 508.1 — Attack triggers fire once the whole batch of
                     // attackers has been declared.
                     let first = self.state.finish_declaration(DeclarationKind::Attackers);
-                    let combat = self.state.combat.as_ref().expect("declaration began combat");
+                    let combat = self
+                        .state
+                        .combat
+                        .as_ref()
+                        .expect("declaration began combat");
                     if first == combat.attack_targets.len() {
                         self.record_public_attackers(active, first);
                         return None;

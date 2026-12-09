@@ -370,8 +370,10 @@ impl Game {
             })
             .collect();
         for &(id, pairs) in &pairs {
-            self.state.change_counters(id, CounterKind::PlusOnePlusOne, -pairs);
-            self.state.change_counters(id, CounterKind::MinusOneMinusOne, -pairs);
+            self.state
+                .change_counters(id, CounterKind::PlusOnePlusOne, -pairs);
+            self.state
+                .change_counters(id, CounterKind::MinusOneMinusOne, -pairs);
         }
         !pairs.is_empty()
     }

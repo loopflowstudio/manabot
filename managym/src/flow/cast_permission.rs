@@ -582,7 +582,10 @@ impl Game {
         // survive every ordinary turn boundary.
         if permissions.spent_types.is_empty()
             && permissions.grants.iter().all(keeps)
-            && !permissions.face_down.iter().any(|record| stale(self, record))
+            && !permissions
+                .face_down
+                .iter()
+                .any(|record| stale(self, record))
         {
             return;
         }

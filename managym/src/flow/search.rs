@@ -526,8 +526,7 @@ impl Game {
             // This is constrained sampling placement, preserving the facts
             // already checked while binding each inspection slot.
             for object in objects.iter().rev() {
-                self.state
-                    .reposition_library(owner, *object, usize::MAX);
+                self.state.reposition_library(owner, *object, usize::MAX);
             }
         }
     }
