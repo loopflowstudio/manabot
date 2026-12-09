@@ -2667,10 +2667,8 @@ fn howlsquad_heavy_token_has_haste_and_must_attack() {
 fn mu_yanling_draws_once_for_a_batch_of_flyers() {
     use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
     use managym::{flow::turn::StepKind, state::zone::ZoneType};
-    let mut s = crate::support::game::five_color_unfunded_setup(&[
-        "Mu Yanling, Wind Rider",
-        "Wind Drake",
-    ]);
+    let mut s =
+        crate::support::game::five_color_unfunded_setup(&["Mu Yanling, Wind Rider", "Wind Drake"]);
     put_onto_battlefield(&mut s, 0, "Mu Yanling, Wind Rider");
     let first = s.force_permanent_on_battlefield(0, "Wind Drake");
     let second = s.force_permanent_on_battlefield(0, "Wind Drake");
@@ -2681,7 +2679,11 @@ fn mu_yanling_draws_once_for_a_batch_of_flyers() {
     attack_with_group(&mut s, &[first, second]);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert_eq!(s.life(1), 20 - 4);
-    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1, "one draw per batch");
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        before + 1,
+        "one draw per batch"
+    );
 }
 
 /// Declare attackers, attacking with the token whenever it may; whether a
@@ -3545,6 +3547,60 @@ mod activation_costs {
         assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
     }
 
+    /// Two recipients split the two counters one apiece, and the Vehicle
+    /// itself is never offered ("other" targets only).
+    #[test]
+    fn cloudspire_skycycle_splits_counters_between_two_targets() {
+        let mut s = crate::support::game::five_color_setup(&[
+            "Cloudspire Skycycle",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let skycycle = crate::support::play::enter_until_target(&mut s, "Cloudspire Skycycle");
+        let skycycle_perm = s.battlefield_permanents_named(0, "Cloudspire Skycycle")[0];
+        let offered = crate::support::inspect::offered_targets_with_aliases(&s);
+        assert!(offered.contains(&managym::state::game_object::Target::Permanent(ogre)));
+        assert!(offered.contains(&managym::state::game_object::Target::Permanent(giant)));
+        assert!(
+            !offered.contains(&managym::state::game_object::Target::Permanent(
+                skycycle_perm
+            )),
+            "{skycycle:?} cannot target itself"
+        );
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    /// Boommobile's exhaust announces X: X damage to the target, then one
+    /// +1/+1 counter, and it cannot be activated twice.
+    #[test]
+    fn boommobile_exhaust_deals_x_damage_and_grows() {
+        let mut s = five_color_unfunded_setup(&["Boommobile", "Hill Giant"]);
+        let boommobile = put_onto_battlefield(&mut s, 0, "Boommobile");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "4RRR");
+        activate(&mut s, boommobile, 0);
+        crate::support::play::choose_mode(&mut s, 4);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(giant)));
+        settle(&mut s);
+        assert!(
+            s.game().state.permanents[giant].is_none(),
+            "4 damage kills the 3/3"
+        );
+        assert_eq!(counters_of(&s, boommobile, CounterKind::PlusOnePlusOne), 1);
+        s.set_player_mana_pool(0, "4RRR");
+        assert!(
+            !offers_ability(&mut s, boommobile, 0),
+            "exhaust is once only"
+        );
+    }
+
     #[test]
     fn captain_howler_pumps_two_per_discarded_card() {
         let mut s = five_color_unfunded_setup(&[
@@ -3634,7 +3690,11 @@ mod activation_costs {
                 .collect();
             attack_with_group(&mut s, &chosen);
             s.advance_to_active_step(0, StepKind::PostcombatMain);
-            assert_eq!(s.zone_size(0, ZoneType::Hand), before + draws, "{attackers:?}");
+            assert_eq!(
+                s.zone_size(0, ZoneType::Hand),
+                before + draws,
+                "{attackers:?}"
+            );
         }
     }
 }
@@ -3816,6 +3876,56 @@ mod lands_speed_and_pricing {
         }
         let pool = &s.game().state.players[0].mana_pool;
         assert_eq!(pool.total(), 2, "X is Redshift's power");
+    }
+
+    #[test]
+    fn redshift_mana_follows_layered_power() {
+        let mut s = five_color_unfunded_setup(&["Redshift, Rocketeer Chief"]);
+        let chief = put_onto_battlefield(&mut s, 0, "Redshift, Rocketeer Chief");
+        clear_summoning_sickness(&mut s, chief);
+        crate::support::game::set_counters(
+            &mut s,
+            chief,
+            managym::state::permanent::CounterKind::PlusOnePlusOne,
+            3,
+        );
+        s.allow_priority_floats();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let taps = mana_taps(&s, chief);
+        s.step_action(taps[0]);
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            crate::support::play::choose_mode(&mut s, 0);
+        }
+        assert_eq!(
+            s.game().state.players[0].mana_pool.total(),
+            5,
+            "2 base power + 3 counters"
+        );
+    }
+
+    #[test]
+    fn redshift_exhaust_puts_chosen_permanents_from_hand_onto_the_battlefield() {
+        let mut s = five_color_unfunded_setup(&[
+            "Redshift, Rocketeer Chief",
+            "Gray Ogre",
+            "Lightning Bolt",
+        ]);
+        let chief = put_onto_battlefield(&mut s, 0, "Redshift, Rocketeer Chief");
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
+        move_to_hand(&mut s, "Lightning Bolt");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "RRRRRRRRRRRG");
+        crate::support::play::activate(&mut s, chief, 1);
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        crate::support::play::select_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert_eq!(hand(&s, 0).len(), 1, "the nonpermanent card stays in hand");
+        s.set_player_mana_pool(0, "RRRRRRRRRRRG");
+        assert!(
+            !crate::support::play::offers_ability(&mut s, chief, 1),
+            "exhaust is once only"
+        );
     }
 
     #[test]
@@ -4149,7 +4259,11 @@ fn dune_drifter_with_x_zero_returns_nothing_costlier_than_x() {
 #[test]
 fn mendicant_core_copy_token_is_not_doubled_by_token_replacement() {
     use crate::support::{game::set_speed, play::cast};
-    let mut s = five_color_setup(&["Mendicant Core, Guidelight", "Doubling Season", "Nesting Bot"]);
+    let mut s = five_color_setup(&[
+        "Mendicant Core, Guidelight",
+        "Doubling Season",
+        "Nesting Bot",
+    ]);
     put_onto_battlefield(&mut s, 0, "Mendicant Core, Guidelight");
     put_onto_battlefield(&mut s, 0, "Doubling Season");
     set_speed(&mut s, 0, 4);
