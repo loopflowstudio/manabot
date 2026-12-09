@@ -1553,7 +1553,7 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<Replace
             .all(|c| matches!(c.effect, ReplacementEffect::ModifyCounters { .. })),
         _ => false,
     };
-    let mut seen: Vec<DuplicateFoldKey> = Vec::new();
+    let mut seen: smallvec::SmallVec<[DuplicateFoldKey; 8]> = smallvec::SmallVec::new();
     candidates.retain(|candidate| {
         let Some(key) = duplicate_fold_key(event, &candidate.effect) else {
             return true;
