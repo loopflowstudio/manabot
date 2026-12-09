@@ -11938,6 +11938,14 @@ fn rallier_reveals_only_the_selected_card_and_can_decline() {
 /// Cast Waterbending Lesson with `names` in play, refill the pool, and stop at
 /// its optional waterbend payment after it drew three cards.
 fn lesson_payment(names: &[&str], pool: &str) -> (Scenario, ObjectId, usize) {
+    lesson_payment_with(names, pool, |_| {})
+}
+
+fn lesson_payment_with(
+    names: &[&str],
+    pool: &str,
+    before_resolve: impl FnOnce(&mut Scenario),
+) -> (Scenario, ObjectId, usize) {
     let mut s = five_color_setup(names);
     for name in names.iter().filter(|name| **name != "Waterbending Lesson") {
         enter_and_settle(&mut s, name);
@@ -11951,6 +11959,7 @@ fn lesson_payment(names: &[&str], pool: &str) -> (Scenario, ObjectId, usize) {
         choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     }
     spend_colorless(&mut s);
+    before_resolve(&mut s);
     s.set_player_mana_pool(0, pool);
     pass_until(&mut s, ActionSpaceKind::Waterbend);
     assert_eq!(s.zone_size(0, ZoneType::Hand), before + 3);
@@ -12084,21 +12093,23 @@ fn committed_optional_payment_resumes_after_granted_chosen_color_mana() {
         ],
         "0",
     );
-    let prism = permanent_named(&s, "Prophetic Prism");
-    choose(
-        &mut s,
-        |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == prism),
-    );
+    // Mana abilities happen before waterbend taps (CR 608.2g / 601.2g-h).
     activate_named(&mut s, "Great Divide Guide", 0);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
     assert_choice_contract(&s);
     choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 4, .. }));
     assert_eq!(s.action_space().kind, ActionSpaceKind::Waterbend);
+    assert_choice_contract(&s);
+    let prism = permanent_named(&s, "Prophetic Prism");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == prism),
+    );
     assert!(!s
         .action_space()
         .actions
         .iter()
-        .any(|a| matches!(a, Action::Decline { .. })));
+        .any(|a| matches!(a, Action::Decline { .. } | Action::ActivateAbility { .. })));
     assert_choice_contract(&s);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     assert_eq!(s.zone_size(0, ZoneType::Hand), before + 3);
@@ -12253,11 +12264,11 @@ fn waterbending_lesson_resolution_payment_names_the_creature_tapped() {
 }
 
 /// A mana ability's own cost, paid inside Waterbending Lesson's resolving
-/// payment, suspends a decision of its own; the creature already tapped to
-/// waterbend is still what has paid.
+/// payment, suspends a decision of its own before any waterbend tap
+/// (CR 605.3a, CR 608.2g).
 #[test]
 fn a_mana_ability_paid_inside_a_waterbending_lesson_shows_its_own_cost() {
-    let (mut s, _, _) = lesson_payment(
+    let (mut s, _, _) = lesson_payment_with(
         &[
             "Waterbending Lesson",
             "Prophetic Prism",
@@ -12265,18 +12276,10 @@ fn a_mana_ability_paid_inside_a_waterbending_lesson_shows_its_own_cost() {
             "Tireless Provisioner",
         ],
         "0",
+        |s| {
+            s.game_mut().create_token("token.treasure", PlayerId(0));
+        },
     );
-    s.game_mut().create_token("token.treasure", PlayerId(0));
-    let creature = permanent_named(&s, "Callous Inspector");
-    choose(
-        &mut s,
-        |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == creature),
-    );
-    let context = s.game().decision_context(PlayerId(0)).unwrap();
-    let [paid] = context.paid.as_slice() else {
-        panic!("one tap: {:?}", context.paid)
-    };
-    assert_eq!(paid.phrase, "tapped Callous Inspector to waterbend");
     // The Prism's own {1} is a decision inside the Lesson's payment: its
     // context is the Prism's cost, with nothing of it paid yet (CR 605.3a).
     activate_named(&mut s, "Prophetic Prism", 0);
@@ -12291,11 +12294,27 @@ fn a_mana_ability_paid_inside_a_waterbending_lesson_shows_its_own_cost() {
         Some("Prophetic Prism")
     );
     assert!(context.paid.is_empty(), "{:?}", context.paid);
+    // Paying Prism's {1} with the Treasure resumes the Lesson's payment, and
+    // tapping Callous Inspector to waterbend records the tap and closes mana
+    // abilities (CR 608.2g / 601.2g-h).
+    activate_named(&mut s, "Treasure Token", 0);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 4, .. }));
+    let creature = permanent_named(&s, "Callous Inspector");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == creature),
+    );
+    let context = s.game().decision_context(PlayerId(0)).unwrap();
+    let [paid] = context.paid.as_slice() else {
+        panic!("one tap: {:?}", context.paid)
+    };
+    assert_eq!(paid.phrase, "tapped Callous Inspector to waterbend");
 }
 
 #[test]
 fn committed_optional_payment_resumes_after_two_nested_mana_decisions() {
-    let (mut s, lesson, drawn) = lesson_payment(
+    let (mut s, lesson, drawn) = lesson_payment_with(
         &[
             "Waterbending Lesson",
             "Prophetic Prism",
@@ -12303,21 +12322,11 @@ fn committed_optional_payment_resumes_after_two_nested_mana_decisions() {
             "Tireless Provisioner",
         ],
         "0",
+        |s| {
+            s.game_mut().create_token("token.treasure", PlayerId(0));
+        },
     );
-    s.game_mut().create_token("token.treasure", PlayerId(0));
-    // Inject the extra resource before payment begins. The initial waterbend
-    // offer is already legal from the creatures and Prism; its normal tap
-    // transition publishes the offers that include this Treasure.
-    let creature = permanent_named(&s, "Callous Inspector");
-    choose(
-        &mut s,
-        |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == creature),
-    );
-    assert!(!s
-        .action_space()
-        .actions
-        .iter()
-        .any(|a| matches!(a, Action::Decline { .. })));
+    // Mana abilities happen before waterbend taps (CR 608.2g / 601.2g-h).
     activate_named(&mut s, "Prophetic Prism", 0);
     activate_named(&mut s, "Treasure Token", 0);
     assert_eq!(
@@ -12329,11 +12338,16 @@ fn committed_optional_payment_resumes_after_two_nested_mana_decisions() {
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
     choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 4, .. }));
     assert_eq!(s.action_space().kind, ActionSpaceKind::Waterbend);
+    let creature = permanent_named(&s, "Callous Inspector");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == creature),
+    );
     assert!(!s
         .action_space()
         .actions
         .iter()
-        .any(|a| matches!(a, Action::Decline { .. })));
+        .any(|a| matches!(a, Action::Decline { .. } | Action::ActivateAbility { .. })));
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     assert_eq!(s.zone_size(0, ZoneType::Hand), drawn + 3);
     assert_eq!(zone_of(&s, lesson), Some(ZoneType::Graveyard));
