@@ -5750,8 +5750,8 @@ fn klaw_sonic_subjugator() -> CardDefinition {
 }
 
 fn cloak_and_dagger_entwined() -> CardDefinition {
-    let their_hand = || ObjectSelector::ClausePlayersZone {
-        clause: 0,
+    let their_hand = || ObjectSelector::ZoneOf {
+        player: PlayerSelector::TargetClause(0),
         zone: ZoneType::Hand,
     };
     legendary_creature(

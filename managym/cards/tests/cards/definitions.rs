@@ -218,7 +218,9 @@ fn sourceless_predicate_slot(path: &[String], key: &str, parent: &Value, cda: bo
         ("SpellGainsKeyword" | "CopySpell", "spell") => true,
         // Only zone selectors store their predicate for selection sampling.
         ("SelectCards", "predicate") => parent.get("from").is_some_and(|from| {
-            from.get("Zone").is_some() || from.get("TargetPlayersZone").is_some()
+            ["Zone", "ZoneOf", "LibraryTop", "LibraryTopOf"]
+                .into_iter()
+                .any(|domain| from.get(domain).is_some())
         }),
         // Retained printings evaluate characteristic-defining power without an appearance.
         (_, "SetBasePt") => cda,
@@ -931,6 +933,18 @@ impl TargetAudit {
                     {
                         self.reject(&path, "targeted players must use Target or ClauseTarget");
                     }
+                    if matches!(tag.as_str(), "ZoneOf" | "LibraryTopOf")
+                        && body.get("player").is_some_and(|player| player == "You")
+                    {
+                        self.reject(
+                            &path,
+                            if tag == "ZoneOf" {
+                                "own zone must use Zone"
+                            } else {
+                                "own library top must use LibraryTop"
+                            },
+                        );
+                    }
                     if tag == "TargetClause" && !body.is_number() {
                         self.reject(&path, "TargetClause must be at placement");
                     } else if matches!(tag.as_str(), "ClauseTarget" | "TargetClause") {
@@ -967,7 +981,6 @@ impl TargetAudit {
                     | "AllTargets"
                     | "AllTargetsLegal"
                     | "TargetAndSameName"
-                    | "TargetPlayersZone"
                     | "TargetPlayer"
                     | "TargetController"
                     | "TargetOwner"

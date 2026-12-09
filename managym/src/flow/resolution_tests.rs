@@ -3328,8 +3328,8 @@ fn hypothesize_decklist_library_only_search_redraws_unseen_hand_and_manifest() {
                 may: false,
                 distinct_names: false,
                 random: false,
-                from: ObjectSelector::TargetPlayersZone {
-                    spec: Box::new(TargetSpec::opponent()),
+                from: ObjectSelector::ZoneOf {
+                    player: crate::state::ability::PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                     zone: ZoneType::Library,
                 },
                 predicate: CardPredicate::default(),

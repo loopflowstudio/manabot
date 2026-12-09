@@ -75,8 +75,8 @@ fn mind_twist() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{X}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::discard_at_random(
-                ObjectSelector::TargetPlayersZone {
-                    spec: Box::new(TargetSpec::player()),
+                ObjectSelector::ZoneOf {
+                    player: PlayerSelector::Target(Box::new(TargetSpec::player())),
                     zone: ZoneType::Hand,
                 },
                 EffectValue::X,

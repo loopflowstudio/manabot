@@ -2753,16 +2753,14 @@ pub enum ObjectSelector {
     Zone(ZoneType),
     /// Cards the resolving player owns outside the game (CR 400.11).
     OutsideGame,
-    /// Cards the clause's chosen target player owns in a zone ("search target
-    /// opponent's library"); `spec` declares that player target. The
-    /// resolving player selects, and only that zone is revealed to them.
-    TargetPlayersZone {
-        spec: Box<TargetSpec>,
+    /// Cards `player` owns in a zone ("search target opponent's library",
+    /// "that player's hand"). The resolving player selects, and only that zone
+    /// is revealed to them; an absent or multi-player selection selects
+    /// nothing. The resolving player's own zone is `Zone`.
+    ZoneOf {
+        player: PlayerSelector,
         zone: ZoneType,
     },
-    /// Cards a player target of an earlier or the active clause owns in a
-    /// zone ("that player's hand"); the clause declares that player target.
-    ClausePlayersZone { clause: usize, zone: ZoneType },
     /// Every object any member selects ("a card in their hand or that
     /// creature"), without duplicates.
     Union(Vec<ObjectSelector>),
@@ -2963,13 +2961,12 @@ impl ObjectSelector {
     pub fn target_spec(&self) -> Option<&TargetSpec> {
         match self {
             Self::Target(spec) | Self::Targets(spec) | Self::TargetAndSameName(spec) => Some(spec),
-            Self::TargetPlayersZone { spec, .. } => Some(spec),
             Self::Matching { of, .. } | Self::AttachedTo(of) => of.target_spec(),
             Self::Union(members) => members.iter().find_map(Self::target_spec),
             Self::CanEquip { equipment, hosts } => {
                 equipment.target_spec().or_else(|| hosts.target_spec())
             }
-            Self::LibraryTopOf { player, .. } => player.target_spec(),
+            Self::LibraryTopOf { player, .. } | Self::ZoneOf { player, .. } => player.target_spec(),
             Self::Each {
                 controller: Some(BoundController::TargetPlayer),
                 ..
@@ -2977,7 +2974,6 @@ impl ObjectSelector {
             Self::This
             | Self::Affected
             | Self::ClauseTarget(_)
-            | Self::ClausePlayersZone { .. }
             | Self::AllTargets
             | Self::Triggering
             | Self::TriggeringSpellTargets
@@ -4928,6 +4924,7 @@ impl ObjectSelector {
                         Needs::union,
                     )
             }
+            Self::ZoneOf { player, .. } => Needs::FRAME.union(player.needs()),
             Self::LibraryTop(count) => Needs::FRAME.union(count.needs()),
             Self::LibraryTopOf { player, count } => {
                 Needs::FRAME.union(player.needs()).union(count.needs())
@@ -4952,8 +4949,6 @@ impl ObjectSelector {
             | Self::Unselected
             | Self::Paid(_)
             | Self::OutsideGame
-            | Self::TargetPlayersZone { .. }
-            | Self::ClausePlayersZone { .. }
             | Self::DamagedThisWay
             | Self::NextSpellYouCast => Needs::FRAME,
         }
@@ -4977,6 +4972,7 @@ impl ObjectSelector {
             Self::Matching { of, .. } | Self::AttachedTo(of) => of.reads(read),
             Self::Union(members) => members.iter().any(|member| member.reads(read)),
             Self::CanEquip { equipment, hosts } => equipment.reads(read) || hosts.reads(read),
+            Self::ZoneOf { player, .. } => player.reads(read),
             Self::LibraryTop(count) => count.reads(read),
             Self::LibraryTopOf { player, count } => player.reads(read) || count.reads(read),
             Self::Each {
