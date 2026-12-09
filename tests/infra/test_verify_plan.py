@@ -237,10 +237,10 @@ def test_extension_build_follows_python_selection(
     assert (plan.extension_command() is not None) == builds_extension
 
 
-CARD_SOURCE = "managym/cards/src/lea.rs"
+CARD_SOURCE = "managym/cards/data/lea.json"
 CARD_TEST = "managym/cards/tests/cards/lea.rs"
 CARD_TARGET = "managym/cards/tests/h_l.rs"
-SET_REGISTRATION = "managym/cards/sets/h_l/src/lib.rs"
+DATA_TEST = "managym/cards/tests/cards/data_format.rs"
 CARD_MANIFEST = "managym/cards/Cargo.toml"
 NEXTEST_CONFIG = "managym/.config/nextest.toml"
 CATALOG_TARGET = "managym/cards/tests/catalog.rs"
@@ -254,7 +254,7 @@ EFFECT_PYTHON_CHECKS = (
     "tests/model/test_admission.py",
     "tests/model/test_effect_vocabulary.py",
 )
-SHARED_CARD_SOURCE = "managym/cards/shared/src/lib.rs"
+SHARED_CARD_SOURCE = "managym/cards/src/shared.rs"
 TEST_SUPPORT_SOURCE = "managym/tests/support/cards.rs"
 RULES_SOURCE = "managym/src/flow/decision.rs"
 GAME_SOURCE = "managym/src/flow/game.rs"
@@ -279,7 +279,9 @@ FOOTPRINT_HARNESS = (
 )
 CONTINUATION_SOURCE = "managym/src/agent/continuation.rs"
 ALL_CARD_SELECTIONS = (
-    card_tests.CardTestSelection("catalog", ("definitions", "scryfall"), whole=True),
+    card_tests.CardTestSelection(
+        "catalog", ("data_format", "definitions", "scryfall"), whole=True
+    ),
     card_tests.CardTestSelection("h_l", ("ice", "lea"), whole=True),
     card_tests.CardTestSelection("observability", ("observability",), whole=True),
 )
@@ -303,20 +305,9 @@ def card_checkout(checkout: Path) -> Path:
         CARD_MANIFEST,
         '[package]\nname = "managym-cards"\nversion = "0.1.0"\nedition = "2021"\n',
     )
-    write_source(
-        checkout,
-        "managym/cards/src/lib.rs",
-        "mod managym_cards_h_l { pub fn cards() {} }\n"
-        "pub const SETS: &[fn()] = &[\nmanagym_cards_h_l::cards,\n];\n",
-    )
-    write_source(
-        checkout,
-        SET_REGISTRATION,
-        "\n".join(
-            f'#[path = "../../../src/{name}.rs"]\nmod {name};\n{name}::cards(),'
-            for name in ("ice", "lea")
-        ),
-    )
+    write_source(checkout, "managym/cards/src/lib.rs", "")
+    for name in ("ice", "lea"):
+        write_source(checkout, f"managym/cards/data/{name}.json", "[]\n")
     write_source(
         checkout,
         CARD_TARGET,
@@ -327,6 +318,7 @@ def card_checkout(checkout: Path) -> Path:
     write_source(
         checkout,
         CATALOG_TARGET,
+        '#[path = "cards/data_format.rs"]\nmod data_format;\n'
         '#[path = "cards/definitions.rs"]\nmod definitions;\n'
         '#[path = "cards/scryfall.rs"]\nmod scryfall;\n',
     )
@@ -339,6 +331,7 @@ def card_checkout(checkout: Path) -> Path:
         CARD_TEST,
         CARD_TEST.replace("lea", "ice"),
         CATALOG_TEST,
+        DATA_TEST,
         SCRYFALL_TEST,
     ):
         write_source(checkout, path, "#[test]\nfn behavior_test() {}\n")
@@ -378,6 +371,7 @@ def selected_cards(plan: verify_plan.VerificationPlan) -> verify_plan.CardCheck:
 def write_card_report(root: Path, *, observability: bool = True) -> Path:
     suites = (
         '<testsuite name="managym-cards::catalog">'
+        '<testcase name="data_format::behavior_test"/>'
         '<testcase name="definitions::behavior_test"/>'
         '<testcase name="scryfall::behavior_test"/></testsuite>'
         '<testsuite name="managym-cards::h_l"><testcase name="ice::behavior_test"/>'
@@ -966,7 +960,8 @@ def test_config_edits_apply_ci_policy_before_writing_a_receipt(
     assert result["result"] == "passed"
     (card,) = result["plan"]["rust"]
     assert card["selections"] == [
-        {"target": "h_l", "modules": ["lea"], "whole": False, "required_tests": []}
+        {"target": target, "modules": [module], "whole": False, "required_tests": []}
+        for target, module in (("catalog", "data_format"), ("h_l", "lea"))
     ]
 
 
@@ -1010,7 +1005,7 @@ def test_allocation_check_rejects_a_passing_report_without_its_witness(
         ((CARD_SOURCE,), ("lea",)),
         ((CARD_TEST,), ("lea",)),
         ((CARD_SOURCE, CARD_TEST), ("lea",)),
-        ((CARD_SOURCE, "managym/cards/src/ice.rs"), ("ice", "lea")),
+        ((CARD_SOURCE, "managym/cards/data/ice.json"), ("ice", "lea")),
     ),
 )
 def test_card_edits_run_the_mounted_target(
@@ -1018,8 +1013,12 @@ def test_card_edits_run_the_mounted_target(
 ) -> None:
     plan = verify_plan.build_plan(ROOT, paths)
 
+    data = (card_tests.CardTestSelection("catalog", ("data_format",)),)
     assert plan.rust == (
-        verify_plan.CardCheck((card_tests.CardTestSelection("h_l", modules),)),
+        verify_plan.CardCheck(
+            (data if CARD_SOURCE in paths else ())
+            + (card_tests.CardTestSelection("h_l", modules),)
+        ),
     )
     assert plan.gate_jobs == {
         path: ("rust", "semantic_conformance") if path == CARD_TEST else ALL_GATE_JOBS
@@ -1030,14 +1029,19 @@ def test_card_edits_run_the_mounted_target(
 
 
 def test_tla_and_stylesheet_edits_report_ci_jobs_for_both_paths() -> None:
-    card = "managym/cards/src/tla.rs"
+    card = "managym/cards/data/tla.json"
     stylesheet = "academy/ui/src/app.css"
 
     plan = verify_plan.build_plan(ROOT, (card, stylesheet))
 
     assert plan.gate_jobs == {card: ALL_GATE_JOBS, stylesheet: ("frontend",)}
     assert plan.rust == (
-        verify_plan.CardCheck((card_tests.CardTestSelection("tla", ("tla",)),)),
+        verify_plan.CardCheck(
+            (
+                card_tests.CardTestSelection("catalog", ("data_format",)),
+                card_tests.CardTestSelection("tla", ("tla",)),
+            )
+        ),
     )
     assert plan.python == ()
 
@@ -1046,12 +1050,10 @@ def test_tla_and_stylesheet_edits_report_ci_jobs_for_both_paths() -> None:
     "paths",
     (
         (CARD_TARGET,),
-        (CARD_SOURCE, CARD_TEST, CARD_TARGET),
-        (SET_REGISTRATION,),
-        ("managym/cards/sets/h_l/Cargo.toml",),
+        (CARD_TEST, CARD_TARGET),
     ),
 )
-def test_card_root_and_registration_edits_check_the_whole_owning_binary(
+def test_card_root_edits_check_the_whole_owning_binary(
     card_checkout: Path,
     paths: tuple[str, ...],
 ) -> None:
@@ -1076,10 +1078,10 @@ def test_card_root_and_registration_edits_check_the_whole_owning_binary(
         "managym/Cargo.toml",
         NEXTEST_CONFIG,
         SHARED_CARD_SOURCE,
-        "managym/cards/shared/Cargo.toml",
-        "managym/cards/src/tokens.rs",
-        "managym/cards/tokens/src/lib.rs",
-        "managym/cards/src/emblems.rs",
+        "managym/cards/build.rs",
+        "managym/cards/data/tokens.json",
+        "managym/cards/data/emblems.json",
+        "managym/cards/data/meld_results.json",
         "managym/cards/src/printings.rs",
         TEST_SUPPORT_SOURCE,
         "managym/tests/support/game.rs",
@@ -1148,9 +1150,7 @@ def test_shared_regression_fails_the_card_behavior_without_a_receipt(
         monkeypatch.setattr(verify_plan, "BROAD_PYTHON", ())
     else:
         lib = root / "managym/cards/src/lib.rs"
-        lib.write_text(
-            lib.read_text() + '#[path = "../shared/src/lib.rs"]\npub mod shared;\n'
-        )
+        lib.write_text(lib.read_text() + "pub mod shared;\n")
         value = "managym_cards::shared::value()"
     write_source(root, source, "pub fn value() -> i32 { 3 }\n")
     failing_set = "ice" if source == RULES_SOURCE else "lea"
@@ -1316,15 +1316,13 @@ def test_removing_a_card_mount_fails_without_editing_the_module(
     (card_checkout / CARD_TARGET).write_text('#[path = "cards/ice.rs"]\nmod ice;\n')
     changed = verify_plan.changed_paths(card_checkout, "HEAD")
     assert changed == (CARD_TARGET,)
-    with pytest.raises(ValueError, match="must mount .*lea.rs as mod lea"):
+    with pytest.raises(ValueError, match="lea.rs is not mounted"):
         verify_plan.build_plan(card_checkout, changed)
 
 
 def test_removing_a_card_test_target_fails(card_checkout: Path) -> None:
     (card_checkout / CARD_TARGET).unlink()
-    with pytest.raises(
-        ValueError, match="requires Cargo test target managym-cards/h_l"
-    ):
+    with pytest.raises(ValueError, match="ice.rs is not mounted"):
         verify_plan.build_plan(card_checkout, (CARD_TARGET,))
 
 
@@ -1334,7 +1332,7 @@ def test_removing_a_card_test_target_fails(card_checkout: Path) -> None:
         ((OBSERVABILITY_TEST,), r"Missing required card test .*observability\.rs"),
         (
             (OBSERVABILITY_TARGET,),
-            "requires Cargo test target managym-cards/observability",
+            r"observability\.rs is not mounted",
         ),
         (
             (OBSERVABILITY_TEST, OBSERVABILITY_TARGET),
@@ -1494,7 +1492,11 @@ def test_shared_observation_edits_select_the_card_witness(
         card_tests.CardTestSelection("observability", ("observability",), whole=True),
     )
     if with_set_edit:
-        selections = (card_tests.CardTestSelection("h_l", ("lea",)), *selections)
+        selections = (
+            card_tests.CardTestSelection("catalog", ("data_format",)),
+            card_tests.CardTestSelection("h_l", ("lea",)),
+            *selections,
+        )
     assert card.selections == selections
     assert set(plan.rust) == {card, verify_plan.OBSERVATION}
     expected_python = {
@@ -1520,10 +1522,21 @@ def test_card_test_helper_selects_its_verifier_and_benchmark_consumers(
     )
 
 
-def test_behavior_file_without_a_set_registration_fails(card_checkout: Path) -> None:
+@pytest.mark.parametrize(
+    ("mounted", "error"),
+    ((False, "is not mounted"), (True, "has no matching data/new_set.json")),
+)
+def test_behavior_file_needs_a_mount_and_a_data_file(
+    card_checkout: Path, mounted: bool, error: str
+) -> None:
     path = "managym/cards/tests/cards/new_set.rs"
     write_source(card_checkout, path, "")
-    with pytest.raises(ValueError, match="has no matching set registration"):
+    if mounted:
+        target = card_checkout / CARD_TARGET
+        target.write_text(
+            target.read_text() + '\n#[path = "cards/new_set.rs"]\nmod new_set;\n'
+        )
+    with pytest.raises(ValueError, match=error):
         verify_plan.build_plan(card_checkout, (path,))
 
 
@@ -1727,7 +1740,7 @@ def test_card_printings_data_selects_catalog_without_a_python_build(
     plan = verify_plan.build_plan(card_checkout, (path,))
     assert selected_cards(plan).selections == (
         card_tests.CardTestSelection(
-            "catalog", ("definitions", "scryfall"), whole=True
+            "catalog", ("data_format", "definitions", "scryfall"), whole=True
         ),
     )
     assert verify_plan.PRINTING_CHECK in plan.rust
@@ -2108,6 +2121,7 @@ def test_catalog_and_verifier_agree_on_relocated_root(
         card,
         {
             "catalog": {
+                "data_format::behavior_test": False,
                 "definitions::behavior_test": False,
                 "scryfall::behavior_test": False,
             },
@@ -2193,7 +2207,14 @@ def test_stale_nextest_report_leaves_no_receipt(
     root = card_checkout
     write_source(root, CARD_SOURCE, "// LEA edit\n")
     card = selected_cards(verify_plan.build_plan(root, (CARD_SOURCE,)))
-    stub_card_nextest(monkeypatch, card, {"h_l": {"lea::behavior_test": False}})
+    stub_card_nextest(
+        monkeypatch,
+        card,
+        {
+            "catalog": {"data_format::behavior_test": False},
+            "h_l": {"lea::behavior_test": False},
+        },
+    )
     verify_plan.run(root, "HEAD")
     receipt = root / ".cache/verify-plan.json"
     (previous_command,) = json.loads(receipt.read_text())["commands"]

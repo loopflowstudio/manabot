@@ -55,7 +55,7 @@ def test_worktree_pairs_build_the_same_state_and_card_edit(
         mounts: dict[str, str],
     ) -> bench.WorktreeBuild:
         cohort = checkout.tree.name.split("-")[0]
-        for path in ("managym/state/src/card.rs", "managym/cards/src/tla.rs"):
+        for path in ("managym/state/src/card.rs", "managym/cards/data/tla.json"):
             assert (
                 checkout.tree / path
             ).read_text() == f"worktree benchmark {cohort} state_card"
@@ -110,37 +110,6 @@ def test_cache_delta_excludes_a_daemon_restart_during_cargo() -> None:
     started = bench.MachineCache(True, True, 12, 8, 2, 100, 200)
     assert bench.rust_cache_delta(absent, started) == {"hits": 8, "misses": 2}
     assert bench.rust_cache_delta(started, replace(started, pid=13)) is None
-
-
-def test_workspace_sample_records_the_target_it_built(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    cache = bench.Cache(tmp_path / "sccache", {}, tmp_path / "cache.log")
-    cache.log.touch()
-    monkeypatch.setattr(bench, "cache_counters", lambda cache: {})
-    run = bench.run
-
-    def build_workspace(
-        command: list[str], *, cwd: Path, env: dict[str, str] | None = None
-    ) -> str:
-        if command != bench.SUITE:
-            return run(command, cwd=cwd, env=env)
-        assert cwd == tmp_path / "managym"
-        assert env is not None
-        target = Path(env["CARGO_TARGET_DIR"])
-        assert target == tmp_path / "workspace-target"
-        (target / "debug/incremental/catalog-hash").mkdir(parents=True)
-        timing = target / "cargo-timings/cargo-timing.html"
-        timing.parent.mkdir()
-        timing.write_text("const UNIT_DATA = [];")
-        return ""
-
-    monkeypatch.setattr(bench, "run", build_workspace)
-    sample = bench.measure(
-        cache, tmp_path, 0, "candidate", "workspace_test_build", bench.SUITE
-    )
-    assert sample.debug_target is not None
-    assert sample.debug_target.incremental_targets == ["catalog"]
 
 
 def test_cold_workspace_build_records_compilation_without_test_results(
@@ -353,8 +322,7 @@ def test_edit_always_starts_from_committed_text(
 ) -> None:
     path = bench.card_source("lea")
     original = (
-        '    let text_box = "Draw \\"three\\" cards.";\n'
-        '    let text_box = "Another card.";'
+        '    "text_box": "Draw \\"three\\" cards."\n    "text_box": "Another card."'
     )
 
     def committed_text(command: list[str], *, cwd: Path) -> str:
@@ -425,47 +393,6 @@ def test_profile_override_applies_to_cargo_before_the_test_filter() -> None:
     ]
 
 
-def test_multi_set_targets_cover_the_same_modules(tmp_path: Path) -> None:
-    roots = tmp_path / "managym/cards/tests"
-    roots.mkdir(parents=True)
-    split = {
-        "dka": "d_g",
-        "gtc": "d_g",
-        "jou": "d_g",
-        "pjou": "n_r",
-        "lea": "h_l",
-        "sos": "sos",
-        "tla": "tla",
-    }
-    (roots / "cards.rs").write_text(
-        "".join(f'#[path = "cards/{module}.rs"]\nmod {module};\n' for module in split)
-    )
-    monolith = bench.historical_test_mounts(tmp_path)
-    assert monolith == dict.fromkeys(split, "cards")
-    assert bench.multi_test(split, split) == [
-        *bench.TEST,
-        "--test",
-        "d_g",
-        "--test",
-        "h_l",
-        "--test",
-        "sos",
-    ]
-    assert bench.multi_test(monolith, split) == [
-        *bench.TEST,
-        "--test",
-        "cards",
-        "--",
-        "dka::",
-        "gtc::",
-        "jou::",
-        "lea::",
-        "sos::",
-        "--skip",
-        "pjou::",
-    ]
-
-
 def test_directed_test_must_run_once() -> None:
     test = bench.CARD_TESTS["lea"]
     command = bench.test_command(["h_l"], filters=[test], exact=True)
@@ -475,84 +402,3 @@ def test_directed_test_must_run_once() -> None:
         bench.test_count(command, "test result: ok. 0 passed; 0 failed")
     with pytest.raises(RuntimeError, match="directed test"):
         bench.test_count(command, result.replace(test, "lea::another_card"))
-
-
-def test_multi_set_test_requires_passes_from_each_root() -> None:
-    command = bench.test_command(["h_l", "sos"])
-    lea_result = "test result: ok. 15 passed; 0 failed\n"
-    sos_result = "test result: ok. 6 passed; 0 failed\n"
-    assert bench.test_count(command, lea_result + sos_result) == 21
-    with pytest.raises(RuntimeError, match="2 test roots"):
-        bench.test_count(command, lea_result)
-
-
-def test_rebuild_verification_checks_each_untouched_crate() -> None:
-    engine = "managym_engine"
-    support = "managym_test_support"
-    untouched = "managym_cards_tla"
-    edited = "managym_cards_h_l"
-    artifacts: list[bench.Artifact] = [
-        {
-            "manifest": "Cargo.toml",
-            "target": target,
-            "kinds": ["lib"],
-            "features": [],
-            "fresh": False,
-        }
-        for target in (engine, support, untouched, edited, "managym", "h_l")
-    ]
-    hits = {target: ["cache hit"] for target in (engine, support, untouched)}
-    sample = bench.Sample(
-        cohort=1,
-        arm="candidate",
-        case="first_card_edit",
-        command=bench.test_command(["h_l"]),
-        edit="edit 1",
-        edited_paths=(bench.card_source("lea"),),
-        wall_seconds=3,
-        load_before=(1, 1, 1),
-        load_after=(1, 1, 1),
-        tests_passed=1,
-        cache_delta={"rust_hits": 30},
-        cache_results=hits,
-        cargo_artifacts=artifacts,
-        cargo_units=[],
-    )
-    required = {engine, support, untouched}
-    bench.verify_rebuild(sample, {edited}, fresh_target=True, required_targets=required)
-    with pytest.raises(RuntimeError, match=f"cache hit.*{support}"):
-        bench.verify_rebuild(
-            replace(sample, cache_results={**hits, support: ["cache miss"]}),
-            {edited},
-            fresh_target=True,
-            required_targets=required,
-        )
-    with pytest.raises(RuntimeError, match=f"did not report.*{untouched}"):
-        bench.verify_rebuild(
-            replace(
-                sample,
-                cargo_artifacts=[
-                    artifact
-                    for artifact in artifacts
-                    if artifact["target"] != untouched
-                ],
-            ),
-            {edited},
-            fresh_target=True,
-            required_targets=required,
-        )
-
-    repeat = replace(sample, case="repeat_card_edit", cache_results={})
-    with pytest.raises(RuntimeError, match=f"freshness for {engine}"):
-        bench.verify_rebuild(repeat, {edited}, required_targets=required)
-    bench.verify_rebuild(
-        replace(
-            repeat,
-            cargo_artifacts=[
-                {**artifact, "fresh": artifact["target"] in required}
-                for artifact in artifacts
-            ],
-        ),
-        {edited},
-        required_targets=required,
-    )
