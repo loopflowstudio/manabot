@@ -1679,8 +1679,7 @@ impl<'a> ReferenceCensus<'a> {
             attached_to,
             attack_target,
             blocked_attacker,
-            library_top_departure: _,
-            inspected_library_departure: _,
+            library_departure: _,
         } = entry;
         if let Some(cause) = discard {
             match cause {

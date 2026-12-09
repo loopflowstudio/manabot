@@ -2,7 +2,7 @@
 //! supplies a scope and usage limit, while a resolving effect binds exact objects.
 
 use crate::{
-    ability::{Actor, Condition, EffectValue, PaymentCost},
+    ability::{Actor, Condition, ContextRead, EffectValue, PaymentCost},
     mana::{ManaCost, ManaSpending},
     permanent::CounterKind,
     predicate::CardPredicate,
@@ -44,6 +44,32 @@ pub struct PlayTerms {
 }
 
 impl PlayTerms {
+    /// What using these terms reads from the granting ability's context.
+    pub fn reads(&self, read: ContextRead) -> bool {
+        let Self {
+            predicate: _,
+            max_mana_value,
+            play_lands: _,
+            face: _,
+            own_turn_only: _,
+            flash: _,
+            condition,
+            cost: _,
+            additional_costs,
+            spending: _,
+            leave_stack: _,
+            enters_with: _,
+            one_of: _,
+        } = self;
+        max_mana_value
+            .as_ref()
+            .is_some_and(|value| value.reads(read))
+            || condition
+                .as_ref()
+                .is_some_and(|condition| condition.reads(read))
+            || additional_costs.iter().any(|cost| cost.reads(read))
+    }
+
     pub fn flashback(cost: PlayCost) -> Self {
         Self {
             face: PlayFace::FrontOnly,
@@ -117,6 +143,23 @@ pub enum PlayDuration {
     WhileSourceFunctions,
     /// Exact exile appearance, playable only after the turn it was exiled.
     WhileInExileAfterThisTurn,
+}
+
+impl PlayDuration {
+    /// Whether the grant lasts only while its exact source stays as it was.
+    pub fn reads_source(self, read: ContextRead) -> bool {
+        match self {
+            Self::UntilAnotherExiledWithSource
+            | Self::WhileControllingSource
+            | Self::WhileSourceOnBattlefield
+            | Self::WhileSourceFunctions => read == ContextRead::SourceObject,
+            Self::ThisTurn
+            | Self::ThroughYourNextTurn
+            | Self::UntilYourNextEndStep
+            | Self::WhileInZone
+            | Self::WhileInExileAfterThisTurn => false,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]

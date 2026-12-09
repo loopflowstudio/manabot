@@ -243,6 +243,75 @@ pub enum Modification<N = i32> {
 }
 
 impl<N> Modification<N> {
+    /// The first `Some` among this modification's amounts, in field order.
+    pub fn find_amount<'a, T>(&'a self, mut f: impl FnMut(&'a N) -> Option<T>) -> Option<T> {
+        match self {
+            Self::SetBasePt { power, toughness } => {
+                [power, toughness].into_iter().flatten().find_map(f)
+            }
+            Self::ModifyPt { power, toughness } => f(power).or_else(|| f(toughness)),
+            Self::Copy(_)
+            | Self::StateBasedActionDoesntApply(_)
+            | Self::SetName(_)
+            | Self::SetCreatureTypes(_)
+            | Self::AddTypes(_)
+            | Self::SetTypes { .. }
+            | Self::SetColors(_)
+            | Self::AddColors(_)
+            | Self::GrantActivated(_)
+            | Self::GrantTriggered(_)
+            | Self::GrantStatic(_)
+            | Self::SwitchPt
+            | Self::AddSubtypes(_)
+            | Self::LoseLandTypes
+            | Self::BecomeCreature
+            | Self::Nonlegendary
+            | Self::Legendary
+            | Self::AddKeywords(_)
+            | Self::LoseAllAbilities
+            | Self::LoseNonManaAbilities
+            | Self::Firebending(_)
+            | Self::Restriction(_)
+            | Self::Replacement(_)
+            | Self::Saddled
+            | Self::LoseKeywords(_)
+            | Self::ExileIfWouldLeave
+            | Self::KeepUnspentMana(_)
+            | Self::MaxHandSize(_)
+            | Self::DamageCantBePrevented
+            | Self::NothingCanBeCountered
+            | Self::EachCreatureAttacksAndAvoidsController
+            | Self::AdditionalLandPlay
+            | Self::LoyaltyAtInstantSpeed(_)
+            | Self::NextCreatureCastFlash
+            | Self::NextSpellFree(_)
+            | Self::NextSpellCost(_)
+            | Self::CombatRule(_)
+            | Self::CantBeBlockedBy(_)
+            | Self::SpellCost(_)
+            | Self::SkipsCombatPhasesNextTurn
+            | Self::LifeTotalCantChange
+            | Self::CantActivatePowerUp
+            | Self::CantCast(_)
+            | Self::ProtectionFromEverything
+            | Self::ProtectionFromOpponents
+            | Self::Hexproof
+            | Self::PhasedOut
+            | Self::Control
+            | Self::ModeChosen { .. }
+            | Self::HasAbilitiesOfSource
+            | Self::AllCreatureTypes
+            | Self::Prepared
+            | Self::Harnessed
+            | Self::ClassLevel(_)
+            | Self::Suspected
+            | Self::CantGainLife
+            | Self::CastOnlyFromHand
+            | Self::CantCastOrActivateNonmana
+            | Self::CantLoseAndOpponentsCantWin => None,
+        }
+    }
+
     /// Whether this rule grants protection to a player.
     pub fn is_player_protection(&self) -> bool {
         matches!(
@@ -420,6 +489,29 @@ pub enum CopyException<N = i32> {
 }
 
 impl<N> CopyException<N> {
+    /// The first `Some` among this exception's amounts, in field order.
+    pub fn find_amount<'a, T>(&'a self, f: impl FnMut(&'a N) -> Option<T>) -> Option<T> {
+        match self {
+            Self::SetBasePt { power, toughness } => {
+                [power, toughness].into_iter().flatten().find_map(f)
+            }
+            Self::AddSubtypes(_)
+            | Self::SetCreatureTypes(_)
+            | Self::AddTypes(_)
+            | Self::SetTypes { .. }
+            | Self::SetColors(_)
+            | Self::BecomeCreature
+            | Self::GrantActivated(_)
+            | Self::GrantTriggered(_)
+            | Self::GrantStatic(_)
+            | Self::GrantStaticIfAbsent(_)
+            | Self::Nonlegendary
+            | Self::SetName(_)
+            | Self::Legendary
+            | Self::AddKeywords(_) => None,
+        }
+    }
+
     /// The same exception with each amount replaced by `amount` of it: read
     /// at resolution into a number, or a resolved number back into a value
     /// for description.
@@ -783,6 +875,23 @@ pub enum EffectDuration {
     /// for good once the affected object has none, even if it gets another
     /// later (CR 611.2b).
     WhileAffectedHasCounter(crate::permanent::CounterKind),
+}
+
+impl EffectDuration {
+    /// Whether the effect lasts only while its exact source stays as it was.
+    pub fn reads_source(self, read: super::ability::ContextRead) -> bool {
+        match self {
+            Self::WhileYouControlSource
+            | Self::WhileSourceOnBattlefield
+            | Self::UntilSourceCastFromExile => read == super::ability::ContextRead::SourceObject,
+            Self::EndOfTurn
+            | Self::Indefinite
+            | Self::UntilYourNextTurn
+            | Self::UntilEndOfYourNextTurn
+            | Self::ControllersNextUntapStep
+            | Self::WhileAffectedHasCounter(_) => false,
+        }
+    }
 }
 
 /// Whom a continuous effect record affects.

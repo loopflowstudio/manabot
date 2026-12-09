@@ -15,8 +15,8 @@ use crate::{
         game::{CastChoices, Game},
         identity::{DepartedObject, LatestAppearance, Transition},
         proposed_event::{
-            EntryFace, EventBatch, EventBinding, EventResult, PendingEvent, ProposedEvent,
-            ZoneEntry,
+            EntryFace, EventBatch, EventBinding, EventResult, LibraryDeparture, PendingEvent,
+            ProposedEvent, ZoneEntry,
         },
         statics::{Asker, LayerBoard},
         trigger::{DelayedTrigger, DelayedTriggerEvent, ExileLink},
@@ -507,7 +507,7 @@ impl Game {
             appearance,
             ZoneType::Hand,
             ZoneEntry {
-                library_top_departure: true,
+                library_departure: LibraryDeparture::Top,
                 ..Default::default()
             },
         )
@@ -1084,7 +1084,7 @@ impl Game {
                 ZoneType::Stack,
                 ZoneEntry {
                     profile: cast.profile,
-                    library_top_departure: self.is_library_top(prior),
+                    library_departure: LibraryDeparture::top_if(self.is_library_top(prior)),
                     ..Default::default()
                 },
             )?
@@ -1279,6 +1279,17 @@ impl Game {
         arrival
     }
 
+    /// Move the top card of a library, shifting remembered positions.
+    pub(crate) fn move_library_top(
+        &mut self,
+        appearance: LatestAppearance,
+        to_zone: ZoneType,
+    ) -> Option<Transition> {
+        let arrival = self.move_object_with_entry(appearance, to_zone, ZoneEntry::library_top());
+        self.refresh_visible_cards();
+        arrival
+    }
+
     /// Put the selected card onto the battlefield face down in a fixture.
     pub fn manifest(&mut self, object: ObjectId, controller: PlayerId) -> ObjectId {
         self.latest_appearance(object)
@@ -1371,17 +1382,23 @@ impl Game {
                 self.state
                     .library_order_pins_mut(owner)
                     .remove(&prior_object);
-                if entry.library_top_departure {
-                    self.state.known_library_mut(owner).remove_top()
-                } else if entry.inspected_library_departure {
-                    let position = self
-                        .library_from_top(owner)
-                        .position(|object| object == prior_object)
-                        .expect("departing inspected card in library");
+                let position = (entry.library_departure != LibraryDeparture::Unspecified)
+                    .then(|| {
+                        self.library_from_top(owner)
+                            .position(|object| object == prior_object)
+                    })
+                    .flatten();
+                if let Some(position) = position {
+                    // An earlier card of the batch may stay for a shuffle, so
+                    // the departing card is not always the top.
                     self.state
                         .known_library_mut(owner)
                         .remove_position(position)
                 } else {
+                    debug_assert!(
+                        entry.library_departure == LibraryDeparture::Unspecified,
+                        "departing library card is in its library"
+                    );
                     self.state.known_library_mut(owner).forget_order();
                     None
                 }

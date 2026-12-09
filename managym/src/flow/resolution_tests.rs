@@ -4145,6 +4145,257 @@ fn mill_uses_one_player_selector_and_skips_illegal_clause_slots() {
 }
 
 #[test]
+fn mill_preserves_known_library() {
+    use super::EffectFrame;
+    let you = PlayerId(0);
+    let (mut game, _, _) = fixture(you);
+    let objects = game.library_top_objects(you, 6);
+    let definition = |position: usize| game.state[objects[position]].definition_id;
+    let (public, own) = (definition(3), definition(4));
+    game.state.players[0].known_library.public.insert(3, public);
+    game.state.players[0].known_library.own.insert(4, own);
+    game.run_frame(EffectFrame::new(you, vec![Effect::mill(2)]));
+    let known = &game.state.players[0].known_library;
+    assert_eq!(known.public.get(&1), Some(&public));
+    assert_eq!(known.own.get(&2), Some(&own));
+    assert_eq!(known.public.len() + known.own.len(), 2);
+    // Milling past a known card forgets only that card.
+    game.run_frame(EffectFrame::new(you, vec![Effect::mill(2)]));
+    let known = &game.state.players[0].known_library;
+    assert!(known.public.is_empty());
+    assert_eq!(known.own.get(&0), Some(&own));
+    // The opponent's own memory is untouched.
+    assert!(game.state.players[1].known_library.is_empty());
+}
+
+/// A shuffle replacement on the first milled card leaves it in the library
+/// while later cards of the batch depart from below it; the departing card's
+/// own position is shifted away mid-batch and the closing shuffle forgets order.
+#[test]
+fn mill_batch_with_a_shuffle_replacement_shifts_below_the_staying_card() {
+    use super::EffectFrame;
+    use crate::state::card::{GraveyardMover, Redirect, ReplacementEffect};
+    let you = PlayerId(0);
+    let (mut game, _, _) = fixture(you);
+    let objects = game.library_top_objects(you, 5);
+    let definition = |game: &Game, position: usize| game.state[objects[position]].definition_id;
+    for (position, object) in [(0, objects[0]), (1, objects[1]), (2, objects[2])] {
+        let definition = game.state[object].definition_id;
+        game.state.players[0]
+            .known_library
+            .public
+            .insert(position, definition);
+    }
+    let own = definition(&game, 4);
+    game.state.players[0].known_library.own.insert(4, own);
+    game.state[objects[0]]
+        .replacement_effects
+        .push(ReplacementEffect::GraveyardInstead {
+            what: GraveyardMover::This,
+            to: Redirect::OwnerLibrary {
+                end: None,
+                reveal: true,
+            },
+        });
+    game.run_frame(EffectFrame::new(you, vec![Effect::mill(3)]));
+    assert!(game.state.suspended_decision.is_none());
+    assert_eq!(game.state.zones.size(ZoneType::Graveyard, you), 2);
+    assert!(
+        game.state.players[0].known_library.is_empty(),
+        "the closing shuffle forgets the remembered order"
+    );
+}
+
+/// Milling through a graveyard-to-exile replacement is still a top departure,
+/// and each viewer keeps only the shifted facts they were allowed to know.
+#[test]
+fn exile_redirected_mill_shifts_known_library_and_keeps_viewer_privacy() {
+    use super::EffectFrame;
+    use crate::agent::observation::Observation;
+    use crate::state::card::{GraveyardMover, Redirect, ReplacementEffect};
+    let you = PlayerId(0);
+    let opponent = PlayerId(1);
+    let (mut game, _, _) = fixture(you);
+    let objects = game.library_top_objects(you, 6);
+    let public = game.state[objects[3]].definition_id;
+    let own = game.state[objects[4]].definition_id;
+    game.state.players[0].known_library.public.insert(3, public);
+    game.state.players[0].known_library.own.insert(4, own);
+    let source = game
+        .scenario_force_battlefield(opponent, "Gray Ogre", true)
+        .unwrap();
+    let source = game.permanent_object(source).unwrap();
+    game.state[source]
+        .replacement_effects
+        .push(ReplacementEffect::GraveyardInstead {
+            what: GraveyardMover::all_cards(CardPredicate::default()),
+            to: Redirect::Exile,
+        });
+    game.run_frame(EffectFrame::new(you, vec![Effect::mill(2)]));
+    for object in &objects[..2] {
+        let now = game.state.now(*object);
+        assert_eq!(game.state.zones.zone_of(now), Some(ZoneType::Exile));
+    }
+    let known = &game.state.players[0].known_library;
+    assert_eq!(known.public.get(&1), Some(&public));
+    assert_eq!(known.own.get(&2), Some(&own));
+    assert_eq!(
+        game.library_facts(you, you),
+        BTreeMap::from([(1, public), (2, own)])
+    );
+    assert_eq!(
+        game.library_facts(you, opponent),
+        BTreeMap::from([(1, public)])
+    );
+    game.refresh_priority_actions(opponent);
+    let seen = Observation::for_player(&game, opponent);
+    assert_eq!(
+        seen.opponent.known_library,
+        BTreeMap::from([(1, public.0 as u32)])
+    );
+}
+
+/// `ExileUntil` and `EachLibraryTop` remove a top prefix one card at a time,
+/// so cards remembered below it keep their order at shifted positions.
+#[test]
+fn top_exiles_shift_known_library_below_the_exiled_prefix() {
+    use super::EffectFrame;
+    use crate::state::ability::PlayerSelector;
+    let you = PlayerId(0);
+    let opponent = PlayerId(1);
+    let (mut game, _, _) = fixture(you);
+    let top = game.library_top_objects(you, 12);
+    let hit = top
+        .iter()
+        .position(|object| game.state[*object].types.is_creature())
+        .unwrap();
+    let (public, own) = (
+        game.state[top[hit + 1]].definition_id,
+        game.state[top[hit + 2]].definition_id,
+    );
+    game.state.players[0]
+        .known_library
+        .public
+        .insert(hit + 1, public);
+    game.state.players[0].known_library.own.insert(hit + 2, own);
+    game.run_frame(EffectFrame::new(
+        you,
+        vec![Effect::ExileUntil {
+            player: PlayerSelector::You,
+            predicate: CardPredicate::creature(),
+            effects: vec![],
+            linked: false,
+        }],
+    ));
+    let known = &game.state.players[0].known_library;
+    assert_eq!(known.public, BTreeMap::from([(0, public)]));
+    assert_eq!(known.own, BTreeMap::from([(1, own)]));
+
+    let (mut game, _, _) = fixture(you);
+    let both = [you, opponent].map(|player| game.library_top_objects(player, 3));
+    for (player, objects) in [you, opponent].into_iter().zip(&both) {
+        let definition = game.state[objects[1]].definition_id;
+        game.state.players[player.0]
+            .known_library
+            .public
+            .insert(1, definition);
+    }
+    let own = game.state[both[0][2]].definition_id;
+    game.state.players[0].known_library.own.insert(2, own);
+    game.run_frame(EffectFrame::new(
+        you,
+        vec![Effect::MayCast(
+            CastWindow::new(CastFrom::EachLibraryTop).free(),
+        )],
+    ));
+    for (player, objects) in [you, opponent].into_iter().zip(&both) {
+        let known = &game.state.players[player.0].known_library;
+        assert_eq!(
+            known.public,
+            BTreeMap::from([(0, game.state[objects[1]].definition_id)])
+        );
+    }
+    assert_eq!(
+        game.state.players[0].known_library.own,
+        BTreeMap::from([(1, own)])
+    );
+}
+
+/// An `EachPlayer` mill suspended on the first player's replacement choice
+/// keeps the other player's unevaluated top moves out of the sampler's way;
+/// once the unseen opponent's own card is the evaluated mover, sampling refuses.
+#[test]
+fn suspended_each_player_mill_samples_only_before_the_unseen_mover() {
+    use super::EffectFrame;
+    use crate::{
+        flow::decision::Decision,
+        possible_worlds::PossibleWorldSpace,
+        state::card::{GraveyardMover, Redirect, ReplacementEffect},
+    };
+    let expected = "cannot sample while an unseen opponent card move is resolving replacements";
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let opponent = PlayerId(1 - viewer.0);
+        let (mut game, _, _) = fixture(opponent);
+        for to in [
+            Redirect::Exile,
+            Redirect::OwnerLibrary {
+                end: None,
+                reveal: false,
+            },
+        ] {
+            let source = game
+                .scenario_force_battlefield(opponent, "Gray Ogre", true)
+                .unwrap();
+            let source = game.permanent_object(source).unwrap();
+            game.state[source]
+                .replacement_effects
+                .push(ReplacementEffect::GraveyardInstead {
+                    what: GraveyardMover::all_cards(CardPredicate::default()),
+                    to,
+                });
+        }
+        // Forcing the sources onto the battlefield took cards from the library.
+        let theirs = game.library_top_objects(opponent, 6);
+        let fact = game.state[theirs[5]].definition_id;
+        game.state.players[opponent.0]
+            .known_library
+            .public
+            .insert(5, fact);
+        // Player 0 mills first; the suspension belongs to whoever comes first.
+        game.run_frame(EffectFrame::new(
+            PlayerId(0),
+            vec![Effect::MillCards {
+                player: crate::state::ability::PlayerSelector::EachPlayer,
+                count: 2.into(),
+            }],
+        ));
+        assert!(matches!(
+            game.state.suspended_decision.as_ref().unwrap().decision,
+            Decision::OrderReplacement { .. }
+        ));
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        if viewer == PlayerId(1) {
+            assert_eq!(game.determinize(viewer, 3).unwrap_err().0, expected);
+            continue;
+        }
+        let before = game.library_facts(opponent, viewer);
+        assert_eq!(before.get(&5), Some(&fact));
+        assert!(!PossibleWorldSpace::for_viewer(&game, viewer)
+            .worlds()
+            .is_empty());
+        for seed in 0..8 {
+            let mut branch = game.clone();
+            branch.determinize(viewer, seed).unwrap();
+            assert_eq!(
+                branch.library_facts(opponent, viewer),
+                before,
+                "seed {seed}"
+            );
+        }
+    }
+}
+
+#[test]
 fn selected_cards_bind_exact_objects_and_keep_the_callers_mill_result() {
     for player in [PlayerId(0), PlayerId(1)] {
         let (mut game, _, _) = fixture(player);
@@ -8193,7 +8444,7 @@ fn hypothesize_decklist_keeps_top_departures_at_their_library_ranks() {
             ZoneType::Battlefield,
             ZoneEntry {
                 face: EntryFace::Manifested,
-                library_top_departure: true,
+                library_departure: crate::flow::proposed_event::LibraryDeparture::Top,
                 counters,
                 ..Default::default()
             },

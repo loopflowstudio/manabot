@@ -20,7 +20,7 @@ use crate::{
         payment::{CostComponent, PaymentProgress},
         proposed_event::{
             CounterProvenance, DiscardCause, EntryFace, EventBatch, EventBinding, EventCause,
-            ProposedDamageTarget, ProposedEvent, TokenSource, ZoneEntry,
+            LibraryDeparture, ProposedDamageTarget, ProposedEvent, TokenSource, ZoneEntry,
         },
         statics::{Asker, Characteristics, LayerBoard},
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
@@ -2635,6 +2635,13 @@ impl Game {
                         && matches!(what, ObjectSelector::Selected | ObjectSelector::Unselected)
                         && frame.selected_from.is_none()
                         && !(*to == ZoneType::Hand && *unrevealed);
+                    let library_departure = if library_top_departure {
+                        LibraryDeparture::Top
+                    } else if inspected_library_departure {
+                        LibraryDeparture::Inspected
+                    } else {
+                        LibraryDeparture::Unspecified
+                    };
                     let entry = if *to == ZoneType::Battlefield {
                         ZoneEntry {
                             tapped: *tapped,
@@ -2647,8 +2654,7 @@ impl Game {
                             entry_modifications: entry_modifications.clone(),
                             controller,
                             attached_to,
-                            library_top_departure,
-                            inspected_library_departure,
+                            library_departure,
                             ..ZoneEntry::default()
                         }
                     } else {
@@ -2657,8 +2663,7 @@ impl Game {
                         ZoneEntry {
                             face_down: *face_down && *to == ZoneType::Exile,
                             counters: counters.clone(),
-                            library_top_departure,
-                            inspected_library_departure,
+                            library_departure,
                             discard: (from == Some(ZoneType::Hand) && *to == ZoneType::Graveyard)
                                 .then(|| DiscardCause::effect(frame)),
                             ..ZoneEntry::default()
@@ -2950,7 +2955,16 @@ impl Game {
                     self.remember_decklist(player, &object_ids[start..]);
                 }
                 frame.this_way.clear();
-                frame.batch = Some(self.graveyard_batch(EventBinding::Milled, object_ids));
+                frame.batch = Some(self.event_batch(
+                    EventBinding::Milled,
+                    object_ids.into_iter().map(|object| {
+                        self.zone_move_proposal(
+                            object,
+                            ZoneType::Graveyard,
+                            ZoneEntry::library_top(),
+                        )
+                    }),
+                ));
                 None
             }
             Effect::SelectCards {
@@ -5254,7 +5268,7 @@ impl Game {
                     if let Some(moved) = self
                         .library_top_card(owner)
                         .and_then(|card| self.latest_appearance(self.state.object_of(card)))
-                        .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
+                        .and_then(|appearance| self.move_library_top(appearance, ZoneType::Exile))
                     {
                         objects.push(moved.arrival.into_id());
                     }
@@ -5335,7 +5349,7 @@ impl Game {
         {
             let Some(moved) = self
                 .latest_appearance(top)
-                .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
+                .and_then(|appearance| self.move_library_top(appearance, ZoneType::Exile))
             else {
                 break;
             };
