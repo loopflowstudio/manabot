@@ -1,6 +1,6 @@
-use managym::state::permanent::Designation;
 //! Every entered source creates a separately castable copy of its own inset.
 use crate::cast_prepared_insets;
+use managym::state::permanent::Designation;
 use crate::support::{
     game::{
         enter_battlefield, five_color_setup, inject_ability, move_from_library,
