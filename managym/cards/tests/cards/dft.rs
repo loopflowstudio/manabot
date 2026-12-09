@@ -3039,12 +3039,16 @@ mod activation_costs {
     //! Exhaust payoffs, graveyard recursion and sacrifice costs (CR 702.177, 601.2h).
     use crate::support::{
         game::{
-            clear_hand, clear_summoning_sickness, five_color_unfunded_setup, plant_in_graveyard, put_onto_battlefield,
+            clear_hand, clear_summoning_sickness, five_color_unfunded_setup, plant_in_graveyard,
+            put_onto_battlefield,
         },
         inspect::{counters_of, keywords, zone_of},
         play::{activate, activate_card, offers_ability, settle},
     };
-    use managym::state::{card::Keyword, permanent::CounterKind, player::ManaPayment, zone::ZoneType};
+    use managym::agent::action::ActionSpaceKind;
+    use managym::state::{
+        card::Keyword, permanent::CounterKind, player::ManaPayment, zone::ZoneType,
+    };
 
     #[test]
     fn scurryfoot_exhaust_grows_and_makes_an_elephant_once() {
@@ -3084,14 +3088,21 @@ mod activation_costs {
         activate(&mut s, engineer, 0);
         settle(&mut s);
         assert!(keywords(&s, ogre).has(Keyword::Haste));
-        assert!(!keywords(&s, engineer).has(Keyword::Haste), "other creatures only");
+        assert!(
+            !keywords(&s, engineer).has(Keyword::Haste),
+            "other creatures only"
+        );
         assert_eq!(counters_of(&s, engineer, CounterKind::PlusOnePlusOne), 1);
         s.set_player_mana_pool(0, "R");
         assert!(!offers_ability(&mut s, engineer, 0));
         s.set_player_mana_pool(0, "3R");
         activate(&mut s, engineer, 1);
         settle(&mut s);
-        assert_eq!(s.battlefield_permanents_named(0, "Dinosaur Dragon Token").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Dinosaur Dragon Token")
+                .len(),
+            1
+        );
     }
 
     #[test]
@@ -3114,11 +3125,16 @@ mod activation_costs {
 
     #[test]
     fn district_mascot_enters_with_a_counter_and_pays_two_to_destroy_an_artifact() {
-        let mut s = crate::support::game::five_color_setup(&["District Mascot", "Rangers' Refueler"]);
+        let mut s =
+            crate::support::game::five_color_setup(&["District Mascot", "Rangers' Refueler"]);
         crate::support::play::enter_and_settle(&mut s, "District Mascot");
         let mascot = s.battlefield_permanents_named(0, "District Mascot")[0];
         put_onto_battlefield(&mut s, 0, "Rangers' Refueler");
-        assert_eq!(counters_of(&s, mascot, CounterKind::PlusOnePlusOne), 1, "enters with a counter");
+        assert_eq!(
+            counters_of(&s, mascot, CounterKind::PlusOnePlusOne),
+            1,
+            "enters with a counter"
+        );
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         s.set_player_mana_pool(0, "1G");
         clear_summoning_sickness(&mut s, mascot);
@@ -3127,9 +3143,12 @@ mod activation_costs {
         assert!(offers_ability(&mut s, mascot, 0));
         activate(&mut s, mascot, 0);
         settle(&mut s);
-        assert!(s.battlefield_permanents_named(0, "Rangers' Refueler").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Rangers' Refueler")
+            .is_empty());
         assert!(
-            s.battlefield_permanents_named(0, "District Mascot").is_empty(),
+            s.battlefield_permanents_named(0, "District Mascot")
+                .is_empty(),
             "0/0 without counters"
         );
     }
@@ -3159,9 +3178,201 @@ mod activation_costs {
             spend_colorless(&mut s);
             let before = s.zone_size(0, ZoneType::Hand);
             settle(&mut s);
-            assert_eq!(zone_of(&s, fodder), Some(ZoneType::Graveyard), "{fodder_name}");
+            assert_eq!(
+                zone_of(&s, fodder),
+                Some(ZoneType::Graveyard),
+                "{fodder_name}"
+            );
             assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
-            assert_eq!(s.zone_size(0, ZoneType::Hand), before + usize::from(draws), "{fodder_name}");
+            assert_eq!(
+                s.zone_size(0, ZoneType::Hand),
+                before + usize::from(draws),
+                "{fodder_name}"
+            );
         }
+    }
+
+    #[test]
+    fn mu_yanling_makes_a_flying_vehicle_token() {
+        let mut s = crate::support::game::five_color_setup(&["Mu Yanling, Wind Rider"]);
+        crate::support::play::enter_and_settle(&mut s, "Mu Yanling, Wind Rider");
+        let token = s.battlefield_permanents_named(0, "Vehicle Token");
+        assert_eq!(token.len(), 1);
+        assert!(
+            keywords(&s, token[0]).has(Keyword::Flying),
+            "Vehicles you control have flying"
+        );
+    }
+
+    #[test]
+    fn kolodin_gives_haste_and_animates_entering_vehicles() {
+        let mut s = crate::support::game::five_color_setup(&[
+            "Kolodin, Triumph Caster",
+            "Voyager Glidecar",
+        ]);
+        put_onto_battlefield(&mut s, 0, "Kolodin, Triumph Caster");
+        crate::support::play::enter_and_settle(&mut s, "Voyager Glidecar");
+        let car = s.battlefield_permanents_named(0, "Voyager Glidecar")[0];
+        assert!(keywords(&s, car).has(Keyword::Haste));
+        assert!(
+            crate::support::inspect::observed(&s, car)
+                .card_types
+                .is_creature,
+            "a Vehicle that enters becomes an artifact creature"
+        );
+    }
+
+    #[test]
+    fn alacrian_armory_grants_vigilance_to_creatures() {
+        let mut s = five_color_unfunded_setup(&["Alacrian Armory", "Gray Ogre"]);
+        put_onto_battlefield(&mut s, 0, "Alacrian Armory");
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        assert!(keywords(&s, ogre).has(Keyword::Vigilance));
+    }
+
+    #[test]
+    fn voyager_glidecar_taps_three_other_creatures_to_become_a_flying_creature() {
+        let mut s = five_color_unfunded_setup(&["Voyager Glidecar", "Gray Ogre"]);
+        let car = put_onto_battlefield(&mut s, 0, "Voyager Glidecar");
+        assert!(
+            !offers_ability(&mut s, car, 0),
+            "needs three other untapped creatures"
+        );
+        for _ in 0..3 {
+            let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+            clear_summoning_sickness(&mut s, ogre);
+        }
+        activate(&mut s, car, 0);
+        settle(&mut s);
+        assert_eq!(s.untapped_permanents_named(0, "Gray Ogre"), 0);
+        assert_eq!(counters_of(&s, car, CounterKind::PlusOnePlusOne), 1);
+        assert!(keywords(&s, car).has(Keyword::Flying));
+    }
+
+    #[test]
+    fn spire_mechcycle_exhaust_counts_other_mounts_and_vehicles() {
+        let mut s = five_color_unfunded_setup(&[
+            "Spire Mechcycle",
+            "Rangers' Refueler",
+            "Voyager Glidecar",
+        ]);
+        let cycle = put_onto_battlefield(&mut s, 0, "Spire Mechcycle");
+        assert!(
+            !offers_ability(&mut s, cycle, 0),
+            "needs another untapped Mount or Vehicle"
+        );
+        put_onto_battlefield(&mut s, 0, "Rangers' Refueler");
+        put_onto_battlefield(&mut s, 0, "Voyager Glidecar");
+        activate(&mut s, cycle, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, cycle, CounterKind::PlusOnePlusOne), 2);
+        assert!(!offers_ability(&mut s, cycle, 0), "exhaust is once only");
+    }
+
+    #[test]
+    fn repurposing_bay_finds_an_artifact_one_mana_value_higher() {
+        let mut s = five_color_unfunded_setup(&[
+            "Repurposing Bay",
+            "Voyager Glidecar",
+            "Rangers' Refueler",
+            "Cargo Ship",
+        ]);
+        let bay = put_onto_battlefield(&mut s, 0, "Repurposing Bay");
+        s.force_permanent_on_battlefield(0, "Voyager Glidecar");
+        clear_summoning_sickness(&mut s, bay);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, bay, 0);
+        let fodder = crate::support::inspect::offered_cards(&s);
+        crate::support::play::select_card(&mut s, fodder[0]);
+        for _ in 0..40 {
+            if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+                let offered = crate::support::inspect::offered_cards(&s);
+                for card in &offered {
+                    let name = &s.game().state[*card].name;
+                    assert!(
+                        name == "Rangers' Refueler" || name == "Cargo Ship",
+                        "only MV 2 artifacts: {name}"
+                    );
+                }
+                crate::support::play::select_card(&mut s, offered[0]);
+                continue;
+            }
+            if s.game().state.stack_objects.is_empty()
+                && s.action_space().kind == ActionSpaceKind::Priority
+            {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert!(s
+            .battlefield_permanents_named(0, "Voyager Glidecar")
+            .is_empty());
+        let mv2 = s.battlefield_permanents_named(0, "Rangers' Refueler").len()
+            + s.battlefield_permanents_named(0, "Cargo Ship").len();
+        assert_eq!(mv2, 1, "one MV 2 artifact comes from the library");
+    }
+
+    /// With a single legal recipient the whole division goes to it.
+    #[test]
+    fn cloudspire_skycycle_puts_both_counters_on_a_lone_target() {
+        let mut s = crate::support::game::five_color_setup(&["Cloudspire Skycycle", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        crate::support::play::enter_until_target(&mut s, "Cloudspire Skycycle");
+        for _ in 0..20 {
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            }
+            let index = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| !matches!(a, managym::agent::action::Action::PassPriority { .. }))
+                .unwrap_or(0);
+            s.step_action(index);
+        }
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+    }
+
+    #[test]
+    fn captain_howler_pumps_two_per_discarded_card() {
+        let mut s = five_color_unfunded_setup(&[
+            "Captain Howler, Sea Scourge",
+            "Greasewrench Goblin",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        put_onto_battlefield(&mut s, 0, "Captain Howler, Sea Scourge");
+        let goblin = put_onto_battlefield(&mut s, 0, "Greasewrench Goblin");
+        crate::support::game::move_to_hand(&mut s, "Gray Ogre");
+        crate::support::game::move_to_hand(&mut s, "Hill Giant");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2R");
+        activate(&mut s, goblin, 0);
+        for _ in 0..40 {
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            }
+            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+                assert!(s.choose_target(managym::state::target::Target::Permanent(goblin)));
+                continue;
+            }
+            let index = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| !matches!(a, managym::agent::action::Action::PassPriority { .. }))
+                .unwrap_or(0);
+            s.step_action(index);
+        }
+        assert_eq!(
+            crate::support::inspect::pt_modifications(&s, goblin).0,
+            4,
+            "+2/+0 for each of the two discarded cards"
+        );
     }
 }

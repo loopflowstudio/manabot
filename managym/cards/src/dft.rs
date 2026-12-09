@@ -3,7 +3,7 @@ use managym_state::ability::{Except, ObjectClause, Whose};
 use managym_state::card::Keyword as Kw;
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector, PaymentCost,
+        Ability, Actor, Aggregate, CompareOp, Condition, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, ObjectProperty, ObjectSelector, PaymentCost,
         Per, PlayerQuantity, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
         TriggerSubject, TurnStep,
     },
@@ -144,6 +144,15 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         deathless_pilot(),
         district_mascot(),
         hellish_sideswipe(),
+        alacrian_armory(),
+        cloudspire_skycycle(),
+        kolodin_triumph_caster(),
+        mu_yanling_wind_rider(),
+        voyager_glidecar(),
+        captain_howler_sea_scourge(),
+        dune_drifter(),
+        repurposing_bay(),
+        spire_mechcycle(),
     ]
 }
 
@@ -2449,7 +2458,7 @@ fn gastal_raider() -> CardDefinition {
         ),
         |p| {
             p.abilities = vec![Ability::enters(vec![Effect::RevealHandDiscardChosen {
-                target: TargetSpec::opponent(),
+                player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                 predicate: CardPredicate::instant_or_sorcery(),
                 optional: false,
             }])];
@@ -3602,6 +3611,334 @@ fn hellish_sideswipe() -> CardDefinition {
                     otherwise: vec![],
                 },
             ];
+        },
+    )
+}
+
+fn creature_you_control() -> StaticScope {
+    StaticScope::you_control(CardPredicate::creature())
+}
+
+fn alacrian_armory() -> CardDefinition {
+    card(
+        "dft.alacrian_armory",
+        "d39f7f98-ad5e-4e5e-9f7b-abe0984ffe17",
+        "Alacrian Armory",
+        "{3}{W}",
+        &[CardType::Artifact],
+        &[],
+        None,
+        "Creatures you control get +0/+1 and have vigilance.\nAt the beginning of combat on your turn, choose up to one target Mount or Vehicle you control. Until end of turn, that permanent becomes saddled if it's a Mount and becomes an artifact creature if it's a Vehicle.",
+        |p| {
+            let spec = TargetSpec::permanent_you_control(mount_or_vehicle());
+            p.statics = vec![StaticAbility::continuous(
+                creature_you_control(),
+                None,
+                vec![
+                    Modification::pump(0, 1),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance])),
+                ],
+            )];
+            p.abilities = vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(1, spec.clone()),
+                    effects: vec![
+                        Effect::until_end_of_turn(
+                            ObjectSelector::Targets(spec.clone())
+                                .matching(CardPredicate::subtype("Mount")),
+                            Modification::Saddled,
+                        ),
+                        Effect::until_end_of_turn(
+                            ObjectSelector::Targets(spec)
+                                .matching(CardPredicate::subtype("Vehicle")),
+                            Modification::BecomeCreature,
+                        ),
+                    ],
+                }]
+                .into(),
+            }];
+        },
+    )
+}
+
+fn cloudspire_skycycle() -> CardDefinition {
+    card(
+        "dft.cloudspire_skycycle",
+        "881f01a4-a923-4d56-bacb-984a389296fa",
+        "Cloudspire Skycycle",
+        "{2}{R}{W}",
+        &[CardType::Artifact],
+        &["Vehicle"],
+        Some((2, 3)),
+        "Flying\nWhen this Vehicle enters, distribute two +1/+1 counters among one or two other target Vehicles and/or creatures you control.\nCrew 1",
+        |p| {
+            let spec = TargetSpec::permanent_you_control(vehicle_or_creature());
+            p.keywords = Keywords::of(&[Keyword::Flying]);
+            p.abilities = vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    min: 1,
+                    max: 2,
+                    another: true,
+                    division: Some(EffectValue::Fixed(2)),
+                    ..TargetRequirement::one(spec.clone())
+                },
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::Targets(spec),
+                    CounterKind::PlusOnePlusOne,
+                    EffectValue::TargetDivision,
+                )],
+            }])];
+            p.activated_abilities = vec![ActivatedAbilityDefinition::crew(1)];
+        },
+    )
+}
+
+fn kolodin_triumph_caster() -> CardDefinition {
+    legend(card(
+        "dft.kolodin_triumph_caster",
+        "36bcd476-a236-4434-b191-5c8b6fa7be7b",
+        "Kolodin, Triumph Caster",
+        "{R}{W}",
+        &[CardType::Creature],
+        &["Human", "Pilot"],
+        Some((2, 3)),
+        "Mounts and Vehicles you control have haste.\nWhenever a Mount you control enters, it becomes saddled until end of turn.\nWhenever a Vehicle you control enters, it becomes an artifact creature until end of turn.",
+        |p| {
+            p.statics = vec![StaticAbility::continuous(
+                StaticScope::you_control(mount_or_vehicle()),
+                None,
+                vec![Modification::AddKeywords(Keywords::of(&[Keyword::Haste]))],
+            )];
+            p.abilities = vec![
+                Ability::when_enters(
+                    TriggerSubject::you_control(CardPredicate::subtype("Mount")),
+                    vec![Effect::until_end_of_turn(
+                        ObjectSelector::Triggering,
+                        Modification::Saddled,
+                    )],
+                ),
+                Ability::when_enters(
+                    TriggerSubject::you_control(CardPredicate::subtype("Vehicle")),
+                    vec![Effect::until_end_of_turn(
+                        ObjectSelector::Triggering,
+                        Modification::BecomeCreature,
+                    )],
+                ),
+            ];
+        },
+    ))
+}
+
+fn mu_yanling_wind_rider() -> CardDefinition {
+    legend(card(
+        "dft.mu_yanling_wind_rider",
+        "76423446-d62f-4cc5-a23a-3175be88bd73",
+        "Mu Yanling, Wind Rider",
+        "{2}{U}{U}",
+        &[CardType::Creature],
+        &["Human", "Wizard", "Pilot"],
+        Some((2, 4)),
+        "When Mu Yanling enters, create a 3/2 colorless Vehicle artifact token with crew 1.\nVehicles you control have flying.\nWhenever one or more creatures you control with flying deal combat damage to a player, draw a card.",
+        |p| {
+            p.statics = vec![StaticAbility::continuous(
+                StaticScope::you_control(CardPredicate::subtype("Vehicle")),
+                None,
+                vec![Modification::AddKeywords(Keywords::of(&[Keyword::Flying]))],
+            )];
+            p.abilities = vec![
+                Ability::enters(vec![Effect::create_tokens("token.vehicle_3_2_c_crew_1", 1)]),
+                Ability::Triggered {
+                    condition: TriggerCondition::DealsCombatDamage {
+                        subject: TriggerSubject::you_control(CardPredicate {
+                            keyword: Some(Keyword::Flying),
+                            ..CardPredicate::creature()
+                        }),
+                        to: Some(Actor::AnyPlayer),
+                        per: Per::Batch,
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::draw_cards(1.into())].into(),
+                },
+            ];
+        },
+    ))
+}
+
+fn voyager_glidecar() -> CardDefinition {
+    card(
+        "dft.voyager_glidecar",
+        "13eb445a-dd41-4760-8299-9ba5d6de6aaf",
+        "Voyager Glidecar",
+        "{W}",
+        &[CardType::Artifact],
+        &["Vehicle"],
+        Some((2, 3)),
+        "When this Vehicle enters, scry 1.\nTap three other untapped creatures you control: Until end of turn, this Vehicle becomes an artifact creature and gains flying. Put a +1/+1 counter on it.\nCrew 1",
+        |p| {
+            p.abilities = vec![Ability::enters(vec![Effect::Scry { count: 1 }])];
+            p.activated_abilities = vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::tap_other(CardPredicate::creature(), 3)],
+                    effects: vec![
+                        Effect::until_end_of_turn(ObjectSelector::This, Modification::BecomeCreature),
+                        Effect::until_end_of_turn(
+                            ObjectSelector::This,
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+                        ),
+                        plus_one_counter(ObjectSelector::This),
+                    ],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition::crew(1),
+            ];
+        },
+    )
+}
+
+fn captain_howler_sea_scourge() -> CardDefinition {
+    legend(card(
+        "dft.captain_howler_sea_scourge",
+        "0957c90f-e10d-40f8-a4be-9e9ef623dd43",
+        "Captain Howler, Sea Scourge",
+        "{2}{U}{R}",
+        &[CardType::Creature],
+        &["Shark", "Pirate"],
+        Some((5, 4)),
+        "Ward—{2}, Pay 2 life.\nWhenever you discard one or more cards, target creature gets +2/+0 until end of turn for each card discarded this way. Whenever that creature deals combat damage to a player this turn, you draw a card.",
+        |p| {
+            let spec = TargetSpec::permanent(CardPredicate::creature());
+            p.statics = vec![StaticAbility::Ward(PaymentCost::All(vec![
+                PaymentCost::Mana(ManaCost::parse("{2}")),
+                PaymentCost::Life(2),
+            ]))];
+            p.abilities = vec![when_you_discard_cards(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(spec.clone()),
+                effects: vec![
+                    Effect::until_end_of_turn(
+                        ObjectSelector::Target(spec.clone()),
+                        Modification::ModifyPt {
+                            power: EffectValue::TriggeringAmount.times(2),
+                            toughness: EffectValue::Fixed(0),
+                        },
+                    ),
+                    Effect::CreateDelayedTrigger {
+                        intervening_if: None,
+                        x: None,
+                        event: DelayedEvent::Whenever(Box::new(TriggerCondition::DealsCombatDamage {
+                            subject: TriggerSubject::Remembered,
+                            to: Some(Actor::AnyPlayer),
+                            per: Per::Object,
+                        })),
+                        frequency: DelayedFrequency::EachMatch,
+                        expiry: DelayedExpiry::ThisTurn,
+                        remember: Some(ObjectSelector::Target(spec)),
+                        program: vec![Effect::draw_cards(1.into())].into(),
+                    },
+                ],
+            }])];
+        },
+    ))
+}
+
+fn dune_drifter() -> CardDefinition {
+    card(
+        "dft.dune_drifter",
+        "36185de4-55c2-4e5d-9bcc-ea12b7052728",
+        "Dune Drifter",
+        "{X}{W}{B}",
+        &[CardType::Artifact],
+        &["Vehicle"],
+        Some((3, 3)),
+        "When this Vehicle enters, return target artifact or creature card with mana value X or less from your graveyard to the battlefield.\nCrew 2",
+        |p| {
+            let spec = TargetSpec::graveyard_card_you_own(CardPredicate {
+                any_of: vec![
+                    CardPredicate::card_type(CardType::Artifact),
+                    CardPredicate::creature(),
+                ],
+                ..Default::default()
+            });
+            p.abilities = vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    max_mana_value: Some(Box::new(EffectValue::X)),
+                    ..TargetRequirement::one(spec.clone())
+                },
+                effects: vec![Effect::put_onto_battlefield(ObjectSelector::Target(spec), false)],
+            }])];
+            p.activated_abilities = vec![ActivatedAbilityDefinition::crew(2)];
+        },
+    )
+}
+
+fn repurposing_bay() -> CardDefinition {
+    card(
+        "dft.repurposing_bay",
+        "0cf1ace1-b7f5-4bd9-a494-ee7cb6c1f854",
+        "Repurposing Bay",
+        "{2}{U}",
+        &[CardType::Artifact],
+        &[],
+        None,
+        "{2}, {T}, Sacrifice another artifact: Search your library for an artifact card with mana value equal to 1 plus the sacrificed artifact's mana value, put that card onto the battlefield, then shuffle. Activate only as a sorcery.",
+        |p| {
+            let mut search = Effect::search_library(
+                CardPredicate::card_type(CardType::Artifact),
+                1.into(),
+                vec![Effect::put_onto_battlefield(ObjectSelector::Selected, false)],
+            );
+            if let Effect::SelectCards { exact_mana_value, .. } = &mut search {
+                *exact_mana_value = Some(Box::new(
+                    ObjectSelector::Paid(How::Sacrificed)
+                        .property(ObjectProperty::ManaValue, Aggregate::Sum)
+                        .plus(1),
+                ));
+            }
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}"),
+                restrictions: ActivationRestrictions::sorcery(),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::Sacrifice(SacrificeCost {
+                        count: 1,
+                        predicate: CardPredicate::card_type(CardType::Artifact),
+                        another: true,
+                        attached_to_source: false,
+                    }),
+                ],
+                effects: vec![search],
+                ..Default::default()
+            }];
+        },
+    )
+}
+
+fn spire_mechcycle() -> CardDefinition {
+    card(
+        "dft.spire_mechcycle",
+        "f483debe-9c54-4323-aec5-226587ece2c9",
+        "Spire Mechcycle",
+        "{4}{R}",
+        &[CardType::Artifact],
+        &["Vehicle"],
+        Some((5, 4)),
+        "Haste\nExhaust — Tap another untapped Mount or Vehicle you control: This Vehicle becomes an artifact creature. Put a +1/+1 counter on it for each Mount and/or Vehicle you control other than this Vehicle. (Activate each exhaust ability only once.)\nCrew 2",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Haste]);
+            let mut exhaust = exhaust_ability(
+                "",
+                vec![
+                    Effect::indefinitely(ObjectSelector::This, Modification::BecomeCreature),
+                    Effect::put_counters(
+                        ObjectSelector::This,
+                        CounterKind::PlusOnePlusOne,
+                        ObjectSelector::each_other_you_control(mount_or_vehicle()).count(),
+                    ),
+                ],
+            );
+            exhaust.costs = vec![PaymentCost::tap_other(mount_or_vehicle(), 1)];
+            p.activated_abilities = vec![exhaust, ActivatedAbilityDefinition::crew(2)];
         },
     )
 }
