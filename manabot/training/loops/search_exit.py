@@ -33,7 +33,7 @@ from manabot.sim.search.decision_bucket import (
     classify_decision,
 )
 from manabot.sim.search.flat_mirror import turn_reader
-from manabot.training.learning import DampedPolicyLearning
+from manabot.training.learning import DampedPolicyLearning, ema_decay
 from manabot.training.loops.self_play import (
     Counts,
     SelfPlay,
@@ -775,11 +775,7 @@ def search_exit_step(
             else 0,
         )
         if ema is not None:
-            assert learning.ema is not None
-            decay = learning.ema
-            if learning.ema_warmup:
-                decay = min(decay, (1 + counts.updates) / (10 + counts.updates))
-            update_ema(ema, learner.agent, decay)
+            update_ema(ema, learner.agent, ema_decay(learning, counts.ema_updates()))
         runtime.synchronize(base.device)
         counts.optimizer_updates += int(metrics["optimizer_steps"])
         counts.optimizer_exposures += int(metrics["optimizer_exposures"])

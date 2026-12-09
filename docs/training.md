@@ -655,10 +655,38 @@ evaluation output with its own clock. The selection rule is
 
 ### Schedules and clocks
 
-Set `learning.ema_warmup=True` to ramp the decay of an enabled EMA.
-With `n` completed outer updates, the next blend retains
-`min(learning.ema, (1 + n) / (10 + n))` of the previous average.
-The first blend retains at most 10%. Resuming uses the saved update count. The default `False` uses the configured flat decay.
+`DampedPolicyLearning` defaults to `ema=0.99` (~69-update half-life,
+100-update effective window) with `ema_warmup=True`, while the PPO `Learning`
+control keeps `ema=None` and `ema_warmup=False`. With `ema_warmup=True` and
+`n` completed EMA updates (`counts.ema_updates()`), `ema_decay(learning, n)`
+returns `min(learning.ema, (1 + n) / (10 + n))`, ramping from 10% on the first
+blend to `0.99` once 890 outer updates have completed (the window stays near 10% of
+training age until then). Set `ema_warmup=False`
+to use a flat decay from update 1, or `ema=None` to disable EMA.
+
+```python
+from manabot.training.learning import DampedPolicyLearning, ema_decay
+
+learning = DampedPolicyLearning(gradient="damped_policy")
+for completed in (0, 10, 50, 890):
+    print(completed, ema_decay(learning, completed))
+# 0 0.1
+# 10 0.55
+# 50 0.85
+# 890 0.99
+```
+
+Resuming uses the saved `counts.updates` and optional `counts.ema_update_offset`.
+A warm fork from a learner milestone with EMA weights inherits the parent's
+`ema_updates` count as `ema_update_offset` (falling back to the milestone's
+`update` on older milestones), so the fork does not reset decay to 10% and
+overwrite restored EMA weights. A fresh run, cold start from a published
+policy, or fork from a milestone without EMA keeps `ema_update_offset=None`
+and ramps from 10%. If a fork changes `ema`, it still inherits the parent's
+averaged weights and blends them out at the new rate — at `ema=0.99`, the
+inherited parent average makes up 60.5% of the fork's EMA at update 50, 36.6% at
+update 100, and 4.9% at update 300. Forks of `0.999` champions therefore
+publish EMA checkpoints weaker than raw for their first ~300 updates.
 
 The target (`updates`, or `--until updates=N` on a new, resumed or continued run) says where
 training stops and nothing else. Rates are set by the learning record, so the
@@ -953,7 +981,7 @@ and learner decisions start at zero, and the new seed sets the game streams.
 | Starting file | What the arm inherits |
 | --- | --- |
 | Published raw or EMA policy | Weights (and saved v11 input readings). Adam starts fresh. The arm uses its own row budgets and initializes any EMA from the loaded weights. |
-| Learner milestone | Raw weights, saved v11 input readings, EMA when present, and Adam's moments and per-parameter step counts (`param_steps`). `optimizer_updates` starts at the parent's Adam step. An arm that enables EMA initializes it from raw if the parent had none. |
+| Learner milestone | Raw weights, saved v11 input readings, EMA and its `ema_updates` age when present (older milestones fall back to `update`), and Adam's moments and per-parameter step counts (`param_steps`). `optimizer_updates` starts at the parent's Adam step. An arm that enables EMA initializes it from raw with EMA age 0 if the parent had none. |
 
 A published policy must match the arm's model, except that a control with a
 decision log can seed a decision-memory encoder. For a weight-only start, set
@@ -1034,11 +1062,14 @@ arm_job = TrainingJob(
 ```
 
 **Schedule position.** Each arm reads its own update from 1 for the learning
-rate, τ, kickstart fade and warmup. Even an arm with identical learning
-settings restarts the schedule. To hold the parent's rates at the fork point,
-compute the rates for its next update and use them in every arm, including
-the control. For a decision schedule, also pass the parent's completed
-`learner_transitions` to `rates`.
+rate, τ, kickstart fade and LR `warmup_updates`. Even an arm with identical
+learning settings restarts those schedules. (EMA warmup is the exception when
+the milestone carries EMA weights: the arm inherits the parent's EMA age via
+`counts.ema_update_offset` so restored EMA weights are not overwritten on
+update 1; see [schedules and clocks](#schedules-and-clocks).) To hold the
+parent's rates at the fork point, compute the rates for its next update and
+use them in every arm, including the control. For a decision schedule, also
+pass the parent's completed `learner_transitions` to `rates`.
 
 ```python
 # Inside train_arm, using the parent's damped-policy settings as the base
@@ -1055,8 +1086,9 @@ arm = base.model_copy(update={"pretrained": run.input("start"), "learning": lear
 self_play(arm, run, updates=800)
 ```
 
-At update zero, the arm reproduces the parent's sibling raw policy and starts
-`optimizer_updates` at the parent's Adam step. Its `config.json` and
+At update zero, the arm reproduces the parent's sibling raw policy, starts
+`optimizer_updates` at the parent's Adam step, and carries the parent's EMA
+update count when EMA weights were restored. Its `config.json` and
 `attempts/0.json` record `learning_fork` with `parent_learning` and every
 changed learning key in `changed`, including keys used to hold rates fixed. A
 retry before the first save reloads the retained input even if the staged path
