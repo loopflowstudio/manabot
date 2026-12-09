@@ -1462,6 +1462,13 @@ impl TrackedState {
         &mut self.state.turn.damage_pairs
     }
 
+    /// Play grants and spent-route records are read by legality and the
+    /// action space, never by layered characteristics or trigger sources.
+    pub(crate) fn cast_permissions_mut(&mut self) -> &mut crate::flow::cast_permission::CastPermissions {
+        self.note_turn_or_stack_write();
+        &mut self.state.cast_permissions
+    }
+
     /// An appearance arrived in a graveyard this turn.
     pub(crate) fn record_graveyard_arrival(&mut self, object: ObjectId, origin: GraveyardArrival) {
         self.note_turn_or_stack_write();

@@ -904,7 +904,7 @@ impl Game {
             let owner = self.state[copy.id()].owner;
             self.cease_object(copy, Some(ZoneType::Exile), owner);
         }
-        self.state.cast_permissions.grants.retain(|grant| {
+        self.state.cast_permissions_mut().grants.retain(|grant| {
             !(grant.is_keyword(PlayKeyword::Prepared) && grant.source == Some(source))
         });
     }
@@ -959,7 +959,7 @@ impl Game {
             crate::state::game_object::ObjectKind::Card,
         );
         let object = self.create_spell_copy(copy, id, controller, ZoneType::Exile);
-        self.state.cast_permissions.grant(PlayGrant {
+        self.state.cast_permissions_mut().grant(PlayGrant {
             source: Some(source),
             keyword: Some(PlayKeyword::Prepared),
             ..PlayGrant::new(
@@ -1591,7 +1591,7 @@ impl Game {
                 // CR 716.3d: "play", so a land face is playable from exile.
                 let play_lands = self.state[object_id].types.is_land();
                 self.state
-                    .cast_permissions
+                    .cast_permissions_mut()
                     .grant(crate::flow::cast_permission::PlayGrant {
                         keyword: Some(PlayKeyword::Adventure),
                         ..crate::flow::cast_permission::PlayGrant::new(
@@ -1642,7 +1642,7 @@ impl Game {
         }
         if to_zone == ZoneType::Exile && entry_face_down {
             self.state
-                .cast_permissions
+                .cast_permissions_mut()
                 .face_down
                 .push(FaceDownExile::new(object_id));
         }

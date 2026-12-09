@@ -3688,7 +3688,7 @@ impl Game {
                         },
                         ..self.bind_play_grant(object, frame.controller, *until, (**terms).clone())
                     };
-                    self.state.cast_permissions.grant(grant);
+                    self.state.cast_permissions_mut().grant(grant);
                 }
                 None
             }
