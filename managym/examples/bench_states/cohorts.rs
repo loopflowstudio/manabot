@@ -21,4 +21,5 @@ cohorts! {
     eoe => "eoe.rs",
     ecl_2 => "ecl_2.rs",
     dft_second => "dft_second.rs",
+    dft_third => "dft_third.rs",
 }

@@ -462,6 +462,7 @@ fn duration_code(duration: EffectDuration) -> f32 {
         EffectDuration::UntilEndOfYourNextTurn => 8.0,
         EffectDuration::WhileAffectedHasCounter(_) => 9.0,
         EffectDuration::EndOfCombat => 10.0,
+        EffectDuration::YourNextUntapStep => 11.0,
     }
 }
 
@@ -1686,6 +1687,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             who: Actor::You,
             source: CardPredicate::creature(),
             exhaust_only: true,
+            nonmana_only: false,
         },
         TriggerCondition::Dies {
             subject: TriggerSubject::another(CardPredicate::creature()),
@@ -1911,6 +1913,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::ControlsDistinctNamesAtLeast { .. } => "Condition::ControlsDistinctNamesAtLeast",
         Condition::UnspentManaAtLeast { .. } => "Condition::UnspentManaAtLeast",
         Condition::AttackedThisTurn(_) => "Condition::AttackedThisTurn",
+        Condition::AttackedThisCombat(_) => "Condition::AttackedThisCombat",
         Condition::BentAllFourThisTurn => "Condition::BentAllFourThisTurn",
         Condition::PermanentEnteredThisTurn(_) => "Condition::PermanentEnteredThisTurn",
         Condition::PermanentsEnteredThisTurnAtLeast { .. } => {
@@ -1974,6 +1977,7 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::UnspentManaAtLeast { count: 3 },
         Condition::attacked_this_turn(),
+        Condition::AttackedThisCombat(CardPredicate::creature()),
         Condition::PermanentEnteredThisTurn(CardPredicate::creature()),
         Condition::PermanentsEnteredThisTurnAtLeast {
             predicate: CardPredicate::creature(),

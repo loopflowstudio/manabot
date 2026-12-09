@@ -747,6 +747,10 @@ pub enum TriggerCondition {
         /// "an exhaust ability" (CR 702.177a): only exhaust activations.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         exhaust_only: bool,
+        /// "that isn't a mana ability" (CR 605.3b): only activations that
+        /// use the stack.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        nonmana_only: bool,
     },
     /// "Whenever [who] loses life" (CR 119.3): once per committed decrease
     /// of a life total, damage included; prevented or replaced loss that
@@ -940,6 +944,10 @@ pub enum Condition {
     /// for the default predicate). Only declared attackers count (CR 508.4).
     /// Reads the attacker's last known information once it leaves.
     AttackedThisTurn(CardPredicate),
+    /// "if a [quality] attacked this combat": only objects declared as
+    /// attackers in the current combat phase count, even once removed from
+    /// combat (CR 508.4). Reads last known information once they leave.
+    AttackedThisCombat(CardPredicate),
     /// "if a [nonland] permanent [who] controlled left the battlefield this
     /// turn" (disappear, void): read from each matching player's turn
     /// history, counted under the controller it last had.
@@ -1468,6 +1476,7 @@ impl Condition {
             | Self::PermanentEnteredThisTurn(_)
             | Self::PermanentsEnteredThisTurnAtLeast { .. }
             | Self::AttackedThisTurn(_)
+            | Self::AttackedThisCombat(_)
             | Self::PermanentLeftThisTurn { .. }
             | Self::WarpedThisTurn { .. }
             | Self::CastThisTurn(_)
@@ -1541,6 +1550,7 @@ impl Condition {
             | Self::PermanentEnteredThisTurn(predicate)
             | Self::PermanentsEnteredThisTurnAtLeast { predicate, .. }
             | Self::AttackedThisTurn(predicate)
+            | Self::AttackedThisCombat(predicate)
             | Self::DealtCombatDamageBy {
                 source: predicate, ..
             } => Needs::predicate(predicate),
@@ -2250,6 +2260,7 @@ pub enum PlayerQuantity {
     StartingLife,
     CardsInHand,
     CardsInLibrary,
+    CardsInGraveyard,
     /// Turns this player has begun, including the current one ("your first,
     /// second, or third turn of the game").
     TurnsTaken,
@@ -2419,6 +2430,9 @@ pub enum EffectValue {
     },
     /// Number of nonempty English names among matching permanents you control.
     DistinctPermanentNames(Box<CardPredicate>),
+    /// Matching permanents that entered the battlefield under your control
+    /// this turn, counting each object once and including ones that left.
+    PermanentsEnteredThisTurn(Box<CardPredicate>),
 }
 
 /// A resolving obligation, distinct from the effects chosen by its outcome.
@@ -2477,6 +2491,16 @@ pub enum PaymentCost {
     /// the number is the announced X, which may be zero.
     RemoveCountersX {
         kind: CounterKind,
+    },
+    /// "Sacrifice X [predicate]" (CR 107.1c, 602.2b): the announced X is the
+    /// number of permanents chosen, so the cost is a fixed sacrifice once
+    /// X is announced (`ActivatedAbilityDefinition::with_announced_x`).
+    SacrificeX(crate::card::SacrificeCost),
+    /// "Exile X [predicate] cards from your graveyard" (CR 107.1c, 602.2b),
+    /// fixed to `ExileFromGraveyard { count: X }` once X is announced; X may
+    /// be zero.
+    ExileFromGraveyardX {
+        predicate: CardPredicate,
     },
     /// Behold `count` distinct matching cards: choose permanents you control
     /// or reveal cards from your hand (CR 701.4a). With `exile`, each is
@@ -2691,8 +2715,10 @@ impl PaymentCost {
             | Self::Forage
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. }
+            | Self::ExileFromGraveyardX { .. }
             | Self::AnyOf(_)
             | Self::Sacrifice(_)
+            | Self::SacrificeX(_)
             | Self::ReturnToHand(_)
             | Self::RemoveCounters { .. }
             | Self::RemoveCountersX { .. }
@@ -5194,7 +5220,7 @@ impl PaymentCost {
             Self::RemoveCounters { from: what, .. }
             | Self::Exile { what }
             | Self::Object { what, .. } => what.reads(read),
-            Self::Sacrifice(cost) | Self::ReturnToHand(cost) => {
+            Self::Sacrifice(cost) | Self::SacrificeX(cost) | Self::ReturnToHand(cost) => {
                 (cost.another || cost.attached_to_source) && read == ContextRead::SourceObject
             }
             Self::RemoveCountersX { .. }
@@ -5215,6 +5241,7 @@ impl PaymentCost {
             | Self::Behold { .. }
             | Self::Blight(_)
             | Self::ExileFromGraveyard { .. }
+            | Self::ExileFromGraveyardX { .. }
             | Self::ExileFromGraveyardSymbols { .. } => false,
         }
     }
@@ -5233,10 +5260,12 @@ impl PaymentCost {
             | Self::Reveal(_)
             | Self::Forage
             | Self::Sacrifice(_)
+            | Self::SacrificeX(_)
             | Self::ReturnToHand(_)
             | Self::RemoveCounters { .. }
             | Self::Exile { .. }
             | Self::RemoveCountersX { .. }
+            | Self::ExileFromGraveyardX { .. }
             | Self::Behold { .. }
             | Self::Blight(_)
             | Self::Object { .. }
@@ -7175,7 +7204,8 @@ impl EffectValue {
             | Self::CountersRemovedThisWay
             | Self::TargetDivision
             | Self::GraveyardsAtLeast { .. }
-            | Self::DistinctPermanentNames(_) => false,
+            | Self::DistinctPermanentNames(_)
+            | Self::PermanentsEnteredThisTurn(_) => false,
         }
     }
 
@@ -7183,7 +7213,8 @@ impl EffectValue {
         use ValueNeeds as Needs;
         match self {
             Self::Fixed(_) | Self::GraveyardsAtLeast { .. } => Needs::default(),
-            Self::DistinctPermanentNames(predicate) => Needs::predicate(predicate),
+            Self::DistinctPermanentNames(predicate)
+            | Self::PermanentsEnteredThisTurn(predicate) => Needs::predicate(predicate),
             Self::Arithmetic { left, right, .. } => left.needs().union(right.needs()),
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }

@@ -545,6 +545,9 @@ impl Game {
                         attackers.push(attacker);
                         let object = self.permanent_object(attacker).expect("declared attacker");
                         self.state.turn.record_attack(object);
+                        if let Some(combat) = self.state.combat.as_mut() {
+                            combat.attacked.push(object);
+                        }
                         if let Some(target @ super::combat::AttackTarget::Permanent(defender)) =
                             target
                         {

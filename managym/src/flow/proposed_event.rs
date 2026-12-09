@@ -1092,6 +1092,15 @@ impl EntryQuestion {
                     after: super::decision::AfterNaming::Entry { question: self },
                 };
             }
+            EntryChoiceKind::NonlandCardName => {
+                let names = default_content_pack().name_candidates();
+                return Decision::NameCard {
+                    player,
+                    scope: names.nonland_scope(),
+                    names,
+                    after: super::decision::AfterNaming::Entry { question: self },
+                };
+            }
             EntryChoiceKind::Color => crate::state::mana::Color::COLORS.len(),
             EntryChoiceKind::Opponent => 1,
             EntryChoiceKind::NoncreatureCardType => CardType::NONCREATURE.len(),
@@ -1108,7 +1117,7 @@ impl EntryQuestion {
             scope: NameScope {
                 start: 0,
                 end,
-                artifact_only: false,
+                filter: crate::cards::names::NameFilter::Any,
             },
             bid: None,
         }

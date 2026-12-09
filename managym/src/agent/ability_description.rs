@@ -520,13 +520,15 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             who,
             source,
             exhaust_only,
+            nonmana_only,
         } => format!(
             "Whenever {} {} of {}",
             actor_does(*who, "activate", "activates"),
-            if *exhaust_only {
-                "an exhaust ability"
-            } else {
-                "an ability"
+            match (*exhaust_only, *nonmana_only) {
+                (true, true) => "an exhaust ability that isn't a mana ability",
+                (true, false) => "an exhaust ability",
+                (false, true) => "an ability that isn't a mana ability",
+                (false, false) => "an ability",
             },
             with_indefinite_article(&predicate_description(source, "permanent"))
         ),
@@ -1132,6 +1134,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "you attacked with {} this turn",
             with_indefinite_article(&predicate_description(predicate, "creature"))
         ),
+        Condition::AttackedThisCombat(predicate) => format!(
+            "{} attacked this combat",
+            with_indefinite_article(&predicate_description(predicate, "creature"))
+        ),
         Condition::BentAllFourThisTurn => {
             "you've waterbent, earthbent, firebent and airbent this turn".into()
         }
@@ -1413,7 +1419,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         source_relation,
         named,
         keyword,
-        no_counters,
+        counters,
         in_combat,
         attacking_alone,
         token,
@@ -1614,8 +1620,14 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     if let Some(n) = min_mana_value {
         terms.push(format!("with mana value at least {n}"));
     }
-    if *no_counters {
-        terms.push("with no counters on it".into());
+    match counters {
+        crate::state::predicate::CounterPresence::Unconstrained => {}
+        crate::state::predicate::CounterPresence::Absent => {
+            terms.push("with no counters on it".into())
+        }
+        crate::state::predicate::CounterPresence::Present => {
+            terms.push("with one or more counters on it".into())
+        }
     }
     if let Some(kind) = with_counter {
         terms.push(format!(
@@ -2266,6 +2278,10 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the number of differently named {} you control",
             predicate_description(predicate, "permanents"),
         ),
+        EffectValue::PermanentsEnteredThisTurn(predicate) => format!(
+            "the number of {} that entered the battlefield under your control this turn",
+            predicate_description(predicate, "permanents"),
+        ),
         EffectValue::ChosenNumber => "the chosen number".into(),
         EffectValue::GraveyardsAtLeast { cards } => {
             format!("the number of graveyards with {cards} or more cards in them")
@@ -2592,6 +2608,9 @@ fn player_value_description(
         PlayerQuantity::CardsInLibrary => {
             format!("the number of cards in {} library", possessive())
         }
+        PlayerQuantity::CardsInGraveyard => {
+            format!("the number of cards in {} graveyard", possessive())
+        }
         PlayerQuantity::TurnsTaken => format!("the number of turns {player} has taken"),
         PlayerQuantity::CreaturesAttackedThisTurn if *who == PlayerSelector::You => {
             "the number of creatures you attacked with this turn".into()
@@ -2739,6 +2758,14 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
                 ", "
             }),
         PaymentCost::Sacrifice(cost) => format!("{} sacrificed permanents", cost.count),
+        PaymentCost::SacrificeX(cost) => format!(
+            "X sacrificed {}",
+            predicate_description(&cost.predicate, "permanents")
+        ),
+        PaymentCost::ExileFromGraveyardX { predicate } => format!(
+            "X {} exiled from your graveyard",
+            predicate_description(predicate, "cards")
+        ),
         PaymentCost::ReturnToHand(cost) => format!("{} permanents returned to hand", cost.count),
         PaymentCost::RemoveCounters { kind, count, .. } => {
             format!(
@@ -2785,6 +2812,7 @@ pub(crate) fn paid_object_verb(how: How) -> &'static str {
         How::Returned => "Return to hand",
         How::Beheld => "Behold",
         How::Blighted => "Blight",
+        How::Exerted => "Exert",
     }
 }
 
@@ -3597,6 +3625,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         EffectDuration::UntilEndOfYourNextTurn => " until the end of your next turn",
         EffectDuration::UntilSourceCastFromExile => " until the source card is cast from exile",
         EffectDuration::ControllersNextUntapStep => " during its controller's next untap step",
+        EffectDuration::YourNextUntapStep => " during your next untap step",
         EffectDuration::WhileSourceOnBattlefield => {
             " for as long as this remains on the battlefield"
         }
@@ -3797,6 +3826,9 @@ fn continuous_description_in(
                 format!("{subject}'s nonmana abilities can't be activated{until}")
             }
             Restriction::CantAttackOrBlock => format!("{subject} can't attack or block{until}"),
+            Restriction::DoesntUntap if duration == EffectDuration::YourNextUntapStep => {
+                format!("{subject} doesn't untap during your next untap step")
+            }
             Restriction::DoesntUntap if duration == EffectDuration::ControllersNextUntapStep => {
                 format!("{subject} doesn't untap during its controller's next untap step")
             }
@@ -4623,6 +4655,7 @@ mod tests {
                     who: Actor::You,
                     source: CardPredicate::creature(),
                     exhaust_only: false,
+                    nonmana_only: false,
                 },
                 "Whenever you activate an ability of a creature",
             ),

@@ -19,7 +19,7 @@ use managym_state::{
     payment::{How, Toward},
     permanent::CounterKind,
     permission::PlayDuration,
-    predicate::{CardPredicate, SourceRelation},
+    predicate::{CardPredicate, CounterPresence, SourceRelation},
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -735,7 +735,7 @@ fn shadow_urchin() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::dies(TriggerSubject::you_control(
                         CardPredicate::creature().and_not(CardPredicate {
-                            no_counters: true,
+                            counters: CounterPresence::Absent,
                             ..Default::default()
                         }),
                     )),
