@@ -5294,20 +5294,18 @@ fn ability_writes_separate_loss_from_grants() {
     };
     assert_eq!(strip.writes() & ABILITY_LOSS, ABILITY_LOSS);
 
-    let grant_static = Operation::<EffectValue>::Modify(Modification::GrantStatic(
-        Box::new(StaticAbility::CantBeCountered),
-    ));
+    let grant_static = Operation::<EffectValue>::Modify(Modification::GrantStatic(Box::new(
+        StaticAbility::CantBeCountered,
+    )));
     assert_eq!(grant_static.writes() & ABILITY_LOSS, 0);
     assert!(!grant_static.grants_same_layer_static());
-    let same_layer = Operation::<EffectValue>::Modify(Modification::GrantStatic(
-        Box::new(StaticAbility::KeywordGrant(
-            crate::state::card::StaticKeywordGrant {
-                scope: StaticScope::This,
-                condition: None,
-                keywords: Default::default(),
-            },
-        )),
-    ));
+    let same_layer = Operation::<EffectValue>::Modify(Modification::GrantStatic(Box::new(
+        StaticAbility::KeywordGrant(crate::state::card::StaticKeywordGrant {
+            scope: StaticScope::This,
+            condition: None,
+            keywords: Default::default(),
+        }),
+    )));
     assert!(same_layer.grants_same_layer_static());
 
     // Non-static grants change which abilities exist but never delete a

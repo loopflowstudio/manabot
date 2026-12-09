@@ -46,7 +46,7 @@ use crate::{
     state::{
         ability::{AbilitySet, ContextRead, Effect, GrantKey, LinkedAbilitySource},
         binding::ObjectBinding,
-        card::{AbilityGrant, CardDefId, CardType, SpellProfile, StaticAbility},
+        card::{AbilityGrant, CardType, SpellProfile, StaticAbility},
         effect::{Affected, ContinuousEffect, Modification},
         game_object::{
             AttachmentTarget, CardId, ObjectId, ObjectLki, PermanentId, PlayerId, Target,
@@ -3037,6 +3037,8 @@ impl Game {
             activated_this_turn,
             loyalty_activated_this_turn,
         } = perm;
+        let settled_entry = settled_spell_entry_key(spell_entry.as_deref());
+        let has_settled_entry = settled_entry != (false, false, 0, None, None);
         let mut hasher = FnvHasher(FnvHasher::OFFSET);
         let flags = u64::from(*tapped)
             | u64::from(*attacking) << 1
@@ -3044,19 +3046,25 @@ impl Game {
             | u64::from(*control_differs_from_entry) << 3
             | u64::from(*manifested) << 4
             | u64::from(*loyalty_activated_this_turn) << 5
-            | u64::from(chosen.is_some()) << 6;
+            | u64::from(chosen.is_some()) << 6
+            | u64::from(attached_to.is_some()) << 7
+            | u64::from(has_settled_entry) << 8;
         hasher.word(flags);
         hasher.word(u64::from(obj.definition_id.0));
         hasher.word((obj.owner.0 as u64) << 32 | controller.0 as u64);
-        hasher.word(hash_of(&obj.kind()));
+        std::hash::Hash::hash(&obj.kind(), &mut hasher);
         hasher.word(u64::from(*transforms) << 32 | u64::from(*damage as u32));
         hasher.word((spent_abilities.len() as u64) << 32 | activated_this_turn.len() as u64);
         for (kind, count) in counters.iter() {
-            hasher.word(hash_of(&kind));
+            std::hash::Hash::hash(&kind, &mut hasher);
             hasher.word(u64::from(count as u32));
         }
-        hasher.word(hash_of(attached_to));
-        hasher.word(hash_of(&settled_spell_entry_key(spell_entry.as_deref())));
+        if let Some(target) = attached_to {
+            std::hash::Hash::hash(target, &mut hasher);
+        }
+        if has_settled_entry {
+            std::hash::Hash::hash(&settled_entry, &mut hasher);
+        }
         Some((PermanentFingerprint(hasher.0), perm.object))
     }
 
@@ -3095,7 +3103,7 @@ impl Game {
         let mut hasher = FnvHasher(FnvHasher::OFFSET);
         hasher.word(u64::from(obj.definition_id.0));
         hasher.word(obj.owner.0 as u64);
-        hasher.word(hash_of(&obj.kind()));
+        std::hash::Hash::hash(&obj.kind(), &mut hasher);
         SubjectKey {
             zone,
             fingerprint: hasher.0,
