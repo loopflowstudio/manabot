@@ -361,3 +361,7 @@ For `card-perf` (`managym/examples/bench_states/dft_third.rs`, measuring `action
 - Audited `Per::Batch` + `ObjectSelector::Triggering` in cards/src: no other DFT card affected (only m3c.rs, a separate non-batch trigger).
 - Added witnesses: Boosted Sloop loot, Haunted Hellride pump/untap (committed). 
 - Next: Burner Rocket, Roadside Assistance uncrewed, Thopter Fabricator opp-turn draw, Spotcycle scry, Apocalypse Runner unblockable; Pass 7 witnesses (Boostbuggy Treasure, Earthrumbler expiry, Broadside Barrage, Wretched Doll, Aetherjacket); Molt Tender; Slice 7 (refresh scripts, rulings ledger, handoff checks).
+
+## Pass 13 log
+- Added witnesses: Burner Rocket pumps another creature (uncrewed Rocket not targetable), Roadside Assistance on an uncrewed Vehicle (lifelink + Pilot token). Both pass.
+- Next: Thopter Fabricator opp-turn draw, Spotcycle scry, Apocalypse Runner unblockable; Pass 7 witnesses (Boostbuggy Treasure, Earthrumbler expiry, Broadside Barrage, Wretched Doll, Aetherjacket); Molt Tender; Slice 7 (refresh_card_fixture.py, refresh_printings.py, rulings ledger, handoff checks).
