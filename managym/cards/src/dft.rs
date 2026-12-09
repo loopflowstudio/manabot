@@ -207,6 +207,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         sabotage_strategist(),
         sita_varma_masked_racer(),
         skybox_ferry(),
+        skyseers_chariot(),
         spotcycle_scouter(),
         thopter_fabricator(),
         thundering_broodwagon(),
@@ -5026,6 +5027,31 @@ fn skybox_ferry() -> CardDefinition {
         |p| {
             p.keywords = Keywords::of(&[Keyword::Flying]);
             p.activated_abilities = vec![cycling("{2}")];
+        })
+}
+
+fn skyseers_chariot() -> CardDefinition {
+    vehicle("dft.skyseers_chariot", "96ed5b66-8e74-4a90-ad4e-c39d15993994", "Skyseer's Chariot", "{1}{W}", (3, 3), 2,
+        "Flying\nAs this Vehicle enters, choose a nonland card name.\nActivated abilities of sources with the chosen name cost {2} more to activate.\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Flying]);
+            p.replacement_effects = vec![ReplacementEffect::AsEntersChoose {
+                kind: EntryChoiceKind::NonlandCardName,
+                look_at_opponent_hand: false,
+            }];
+            p.statics = vec![CostModification::increase(
+                CostSubject::Activated {
+                    source: CardPredicate {
+                        source_relation: Some(managym_state::predicate::SourceRelation::ChosenName),
+                        ..Default::default()
+                    },
+                    ability: None,
+                    other: false,
+                },
+                2,
+            )
+            .who(Actor::AnyPlayer)
+            .into()];
         })
 }
 

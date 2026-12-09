@@ -3926,7 +3926,7 @@ impl Game {
                                 EntryChoice::Parity(crate::state::permanent::Parity::ALL[row])
                             }
                             EntryChoiceKind::Riot => unreachable!("riot answers apply directly"),
-                            EntryChoiceKind::CardName => {
+                            EntryChoiceKind::CardName | EntryChoiceKind::NonlandCardName => {
                                 unreachable!("card naming has its own vocabulary")
                             }
                         };

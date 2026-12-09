@@ -433,7 +433,10 @@ impl PlayerPlayRules {
     fn has_activation_price_modifiers(&self) -> bool {
         self.activation_cost_modifiers.iter().any(|source| {
             source.modifier.target.is_none()
-                && matches!(source.modifier.change, CostChange::Reduce { .. })
+                && matches!(
+                    source.modifier.change,
+                    CostChange::Reduce { .. } | CostChange::Increase(_)
+                )
         })
     }
 }

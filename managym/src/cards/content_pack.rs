@@ -230,6 +230,7 @@ impl ContentPack {
         Arc::clone(self.names.get_or_init(|| {
             let mut names = BTreeMap::new();
             let mut artifacts = BTreeSet::new();
+            let mut nonlands = BTreeSet::new();
             for (id, row) in self.rows() {
                 let nameable = match row.kind {
                     // Retain fixture back faces to preserve recorded name-choice indices.
@@ -245,20 +246,27 @@ impl ContentPack {
                 if !row.fixture && card.types.is_artifact() {
                     artifacts.insert(card.name.as_str());
                 }
+                if !row.fixture && !card.types.is_land() {
+                    nonlands.insert(card.name.as_str());
+                }
                 if let Some(inset) = &card.inset {
                     let face = inset.characteristics();
                     names.entry(face.name.clone()).or_insert(None);
                     if !row.fixture && face.types.is_artifact() {
                         artifacts.insert(face.name.as_str());
                     }
+                    if !row.fixture && !face.types.is_land() {
+                        nonlands.insert(face.name.as_str());
+                    }
                 }
             }
-            NameVocabulary::with_artifacts(
+            NameVocabulary::with_subsets(
                 names
                     .into_iter()
                     .map(|(name, definition)| NameCandidate { name, definition })
                     .collect(),
                 &artifacts,
+                &nonlands,
             )
         }))
     }

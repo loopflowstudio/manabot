@@ -1917,7 +1917,7 @@ mod tests {
                 scope: crate::cards::names::NameScope {
                     start: 0,
                     end: 5,
-                    artifact_only: false,
+                    filter: crate::cards::names::NameFilter::Any,
                 },
                 bid: None,
             },

@@ -1097,12 +1097,19 @@ impl Game {
                     "resolution_payment",
                     "Choose a legal payment for the resolving effect, or decline when offered. Submitted costs remain committed.",
                 ),
-                Decision::NameCard { scope, .. } if scope.artifact_only && !scope.is_leaf() => (
+                Decision::NameCard { scope, .. } if scope.artifact_only() && !scope.is_leaf() => (
                     "name_card",
                     "Choose the group containing the artifact card name you want. Choosing a group only narrows the prompt.",
                 ),
-                Decision::NameCard { scope, .. } if scope.artifact_only => {
+                Decision::NameCard { scope, .. } if scope.artifact_only() => {
                     ("name_card", "Choose an artifact card name.")
+                }
+                Decision::NameCard { scope, .. } if scope.nonland_only() && !scope.is_leaf() => (
+                    "name_card",
+                    "Choose the group containing the nonland card name you want. Choosing a group only narrows the prompt.",
+                ),
+                Decision::NameCard { scope, .. } if scope.nonland_only() => {
+                    ("name_card", "Choose a nonland card name.")
                 }
                 Decision::NameCard { scope, .. } if !scope.is_leaf() => (
                     "name_card",

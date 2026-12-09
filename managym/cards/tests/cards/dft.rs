@@ -6285,3 +6285,79 @@ mod slice_3_witnesses {
         assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
     }
 }
+
+mod skyseers_chariot {
+    //! Activated abilities of sources with the chosen nonland name cost {2} more (CR 601.2f, 602.2b).
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, Scenario},
+        inspect::has_action,
+        play::{cast, choose_entry_value, offers_ability, resolve_top, spend_colorless},
+    };
+    use managym::{agent::action::Action, flow::decision::Decision};
+
+    fn name_with_chariot(s: &mut Scenario, name: &str) {
+        cast(s, "Skyseer's Chariot");
+        spend_colorless(s);
+        resolve_top(s);
+        choose_entry_value(s, name);
+    }
+
+    #[test]
+    fn naming_prompt_offers_only_nonland_names() {
+        let mut s = five_color_setup(&["Skyseer's Chariot", "Forest"]);
+        cast(&mut s, "Skyseer's Chariot");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let Decision::NameCard { names, scope, .. } =
+            &s.game().state.suspended_decision.as_ref().unwrap().decision
+        else {
+            panic!("the Chariot must ask for a name");
+        };
+        assert!(scope.nonland_only());
+        let lands = names
+            .iter()
+            .filter(|entry| matches!(entry.name.as_str(), "Forest" | "Island" | "Plains"))
+            .count();
+        assert_eq!(lands, 3, "lands are in the vocabulary");
+        assert!(scope.len() <= names.len() - lands);
+    }
+
+    fn compactor_board(named: bool) -> (Scenario, managym::state::game_object::PermanentId) {
+        let mut s = five_color_setup(&["Skyseer's Chariot", "Scrap Compactor", "Hill Giant"]);
+        let compactor = s.force_permanent_on_battlefield(0, "Scrap Compactor");
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        crate::support::game::clear_summoning_sickness(&mut s, compactor);
+        if named {
+            name_with_chariot(&mut s, "Scrap Compactor");
+        }
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        (s, compactor)
+    }
+
+    #[test]
+    fn taxes_battlefield_activations_of_either_player() {
+        let (mut s, compactor) = compactor_board(false);
+        s.set_player_mana_pool(0, "3");
+        assert!(offers_ability(&mut s, compactor, 0), "{{3}} pays the untaxed ability");
+        let (mut s, compactor) = compactor_board(true);
+        s.set_player_mana_pool(0, "3");
+        assert!(!offers_ability(&mut s, compactor, 0), "taxed to {{5}}");
+        s.set_player_mana_pool(0, "5");
+        assert!(offers_ability(&mut s, compactor, 0));
+    }
+
+    #[test]
+    fn taxes_cycling_from_hand_but_only_the_named_card() {
+        let mut s = five_color_setup(&["Skyseer's Chariot", "Skybox Ferry"]);
+        let ferry = force_new_card_in_hand(&mut s, 0, "Skybox Ferry");
+        name_with_chariot(&mut s, "Skybox Ferry");
+        let cycles = |a: &Action| matches!(a, Action::ActivateCardAbility { object, .. } if *object == ferry);
+        s.set_player_mana_pool(0, "2");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!has_action(&s, cycles), "cycling costs {{4}} while named");
+        s.set_player_mana_pool(0, "4");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(has_action(&s, cycles));
+    }
+}
