@@ -628,6 +628,7 @@ fn high_perfect_morcant() -> CardDefinition {
                     TapCost {
                         predicate: elf(),
                         count: 3,
+                        another: false,
                     },
                     Toward::Printed,
                 )],

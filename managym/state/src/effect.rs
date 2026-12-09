@@ -871,6 +871,9 @@ pub enum EffectDuration {
     /// for good once the affected object has none, even if it gets another
     /// later (CR 611.2b).
     WhileAffectedHasCounter(crate::permanent::CounterKind),
+    /// "Until end of combat": ends as the end of combat step ends, or in the
+    /// cleanup step if combat never ended (CR 511.3, 514.2).
+    EndOfCombat,
 }
 
 impl EffectDuration {

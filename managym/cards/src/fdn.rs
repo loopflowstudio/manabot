@@ -822,6 +822,7 @@ fn luminous_rebuke() -> CardDefinition {
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             statics: vec![CostModification::reduce(CostSubject::This, 3)
                 .if_targets(CostTarget::Matching {
+                    whose: Default::default(),
                     predicate: CardPredicate {
                         tapped: true,
                         card_type: Some(CardType::Creature),
@@ -3607,6 +3608,7 @@ fn loot_exuberant_explorer() -> CardDefinition {
                     from: ObjectSelector::LibraryTop(Box::new(6.into())),
                     predicate: CardPredicate::creature(),
                     max_total_mana_value: None,
+                    exact_mana_value: None,
                     slots: Vec::new(),
                     max_mana_value: Some(Box::new(
                         ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
