@@ -539,25 +539,7 @@ enum Placement {
 #[derive(Clone, Copy)]
 struct TargetScope<'a> {
     clauses: &'a [TargetRequirement],
-    placement: Placement,
     per_target: bool,
-}
-
-fn has_exactly_one_target(clause: &TargetRequirement) -> bool {
-    (clause.min, clause.max) == (1, 1) && !clause.max_x && clause.up_to_if_kicked.is_none()
-}
-
-fn has_one_stack_target(clauses: &[TargetRequirement]) -> bool {
-    let [clause] = clauses else {
-        return false;
-    };
-    let spec = &clause.spec;
-    has_exactly_one_target(clause)
-        && (spec.accepts_zone(ZoneType::Stack) || spec.accepts_abilities())
-        && !spec.accepts_players()
-        && ZoneType::ALL
-            .into_iter()
-            .all(|zone| zone == ZoneType::Stack || !spec.accepts_zone(zone))
 }
 
 #[derive(Default)]
@@ -604,10 +586,10 @@ impl TargetAudit {
     fn trigger(&mut self, program: &TriggerProgram, path: &str) {
         match program {
             TriggerProgram::Effects(effects) => {
-                self.placement(effects.iter(), &[], Placement::Trigger, path);
+                self.placement(effects.iter(), &[], path);
             }
             TriggerProgram::Modes(modes) => {
-                self.modal(modes, &[], &[], &[], Placement::Trigger, path);
+                self.modal(modes, &[], &[], &[], path);
             }
         }
     }
@@ -673,11 +655,10 @@ impl TargetAudit {
                 &effects[..index],
                 &effects[index + 1..],
                 explicit,
-                placement,
                 path,
             );
         }
-        self.placement(effects.iter(), explicit, placement, path);
+        self.placement(effects.iter(), explicit, path);
     }
 
     fn modal(
@@ -686,7 +667,6 @@ impl TargetAudit {
         before: &[Effect],
         after: &[Effect],
         explicit: &[TargetRequirement],
-        placement: Placement,
         path: &str,
     ) {
         let Modes {
@@ -736,12 +716,7 @@ impl TargetAudit {
         }
         for chosen in choices.into_iter().filter(|modes| modes.len() >= min) {
             let program = before.iter().chain(modes.selected(&chosen)).chain(after);
-            self.placement(
-                program,
-                explicit,
-                placement,
-                &format!("{path}/modes/{chosen:?}"),
-            );
+            self.placement(program, explicit, &format!("{path}/modes/{chosen:?}"));
         }
     }
 
@@ -749,7 +724,6 @@ impl TargetAudit {
         &mut self,
         effects: impl Iterator<Item = &'a Effect> + Clone,
         explicit: &[TargetRequirement],
-        placement: Placement,
         path: &str,
     ) {
         let clauses = if explicit.is_empty() {
@@ -779,7 +753,6 @@ impl TargetAudit {
         }
         let scope = TargetScope {
             clauses: &clauses,
-            placement,
             per_target: false,
         };
         for (i, effect) in effects.enumerate() {
@@ -906,23 +879,6 @@ impl TargetAudit {
                 Effect::BecomeCopy { exceptions, .. }
                 | Effect::CreateTokenCopy { exceptions, .. }
                 | Effect::CopySpell { exceptions, .. } => self.copy_grants(exceptions, &path),
-                Effect::CounterUnlessPays { .. }
-                    if scope.placement == Placement::Trigger && !scope.clauses.is_empty() =>
-                {
-                    self.reject(
-                        &path,
-                        "a targeted trigger cannot use the Ward context fallback",
-                    );
-                }
-                Effect::CounterUnlessPays { .. }
-                    if scope.placement != Placement::Trigger
-                        && !has_one_stack_target(scope.clauses) =>
-                {
-                    self.reject(
-                        &path,
-                        "a non-triggered counter tax needs one mandatory stack target",
-                    )
-                }
                 Effect::PutCounters { .. }
                 | Effect::Train
                 | Effect::PutCountersFrom { .. }
@@ -1250,11 +1206,6 @@ fn rejects_invalid_target_provenance() {
         effects,
     };
     let damage = |what| Effect::deal_damage(1, what);
-    let tax = || Effect::CounterUnlessPays {
-        cost: PaymentCost::Mana(ManaCost::parse("{1}")),
-        x: None,
-        exile_if: None,
-    };
     let cases = [
         (
             vec![Effect::If {
@@ -1285,23 +1236,6 @@ fn rejects_invalid_target_provenance() {
             vec![one.clone()],
             Placement::Spell,
             "target clause index is out of bounds",
-        ),
-        (
-            vec![Effect::TargetClause {
-                requirement: TargetRequirement::up_to(1, TargetSpec::spell()),
-                effects: vec![tax()],
-            }],
-            vec![],
-            Placement::Trigger,
-            "a targeted trigger cannot use the Ward context fallback",
-        ),
-        (
-            vec![tax()],
-            vec![TargetRequirement::one(TargetSpec::spell_or_permanent(
-                CardPredicate::default(),
-            ))],
-            Placement::Spell,
-            "a non-triggered counter tax needs one mandatory stack target",
         ),
         (
             vec![],
@@ -1371,7 +1305,12 @@ fn rejects_invalid_target_provenance() {
 
     let mut audit = TargetAudit::default();
     audit.program(
-        &[tax()],
+        &[Effect::CounterUnlessPays {
+            what: ObjectSelector::Target(TargetSpec::ability()),
+            cost: PaymentCost::Mana(ManaCost::parse("{1}")),
+            x: None,
+            exile_if: None,
+        }],
         &[TargetRequirement::one(TargetSpec::ability())],
         Placement::Activation,
         "/counter_ability_unless_pays",

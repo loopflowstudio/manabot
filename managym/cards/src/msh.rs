@@ -2052,6 +2052,7 @@ fn too_evil_to_stay_dead() -> CardDefinition {
 
 fn we_say_thee_nay() -> CardDefinition {
     let counter = |tax: &str| Effect::CounterUnlessPays {
+        what: ObjectSelector::Target(TargetSpec::spell()),
         x: None,
         cost: PaymentCost::Mana(ManaCost::parse(tax)),
         exile_if: None,
@@ -2066,7 +2067,6 @@ fn we_say_thee_nay() -> CardDefinition {
         "Counter target spell unless its controller pays {2}. Counter that spell unless its controller pays {4} instead if this spell was cast using teamwork.",
         |printed| {
             printed.subtypes = vec!["Arcane".into()];
-            printed.targeting = vec![TargetRequirement::one(TargetSpec::spell())];
             printed.spell_effects = vec![if_teamwork(vec![counter("{4}")], vec![counter("{2}")])];
         },
     )

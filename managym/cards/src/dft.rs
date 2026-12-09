@@ -1815,13 +1815,11 @@ fn spectral_interference() -> CardDefinition {
         None,
         "Counter target artifact or creature spell unless its controller pays {4}.",
         |p| {
-            p.targeting = vec![TargetRequirement::one(TargetSpec::spell_matching(
-                CardPredicate {
+            p.spell_effects = vec![Effect::CounterUnlessPays {
+                what: ObjectSelector::Target(TargetSpec::spell_matching(CardPredicate {
                     any_of: vec![artifact(), CardPredicate::creature()],
                     ..Default::default()
-                },
-            ))];
-            p.spell_effects = vec![Effect::CounterUnlessPays {
+                })),
                 x: None,
                 cost: PaymentCost::Mana(ManaCost::parse("{4}")),
                 exile_if: None,

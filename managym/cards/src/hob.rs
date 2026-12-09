@@ -2292,13 +2292,11 @@ fn confusticate_and_bebother() -> CardDefinition {
         "{2}{U}",
         text_box,
         vec![Effect::choose_one(vec![
-            vec![Effect::TargetClause {
-                requirement: TargetRequirement::one(TargetSpec::spell()),
-                effects: vec![Effect::CounterUnlessPays {
-                    x: None,
-                    cost: PaymentCost::Mana(ManaCost::parse("{4}")),
-                    exile_if: None,
-                }],
+            vec![Effect::CounterUnlessPays {
+                what: ObjectSelector::Target(TargetSpec::spell()),
+                x: None,
+                cost: PaymentCost::Mana(ManaCost::parse("{4}")),
+                exile_if: None,
             }],
             vec![Effect::draw_cards(2.into()), Effect::discard()],
         ])],

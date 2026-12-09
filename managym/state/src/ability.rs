@@ -84,6 +84,7 @@ impl Ability {
                 abilities_only: false,
             },
             program: vec![Effect::CounterUnlessPays {
+                what: ObjectSelector::Triggering,
                 x: None,
                 cost,
                 exile_if: None,
@@ -3917,8 +3918,8 @@ pub enum Effect {
     /// Counter each spell or ability `what` names (CR 701.6): a countered
     /// spell goes to its owner's graveyard (or exile); a countered ability
     /// leaves the stack and does nothing (CR 701.6b). A stack ability is no
-    /// card object, so it is reached only as the clause's chosen target; the
-    /// target spec says what may be countered.
+    /// card object, so it is reached through a chosen target or the
+    /// triggering object; the target spec says what may be countered.
     Counter {
         what: ObjectSelector,
         /// "If [a matching] spell is countered this way, exile it instead
@@ -4125,16 +4126,14 @@ pub enum Effect {
     /// At spell level, announce before targets. A nested choice resolves in place.
     Modal(Modes),
     /// "Counter [the spell or ability] unless its controller pays [cost]."
-    /// Acts on the frame's chosen `TargetSpec::spell()` target (It'll Quench
-    /// Ya!) or, when no targets were declared, the trigger-context spell or
-    /// ability (ward). No triggered ability with an optional spell target may
-    /// use it.
-    /// Reports no target spec of its own — targeting is declared on the
-    /// card (`PrintedCharacteristics::targeting`) when a choice is required.
+    /// `what` names the one spell or ability acted on: a `Target` spec
+    /// (It'll Quench Ya!, whose target requirement is inferred from it) or
+    /// `Triggering` (ward). An empty or multi-object selection does nothing.
     /// An {X} in `cost` is the value announced for X (CR 107.3a), or `x`
     /// read as the instruction resolves ("{1} for each card in your
     /// graveyard", after any earlier instruction of the spell; CR 608.2h).
     CounterUnlessPays {
+        what: ObjectSelector,
         cost: PaymentCost,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         x: Option<Box<EffectValue>>,
@@ -5961,6 +5960,7 @@ impl Effect {
             | Effect::GainControl { what: selector, .. }
             | Effect::ExchangeControl { what: selector }
             | Effect::Counter { what: selector, .. }
+            | Effect::CounterUnlessPays { what: selector, .. }
             | Effect::Earthbend { what: selector, .. }
             | Effect::Discard { what: selector, .. }
             | Effect::Reveal { what: selector }
@@ -6039,7 +6039,6 @@ impl Effect {
             | Self::CopyTriggeringObject
             | Self::Learn
             | Self::Modal(_)
-            | Self::CounterUnlessPays { .. }
             | Self::AddMana { .. }
             | Self::AddOneColorManaValue { .. }
             | Self::AddManaCombination { .. }
@@ -7613,11 +7612,13 @@ mod tests {
                 if_declined: vec![],
             },
             Effect::CounterUnlessPays {
+                what: ObjectSelector::Triggering,
                 cost: PaymentCost::LifeValue(Box::new(x())),
                 x: None,
                 exile_if: None,
             },
             Effect::CounterUnlessPays {
+                what: ObjectSelector::Triggering,
                 cost: PaymentCost::Life(1),
                 x: Some(Box::new(x())),
                 exile_if: None,
@@ -7632,6 +7633,7 @@ mod tests {
                 program: vec![].into(),
             },
             Effect::CounterUnlessPays {
+                what: ObjectSelector::Triggering,
                 cost: PaymentCost::All(vec![
                     PaymentCost::Life(1),
                     PaymentCost::AnyOf(vec![PaymentCost::Mana(crate::mana::ManaCost::parse(
@@ -7836,6 +7838,25 @@ mod tests {
             condition: Box::new(TriggerCondition::YouCastThis),
         })
         .once_each_turn());
+    }
+    #[test]
+    fn counter_unless_pays_names_its_object_for_reads_and_targeting() {
+        use crate::ability::{
+            Ability, ContextRead, Effect, ObjectSelector, PaymentCost, TargetSpec,
+        };
+        let tax = |what| Effect::CounterUnlessPays {
+            what,
+            cost: PaymentCost::Life(1),
+            x: None,
+            exile_if: None,
+        };
+        let ward = Ability::ward(PaymentCost::Life(1));
+        let Ability::Triggered { program, .. } = &ward;
+        assert!(program.reads(ContextRead::TriggeringObject));
+        assert!(program.all_effects().all(|e| e.target_spec().is_none()));
+        let targeted = tax(ObjectSelector::Target(TargetSpec::spell()));
+        assert!(!targeted.reads(ContextRead::TriggeringObject));
+        assert!(targeted.target_spec().is_some());
     }
     #[test]
     fn exhaustive_reads_report_source_and_payment_context() {
