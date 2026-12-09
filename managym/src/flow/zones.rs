@@ -1504,9 +1504,9 @@ impl Game {
         let second = departing_lki.and_then(|lki| {
             let history = self.state.turn_history_mut(lki.controller);
             history.permanents_left += 1;
-            history.nonland_permanents_left += u32::from(!lki.was_land());
+            history.nonland_permanents_left += u16::from(!lki.was_land());
             history.creatures_died +=
-                u32::from(to_zone == ZoneType::Graveyard && lki.was_creature());
+                u16::from(to_zone == ZoneType::Graveyard && lki.was_creature());
             if to_zone == ZoneType::Graveyard && self.state.combat.is_some() {
                 if let Some(exposure) = self.exposure_mut() {
                     exposure.combat.deaths.insert(lki.permanent);

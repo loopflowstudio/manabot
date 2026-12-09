@@ -2687,7 +2687,7 @@ impl Game {
             .enumerate()
             .filter(|(_, cards)| !cards.is_empty())
         {
-            self.state.turn_history_mut(PlayerId(seat)).cards_discarded += cards.len() as u32;
+            self.state.turn_history_mut(PlayerId(seat)).cards_discarded += cards.len() as u16;
             self.emit_trigger_event(GameEvent::CardsDiscarded {
                 player: PlayerId(seat),
                 cards,

@@ -276,7 +276,7 @@ fn every_object_history_bit_maps_to_a_scene_fact() {
         state::{ability::HistoryTurn, card::Keyword},
     };
 
-    let mut covered = 0;
+    let mut covered = HistoryReads::EMPTY;
     for &(name, bit) in HistoryReads::OBJECT_FACTS {
         use TextTerm::*;
         let words = match bit {
@@ -315,11 +315,14 @@ fn every_object_history_bit_maps_to_a_scene_fact() {
             .unwrap(),
             _ => panic!("unmapped object history bit {name}"),
         };
-        assert!(bit.is_power_of_two() && covered & bit == 0, "{name}");
+        assert!(!covered.reads(bit), "{name}");
         assert!(!words.is_empty(), "{name}");
         admit_words(words).unwrap_or_else(|error| panic!("{name}: {error}"));
-        covered |= bit;
+        covered = covered.union(bit);
     }
     assert_eq!(covered, HistoryReads::OBJECT_MASK);
-    assert!(covered < (1 << PlayerHistoryFact::offset(HistoryTurn::ThisTurn)));
+    assert_eq!(
+        HistoryReads::OBJECT_COUNT,
+        PlayerHistoryFact::offset(HistoryTurn::ThisTurn) as usize
+    );
 }

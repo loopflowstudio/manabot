@@ -9427,7 +9427,7 @@ fn jiang_yanggu_alone_and_titanbones_towering_heart_use_committed_discards() {
                 Some(ZoneType::Exile)
             );
         }
-        let turns_discards = 1 + u32::from(has_hand);
+        let turns_discards = 1 + u16::from(has_hand);
         assert_eq!(line.game().state.turn.history[0].cards_drawn, draws + 1);
         assert_eq!(
             line.game().state.turn.history[0].cards_discarded,
