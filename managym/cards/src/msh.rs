@@ -1,4 +1,5 @@
 //! Marvel Super Heroes.
+use managym_state::card::{ManaPaymentAssist, ManaPaymentAssists};
 use std::sync::Arc;
 
 use managym_cards_shared::gain_land;
@@ -13,10 +14,10 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
-        CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
-        EntryChoiceKind, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
-        ReplacementEffect, Restriction, SacrificeCost, StaticAbility, StaticContinuous,
-        StaticKeywordGrant, StaticRestriction, StaticScope,
+        AlternativeCost, CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource,
+        DamageTransform, EntryChoiceKind, EntryScope, Keyword, Keywords, ManaAbility,
+        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, StaticAbility,
+        StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
     },
     cost_modification::{CostModification, CostSubject, CostTarget},
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
@@ -1133,10 +1134,10 @@ fn ironheart_clever_champion() -> CardDefinition {
             power: Some(3),
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Flying]),
-            additional_costs: vec![AdditionalCost::Improvise],
-            statics: vec![StaticAbility::SpellsHave {
+            mana_assists: ManaPaymentAssists::new([ManaPaymentAssist::Improvise]),
+            statics: vec![StaticAbility::SpellsHaveAssist {
                 predicate: CardPredicate::noncreature(),
-                cost: AdditionalCost::Improvise,
+                assist: ManaPaymentAssist::Improvise,
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -3120,7 +3121,7 @@ fn arc_reactor() -> CardDefinition {
             name: "Arc Reactor".into(),
             mana_cost: Some(ManaCost::parse("{5}")),
             types: CardTypes::new([CardType::Artifact]),
-            additional_costs: vec![AdditionalCost::Improvise],
+            mana_assists: ManaPaymentAssists::new([ManaPaymentAssist::Improvise]),
             mana_abilities: vec![ManaAbility { mana: Mana::parse("CCC") }],
             replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: "Improvise (Your artifacts can help cast this spell. Each artifact you tap after you're done activating mana abilities pays for {1}.)\nThis artifact enters tapped.\n{T}: Add {C}{C}{C}.".into(),
@@ -6291,7 +6292,7 @@ fn elektra_daughter_of_the_hand() -> CardDefinition {
         &["Human", "Ninja", "Villain"],
         (3, 3),
         PrintedCharacteristics {
-            additional_costs: vec![AdditionalCost::Sneak(ManaCost::parse("{1}{B}{B}"))],
+            alternative_costs: vec![AlternativeCost::Sneak(ManaCost::parse("{1}{B}{B}"))],
             abilities: vec![Ability::enters(vec![on_target(
                 target.clone(),
                 vec![Effect::destroy(ObjectSelector::Target(target))],

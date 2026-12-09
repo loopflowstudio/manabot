@@ -487,10 +487,14 @@ pub struct CastChoices {
     /// so a second alternative is refused by construction (CR 118.9a); it
     /// composes with optional additional costs (CR 118.9d).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub alternative: Option<AlternativeCost>,
+    pub alternative: Option<CastAlternative>,
     /// The announced value of X (CR 107.3, 601.2b).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub x: u8,
+    /// How many times the replicate cost is paid (CR 702.56a), announced at
+    /// the same boundary as X.
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub replicate: u8,
     /// The selected additional-cost branch, if the spell offered a choice.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub additional_cost: Option<usize>,
@@ -515,29 +519,39 @@ pub struct CastChoices {
     pub origin: Option<CastOrigin>,
 }
 
-/// The alternative cost a cast takes in place of its mana cost (CR 118.9).
+/// Where the alternative cost a cast takes in place of its mana cost (CR 118.9)
+/// comes from. It names the source, never the keyword: the keyword is
+/// `AlternativeCost::keyword` on the chosen entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
-pub enum AlternativeCost {
+pub enum CastAlternative {
     /// Cast without paying its mana cost: a resolving effect's free offer,
     /// a free-cast grant, or a permission such as Omniscience.
     Free,
     /// The cost of the play permission the cast goes through.
     Permission,
-    /// Cleave (CR 702.148a); the spell profile selects the cleaved text.
-    Cleave,
-    /// Web-slinging (CR 702.188a): the index into the prices in announcement
-    /// order (CR 702.188b).
-    WebSlinging(usize),
-    /// Sneak (CR 702.190a).
-    Sneak,
-    /// A printed alternative mana cost that applies while a condition holds.
-    AlternativeMana,
-    /// The printed evoke cost (CR 702.74a).
-    Evoke,
-    /// Exile a card from hand rather than pay the mana cost.
-    ExileFromHand,
     /// The Warp cost of the selected play permission (CR 702.185a).
     Warp,
+    /// Cleave (CR 702.148a); the spell profile selects the cleaved text.
+    Cleave,
+    /// An entry of `Game::alternative_costs(object, cast)`: the printed
+    /// alternatives in printed order, then each functioning grant in
+    /// announcement order (CR 702.188b).
+    Cost(usize),
+}
+
+/// What a pending [`PendingChoice::CastCostChoice`] asks about (CR 601.2b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum CastChoiceStep {
+    /// The alternative cost at this index of `Game::alternative_costs`.
+    Alternative(usize),
+    /// The spell's optional additional cost, once alternatives are settled.
+    Additional,
+}
+
+impl CastChoiceStep {
+    pub(crate) fn is_additional(&self) -> bool {
+        matches!(self, Self::Additional)
+    }
 }
 
 /// The appearance a spell left and its zone when it was announced (CR
@@ -732,11 +746,8 @@ pub enum PendingChoice {
         object: ObjectId,
         #[serde(flatten)]
         cast: CastChoices,
-        /// The web-slinging price offered next, in announcement order
-        /// (CR 702.188b); `None` once web-slinging is settled and the prompt
-        /// asks a tail option.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        web_slinging_index: Option<usize>,
+        #[serde(skip_serializing_if = "CastChoiceStep::is_additional")]
+        step: CastChoiceStep,
     },
     AdditionalCost {
         player: PlayerId,

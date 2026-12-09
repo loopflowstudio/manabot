@@ -1,4 +1,5 @@
 //! Marvel’s Spider-Man.
+use managym_state::card::{ManaPaymentAssist, ManaPaymentAssists};
 use std::sync::Arc;
 
 use managym_state::{
@@ -13,9 +14,9 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
-        BlockRestriction, CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource,
-        DamageTransform, EntryChoiceKind, EntryCopyScope, EntryScope, EntryUnless, Keyword,
-        Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction,
+        AlternativeCost, BlockRestriction, CardDefinition, CardType, CardTypes, DamageRecipient,
+        DamageSource, DamageTransform, EntryChoiceKind, EntryCopyScope, EntryScope, EntryUnless,
+        Keyword, Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction,
         SacrificeCost, StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope, TapCost,
     },
     cost_modification::{CastOrigin, CostModification, CostSubject, CostTarget},
@@ -257,7 +258,7 @@ fn spider_man_web_slinger() -> CardDefinition {
             subtypes: vec!["Spider".into(), "Human".into(), "Hero".into()],
             power: Some(3),
             toughness: Some(3),
-            additional_costs: vec![AdditionalCost::WebSlinging(ManaCost::parse("{W}"))],
+            alternative_costs: vec![AlternativeCost::WebSlinging(ManaCost::parse("{W}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -274,7 +275,7 @@ fn spider_sense() -> CardDefinition {
             name: "Spider-Sense".into(),
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            additional_costs: vec![AdditionalCost::WebSlinging(ManaCost::parse("{U}"))],
+            alternative_costs: vec![AlternativeCost::WebSlinging(ManaCost::parse("{U}"))],
             spell_effects: vec![Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec {
                     objects: ObjectClause::spell_matching(CardPredicate {
@@ -306,13 +307,13 @@ fn scarlet_spider_ben_reilly() -> CardDefinition {
             power: Some(4),
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Trample]),
-            additional_costs: vec![AdditionalCost::WebSlinging(ManaCost::parse("{R}{G}"))],
+            alternative_costs: vec![AlternativeCost::WebSlinging(ManaCost::parse("{R}{G}"))],
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
                 on: EntryScope::This,
                 kind: CounterKind::PlusOnePlusOne,
                 count: ObjectSelector::Paid(How::Returned)
                     .property(ObjectProperty::ManaValue, Aggregate::Sum),
-                condition: Some(Condition::PaidToward(Toward::WebSlinging)),
+                condition: Some(Condition::PaidToward(Toward::Alternative)),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -343,7 +344,7 @@ fn web_slinging_creature(
             subtypes: subtypes.iter().map(|subtype| (*subtype).into()).collect(),
             power: Some(power),
             toughness: Some(toughness),
-            additional_costs: vec![AdditionalCost::WebSlinging(ManaCost::parse(web_cost))],
+            alternative_costs: vec![AlternativeCost::WebSlinging(ManaCost::parse(web_cost))],
             text_box: format!("Web-slinging {web_cost} (You may cast this spell for {web_cost} if you also return a tapped creature you control to its owner's hand.)\n{rest}").into(),
             ..printed
         },
@@ -390,7 +391,7 @@ fn spiders_man_heroic_horde() -> CardDefinition {
                     subject: TriggerSubject::This,
                     per: Per::Object,
                 },
-                intervening_if: Some(Condition::PaidToward(Toward::WebSlinging)),
+                intervening_if: Some(Condition::PaidToward(Toward::Alternative)),
                 program: vec![
                     Effect::gain_life(3),
                     Effect::create_tokens("token.spider_2_1_g_reach", 2),
@@ -528,13 +529,13 @@ fn peter_parker() -> CardDefinition {
             power: Some(4),
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Vigilance, Keyword::Reach]),
-            statics: vec![StaticAbility::SpellsHave {
+            statics: vec![StaticAbility::SpellsHaveAlternative {
                 predicate: CardPredicate {
                     supertype: Some("Legendary".into()),
                     colors_any: Color::COLORS.to_vec(),
                     ..Default::default()
                 },
-                cost: AdditionalCost::WebSlinging(ManaCost::parse("{G}{W}{U}")),
+                cost: Box::new(AlternativeCost::WebSlinging(ManaCost::parse("{G}{W}{U}"))),
             }],
             text_box: back_text.into(),
             ..Default::default()
@@ -6778,7 +6779,7 @@ fn web_of_life_and_destiny() -> CardDefinition {
             name: "Web of Life and Destiny".into(),
             mana_cost: Some(ManaCost::parse("{6}{G}{G}")),
             types: CardTypes::new([CardType::Enchantment]),
-            additional_costs: vec![AdditionalCost::Convoke],
+            mana_assists: ManaPaymentAssists::new([ManaPaymentAssist::Convoke]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                 intervening_if: None,

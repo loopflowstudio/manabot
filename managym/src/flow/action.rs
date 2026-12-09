@@ -7,6 +7,7 @@ use crate::agent::ability_description::{
     mana_description, payment_description, pending_trigger_description, token_creation_description,
 };
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
+use crate::flow::play::CastCostPrompt;
 use crate::state::ability::LibraryEnd;
 
 use crate::cards::names::NameOption;
@@ -23,7 +24,9 @@ use crate::{
     },
     state::{
         ability::{Effect, EffectValue},
-        card::{ActivationZone, AdditionalCost, PrintedCharacteristics, SpellProfile},
+        card::{
+            ActivationZone, AdditionalCost, AlternativeCost, PrintedCharacteristics, SpellProfile,
+        },
         game_object::{CardId, Object, ObjectId, PermanentId, PlayerId, PublicId, Target},
         mana::ManaCost,
         payment::Toward,
@@ -382,27 +385,30 @@ impl Game {
                     Some("Cast without paying its mana cost".into())
                 }
                 Some(PendingChoice::CastCostChoice {
-                    object,
-                    cast,
-                    web_slinging_index,
-                    ..
-                }) => {
-                    self.describe_cast_cost(*object, *cast, *web_slinging_index, |cost| match cost?
-                    {
-                        AdditionalCost::ExileFromHandAlternative { .. } => Some(
-                            "Exile a card from your hand instead of paying the mana cost".into(),
+                    object, cast, step, ..
+                }) => self.describe_cast_cost(*object, *cast, *step, |prompt| match prompt? {
+                    CastCostPrompt::Alternative(cost) => Some(match cost {
+                        cost @ AlternativeCost::Pay { .. } if cost.exile_from_hand().is_some() => {
+                            "Exile a card from your hand instead of paying the mana cost".into()
+                        }
+                        cost @ AlternativeCost::Pay { .. } => format!(
+                            "Pay {} instead of the mana cost",
+                            cost_description(&cost.mana())
                         ),
-                        AdditionalCost::WebSlinging(cost) => Some(format!(
+                        AlternativeCost::WebSlinging(cost) => format!(
                             "Web-slinging: pay {} and return a tapped creature to hand",
                             cost_description(cost)
-                        )),
-                        AdditionalCost::AlternativeMana { cost, .. } => Some(format!(
-                            "Pay {} instead of the mana cost",
-                            cost_description(cost)
-                        )),
-                        AdditionalCost::Evoke(cost) => {
-                            Some(format!("Evoke {}", cost_description(cost)))
+                        ),
+                        AlternativeCost::Evoke(cost) => {
+                            format!("Evoke {}", cost_description(cost))
                         }
+                        AlternativeCost::Sneak(cost) => format!(
+                            "Sneak {}: return an unblocked attacker you control",
+                            cost_description(cost)
+                        ),
+                        AlternativeCost::Cleave(_) => return None,
+                    }),
+                    CastCostPrompt::Additional(cost) => match cost {
                         AdditionalCost::Bargain => {
                             Some("Bargain: sacrifice an artifact, enchantment or token".into())
                         }
@@ -421,20 +427,12 @@ impl Game {
                         ) => Some(format!(
                             "Teamwork {power}: tap creatures with total power {power} or more"
                         )),
-                        AdditionalCost::Sneak(cost) => Some(format!(
-                            "Sneak {}: return an unblocked attacker you control",
-                            cost_description(cost)
-                        )),
                         AdditionalCost::Kicker(_)
                         | AdditionalCost::Optional(_)
                         | AdditionalCost::Pay(_)
-                        | AdditionalCost::Replicate(_)
-                        | AdditionalCost::Convoke
-                        | AdditionalCost::Improvise
-                        | AdditionalCost::Delve
-                        | AdditionalCost::Cleave(_) => None,
-                    })
-                }
+                        | AdditionalCost::Replicate(_) => None,
+                    },
+                }),
                 Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
                     CostComponent::TapPower { toward, .. } => Some(
                         match toward {
@@ -456,7 +454,7 @@ impl Game {
             } => {
                 let name = &self.state.entry_object(*object_id).name;
                 let paying = self.paying().and_then(|(_, _, component)| match component {
-                    CostComponent::ExileFromHand | CostComponent::Exile { .. } => {
+                    CostComponent::ExileFromHand(_) | CostComponent::Exile { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
                     CostComponent::Reveal(_) => Some(format!("Reveal {name} to pay")),
@@ -623,9 +621,10 @@ impl Game {
             Action::Decline { .. }
                 if matches!(
                     &self.pending_choice,
-                    Some(PendingChoice::CastCostChoice { object, cast, web_slinging_index, .. })
-                        if self.describe_cast_cost(*object, *cast, *web_slinging_index, |cost| {
-                            matches!(cost, Some(AdditionalCost::ExileFromHandAlternative { .. }))
+                    Some(PendingChoice::CastCostChoice { object, cast, step, .. })
+                        if self.describe_cast_cost(*object, *cast, *step, |prompt| {
+                            matches!(prompt, Some(CastCostPrompt::Alternative(cost))
+                                if cost.exile_from_hand().is_some())
                         })
                 ) =>
             {
@@ -1652,7 +1651,7 @@ impl Game {
                     source_focus(),
                 )
             }
-            CostComponent::ExileFromHand => (
+            CostComponent::ExileFromHand(_) => (
                 ActionSpaceKind::LookAndSelect,
                 select(self.exile_payment_objects(player, payment)),
                 Vec::new(),

@@ -53,7 +53,7 @@ fn sanguine_indulgence_costs_three_less_after_three_life_gained_this_turn() {
         play::{cast_card, select_card},
     };
     use managym::state::{
-        ability::Condition, card::AdditionalCost, game_object::PlayerId, mana::ManaCost,
+        ability::Condition, card::AlternativeCost, game_object::PlayerId, mana::ManaCost,
         player::ManaPayment,
     };
     // Each gain sacrifices a creature to Ayli for its toughness.
@@ -109,11 +109,11 @@ fn sanguine_indulgence_costs_three_less_after_three_life_gained_this_turn() {
         if alternate {
             // The reduction must see the tax even when the base cost has no generic mana.
             s.game_mut().state[spell]
-                .additional_costs
-                .push(AdditionalCost::AlternativeMana {
-                    cost: ManaCost::parse("{B}"),
-                    condition: Condition::YourTurn,
-                });
+                .alternative_costs
+                .push(AlternativeCost::pay_mana(
+                    ManaCost::parse("{B}"),
+                    Condition::YourTurn,
+                ));
             s.set_player_mana_pool(0, "B");
         }
         cast_card(&mut s, spell);

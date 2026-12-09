@@ -1,4 +1,5 @@
 //! Lorwyn Eclipsed.
+use managym_state::card::{ManaPaymentAssist, ManaPaymentAssists};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, Condition, DamageKind, DamageRecipientFilter, DelayedEvent,
@@ -8,10 +9,10 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
-        CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
-        EntryChoiceKind, EntryCopyScope, EntryScope, Keyword, Keywords, PrintedCharacteristics,
-        ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction,
-        StaticScope, TapCost, TriggeredManaAbility, TriggeredManaOutput,
+        AlternativeCost, CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource,
+        DamageTransform, EntryChoiceKind, EntryCopyScope, EntryScope, Keyword, Keywords,
+        PrintedCharacteristics, ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant,
+        StaticRestriction, StaticScope, TapCost, TriggeredManaAbility, TriggeredManaOutput,
     },
     cost_modification::{CostModification, CostSubject},
     effect::{CopyException, Modification},
@@ -156,7 +157,7 @@ fn appeal_to_eirdu() -> CardDefinition {
             name: "Appeal to Eirdu".into(),
             mana_cost: Some(ManaCost::parse("{3}{W}")),
             types: CardTypes::new([CardType::Instant]),
-            additional_costs: vec![AdditionalCost::Convoke],
+            mana_assists: ManaPaymentAssists::new([ManaPaymentAssist::Convoke]),
             spell_effects: vec![Effect::ForEachTarget {
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature()),
@@ -2061,7 +2062,7 @@ impl Incarnation {
                 subtypes: vec!["Elemental".into(), "Incarnation".into()],
                 power: Some(self.power),
                 toughness: Some(self.toughness),
-                additional_costs: vec![AdditionalCost::Evoke(ManaCost::parse(self.evoke))],
+                alternative_costs: vec![AlternativeCost::Evoke(ManaCost::parse(self.evoke))],
                 abilities: vec![trigger(self.first), trigger(self.second), Ability::evoke()],
                 text_box: self.text_box.into(),
                 ..Default::default()
@@ -2914,7 +2915,7 @@ fn convoke_creature(
         stats,
         PrintedCharacteristics {
             keywords: Keywords::of(keywords),
-            additional_costs: vec![AdditionalCost::Convoke],
+            mana_assists: ManaPaymentAssists::new([ManaPaymentAssist::Convoke]),
             abilities,
             ..Default::default()
         },
@@ -2952,7 +2953,7 @@ fn lofty_dreams() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{3}{U}{U}")),
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],
-            additional_costs: vec![AdditionalCost::Convoke],
+            mana_assists: ManaPaymentAssists::new([ManaPaymentAssist::Convoke]),
             spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             abilities: vec![Ability::enters(vec![Effect::draw_cards(EffectValue::Fixed(1))])],
             statics: vec![
@@ -3001,7 +3002,7 @@ fn protective_response() -> CardDefinition {
             name: "Protective Response".into(),
             mana_cost: Some(ManaCost::parse("{2}{W}")),
             types: CardTypes::new([CardType::Instant]),
-            additional_costs: vec![AdditionalCost::Convoke],
+            mana_assists: ManaPaymentAssists::new([ManaPaymentAssist::Convoke]),
             spell_effects: vec![Effect::Destroy {
                 what: ObjectSelector::Target(target.clone()),
             }],
@@ -3033,7 +3034,7 @@ fn unexpected_assistance() -> CardDefinition {
             name: "Unexpected Assistance".into(),
             mana_cost: Some(ManaCost::parse("{3}{U}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            additional_costs: vec![AdditionalCost::Convoke],
+            mana_assists: ManaPaymentAssists::new([ManaPaymentAssist::Convoke]),
             spell_effects: vec![
                 Effect::draw_cards(EffectValue::Fixed(3)),
                 Effect::discard(),
@@ -3081,7 +3082,7 @@ fn convoke_spell(
             name: id.2.into(),
             mana_cost: Some(ManaCost::parse(mana_cost)),
             types: CardTypes::new([card_type]),
-            additional_costs: vec![AdditionalCost::Convoke],
+            mana_assists: ManaPaymentAssists::new([ManaPaymentAssist::Convoke]),
             text_box: text_box.into(),
             ..printed
         },
@@ -3420,7 +3421,7 @@ fn omni_changeling() -> CardDefinition {
         (0, 0),
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Changeling]),
-            additional_costs: vec![AdditionalCost::Convoke],
+            mana_assists: ManaPaymentAssists::new([ManaPaymentAssist::Convoke]),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
                 on: EntryCopyScope::This(ObjectClause::permanent(CardPredicate::creature())),
                 exceptions: vec![CopyException::AddKeywords(Keywords::of(&[Keyword::Changeling]))],

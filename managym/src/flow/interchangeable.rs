@@ -658,6 +658,7 @@ impl<'a> ReferenceCensus<'a> {
             kicked: _,
             alternative: _,
             x: _,
+            replicate: _,
             additional_cost: _,
             tiered_mode: _,
             hybrid: _,
@@ -737,8 +738,8 @@ impl<'a> ReferenceCensus<'a> {
             target_req_indices: _,
             target_divisions: _,
             kicked: _,
-            sneaked: _,
             x: _,
+            replicate: _,
             chosen_modes: _,
             spent,
             extra_entry_counters: _,
@@ -1209,7 +1210,7 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 object,
                 cast,
-                web_slinging_index: _,
+                step: _,
             }
             | PendingChoice::SpellMode {
                 chosen_modes: _,
@@ -1306,7 +1307,7 @@ impl<'a> ReferenceCensus<'a> {
             CostComponent::Tap(..)
             | CostComponent::Discard
             | CostComponent::DiscardMatching(_)
-            | CostComponent::ExileFromHand
+            | CostComponent::ExileFromHand(_)
             | CostComponent::Sacrifice(..)
             | CostComponent::ReturnToHand(..)
             | CostComponent::Forage { .. }

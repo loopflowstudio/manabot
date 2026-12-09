@@ -543,9 +543,12 @@ pub struct LegacyPermanentView {
     pub once_each_turn_used: u32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub loyalty_activated_this_turn: bool,
-    /// Cast with an additional or alternative cost such as kicker or sneak.
+    /// Cast with an optional additional cost such as kicker (CR 118.8).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub kicked: bool,
+    /// The keyword whose alternative cost paid for the cast, such as `Sneak`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cast_with: Option<String>,
     /// Firebending granted until end of turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub granted_firebending: u32,

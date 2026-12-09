@@ -2483,7 +2483,9 @@ impl Game {
                                     self.state[object].is_card().then_some(spell.cast_from),
                                     spell.extra_entry_counters.clone(),
                                     spell.sneak_defender,
-                                    spell.sneaked,
+                                    spell.spent.was_cast_with(
+                                        crate::state::permission::PlayKeyword::Sneak,
+                                    ),
                                 )
                             };
                             let (to, entry) = if self.state[object].types.is_permanent() {

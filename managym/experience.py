@@ -675,6 +675,7 @@ class LegacyPermanentView(ProtocolModel):
     )
     attacked_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
     kicked: bool = Field(default=False, exclude_if=lambda value: not value)
+    cast_with: str | None = Field(default=None, exclude_if=lambda value: value is None)
     entered_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
     dealt_damage_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
@@ -790,9 +791,7 @@ class LegacyPlayerView(ProtocolModel):
     spells_cast_last_turn: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     extra_turns: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     additional_combats: UInt32 = Field(default=0, exclude_if=lambda value: not value)
-    additional_end_steps: UInt32 = Field(
-        default=0, exclude_if=lambda value: not value
-    )
+    additional_end_steps: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     hexproof: bool = Field(default=False, exclude_if=lambda value: not value)
     no_maximum_hand_size: bool = Field(
         default=False, exclude_if=lambda value: not value

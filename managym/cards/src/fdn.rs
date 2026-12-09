@@ -14,10 +14,10 @@ use managym_state::ability::{
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
-    CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
-    EntryChoiceKind, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
-    ReplacementEffect, Restriction, SacrificeCost, SourceQuality, StaticAbility,
-    StaticKeywordGrant, StaticRestriction, StaticScope,
+    AlternativeCost, CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource,
+    DamageTransform, EntryChoiceKind, EntryScope, Keyword, Keywords, ManaAbility,
+    PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, SourceQuality,
+    StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope,
 };
 use managym_state::effect::{CopyException, MaxHandSize, Modification};
 use managym_state::mana::{Color, Mana, ManaCost, ManaSpending};
@@ -847,13 +847,10 @@ fn blasphemous_edict() -> CardDefinition {
             name: "Blasphemous Edict".into(),
             mana_cost: Some(ManaCost::parse("{3}{B}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
-            additional_costs: vec![AdditionalCost::AlternativeMana {
-                cost: ManaCost::parse("{B}"),
-                condition: Condition::at_least(
-                    ObjectSelector::each(ObjectClause::creature()).count(),
-                    13,
-                ),
-            }],
+            alternative_costs: vec![AlternativeCost::pay_mana(
+                ManaCost::parse("{B}"),
+                Condition::at_least(ObjectSelector::each(ObjectClause::creature()).count(), 13),
+            )],
             spell_effects: vec![Effect::each_player_sacrifices(
                 CardPredicate::creature(),
                 13,

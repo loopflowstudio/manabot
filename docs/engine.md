@@ -2492,6 +2492,76 @@ Effect::GrantPlay {
   legendary creatures can play the former controller's card.
   [Boiling Rock Rioter](../managym/cards/src/tla.rs) · [Clive's Hideaway](../managym/cards/src/fin.rs)
 
+### Spell costs
+
+`PrintedCharacteristics` keeps the three Comprehensive Rules cost categories in
+separate fields, all sharing `PaymentCost` for non-mana payment elements.
+[Cost types](../managym/state/src/card.rs) · [Payment costs](../managym/state/src/ability.rs)
+
+Force of Negation defines a conditional alternative cost (CR 118.9) that
+replaces `{1}{U}{U}` with exiling another blue card from hand on an opponent's
+turn; casting it with that alternative never marks the spell kicked, still
+composes with taxes or additional costs (CR 118.9d), and excludes Force of
+Negation itself from the exile candidates during pre-announcement payability.
+
+```rust
+// Force of Negation (alternative cost, CR 118.9)
+alternative_costs: vec![AlternativeCost::Pay {
+    cost: PaymentCost::ExileFromHand(Box::new(CardPredicate {
+        colors_any: vec![Color::Blue],
+        ..Default::default()
+    })),
+    condition: Some(Condition::not(Condition::YourTurn)),
+}],
+```
+
+Leonardo, Leader in Blue uses `AlternativeCost::Sneak` and checks
+`Condition::CastWithKeyword(PlayKeyword::Sneak)` on its enters trigger instead
+of `Condition::Kicked`. Casting it for its sneak cost during declare blockers
+returns an unblocked attacker, puts Leonardo onto the stack with
+`cast_with = Sneak` and `kicked = 0`, and resolves it tapped and attacking with
+its trigger active — including on stack copies.
+
+```rust
+// Leonardo, Leader in Blue (keyword alternative + CastWithKeyword)
+alternative_costs: vec![AlternativeCost::Sneak(ManaCost::parse("{3}{W}{W}"))],
+abilities: vec![Ability::Triggered {
+    condition: TriggerCondition::EntersTheBattlefield {
+        subject: TriggerSubject::This,
+        per: Per::Object,
+    },
+    intervening_if: Some(Condition::CastWithKeyword(PlayKeyword::Sneak)),
+    program: /* creatures you control get +2/+0 until end of turn */,
+}],
+```
+
+- **Alternative costs (`alternative_costs: Vec<AlternativeCost>`, CR 118.9).**
+  Mutually exclusive replacements for the mana cost:
+  `Pay { cost: PaymentCost, condition: Option<Condition> }` (Force of Negation,
+  Blasphemous Edict), `Evoke(ManaCost)`, `Sneak(ManaCost)`,
+  `WebSlinging(ManaCost)`, and `Cleave(ManaCost)`. Battlefield statics grant
+  alternative costs to other spells with
+  `StaticAbility::SpellsHaveAlternative { predicate, cost }` (for example,
+  Amazing Spider-Man granting `AlternativeCost::WebSlinging({G}{W}{U})` to
+  colored legendary spells). Once any alternative is chosen — printed, granted,
+  permission (`PlayCost`), `Warp`, `Cleave`, or `Free` — no second alternative
+  is offered (CR 118.9a).
+- **Additional costs (`additional_costs: Vec<AdditionalCost>`, CR 118.8).**
+  Additive costs that apply on top of either the mana cost or a chosen
+  alternative (CR 118.9d): mandatory `Pay(PaymentCost)`, optional
+  `Kicker(PaymentCost)`, `Optional(PaymentCost)` (teamwork, optional
+  waterbend), `Bargain`, `Gift(GiftKind)`, `FlashSurcharge(ManaCost)`, and
+  `Replicate(ManaCost)`. Only optional additional costs (`Kicker`, `Optional`,
+  `Bargain`, `Gift`) set `kicked`; `FlashSurcharge` grants timing without
+  setting `kicked`, and `Replicate` counts replications independently of
+  announced `{X}` (CR 702.56a).
+- **Mana payment assists (`mana_assists: ManaPaymentAssists`, CR 601.2h).**
+  Zero-allocation bitset over `ManaPaymentAssist::{Convoke, Improvise, Delve}`.
+  Battlefield statics grant assists with
+  `StaticAbility::SpellsHaveAssist { predicate, assist }` (Teval granting
+  `Delve`, Ironheart granting `Improvise`). Assists apply only after the
+  spell's total cost is locked (CR 601.2f → 601.2h, 702.51b).
+
 ### Cost modifications
 
 A cost modification is one `CostModification` value covering what it applies
@@ -2620,8 +2690,9 @@ ActivatedAbilityDefinition {
   stay outside `CostModification`: mana-spending permissions
   (`Modification::SpendAnyManaToCast` and `PlayTerms.spending`, CR 601.2h),
   life-for-mana payment substitution (`Modification::PayLifeForMana`, CR
-  118.3), attack taxes (`StaticAbility::AttackTax`, CR 508.1d), granted payment
-  keywords (`StaticAbility::SpellsHave`), and the once-per-object
+  118.3), attack taxes (`StaticAbility::AttackTax`, CR 508.1d), granted mana
+  payment assists (`StaticAbility::SpellsHaveAssist`), granted alternative
+  costs (`StaticAbility::SpellsHaveAlternative`), and the once-per-object
   `ActivationRestrictions::power_up` keyword. The catalog definition test
   rejects any `CostModification` combination the pricing fold does not
   evaluate (such as activation increases, target-dependent spell taxes, or
@@ -3953,10 +4024,12 @@ permanent's effective abilities.
 **Current state.** Player nodes carry counters, enduring story, previous-turn
 ownership, extra turns, additional combats and additional end steps. Scheduled
 turns and combats appear in play order per player, with consecutive identical
-entries counted together. Permanents carry transform count, first-strike participation, loyalty
-activation, granted firebending, unblockability, phased-out status,
-designations (`harnessed`, `suspected`, `prepared`), Class level, and chosen
-trigger modes. `EntryController` identifies the original controller after
+entries counted together. Permanents carry transform count, first-strike
+participation, loyalty activation, granted firebending, unblockability,
+phased-out status, designations (`harnessed`, `suspected`, `prepared`), Class
+level, chosen trigger modes, and `[CastWith, <keyword>]` on non-face-down
+permanents cast via a keyword alternative or permission (such as `Sneak`,
+`Evoke`, or `Warp`). `EntryController` identifies the original controller after
 control changes.
 Spent graveyard types belong to the granting permanent, with a false boolean
 when the other player spent the permission. `UsedAbility`, `AbilityResolved`,
@@ -3970,7 +4043,9 @@ its identity and `face_down` bit. Other viewers see the concealed exile count.
 
 **Stack objects.** `EffectiveCharacteristics` records keywords that differ
 from the printing in either column layout. A physical card cast from outside
-the hand carries `[CastFrom, <zone>]`. Stack objects carry source power when their instructions
+the hand carries `[CastFrom, <zone>]`, and a spell cast with a keyword
+alternative or permission carries `[CastWith, <keyword>]` (leaving `kicked`
+strictly for optional additional costs). Stack objects carry source power when their instructions
 read it, including last known power after a sacrifice. Activated abilities
 carry the paid amount when their effects read it.
 When the source has left the battlefield, its stacked activation carries any
@@ -4315,9 +4390,17 @@ kicked, so the responding player can distinguish four damage from two.
 When a temporary free-cast grant covers a spell with kicker (such as World War
 Hulk with Goblin Bushwhacker), Scene first shows the free-cast choice pricing
 `{0}` against the spell's mana cost, then follows with the kicker choice priced
-from that selection. For each web-slinging choice, Scene shows the current
-cost's instructions. An answer that forces a follow-up cost shows the resulting
-price. If another choice remains, Scene quotes the current route only if payable.
+from that selection. Alternative-cost prompts (printed or granted web-slinging,
+sneak, evoke, or conditional alternatives) use `alternative_costs`
+(`AskTerm::AlternativeCosts`), while additional-cost prompts use
+`additional_costs` (`AskTerm::AdditionalCosts`); both preserve the
+`"additional_cost"` wire stage. An answer that forces a follow-up cost shows
+the resulting price. If another choice remains, Scene quotes the current route
+only if payable. A sneaked spell and the permanent it becomes carry `cast_with = Sneak`
+with `kicked = 0` across Scene, `Experience`, and text observations, so an
+opponent reading only the observation can still tell
+a sneaked Leonardo, Leader in Blue from a hard-cast one while its enters
+trigger is on the stack.
 
 Scene keeps the full unspent cost in the question, including at a spend
 choice. A separate `remaining` program on the payer's node shows the pips

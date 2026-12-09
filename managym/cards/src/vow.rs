@@ -18,11 +18,12 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
-        BlockRestriction, CardDefinition, CardType, CardTypes, CombatRule, DamageRecipient,
-        DamageSource, DamageTransform, EntryChoiceKind, EntryCopyScope, EntryScope, GraveyardMover,
-        InheritedAbilitySource, InsetSpell, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
-        Redirect, ReplacementEffect, Restriction, SacrificeCost, SourceQuality, StaticAbility,
-        StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
+        AlternativeCost, BlockRestriction, CardDefinition, CardType, CardTypes, CombatRule,
+        DamageRecipient, DamageSource, DamageTransform, EntryChoiceKind, EntryCopyScope,
+        EntryScope, GraveyardMover, InheritedAbilitySource, InsetSpell, Keyword, Keywords,
+        ManaAbility, PrintedCharacteristics, Redirect, ReplacementEffect, Restriction,
+        SacrificeCost, SourceQuality, StaticAbility, StaticContinuous, StaticKeywordGrant,
+        StaticRestriction, StaticScope,
     },
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaExpiry, ManaRestriction, ManaSpending},
@@ -6841,7 +6842,7 @@ fn cleave(
         name: name.into(),
         mana_cost: Some(ManaCost::parse(mana_cost)),
         types: CardTypes::new([kind]),
-        additional_costs: vec![AdditionalCost::Cleave(ManaCost::parse(cleave_cost))],
+        alternative_costs: vec![AlternativeCost::Cleave(ManaCost::parse(cleave_cost))],
         ..Default::default()
     };
     let cleave_line = format!("Cleave {cleave_cost} {CLEAVE_REMINDER}\n");
