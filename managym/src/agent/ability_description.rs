@@ -4047,6 +4047,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn counter_unless_pays_names_what_it_counters() {
+        let counter = |what| {
+            effects_description(&[Effect::CounterUnlessPays {
+                what,
+                cost: PaymentCost::Mana(ManaCost::parse("{1}")),
+                x: None,
+                exile_if: None,
+            }])
+        };
+        let targeted = counter(ObjectSelector::Target(TargetSpec::spell()));
+        assert!(
+            targeted.starts_with("Counter target spell unless its controller pays"),
+            "{targeted}"
+        );
+        let triggering = counter(ObjectSelector::Triggering);
+        assert!(triggering.starts_with("Counter that"), "{triggering}");
+    }
+
+    #[test]
     fn exile_named_description_names_its_player() {
         let text = effects_description(&[Effect::ExileNamed {
             name: "Bolt".into(),
