@@ -356,3 +356,8 @@ For `card-perf` (`managym/examples/bench_states/dft_third.rs`, measuring `action
 - Added witnesses: Jockey off-turn damage (and none on the opponent's own turn), Strategist batch debuff, Riverchurn exhaust, Diversion Unit counter. Found+fixed a real bug: `ObjectSelector::Triggering` is unbound under `Per::Batch` attacks; batch members bind via `ObjectSelector::Remembered` (Strategist now uses it).
 - Note: p0 acting on p1's turn needs a `pass_priority()` first (active player holds priority).
 - Next: Pass 8 witnesses (Boosted Sloop, Haunted Hellride, Burner Rocket, Roadside Assistance, Thopter Fabricator, Spotcycle, Apocalypse Runner), then Pass 7 witnesses, Molt Tender, Slice 7.
+
+## Pass 12 log
+- Audited `Per::Batch` + `ObjectSelector::Triggering` in cards/src: no other DFT card affected (only m3c.rs, a separate non-batch trigger).
+- Added witnesses: Boosted Sloop loot, Haunted Hellride pump/untap (committed). 
+- Next: Burner Rocket, Roadside Assistance uncrewed, Thopter Fabricator opp-turn draw, Spotcycle scry, Apocalypse Runner unblockable; Pass 7 witnesses (Boostbuggy Treasure, Earthrumbler expiry, Broadside Barrage, Wretched Doll, Aetherjacket); Molt Tender; Slice 7 (refresh scripts, rulings ledger, handoff checks).
