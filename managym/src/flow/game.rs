@@ -1269,11 +1269,10 @@ impl TrackedState {
             return None;
         }
         if new > old {
-            self.log_history(HistoryWrite::player(
-                PlayerHistoryFact::LifeGained,
-                HistoryTurn::ThisTurn,
-            ));
-            let history = self.record_player(player, PlayerHistoryFact::LifeGains);
+            let history = self.record_players(
+                player,
+                &[PlayerHistoryFact::LifeGained, PlayerHistoryFact::LifeGains],
+            );
             history.life_gained += old.abs_diff(new);
             super::turn::saturating_bump(&mut history.life_gains, 1);
             Some(u32::from(history.life_gains))
