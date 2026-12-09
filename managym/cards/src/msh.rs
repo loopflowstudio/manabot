@@ -24,7 +24,7 @@ use managym_state::{
     payment::{How, Toward},
     permanent::CounterKind,
     permission::{PlayDuration, PlayScope, PlayTerms, StaticPlay},
-    predicate::{CardPredicate, SourceRelation},
+    predicate::{CardPredicate, CounterPresence, SourceRelation},
     zone::ZoneType,
 };
 
@@ -6557,7 +6557,7 @@ fn whiplash_vengeful_engineer() -> CardDefinition {
 
 fn mister_hyde_monster_within() -> CardDefinition {
     let creature_with_counters = CardPredicate::creature().and_not(CardPredicate {
-        no_counters: true,
+        counters: CounterPresence::Absent,
         ..CardPredicate::default()
     });
     legendary_creature(

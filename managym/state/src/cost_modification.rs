@@ -109,6 +109,7 @@ impl CostModification {
 fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
     match value {
         EffectValue::Fixed(_) => false,
+        EffectValue::PermanentsEnteredThisTurn(_) => false,
         EffectValue::DistinctPermanentNames(predicate) => {
             predicate.source_relation.is_some() || zones.contains(&ZoneType::Battlefield)
         }
@@ -147,6 +148,7 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
         } => match quantity {
             PlayerQuantity::CardsInHand => zones.contains(&ZoneType::Hand),
             PlayerQuantity::CardsInLibrary => zones.contains(&ZoneType::Library),
+            PlayerQuantity::CardsInGraveyard => zones.contains(&ZoneType::Graveyard),
             PlayerQuantity::LifeTotal
             | PlayerQuantity::StartingLife
             | PlayerQuantity::TurnsTaken

@@ -1789,7 +1789,7 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
         }
         target.is_none()
             && !own_ability
-            && ((change.get("Increase").is_some() && (own || spells))
+            && ((change.get("Increase").is_some() && (own || spells || activated.is_some()))
                 || (change.get("Loyalty").is_some() && activated.is_some() && !equip)
                 || (equip
                     && change.get("Alternative").is_some_and(|mana| {

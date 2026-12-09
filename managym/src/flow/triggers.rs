@@ -881,7 +881,7 @@ impl Game {
             target_req_indices: trigger.targets.clauses,
             target_divisions: trigger.targets.divisions,
             context: trigger.context,
-            departed_spell: trigger.departed_spell,
+            departed: trigger.departed,
             player: trigger.player,
             kicked: trigger.kicked,
             x: trigger.x,
@@ -1021,6 +1021,7 @@ impl Game {
         &mut self,
         player: PlayerId,
         source_object: ObjectId,
+        stack_ability: Option<crate::state::game_object::PublicId>,
         exhaust: impl FnOnce(&Self) -> bool,
     ) {
         if self.trigger_index().watches(EventKind::AbilityActivated) {
@@ -1029,6 +1030,7 @@ impl Game {
                 player,
                 source_object,
                 exhaust,
+                stack_ability,
             });
         }
     }
@@ -2129,6 +2131,10 @@ impl Game {
             GameEvent::CrewsOrSaddles { target, .. } if reads_triggering => {
                 Some(Target::Permanent(*target))
             }
+            GameEvent::AbilityActivated {
+                stack_ability: Some(id),
+                ..
+            } if reads_triggering => Some(Target::StackAbility(*id)),
             GameEvent::ControlChanged { permanent, .. } if reads_triggering => {
                 Some(Target::Permanent(*permanent))
             }
@@ -4051,16 +4057,19 @@ impl Game {
                     who,
                     source,
                     exhaust_only,
+                    nonmana_only,
                 },
                 GameEvent::AbilityActivated {
                     player,
                     source_object: activated,
                     exhaust,
+                    stack_ability,
                 },
             ) => {
                 let asker = Asker::Source(source_object);
                 who.includes(source_controller, *player)
                     && (*exhaust || !exhaust_only)
+                    && (stack_ability.is_some() || !nonmana_only)
                     && match self.object_lki(*activated) {
                         Some(lki) => self.lki_matches_predicate(lki, source, asker),
                         None => {

@@ -457,6 +457,7 @@ pub(in crate::flow::mana) fn tapping_ability(outputs: Vec<Mana>) -> ManaActivati
         outputs: outputs.into(),
         life_cost: 0,
         life_delta: 0,
+        graveyard_exile: 0,
     }
 }
 
@@ -487,10 +488,11 @@ pub(in crate::flow::mana) fn source(
     }
 }
 
-pub(super) fn life_budget(life: i32) -> super::LifeBudget {
-    super::LifeBudget {
+pub(super) fn life_budget(life: i32) -> super::CostBudget {
+    super::CostBudget {
         life,
         cant_change: false,
+        graveyard: 0,
     }
 }
 
@@ -2818,6 +2820,7 @@ fn witness_sibling_pruning_matches_identity_search_on_duplicate_filters() {
         outputs: vec![Mana::parse("W"), Mana::parse("U")].into(),
         life_cost: 0,
         life_delta: 0,
+        graveyard_exile: 0,
     };
     let model = PaymentModel {
         scan: None,

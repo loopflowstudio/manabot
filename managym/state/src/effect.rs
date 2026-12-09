@@ -868,6 +868,10 @@ pub enum EffectDuration {
     /// after the untap step of the affected permanent's controller at that
     /// time, whether or not it would have untapped.
     ControllersNextUntapStep,
+    /// "Won't untap during your next untap step" (exert, CR 701.39a): binds
+    /// only on the record controller's untap step and ends after it, whoever
+    /// controls the affected permanent by then.
+    YourNextUntapStep,
     /// "For as long as [this] remains on the battlefield": ends once its
     /// exact source object leaves the battlefield, whoever controls it
     /// (CR 611.2b).
@@ -894,6 +898,7 @@ impl EffectDuration {
             | Self::UntilYourNextTurn
             | Self::UntilEndOfYourNextTurn
             | Self::ControllersNextUntapStep
+            | Self::YourNextUntapStep
             | Self::WhileAffectedHasCounter(_) => false,
         }
     }

@@ -54,6 +54,8 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
                 ", "
             }),
         PaymentCost::Sacrifice(cost) => format!("Sacrifice {} permanents", cost.count),
+        PaymentCost::SacrificeX(_) => "Sacrifice X permanents".into(),
+        PaymentCost::ExileFromGraveyardX { .. } => "Exile X cards from your graveyard".into(),
         PaymentCost::ReturnToHand(cost) => format!("Return {} permanents to hand", cost.count),
         PaymentCost::RemoveCounters { count, kind, .. } => format!(
             "Remove {count} {} counters",

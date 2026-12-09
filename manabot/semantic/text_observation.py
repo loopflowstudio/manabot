@@ -1484,6 +1484,7 @@ class _Renderer:
             "UntilEndOfYourNextTurn": "until the end of its controller's next turn: ",
             "UntilSourceCastFromExile": "until its source card is cast from exile: ",
             "ControllersNextUntapStep": "through its controller's next untap step: ",
+            "YourNextUntapStep": "through its record controller's next untap step: ",
             "WhileSourceOnBattlefield": "while its source remains on the battlefield: ",
             "EndOfCombat": "until end of combat: ",
         }.get(effect.duration, "")

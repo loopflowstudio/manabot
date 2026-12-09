@@ -876,8 +876,10 @@ impl Game {
             Some(Decision::NameCard { names, scope, .. }) => match names.option(*scope, mode)? {
                 NameOption::Group(group) => {
                     let [first, last] = names.bounds(group);
-                    let label = if group.artifact_only {
+                    let label = if group.artifact_only() {
                         "Artifact names"
+                    } else if group.nonland_only() {
+                        "Nonland names"
                     } else {
                         "Names"
                     };
