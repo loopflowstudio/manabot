@@ -3236,6 +3236,41 @@ mod activation_costs {
         assert!(keywords(&s, car).has(Keyword::Flying));
     }
 
+    /// "Tap three untapped creatures you control" says "other": a Vehicle that
+    /// is itself a creature never pays toward its own cost, and summoning
+    /// sickness does not restrict a tap that has no {T} symbol (CR 302.6).
+    #[test]
+    fn voyager_glidecar_never_taps_itself_and_ignores_summoning_sickness() {
+        let mut s = crate::support::game::five_color_setup(&[
+            "Voyager Glidecar",
+            "Kolodin, Triumph Caster",
+            "Gray Ogre",
+        ]);
+        put_onto_battlefield(&mut s, 0, "Kolodin, Triumph Caster");
+        crate::support::play::enter_and_settle(&mut s, "Voyager Glidecar");
+        let car = s.battlefield_permanents_named(0, "Voyager Glidecar")[0];
+        assert!(
+            crate::support::inspect::observed(&s, car)
+                .card_types
+                .is_creature,
+            "Kolodin animates the entering Vehicle"
+        );
+        put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        assert!(
+            !offers_ability(&mut s, car, 0),
+            "two other creatures plus the Vehicle itself is not three others"
+        );
+        put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        assert!(
+            offers_ability(&mut s, car, 0),
+            "three summoning-sick other creatures can pay"
+        );
+        activate(&mut s, car, 0);
+        settle(&mut s);
+        assert_eq!(s.untapped_permanents_named(0, "Gray Ogre"), 0);
+        assert_eq!(counters_of(&s, car, CounterKind::PlusOnePlusOne), 1);
+    }
+
     #[test]
     fn spire_mechcycle_exhaust_counts_other_mounts_and_vehicles() {
         let mut s = five_color_unfunded_setup(&[

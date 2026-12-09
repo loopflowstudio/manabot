@@ -575,7 +575,12 @@ fn elephant_3_3_g() -> TokenDefinition {
     token(
         "token.elephant_3_3_g",
         "540a3b26-ca61-46c6-9e75-981cae435b2e",
-        creature(face([CardType::Creature], &["Elephant"], ""), 3, 3, [Color::Green]),
+        creature(
+            face([CardType::Creature], &["Elephant"], ""),
+            3,
+            3,
+            [Color::Green],
+        ),
     )
 }
 

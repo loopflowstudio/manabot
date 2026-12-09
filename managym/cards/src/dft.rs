@@ -3,14 +3,16 @@ use managym_state::ability::{Except, ObjectClause, Whose};
 use managym_state::card::Keyword as Kw;
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, CompareOp, Condition, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, ObjectProperty, ObjectSelector, PaymentCost,
-        Per, PlayerQuantity, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
+        Ability, Actor, Aggregate, CompareOp, Condition, DelayedEvent, DelayedExpiry,
+        DelayedFrequency, Effect, EffectValue, ObjectProperty, ObjectSelector, PaymentCost, Per,
+        PlayerQuantity, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
         TriggerSubject, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, SacrificeCost, ActivationZone, CardDefinition, EntryChoiceKind, EntryScope, EntryUnless,
-        CardType, CardTypes, CombatRule, Keyword, Keywords, PrintedCharacteristics,
-        ReplacementEffect, Restriction, StaticAbility, StaticRestriction, StaticScope,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
+        CardDefinition, CardType, CardTypes, CombatRule, EntryChoiceKind, EntryScope, EntryUnless,
+        Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost,
+        StaticAbility, StaticRestriction, StaticScope,
     },
     cost_modification::{ActivatedKind, CastOrigin, CostModification, CostSubject, CostTarget},
     effect::{EffectDuration, Modification},
@@ -2044,7 +2046,16 @@ fn surveyor(
     text: &str,
 ) -> CardDefinition {
     with(
-        engine_card(key, id, name, Some(cost), &[CardType::Creature], subtypes, Some(stats), text),
+        engine_card(
+            key,
+            id,
+            name,
+            Some(cost),
+            &[CardType::Creature],
+            subtypes,
+            Some(stats),
+            text,
+        ),
         |p| {
             if let Some(k) = keyword {
                 p.keywords = Keywords::of(&[k, Keyword::StartYourEngines]);
@@ -2223,7 +2234,9 @@ fn swiftwing_assailant() -> CardDefinition {
             p.keywords = Keywords::of(&[Keyword::Flying, Keyword::StartYourEngines]);
             p.statics = vec![
                 max_speed(Modification::pump(0, 1)),
-                max_speed(Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance]))),
+                max_speed(Modification::AddKeywords(Keywords::of(&[
+                    Keyword::Vigilance,
+                ]))),
             ];
         },
     )
@@ -2635,9 +2648,7 @@ fn momentum_breaker() -> CardDefinition {
 
 fn perilous_snare() -> CardDefinition {
     let nonland = || TargetSpec::permanent_opponent_controls(CardPredicate::nonland());
-    let mine = || {
-        TargetSpec::permanent_you_control(vehicle_or_creature())
-    };
+    let mine = || TargetSpec::permanent_you_control(vehicle_or_creature());
     with(
         engine_card(
             "dft.perilous_snare",
@@ -2952,23 +2963,58 @@ fn verge_land(
 }
 
 fn bleachbone_verge() -> CardDefinition {
-    verge_land("dft.bleachbone_verge", "52dcdabd-a186-45fe-9fee-6c0f1afeaf16", "Bleachbone Verge", "B", "W", ["Plains", "Swamp"])
+    verge_land(
+        "dft.bleachbone_verge",
+        "52dcdabd-a186-45fe-9fee-6c0f1afeaf16",
+        "Bleachbone Verge",
+        "B",
+        "W",
+        ["Plains", "Swamp"],
+    )
 }
 
 fn riverpyre_verge() -> CardDefinition {
-    verge_land("dft.riverpyre_verge", "57a93a71-d77c-417f-85d0-cd420f573331", "Riverpyre Verge", "R", "U", ["Island", "Mountain"])
+    verge_land(
+        "dft.riverpyre_verge",
+        "57a93a71-d77c-417f-85d0-cd420f573331",
+        "Riverpyre Verge",
+        "R",
+        "U",
+        ["Island", "Mountain"],
+    )
 }
 
 fn sunbillow_verge() -> CardDefinition {
-    verge_land("dft.sunbillow_verge", "94ed132f-b818-4dbf-9b4a-e5acb067e0a4", "Sunbillow Verge", "W", "R", ["Mountain", "Plains"])
+    verge_land(
+        "dft.sunbillow_verge",
+        "94ed132f-b818-4dbf-9b4a-e5acb067e0a4",
+        "Sunbillow Verge",
+        "W",
+        "R",
+        ["Mountain", "Plains"],
+    )
 }
 
 fn wastewood_verge() -> CardDefinition {
-    verge_land("dft.wastewood_verge", "5ceacc7d-d407-4f82-af58-9bdf8426924e", "Wastewood Verge", "G", "B", ["Swamp", "Forest"])
+    verge_land(
+        "dft.wastewood_verge",
+        "5ceacc7d-d407-4f82-af58-9bdf8426924e",
+        "Wastewood Verge",
+        "G",
+        "B",
+        ["Swamp", "Forest"],
+    )
 }
 
 fn willowrush_verge() -> CardDefinition {
-    verge_land("dft.willowrush_verge", "758d93d5-3f66-4395-a928-000485396c87", "Willowrush Verge", "U", "G", ["Forest", "Island"])
+    verge_land(
+        "dft.willowrush_verge",
+        "758d93d5-3f66-4395-a928-000485396c87",
+        "Willowrush Verge",
+        "U",
+        "G",
+        ["Forest", "Island"],
+    )
 }
 
 fn roads_land(
@@ -3015,29 +3061,57 @@ fn roads_land(
 
 fn creature_or_mount_or_vehicle() -> CardPredicate {
     CardPredicate {
-        any_of: vec![CardPredicate::subtype("Mount"), CardPredicate::subtype("Vehicle")],
+        any_of: vec![
+            CardPredicate::subtype("Mount"),
+            CardPredicate::subtype("Vehicle"),
+        ],
         ..Default::default()
     }
 }
 
 fn country_roads() -> CardDefinition {
-    roads_land("dft.country_roads", "897acd91-12ba-4fa8-a26e-c09f009167a8", "Country Roads", "W")
+    roads_land(
+        "dft.country_roads",
+        "897acd91-12ba-4fa8-a26e-c09f009167a8",
+        "Country Roads",
+        "W",
+    )
 }
 
 fn foul_roads() -> CardDefinition {
-    roads_land("dft.foul_roads", "a37c026a-c89f-41f3-8812-424124dd3760", "Foul Roads", "B")
+    roads_land(
+        "dft.foul_roads",
+        "a37c026a-c89f-41f3-8812-424124dd3760",
+        "Foul Roads",
+        "B",
+    )
 }
 
 fn reef_roads() -> CardDefinition {
-    roads_land("dft.reef_roads", "73a8171a-2629-4356-ae86-b4d03aa14bd3", "Reef Roads", "U")
+    roads_land(
+        "dft.reef_roads",
+        "73a8171a-2629-4356-ae86-b4d03aa14bd3",
+        "Reef Roads",
+        "U",
+    )
 }
 
 fn rocky_roads() -> CardDefinition {
-    roads_land("dft.rocky_roads", "6f0d4e8a-aab5-458e-bc0e-2b6b0054646a", "Rocky Roads", "R")
+    roads_land(
+        "dft.rocky_roads",
+        "6f0d4e8a-aab5-458e-bc0e-2b6b0054646a",
+        "Rocky Roads",
+        "R",
+    )
 }
 
 fn wild_roads() -> CardDefinition {
-    roads_land("dft.wild_roads", "4d3d48d1-a98e-40af-b04c-c40b9d52e9ee", "Wild Roads", "G")
+    roads_land(
+        "dft.wild_roads",
+        "4d3d48d1-a98e-40af-b04c-c40b9d52e9ee",
+        "Wild Roads",
+        "G",
+    )
 }
 
 fn night_market() -> CardDefinition {

@@ -8,10 +8,10 @@ use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords,
     PrintedCharacteristics, ReplacementEffect, Restriction,
 };
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::effect::Modification;
 use managym_state::mana::{Mana, ManaCost};
 use managym_state::payment::How;
-use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
