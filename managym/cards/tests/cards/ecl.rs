@@ -2592,20 +2592,22 @@ fn firdoch_core_and_minsc_base_stats_apply_in_timestamp_order() {
     }
 }
 
-/// Doubling Season doubles counters a spell's effect puts down (Blight Rot's four
-/// become eight), unlike a blight cost, which it leaves alone.
+/// Doubling Season doubles counters a spell's effect puts onto a permanent its
+/// controller controls (Blight Rot's four become eight), unlike a blight cost,
+/// which it leaves alone.
 #[test]
 fn doubling_season_doubles_counters_from_an_effect() {
-    let mut s = five_color_setup(&["Doubling Season", "Blight Rot", "Hill Giant"]);
+    let mut s = five_color_setup(&["Doubling Season", "Blight Rot", "Gigantosaurus"]);
     s.force_permanent_on_battlefield(0, "Doubling Season");
-    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let dino = s.force_permanent_on_battlefield(0, "Gigantosaurus");
     let rot = force_new_card_in_hand(&mut s, 0, "Blight Rot");
     cast_card(&mut s, rot);
-    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(dino)));
     spend_colorless(&mut s);
     resolve_everything(&mut s);
-    assert!(
-        s.game().state.permanents[giant].is_none(),
-        "8 counters kill it"
+    assert_eq!(
+        counters_of(&s, dino, CounterKind::MinusOneMinusOne),
+        8,
+        "Doubling Season doubles Blight Rot's 4 counters on player 0's creature to 8"
     );
 }
