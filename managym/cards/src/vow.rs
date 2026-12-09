@@ -17,7 +17,7 @@ use managym_state::{
         TriggerSubject, TurnCount, TurnStep, Whose,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost, AlternativeCost,
         BlockRestriction, CardDefinition, CardType, CardTypes, CombatRule, DamageRecipient,
         DamageSource, DamageTransform, EntryChoiceKind, EntryCopyScope, EntryScope, GraveyardMover,
         InheritedAbilitySource, InsetSpell, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
@@ -6841,7 +6841,7 @@ fn cleave(
         name: name.into(),
         mana_cost: Some(ManaCost::parse(mana_cost)),
         types: CardTypes::new([kind]),
-        additional_costs: vec![AdditionalCost::Cleave(ManaCost::parse(cleave_cost))],
+        alternative_costs: vec![AlternativeCost::Cleave(ManaCost::parse(cleave_cost))],
         ..Default::default()
     };
     let cleave_line = format!("Cleave {cleave_cost} {CLEAVE_REMINDER}\n");

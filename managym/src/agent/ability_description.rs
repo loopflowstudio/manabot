@@ -2740,6 +2740,10 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
         PaymentCost::Reveal(predicate) => {
             format!("Reveal {}", predicate_description(predicate, "card"))
         }
+        PaymentCost::ExileFromHand(predicate) => format!(
+            "exiling {} from your hand",
+            with_indefinite_article(&predicate_description(predicate, "card"))
+        ),
         PaymentCost::DiscardMatching(predicate) => {
             format!(
                 "discarding {}",

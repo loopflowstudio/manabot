@@ -2582,7 +2582,7 @@ impl Game {
         let spell = cast.spell(&self.state[object]);
         cast.flash_surcharge
             || granted_flash
-            || cast.alternative == Some(crate::flow::game::AlternativeCost::Sneak)
+            || self.cast_sneaks(object, cast)
             || spell.is_instant_speed()
             || (!spell.types.is_land()
                 && !self

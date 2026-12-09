@@ -2911,7 +2911,7 @@ fn scene_reads_free_cast_then_kicker_prices() {
 fn scene_prices_each_web_slinging_answer() {
     use crate::{
         flow::{game::PendingChoice, zones::TransformCause},
-        state::{card::AdditionalCost, predicate::CardPredicate},
+        state::{card::AlternativeCost, predicate::CardPredicate},
     };
 
     let player = PlayerId(0);
@@ -2941,7 +2941,7 @@ fn scene_prices_each_web_slinging_answer() {
             game.state[source].statics = ["{G}{W}{U}", "{W}"]
                 .map(|price| StaticAbility::SpellsHaveAlternative {
                     predicate: CardPredicate::default(),
-                    cost: AdditionalCost::WebSlinging(ManaCost::parse(price)),
+                    cost: Box::new(AlternativeCost::WebSlinging(ManaCost::parse(price))),
                 })
                 .into();
         }
@@ -2953,7 +2953,7 @@ fn scene_prices_each_web_slinging_answer() {
         let check = |game: &Game, web: &str, decline: Option<&str>| {
             let scene = project(game).unwrap().admit().unwrap();
             let web = ManaCost::parse(web);
-            let instructions = program(&[AdditionalCost::WebSlinging(web.clone())]).unwrap();
+            let instructions = program(&[AlternativeCost::WebSlinging(web.clone())]).unwrap();
             assert!(ask_text(&scene)
                 .windows(instructions.len())
                 .any(|w| w == instructions));

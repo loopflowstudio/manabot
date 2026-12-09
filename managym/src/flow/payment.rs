@@ -374,6 +374,9 @@ impl CostComponent {
             | PaymentCost::SacrificeX(_)
             | PaymentCost::ExileFromGraveyardX { .. } => Vec::new(),
             PaymentCost::Reveal(predicate) => vec![Self::Reveal(Box::new(predicate.clone()))],
+            // An alternative cost's exile is owed by `spell_cost_components`,
+            // which reads the chosen alternative.
+            PaymentCost::ExileFromHand(_) => Vec::new(),
             PaymentCost::Behold {
                 predicate,
                 count,
@@ -2032,10 +2035,13 @@ impl Game {
         targets: &[Target],
     ) -> Vec<CostComponent> {
         let mut owed = Vec::new();
-        if cast.alternative == Some(crate::flow::game::AlternativeCost::ExileFromHand) {
+        if self
+            .chosen_alternative(object, cast)
+            .is_some_and(|cost| cost.exile_from_hand().is_some())
+        {
             owed.push(CostComponent::ExileFromHand);
         }
-        if cast.alternative == Some(crate::flow::game::AlternativeCost::Sneak) {
+        if self.cast_sneaks(object, cast) {
             owed.push(CostComponent::ReturnToHand(
                 SacrificeCost {
                     count: 1,

@@ -13,7 +13,7 @@ use managym_state::{
         TriggerProgram, TriggerSubject, TurnCount, TurnStep, WhenKicked, Whose,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost, AlternativeCost,
         CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
         EntryChoiceKind, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
         ReplacementEffect, Restriction, SacrificeCost, StaticAbility, StaticContinuous,
@@ -6292,7 +6292,7 @@ fn elektra_daughter_of_the_hand() -> CardDefinition {
         &["Human", "Ninja", "Villain"],
         (3, 3),
         PrintedCharacteristics {
-            additional_costs: vec![AdditionalCost::Sneak(ManaCost::parse("{1}{B}{B}"))],
+            alternative_costs: vec![AlternativeCost::Sneak(ManaCost::parse("{1}{B}{B}"))],
             abilities: vec![Ability::enters(vec![on_target(
                 target.clone(),
                 vec![Effect::destroy(ObjectSelector::Target(target))],

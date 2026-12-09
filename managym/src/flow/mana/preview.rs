@@ -3,7 +3,10 @@
 use super::*;
 use crate::agent::ability_description::cost_description;
 use crate::experience::{PooledManaView, SubjectRef};
-use crate::flow::{game::CastChoices, payment::CostComponent};
+use crate::flow::{
+    game::{CastChoiceStep, CastChoices},
+    payment::CostComponent,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -189,7 +192,7 @@ impl Game {
                         "Choose X or replicate count before previewing payment.",
                     ));
                 }
-                let Some(cast) = self.fixed_cast_cost_choices(player, *object, cast, Some(0))
+                let Some(cast) = self.fixed_cast_cost_choices(player, *object, cast, CastChoiceStep::Alternative(0))
                 else {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
@@ -251,7 +254,7 @@ impl Game {
                         && targeting.targets.current_count() + 1
                             >= requirements[targeting.targets.clause].max_for(
                                 i32::from(targeting.cast.x),
-                                targeting.cast.marks_kicked(),
+                                targeting.cast.kicked,
                             );
                     if self.spell_priced_by_targets(targeting.object, targeting.cast) && !completes
                     {

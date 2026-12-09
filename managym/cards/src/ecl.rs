@@ -8,7 +8,7 @@ use managym_state::{
         TriggerCondition, TriggerSubject, TurnStep, WhenKicked, Whose,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost, AlternativeCost,
         CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
         EntryChoiceKind, EntryCopyScope, EntryScope, Keyword, Keywords, PrintedCharacteristics,
         ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction,
@@ -2062,7 +2062,7 @@ impl Incarnation {
                 subtypes: vec!["Elemental".into(), "Incarnation".into()],
                 power: Some(self.power),
                 toughness: Some(self.toughness),
-                additional_costs: vec![AdditionalCost::Evoke(ManaCost::parse(self.evoke))],
+                alternative_costs: vec![AlternativeCost::Evoke(ManaCost::parse(self.evoke))],
                 abilities: vec![trigger(self.first), trigger(self.second), Ability::evoke()],
                 text_box: self.text_box.into(),
                 ..Default::default()

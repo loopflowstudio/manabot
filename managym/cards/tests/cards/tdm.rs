@@ -455,7 +455,8 @@ fn charring_bite_uses_the_selected_profiles_alternative_cost() {
     use managym::{
         agent::action::Action,
         state::{
-            card::{AdditionalCost, InsetSpell, SpellProfile},
+            ability::PaymentCost,
+            card::{AlternativeCost, InsetSpell, SpellProfile},
             game_object::Target,
             predicate::CardPredicate,
         },
@@ -469,15 +470,15 @@ fn charring_bite_uses_the_selected_profiles_alternative_cost() {
     let Some(InsetSpell::Omen(omen)) = &mut s.game_mut().state[dragon].inset else {
         unreachable!()
     };
-    std::sync::Arc::make_mut(omen).additional_costs.push(
-        AdditionalCost::ExileFromHandAlternative {
-            predicate: CardPredicate {
+    std::sync::Arc::make_mut(omen)
+        .alternative_costs
+        .push(AlternativeCost::Pay {
+            cost: PaymentCost::ExileFromHand(Box::new(CardPredicate {
                 colors_any: vec![Color::Red],
                 ..Default::default()
-            },
-            not_your_turn: false,
-        },
-    );
+            })),
+            condition: None,
+        });
     s.set_player_mana_pool(0, "RR");
     s.game_mut().scenario_refresh_priority().unwrap();
     choose(

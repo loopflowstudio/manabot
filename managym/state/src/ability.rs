@@ -2523,6 +2523,10 @@ pub enum PaymentCost {
     DiscardMatching(Box<CardPredicate>),
     /// Reveal a card from your hand matching the predicate (CR 701.20).
     Reveal(CardPredicate),
+    /// "Exile a [predicate] card from your hand": another matching card in
+    /// hand, chosen as the cost is paid (Force of Negation). The spell being
+    /// cast never pays for itself.
+    ExileFromHand(Box<CardPredicate>),
     /// Forage (CR 701.61a): exile three cards from your graveyard or
     /// sacrifice a Food, chosen as the cost is paid.
     Forage,
@@ -2776,6 +2780,7 @@ impl PaymentCost {
             | Self::Discard
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
+            | Self::ExileFromHand(_)
             | Self::Forage
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. }
@@ -5323,6 +5328,7 @@ impl PaymentCost {
             | Self::Discard
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
+            | Self::ExileFromHand(_)
             | Self::Forage
             | Self::Behold { .. }
             | Self::Blight(_)
@@ -5344,6 +5350,7 @@ impl PaymentCost {
             | Self::Discard
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
+            | Self::ExileFromHand(_)
             | Self::Forage
             | Self::Sacrifice(_)
             | Self::SacrificeX(_)

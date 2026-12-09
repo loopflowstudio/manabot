@@ -1123,7 +1123,7 @@ impl Game {
             targets,
             target_req_indices,
             target_divisions: Vec::new(),
-            kicked: cast.marks_kicked(),
+            kicked: cast.kicked,
             sneaked: false,
             x: cast.x,
             chosen_modes: Vec::new(),

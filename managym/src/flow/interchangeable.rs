@@ -1204,7 +1204,7 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 object,
                 cast,
-                web_slinging_index: _,
+                step: _,
             }
             | PendingChoice::SpellMode {
                 chosen_modes: _,
