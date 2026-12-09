@@ -239,6 +239,12 @@ fn triggering_noun(condition: &TriggerCondition) -> &'static str {
         | TriggerCondition::SpellTargetsOnlyThis { .. } => "spell",
         TriggerCondition::PutIntoGraveyard { .. } => "card",
         TriggerCondition::AnyOf(_) => "object",
+        TriggerCondition::BecomesTargeted { spell: Some(_), .. } => "spell",
+        TriggerCondition::BecomesTargeted {
+            abilities_only: true,
+            ..
+        } => "ability",
+        TriggerCondition::BecomesTargeted { .. } => "spell or ability",
         _ => "permanent",
     }
 }
@@ -3454,7 +3460,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         RevealLibraryTop => "Reveal the top card of your library".into(),
         PutTopCardsInHand { count } => format!("Put the top {count} cards of your library into your hand"),
         Learn => "Learn: you may reveal a Lesson you own from outside the game and put it into your hand, or discard a card to draw a card, or decline".into(),
-        CounterUnlessPays { cost, x, exile_if } => format!("Counter the spell unless its controller pays {}{}{}",payment_description(cost), x.as_ref().map_or_else(String::new, |x| format!(", where X is {}", value_description(triggering, x))), countered_exile_description(exile_if.as_ref())),
+        CounterUnlessPays { what, cost, x, exile_if } => format!("Counter {} unless its controller pays {}{}{}",selector_description(triggering, what),payment_description(cost), x.as_ref().map_or_else(String::new, |x| format!(", where X is {}", value_description(triggering, x))), countered_exile_description(exile_if.as_ref())),
         Earthbend { count, what } => { let count = describe_value(count); format!("Earthbend {count} {}: it becomes a 0/0 creature with haste that's still a land; put {count} +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped",selector_description(triggering, what)) },
         AddOneColorManaValue { amount, chosen_color, creature_purposes, restriction } => {
             let color = if *chosen_color { "the chosen color" } else { "any one color" };
@@ -4042,6 +4048,57 @@ pub(crate) mod value_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn counter_unless_pays_names_what_it_counters() {
+        let counter = |what| {
+            effects_description(&[Effect::CounterUnlessPays {
+                what,
+                cost: PaymentCost::Mana(ManaCost::parse("{1}")),
+                x: None,
+                exile_if: None,
+            }])
+        };
+        let targeted = counter(ObjectSelector::Target(TargetSpec::spell()));
+        assert!(
+            targeted.starts_with("Counter target spell unless its controller pays"),
+            "{targeted}"
+        );
+        let triggering = counter(ObjectSelector::Triggering);
+        assert!(triggering.starts_with("Counter that"), "{triggering}");
+    }
+
+    #[test]
+    fn ward_text_names_the_triggering_spell_or_ability() {
+        let becomes_targeted = |spell, abilities_only| TriggerCondition::BecomesTargeted {
+            subject: TriggerSubject::This,
+            by: Actor::Opponent,
+            spell,
+            players: false,
+            abilities_only,
+        };
+        let ward = [Effect::CounterUnlessPays {
+            what: ObjectSelector::Triggering,
+            cost: PaymentCost::Mana(ManaCost::parse("{2}")),
+            x: None,
+            exile_if: None,
+        }];
+        let text = |condition: TriggerCondition| {
+            effects_description_in(TriggerText::symbolic(triggering_noun(&condition)), &ward)
+        };
+        assert!(text(becomes_targeted(None, false))
+            .starts_with("Counter that spell or ability unless its controller pays"),);
+        assert!(text(becomes_targeted(None, true)).starts_with("Counter that ability unless"));
+        assert!(
+            text(becomes_targeted(Some(CardPredicate::default()), false))
+                .starts_with("Counter that spell unless its controller pays")
+        );
+        let Ability::Triggered {
+            condition, program, ..
+        } = Ability::ward(PaymentCost::Mana(ManaCost::parse("{2}")));
+        assert_eq!(program, ward.to_vec().into());
+        assert!(text(condition).starts_with("Counter that spell or ability unless"));
+    }
 
     #[test]
     fn exile_named_description_names_its_player() {

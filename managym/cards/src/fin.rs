@@ -3334,6 +3334,7 @@ fn swallowed_by_leviathan() -> CardDefinition {
             spell_effects: vec![
                 Effect::surveil(2),
                 Effect::CounterUnlessPays {
+                    what: ObjectSelector::Target(TargetSpec::spell()),
                     cost: PaymentCost::Mana(ManaCost::parse("{X}")),
                     x: Some(Box::new(
                         ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count(),
@@ -3341,7 +3342,6 @@ fn swallowed_by_leviathan() -> CardDefinition {
                     exile_if: None,
                 },
             ],
-            targeting: vec![TargetRequirement::one(TargetSpec::spell())],
             text_box: text_box.into(),
             ..Default::default()
         },

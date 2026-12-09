@@ -4,8 +4,8 @@ use managym_state::payment::How;
 use managym_state::permission::{PlayCost, PlayDuration, PlayTerms};
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetRequirement,
-        TargetSpec, TriggerCondition,
+        Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec,
+        TriggerCondition,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, ManaAbility,
@@ -163,11 +163,11 @@ fn syncopate() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{X}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::CounterUnlessPays {
+                what: ObjectSelector::Target(TargetSpec::spell()),
                 x: None,
                 cost: PaymentCost::Mana(ManaCost::parse("{X}")),
                 exile_if: Some(CardPredicate::default()),
             }],
-            targeting: vec![TargetRequirement::one(TargetSpec::spell())],
             text_box: text_box.into(),
             ..Default::default()
         },

@@ -7483,13 +7483,11 @@ fn icy_reception() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::choose_one(vec![
-                vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(target),
-                    effects: vec![Effect::CounterUnlessPays {
-                        x: None,
-                        cost: PaymentCost::Mana(ManaCost::parse("{3}")),
-                        exile_if: None,
-                    }],
+                vec![Effect::CounterUnlessPays {
+                    what: ObjectSelector::Target(target),
+                    x: None,
+                    cost: PaymentCost::Mana(ManaCost::parse("{3}")),
+                    exile_if: None,
                 }],
                 vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature()),
@@ -8441,15 +8439,13 @@ fn theorix_charm() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{U}{B}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::choose_one(vec![
-                vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(TargetSpec::spell_matching(
+                vec![Effect::CounterUnlessPays {
+                    what: ObjectSelector::Target(TargetSpec::spell_matching(
                         CardPredicate::noncreature(),
                     )),
-                    effects: vec![Effect::CounterUnlessPays {
-                        x: None,
-                        cost: PaymentCost::Mana(ManaCost::parse("{2}")),
-                        exile_if: None,
-                    }],
+                    x: None,
+                    cost: PaymentCost::Mana(ManaCost::parse("{2}")),
+                    exile_if: None,
                 }],
                 vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature()),

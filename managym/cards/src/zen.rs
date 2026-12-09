@@ -511,10 +511,10 @@ fn spell_pierce() -> CardDefinition {
             name: "Spell Pierce".into(),
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Instant]),
-            targeting: vec![TargetRequirement::one(TargetSpec::spell_matching(
-                CardPredicate::noncreature(),
-            ))],
             spell_effects: vec![Effect::CounterUnlessPays {
+                what: ObjectSelector::Target(TargetSpec::spell_matching(
+                    CardPredicate::noncreature(),
+                )),
                 x: None,
                 cost: PaymentCost::Mana(ManaCost::parse("{2}")),
                 exile_if: None,

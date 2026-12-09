@@ -1271,6 +1271,189 @@ fn counter_uses_every_legal_slot_in_the_named_clause() {
     assert_eq!(game.state.stack_objects[0].as_target(), unselected_clause);
 }
 
+/// Two chosen stack targets in one clause: a single-object effect picks neither.
+#[test]
+fn single_stack_object_effects_do_nothing_on_several_targets() {
+    let effects: [fn(ObjectSelector) -> Effect; 3] = [
+        |what| Effect::CounterUnlessPays {
+            what,
+            cost: PaymentCost::Mana(crate::state::mana::ManaCost::parse("{1}")),
+            x: None,
+            exile_if: None,
+        },
+        |what| Effect::CopySpell {
+            what,
+            exceptions: Vec::new(),
+            targets: crate::state::ability::CopyTargets::MayChooseNew,
+        },
+        |what| Effect::ChangeTarget {
+            what,
+            may_keep: false,
+        },
+    ];
+    for build in effects {
+        let (mut game, first, _) = fixture(PlayerId(0));
+        for _ in 0..2 {
+            stack(
+                &mut game,
+                Entry::Triggered,
+                PlayerId(1),
+                vec![damage()],
+                vec![Target::Permanent(first)],
+                vec![0],
+            );
+        }
+        let both: Vec<_> = game
+            .state
+            .stack_objects
+            .iter()
+            .map(StackObject::as_target)
+            .collect();
+        let spec = TargetSpec::spell_or_ability();
+        stack(
+            &mut game,
+            Entry::Spell,
+            PlayerId(0),
+            vec![
+                clause(spec.clone(), vec![]),
+                Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(2, spec),
+                    effects: vec![build(ObjectSelector::ClauseTarget(1))],
+                },
+            ],
+            [both[0], both[0], both[1]].to_vec(),
+            vec![0, 1, 1],
+        );
+        game.resolve_top_of_stack();
+        assert!(game.state.suspended_decision.is_none());
+        let after: Vec<_> = game
+            .state
+            .stack_objects
+            .iter()
+            .map(StackObject::as_target)
+            .collect();
+        assert_eq!(after, both);
+    }
+}
+
+/// A triggering ability on the stack is countered by `Counter { Triggering }`.
+#[test]
+fn counter_counters_a_triggering_stack_ability() {
+    let (mut game, first, _) = fixture(PlayerId(0));
+    stack(
+        &mut game,
+        Entry::Activated,
+        PlayerId(1),
+        vec![damage()],
+        vec![Target::Permanent(first)],
+        vec![0],
+    );
+    let ability = game.state.stack_objects[0].as_target();
+    stack(
+        &mut game,
+        Entry::Triggered,
+        PlayerId(0),
+        vec![Effect::Counter {
+            what: ObjectSelector::Triggering,
+            exile_if: None,
+        }],
+        Vec::new(),
+        Vec::new(),
+    );
+    let Some(StackObject::TriggeredAbility(trigger)) = game.state.stack_objects.last_mut() else {
+        panic!("the trigger is on the stack");
+    };
+    trigger.context = Some(ability);
+    game.resolve_top_of_stack();
+    assert!(game.state.stack_objects.is_empty());
+}
+
+/// A declined optional spell target does nothing: it never falls back to the triggering spell.
+#[test]
+fn counter_unless_pays_with_a_declined_target_ignores_the_triggering_spell() {
+    let (mut game, first, _) = fixture(PlayerId(0));
+    stack(
+        &mut game,
+        Entry::Spell,
+        PlayerId(1),
+        vec![damage()],
+        vec![Target::Permanent(first)],
+        vec![0],
+    );
+    let spell = game.state.stack_objects[0].as_target();
+    let spec = TargetSpec::spell();
+    stack(
+        &mut game,
+        Entry::Triggered,
+        PlayerId(0),
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::up_to(1, spec.clone()),
+            effects: vec![Effect::CounterUnlessPays {
+                what: ObjectSelector::Target(spec),
+                cost: PaymentCost::Mana(crate::state::mana::ManaCost::parse("{1}")),
+                x: None,
+                exile_if: None,
+            }],
+        }],
+        Vec::new(),
+        Vec::new(),
+    );
+    let Some(StackObject::TriggeredAbility(trigger)) = game.state.stack_objects.last_mut() else {
+        panic!("the trigger is on the stack");
+    };
+    trigger.context = Some(spell);
+    game.resolve_top_of_stack();
+    assert!(game.state.suspended_decision.is_none());
+    assert_eq!(game.state.stack_objects.len(), 1);
+    assert_eq!(game.state.stack_objects[0].as_target(), spell);
+}
+
+/// `ClauseTarget(1)` retargets clause 1's stack object, not clause 0's.
+#[test]
+fn change_target_acts_on_the_named_clause() {
+    use crate::flow::{decision::Decision, retarget::Retargeted};
+    let (mut game, first, _) = fixture(PlayerId(0));
+    for _ in 0..2 {
+        stack(
+            &mut game,
+            Entry::Triggered,
+            PlayerId(1),
+            vec![damage()],
+            vec![Target::Permanent(first)],
+            vec![0],
+        );
+    }
+    let [zero, one] = [0, 1].map(|i| game.state.stack_objects[i].as_target());
+    let spec = TargetSpec::spell_or_ability();
+    stack(
+        &mut game,
+        Entry::Spell,
+        PlayerId(0),
+        vec![
+            clause(spec.clone(), vec![]),
+            Effect::TargetClause {
+                requirement: TargetRequirement::one(spec),
+                effects: vec![Effect::ChangeTarget {
+                    what: ObjectSelector::ClauseTarget(1),
+                    may_keep: false,
+                }],
+            },
+        ],
+        vec![zero, one],
+        vec![0, 1],
+    );
+    game.resolve_top_of_stack();
+    let suspended = game
+        .state
+        .suspended_decision
+        .as_ref()
+        .expect("retarget offered");
+    let Decision::Retarget { object, .. } = &suspended.decision else {
+        panic!("expected retarget, got {:?}", suspended.decision);
+    };
+    assert_eq!(*object, Retargeted::Stack(one));
+}
+
 #[test]
 fn except_target_excludes_the_whole_active_legal_clause_only() {
     use crate::state::ability::Except;
