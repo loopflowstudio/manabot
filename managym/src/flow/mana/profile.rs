@@ -222,7 +222,11 @@ impl BoardArithmeticProfile {
     /// State that can change what a payment step sees. Valid on a finished
     /// board profile, see [`Self::finish`].
     pub(in crate::flow) fn reads(self) -> StateReads {
-        debug_assert_eq!(self.keyword_reads, StateReads::default(), "unfinished profile");
+        debug_assert_eq!(
+            self.keyword_reads,
+            StateReads::default(),
+            "unfinished profile"
+        );
         self.reads
     }
 

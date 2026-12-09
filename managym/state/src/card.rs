@@ -180,6 +180,7 @@ pub struct TriggeredManaAbility {
     pub who: crate::ability::Actor,
     /// Only the permanent this Aura enchants taps it ("whenever enchanted
     /// land is tapped for mana"); `predicate` still filters it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub enchanted: bool,
     pub predicate: CardPredicate,
     pub output: TriggeredManaOutput,

@@ -894,8 +894,7 @@ impl EffectDuration {
             | Self::UntilYourNextTurn
             | Self::UntilEndOfYourNextTurn
             | Self::ControllersNextUntapStep
-            | Self::WhileAffectedHasCounter(_)
-            | Self::EndOfCombat => false,
+            | Self::WhileAffectedHasCounter(_) => false,
         }
     }
 }

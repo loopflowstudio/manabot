@@ -78,15 +78,13 @@ impl Game {
                 gains.push((source, controller, amount));
             }
         }
-        counters.extend(
-            gains
-                .into_iter()
-                .map(|(source, player, delta)| ProposedEvent::LifeChange {
-                    lifelink: Some(source),
-                    player,
-                    delta,
-                }),
-        );
+        counters.extend(gains.into_iter().map(|(source, player, delta)| {
+            ProposedEvent::LifeChange {
+                lifelink: Some(source),
+                player,
+                delta,
+            }
+        }));
         counters
     }
 

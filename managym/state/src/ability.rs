@@ -5201,7 +5201,9 @@ impl PaymentCost {
             | Self::AddCounters { .. }
             | Self::Loyalty(_)
             | Self::TapPower { .. } => read == ContextRead::SourceObject,
-            Self::Tap(_, toward) => *toward == Toward::Station && read == ContextRead::SourceObject,
+            Self::Tap(cost, toward) => {
+                (cost.another || *toward == Toward::Station) && read == ContextRead::SourceObject
+            }
             Self::Mana(_)
             | Self::Waterbend { .. }
             | Self::Life(_)

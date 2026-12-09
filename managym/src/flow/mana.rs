@@ -7467,9 +7467,10 @@ impl Game {
                 let face = self.coverage_face(bonus.source)?;
                 let index = bonus.printed_index?;
                 let row = default_content_pack().definition(face)?;
-                row.triggered_mana_abilities
-                    .get(index)
-                    .filter(|ability| ability.output == bonus.output)?;
+                row.triggered_mana_abilities.get(index).filter(|ability| {
+                    ability.output == bonus.output
+                        || ability.output == TriggeredManaOutput::ChosenColor
+                })?;
                 Some(CoverageKey(face, AbilityKind::TriggeredMana, index))
             });
             if choices.len() > 1 {
