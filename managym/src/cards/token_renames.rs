@@ -89,6 +89,8 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/Modification::MultiplyTokens", None),
     (Variant, "Modification::EntersWithCounters", None),
     (Structure, "/Modification::EntersWithCounters", None),
+    (Variant, "LeaveStack::AdventureExile", None),
+    (Structure, "/LeaveStack::AdventureExile", None),
     (Variant, "ReplacementEffect::PreventCombatDamage", None),
     (Structure, "/ReplacementEffect::PreventCombatDamage", None),
     // PlayerHas keeps the former controller rule, and also carries other seats.

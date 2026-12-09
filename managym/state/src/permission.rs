@@ -249,6 +249,4 @@ pub enum LeaveStack {
     Exile,
     /// Exile instead of moving from the stack to a graveyard.
     ExileInsteadOfGraveyard,
-    /// Exile on resolution with permission to cast the permanent (CR 715.3d).
-    AdventureExile,
 }

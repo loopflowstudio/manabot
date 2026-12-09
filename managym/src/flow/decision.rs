@@ -2528,11 +2528,8 @@ impl Game {
                                         ZoneType::Graveyard
                                     },
                                     crate::flow::proposed_event::ZoneEntry {
-                                        resolving_adventure: (profile == SpellProfile::Adventure
-                                            || self.spell_on_stack(object).is_some_and(|spell| {
-                                                spell.leave_stack == LeaveStack::AdventureExile
-                                            }))
-                                        .then_some(frame.controller),
+                                        resolving_adventure: (profile == SpellProfile::Adventure)
+                                            .then_some(frame.controller),
                                         ..Default::default()
                                     },
                                 )
