@@ -18,7 +18,7 @@ use crate::{
             SelectionDomain, SpendCompletion, SuspendedResolution,
         },
         game::{Game, GameState},
-        proposed_event::{EventBatch, ProposedEvent},
+        proposed_event::{EventBatch, LibraryDeparture, ProposedEvent},
         statics::Asker,
     },
     state::{
@@ -720,7 +720,7 @@ impl Game {
             // too, since each consumes one rank before the next move.
             let mut top_ranks = [0; 2];
             for (object, zone, _, entry) in batch.pending_movers() {
-                if zone == ZoneType::Library && entry.library_top_departure {
+                if zone == ZoneType::Library && entry.library_departure == LibraryDeparture::Top {
                     let Ok(record) = self.state.object(object) else {
                         continue;
                     };

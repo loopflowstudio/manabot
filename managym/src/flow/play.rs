@@ -32,7 +32,7 @@ use crate::{
             CostPermissionContext, GraveyardExile, Help, Operation, Payment, TappedReturn,
             FORAGE_CARDS,
         },
-        proposed_event::{EntryFace, EventBinding, ZoneEntry},
+        proposed_event::{EntryFace, EventBinding, LibraryDeparture, ZoneEntry},
         statics::{Asker, CastProhibition, PlayerPlayRules},
         turn::{PhaseKind, StepKind},
     },
@@ -1177,7 +1177,7 @@ impl Game {
                 ZoneEntry {
                     controller,
                     face: EntryFace::played_as(profile, &self.state[object]),
-                    library_top_departure: self.is_library_top(object),
+                    library_departure: LibraryDeparture::top_if(self.is_library_top(object)),
                     ..Default::default()
                 },
             )],
