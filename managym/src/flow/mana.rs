@@ -4443,7 +4443,7 @@ impl Game {
                 how: How::Tapped,
                 remaining: tap.count,
                 candidates: self
-                    .tap_candidates(player, &tap.predicate, asker)
+                    .tap_cost_candidates(player, tap, asker, Some(permanent))
                     .collect::<Vec<_>>()
                     .into(),
             });
@@ -6822,7 +6822,7 @@ impl Game {
                     how: How::Tapped,
                     remaining: tap_remaining,
                     candidates: self
-                        .tap_candidates(player, &cost.predicate, asker)
+                        .tap_cost_candidates(player, cost, asker, Some(permanent))
                         .collect::<Vec<_>>()
                         .into(),
                 }
@@ -6995,6 +6995,7 @@ impl Game {
                 let permanent = self.live_permanent(id);
                 (permanent.controller == player
                     && !permanent.tapped
+                    && !(cost.another && id == source)
                     && self.permanent_matches_predicate(id, &cost.predicate, asker))
                 .then_some(id)
             })

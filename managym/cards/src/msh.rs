@@ -1516,6 +1516,7 @@ fn tony_stark() -> CardDefinition {
         from: ObjectSelector::LibraryTop(Box::new(4.into())),
         predicate: artifact(),
         max_total_mana_value: None,
+        exact_mana_value: None,
         slots: Vec::new(),
         max_mana_value: None,
         min: 0,
@@ -1542,6 +1543,7 @@ fn tony_stark() -> CardDefinition {
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: artifact(),
             max_total_mana_value: None,
+            exact_mana_value: None,
             slots: Vec::new(),
             max_mana_value: None,
             min: 0,
@@ -4920,6 +4922,7 @@ fn depower() -> CardDefinition {
     );
     card.printed.statics = vec![CostModification::reduce(CostSubject::This, 2)
         .if_targets(CostTarget::Matching {
+            whose: Default::default(),
             predicate: CardPredicate {
                 attacking: true,
                 ..CardPredicate::creature()
@@ -5055,6 +5058,7 @@ fn raft_security_officer() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 cost_modifications: vec![CostModification::reduce(CostSubject::This, 1)
                     .if_targets(CostTarget::Matching {
+                        whose: Default::default(),
                         predicate: CardPredicate {
                             max_power: Some(3),
                             ..CardPredicate::creature()
@@ -5673,6 +5677,7 @@ fn black_widow_super_spy() -> CardDefinition {
                             from: ObjectSelector::This,
                             predicate: CardPredicate::default(),
                             max_total_mana_value: None,
+                            exact_mana_value: None,
                             slots: Vec::new(),
                             max_mana_value: None,
                             min: 1,
@@ -5793,6 +5798,7 @@ fn cloak_and_dagger_entwined() -> CardDefinition {
                     distinct_names: false,
                     random: false,
                     max_total_mana_value: None,
+                    exact_mana_value: None,
                     slots: Vec::new(),
                     max_mana_value: None,
                 },
@@ -8061,6 +8067,7 @@ fn vision_quest() -> CardDefinition {
         from,
         predicate: artifact_creature.clone(),
         max_total_mana_value: None,
+        exact_mana_value: None,
         slots: Vec::new(),
         max_mana_value: Some(Box::new(EffectValue::X)),
         min,

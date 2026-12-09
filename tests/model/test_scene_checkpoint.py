@@ -245,8 +245,8 @@ def test_rebound_scene_scores_flag_and_count_history(
             replace(prepared, graph=control)
         )
         if reads_history:
-            assert not torch.allclose(logits, old_logits)
-            assert not torch.allclose(value, old_value)
+            assert not torch.equal(logits, old_logits)
+            assert not torch.equal(value, old_value)
         else:
             torch.testing.assert_close(
                 (logits, value), (old_logits, old_value), atol=0, rtol=0

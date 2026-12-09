@@ -19,4 +19,5 @@ cohorts! {
     ecl => "ecl.rs",
     dft => "dft.rs",
     eoe => "eoe.rs",
+    dft_second => "dft_second.rs",
 }

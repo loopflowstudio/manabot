@@ -24,6 +24,10 @@ use managym_state::{
 pub(super) fn tokens() -> Vec<TokenDefinition> {
     vec![
         ally(),
+        servo_1_1_c(),
+        elephant_3_3_g(),
+        dinosaur_dragon_4_4_r_flying(),
+        vehicle_3_2_c_crew_1(),
         zabu(),
         moloid(),
         axe(),
@@ -551,6 +555,62 @@ fn ally() -> TokenDefinition {
         "token.ally",
         "f842c52a-04b6-4625-ba58-45b043ada340",
         creature(base, 1, 1, [Color::White]),
+    )
+}
+
+fn servo_1_1_c() -> TokenDefinition {
+    token(
+        "token.servo_1_1_c",
+        "60842b1a-6ae7-4b3b-a23f-0d94a3d89884",
+        creature(
+            face([CardType::Artifact, CardType::Creature], &["Servo"], ""),
+            1,
+            1,
+            [],
+        ),
+    )
+}
+
+fn elephant_3_3_g() -> TokenDefinition {
+    token(
+        "token.elephant_3_3_g",
+        "540a3b26-ca61-46c6-9e75-981cae435b2e",
+        creature(
+            face([CardType::Creature], &["Elephant"], ""),
+            3,
+            3,
+            [Color::Green],
+        ),
+    )
+}
+
+fn dinosaur_dragon_4_4_r_flying() -> TokenDefinition {
+    token(
+        "token.dinosaur_dragon_4_4_r_flying",
+        "932aac56-2afa-4431-96fa-bd55d8bba983",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            ..creature(
+                face([CardType::Creature], &["Dinosaur", "Dragon"], "Flying"),
+                4,
+                4,
+                [Color::Red],
+            )
+        },
+    )
+}
+
+fn vehicle_3_2_c_crew_1() -> TokenDefinition {
+    token(
+        "token.vehicle_3_2_c_crew_1",
+        "a3803365-ed78-409f-8ca5-7aa3634faf76",
+        PrintedCharacteristics {
+            power: Some(3),
+            toughness: Some(2),
+            color_override: Some(Colors::default()),
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(1)],
+            ..face([CardType::Artifact], &["Vehicle"], "Crew 1")
+        },
     )
 }
 
