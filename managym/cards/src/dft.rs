@@ -10,14 +10,14 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CardDefinition,
         CardType, CardTypes, CombatRule, Keyword, Keywords, PrintedCharacteristics,
-        ReplacementEffect, StaticAbility, StaticScope,
+        ReplacementEffect, Restriction, StaticAbility, StaticRestriction, StaticScope,
     },
     cost_modification::{ActivatedKind, CostModification, CostSubject},
-    effect::Modification,
+    effect::{EffectDuration, Modification},
     mana::{Mana, ManaCost},
     payment::How,
     permanent::CounterKind,
-    permission::{PlayScope, PlayTerms, StaticPlay},
+    permission::{PlayDuration, PlayScope, PlayTerms, StaticPlay},
     predicate::CardPredicate,
     zone::ZoneType,
 };
@@ -104,6 +104,13 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         kickoff_celebrations(),
         hour_of_victory(),
         gastal_raider(),
+        endrider_spikespitter(),
+        hazoret_godseeker(),
+        howlsquad_heavy(),
+        momentum_breaker(),
+        perilous_snare(),
+        point_the_way(),
+        zahur_glorys_past(),
     ]
 }
 
@@ -2417,6 +2424,290 @@ fn gastal_raider() -> CardDefinition {
                 max_speed(Modification::pump(1, 1)),
                 max_speed(Modification::AddKeywords(Keywords::of(&[Keyword::Menace]))),
             ];
+        },
+    )
+}
+
+fn endrider_spikespitter() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.endrider_spikespitter",
+            "4e58cb18-f216-4248-8f0d-65b0263c5c28",
+            "Endrider Spikespitter",
+            Some("{3}{R}"),
+            &[CardType::Creature],
+            &["Human", "Mercenary"],
+            Some((3, 4)),
+            "Reach\n{SYE}\nMax speed — At the beginning of your upkeep, exile the top card of your library. You may play that card this turn.",
+        ),
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Reach, Keyword::StartYourEngines]);
+            p.statics = vec![max_speed(Modification::GrantTriggered(Box::new(
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                    intervening_if: None,
+                    program: Effect::exile_top_to_play(1, PlayDuration::ThisTurn).into(),
+                },
+            )))];
+        },
+    )
+}
+
+fn hazoret_godseeker() -> CardDefinition {
+    let small = || CardPredicate {
+        max_power: Some(2),
+        ..CardPredicate::creature()
+    };
+    with(
+        engine_card(
+            "dft.hazoret_godseeker",
+            "e2f66043-0872-4334-a91f-0e9bbbdddf66",
+            "Hazoret, Godseeker",
+            Some("{1}{R}"),
+            &[CardType::Creature],
+            &["God"],
+            Some((5, 3)),
+            "Indestructible, haste\n{SYE}\n{1}, {T}: Target creature with power 2 or less can't be blocked this turn.\nHazoret can't attack or block unless you have max speed.",
+        ),
+        |p| {
+            p.supertypes = vec!["Legendary".into()];
+            p.keywords = Keywords::of(&[
+                Keyword::Indestructible,
+                Keyword::Haste,
+                Keyword::StartYourEngines,
+            ]);
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                mana_cost: ManaCost::parse("{1}"),
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::permanent(small())),
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::Target(TargetSpec::permanent(small())),
+                        Modification::Restriction(Restriction::CantBeBlocked),
+                    )],
+                }],
+                ..Default::default()
+            }];
+            p.statics = vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::CantAttackOrBlock,
+                unless: Some(Condition::HasMaxSpeed),
+            })];
+        },
+    )
+}
+
+fn howlsquad_heavy() -> CardDefinition {
+    let goblin = || CardPredicate::subtype("Goblin");
+    with(
+        engine_card(
+            "dft.howlsquad_heavy",
+            "df582f80-7b9a-4f71-95a9-70548ec7d2d7",
+            "Howlsquad Heavy",
+            Some("{2}{R}"),
+            &[CardType::Creature],
+            &["Goblin", "Mercenary"],
+            Some((2, 3)),
+            "{SYE}\nOther Goblins you control have haste.\nAt the beginning of combat on your turn, create a 1/1 red Goblin creature token. That token attacks this combat if able.\nMax speed — {T}: Add {R} for each Goblin you control.",
+        ),
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::StartYourEngines]);
+            p.abilities = vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                program: vec![
+                    Effect::create_tokens("token.goblin_1_1_r", 1),
+                    Effect::ApplyContinuous {
+                        affected: ObjectSelector::CreatedThisWay,
+                        modification: Modification::GrantStatic(Box::new(
+                            StaticAbility::Restriction(StaticRestriction {
+                                scope: StaticScope::This,
+                                kind: Restriction::AttacksEachCombat,
+                                unless: None,
+                            }),
+                        )),
+                        duration: EffectDuration::EndOfCombat,
+                    },
+                ]
+                .into(),
+            }];
+            p.statics = vec![
+                StaticAbility::continuous(
+                    StaticScope::other_you_control(goblin()),
+                    None,
+                    vec![Modification::AddKeywords(Keywords::of(&[Keyword::Haste]))],
+                ),
+                max_speed(Modification::GrantActivated(Box::new(
+                    ActivatedAbilityDefinition {
+                        costs: vec![PaymentCost::source(How::Tapped)],
+                        effects: vec![Effect::AddMana {
+                            mana: Mana::parse("R"),
+                            amount: ObjectSelector::each_you_control(goblin()).count(),
+                            until_end_of_combat: false,
+                        }],
+                        ..Default::default()
+                    },
+                ))),
+            ];
+        },
+    )
+}
+
+fn momentum_breaker() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.momentum_breaker",
+            "38513b53-384f-45e7-9905-80dd2c3c4918",
+            "Momentum Breaker",
+            Some("{1}{B}"),
+            &[CardType::Enchantment],
+            &[],
+            None,
+            "{SYE}\nWhen this enchantment enters, each opponent sacrifices a creature or Vehicle of their choice. Each opponent who can't discards a card.\n{2}, Sacrifice this enchantment: You gain life equal to your speed.",
+        ),
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::StartYourEngines]);
+            p.abilities = vec![Ability::enters(vec![Effect::ForPlayer {
+                player: PlayerSelector::EachOpponent,
+                effects: vec![
+                    Effect::sacrifice(vehicle_or_creature()),
+                    Effect::If {
+                        condition: Condition::Moved,
+                        then: vec![],
+                        otherwise: vec![Effect::discard()],
+                    },
+                ],
+            }])];
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Sacrificed)],
+                mana_cost: ManaCost::parse("{2}"),
+                effects: vec![Effect::gain_life(EffectValue::player(
+                    PlayerSelector::You,
+                    PlayerQuantity::Speed,
+                ))],
+                ..Default::default()
+            }];
+        },
+    )
+}
+
+fn perilous_snare() -> CardDefinition {
+    let nonland = || TargetSpec::permanent_opponent_controls(CardPredicate::nonland());
+    let mine = || {
+        TargetSpec::permanent_you_control(vehicle_or_creature())
+    };
+    with(
+        engine_card(
+            "dft.perilous_snare",
+            "47f7e468-2196-4960-a612-37ab326e2a17",
+            "Perilous Snare",
+            Some("{2}{W}"),
+            &[CardType::Artifact],
+            &[],
+            None,
+            "{SYE}\nWhen this artifact enters, exile target nonland permanent an opponent controls until this artifact leaves the battlefield.\nMax speed — {T}: Put a +1/+1 counter on target creature or Vehicle you control. Activate only as a sorcery.",
+        ),
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::StartYourEngines]);
+            p.abilities = vec![Ability::enters(vec![Effect::exile_until_source_leaves(
+                nonland(),
+                1,
+            )])];
+            p.statics = vec![max_speed(Modification::GrantActivated(Box::new(
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    restrictions: ActivationRestrictions {
+                        sorcery_timing: true,
+                        ..Default::default()
+                    },
+                    effects: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(mine()),
+                        effects: vec![Effect::put_counters(
+                            ObjectSelector::Target(mine()),
+                            CounterKind::PlusOnePlusOne,
+                            1,
+                        )],
+                    }],
+                    ..Default::default()
+                },
+            )))];
+        },
+    )
+}
+
+fn point_the_way() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.point_the_way",
+            "8fd4c73d-0e9a-4ffe-8062-f2f4d0e601fe",
+            "Point the Way",
+            Some("{G}"),
+            &[CardType::Enchantment],
+            &[],
+            None,
+            "{SYE}\n{3}{G}, Sacrifice this enchantment: Search your library for up to X basic land cards, where X is your speed. Put those cards onto the battlefield tapped, then shuffle.",
+        ),
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::StartYourEngines]);
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Sacrificed)],
+                mana_cost: ManaCost::parse("{3}{G}"),
+                effects: vec![Effect::search_library(
+                    CardPredicate::basic_land(),
+                    EffectValue::player(PlayerSelector::You, PlayerQuantity::Speed),
+                    vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                )],
+                ..Default::default()
+            }];
+        },
+    )
+}
+
+fn zahur_glorys_past() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.zahur_glorys_past",
+            "31944ea5-045d-481d-9aff-3c7ed663813a",
+            "Zahur, Glory's Past",
+            Some("{W}{B}"),
+            &[CardType::Creature],
+            &["Zombie", "Cat", "Warrior"],
+            Some((3, 2)),
+            "{SYE}\nSacrifice another creature: Surveil 1. Activate only once each turn.\nMax speed — Whenever a nontoken creature you control dies, create a tapped 2/2 black Zombie creature token.",
+        ),
+        |p| {
+            p.supertypes = vec!["Legendary".into()];
+            p.keywords = Keywords::of(&[Keyword::StartYourEngines]);
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::Sacrifice(managym_state::card::SacrificeCost {
+                    predicate: CardPredicate::creature(),
+                    another: true,
+                    count: 1,
+                    attached_to_source: false,
+                })],
+                restrictions: ActivationRestrictions::once_each_turn(),
+                effects: vec![Effect::surveil(1)],
+                ..Default::default()
+            }];
+            p.statics = vec![max_speed(Modification::GrantTriggered(Box::new(
+                Ability::Triggered {
+                    condition: TriggerCondition::dies(TriggerSubject::you_control(
+                        CardPredicate {
+                            card_type: CardPredicate::creature().card_type,
+                            ..CardPredicate::nontoken()
+                        },
+                    )),
+                    intervening_if: None,
+                    program: vec![Effect::CreateToken {
+                        token: "token.zombie_2_2_b".into(),
+                        count: 1.into(),
+                        tapped_and_attacking: false,
+                        tapped: true,
+                        base_pt: None,
+                    }]
+                    .into(),
+                },
+            )))];
         },
     )
 }

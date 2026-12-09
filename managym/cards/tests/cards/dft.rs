@@ -2356,3 +2356,47 @@ fn aether_syphon_mills_opponents_on_draws_only_at_max_speed() {
         assert_eq!(count(&s) - before, milled, "speed {speed}");
     }
 }
+
+/// Hazoret may attack only at max speed (and keeps haste either way).
+#[test]
+fn hazoret_attacks_only_at_max_speed() {
+    use crate::support::game::{clear_summoning_sickness, set_speed};
+    use managym::{agent::action::Action, flow::turn::StepKind};
+    for (speed, attacks) in [(3u8, false), (4, true)] {
+        let mut s = five_color_setup(&["Hazoret, Godseeker"]);
+        let hazoret = s.force_permanent_on_battlefield(0, "Hazoret, Godseeker");
+        clear_summoning_sickness(&mut s, hazoret);
+        set_speed(&mut s, 0, speed);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let mut offered = false;
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            offered |= s.action_space().actions.iter().any(|a| {
+                matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == hazoret)
+            });
+            s.decline_attack();
+        }
+        assert_eq!(offered, attacks, "speed {speed}");
+    }
+}
+
+/// Momentum Breaker makes each opponent sacrifice a creature or Vehicle, and
+/// only an opponent without one discards.
+#[test]
+fn momentum_breaker_sacrifices_or_discards() {
+    use crate::support::play::cast;
+    for has_creature in [true, false] {
+        let mut s = five_color_setup(&["Momentum Breaker", "Gray Ogre", "Lightning Bolt"]);
+        s.force_card_in_hand(1, "Lightning Bolt");
+        if has_creature {
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+        }
+        let zone = |s: &crate::support::game::Scenario, z| {
+            s.game().state.zones.zone_objects(z, PlayerId(1)).len()
+        };
+        let (hand, yard) = (zone(&s, ZoneType::Hand), zone(&s, ZoneType::Graveyard));
+        cast(&mut s, "Momentum Breaker");
+        settle(&mut s);
+        assert_eq!(zone(&s, ZoneType::Graveyard) - yard, 1, "{has_creature}");
+        assert_eq!(hand - zone(&s, ZoneType::Hand), usize::from(!has_creature));
+    }
+}
