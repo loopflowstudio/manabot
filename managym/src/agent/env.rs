@@ -2146,7 +2146,7 @@ impl Env {
             false,
             |game, hero, world_index| {
                 let world_seed = mix_seed(seed, world_index as u64);
-                let mut world = game.clone();
+                let mut world = game.fork_observed();
                 world.determinize_checked(hero, world_seed)?;
                 Ok((world, world_seed))
             },

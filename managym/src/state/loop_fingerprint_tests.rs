@@ -128,3 +128,39 @@ fn turn_ability_counts_are_sorted_and_isolated_across_clones() {
     counts.clear();
     assert!(counts.is_empty() && fork.len() == 2);
 }
+
+/// Search forks drop the parent's undrained projections, never its rules
+/// state, and an exact clone keeps everything.
+#[test]
+fn forks_drop_projections_without_touching_the_parent() {
+    use crate::decision::ObjectCandidateAddress;
+    let mut game = game();
+    let event = game.state.observation_events[0].clone();
+    game.state.observation_events_mut().push(event);
+    game.semantic_object_candidates.borrow_mut().insert(
+        ObjectCandidateAddress {
+            decision_fingerprint: "f".into(),
+            offer_id: 0,
+            role: 0,
+            candidate_id: 0,
+        },
+        game.state.latest_objects().next().unwrap().0,
+    );
+    let events = game.state.observation_events.len();
+    assert!(events > 1);
+
+    for fork in [game.fork_observed(), game.fork_unobserved()] {
+        assert!(fork.state.observation_events.is_empty());
+        assert!(fork.semantic_object_candidates.borrow().keys().next().is_none());
+        assert_eq!(fork.state.loop_fingerprint(), game.state.loop_fingerprint());
+    }
+    let unobserved = game.fork_unobserved();
+    assert!(!unobserved.record_viewer_history && unobserved.seen.is_none());
+    assert!(game.fork_observed().record_viewer_history);
+
+    let exact = game.clone();
+    assert_eq!(exact.state.observation_events.len(), events);
+    assert!(exact.semantic_object_candidates.borrow().keys().next().is_some());
+    assert_eq!(game.state.observation_events.len(), events);
+    assert!(game.semantic_object_candidates.borrow().keys().next().is_some());
+}

@@ -526,8 +526,7 @@ impl Game {
         seed: u64,
         max_steps: usize,
     ) -> Result<(Option<usize>, bool), AgentError> {
-        let mut sim = self.clone();
-        sim.record_viewer_history = false;
+        let mut sim = self.fork_unobserved();
         sim.reseed(seed);
         sim.step(action)?;
         let mut hit_cap = false;
