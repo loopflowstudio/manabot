@@ -1,0 +1,162 @@
+<header>
+  <h1>Card Concept Review — DFT 3 (Aetherdrift Third Cohort)</h1>
+  <p><strong>Area &amp; setup:</strong> Aetherdrift third cohort (<code>dft</code> Batch D closure, Batch B mobility/mounts/pilots, Batch C activation/exhaust/cycling, and 3 Batch E fill cards) across <code>managym-state</code>, <code>managym-engine</code>, <code>managym-cards</code>, and Python/Academy consumers on a single developer Mac running local debug checks plus CI.</p>
+  <p><strong>Verdict:</strong> <strong>Iterate.</strong> The branch does not yet compile <code>managym-engine --lib</code>, ships only 45 of the 64 planned cards (<code>188/271</code> vs target <code>207/271</code>), and leaves soundness and CR-fidelity defects in <code>Molt Tender</code>'s mana planner/executor, <code>Pit Automaton</code>'s stack-ability LKI copy path, and four authored Batch C cards.</p>
+</header>
+
+<section>
+  <h2>Domain vs Code Concepts</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Domain concept (CR / Oracle)</th>
+        <th>Current code representation</th>
+        <th>Alignment &amp; exact mismatch</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Graveyard-exile mana ability</strong> (CR 605.1a, 605.3b): exiling a card from your graveyard is a <em>cost</em> paid before the ability is activated, competing for the same graveyard pool as other graveyard costs (Delve, Escape, Forage, second <code>Molt Tender</code>).</td>
+        <td><code>ManaActivation.graveyard_exile</code> + <code>CostBudget.graveyard</code> + <code>Effect::select_cards</code> inside <code>complete_mana_upfront</code>.</td>
+        <td><strong>Broken across 5 boundaries:</strong> (1) <code>mana/tests.rs:2810</code> does not compile; (2) <code>matcher.rs:194</code> (<code>fixed_fee_tap</code>) and <code>217</code> (<code>counted_unit_cost</code>) omit <code>graveyard_exile == 0</code>, so the bipartite flow matcher treats <code>Molt Tender</code> as a free Birds of Paradise even with an empty graveyard; (3) <code>mana.rs:488-500</code> source equivalence omits <code>graveyard_exile</code>, collapsing free and graveyard-exile sources; (4) <code>mana.rs:4007</code> zeros <code>graveyard = 0</code> on any coupled board or Delve spell, while <code>payment.rs:1770</code> fails to subtract a spell's own <code>ExileFromGraveyard</code> cost when no shortfall exists (allowing double-spend); (5) <code>complete_mana_upfront</code> emits <code>AbilityActivated</code> before choosing/exiling and opens <code>Decision::SelectCards</code> (<code>LookAndSelect</code>) instead of a cost payment (<code>PayCost</code>).</td>
+      </tr>
+      <tr>
+        <td><strong>Copying a nonmana stack ability using LKI</strong> (CR 605.3b, 707.10b): <code>Pit Automaton</code> ignores exhaust mana abilities and still copies a nonmana exhaust ability even if the original was countered before the delayed trigger resolves.</td>
+        <td><code>GameEvent::AbilityActivated.stack_ability: Option&lt;PublicId&gt;</code> + <code>TriggerCondition::ActivatesAbility.nonmana_only</code> + <code>Effect::CopyTriggeringObject</code>.</td>
+        <td><strong>Partial match:</strong> nonmana filtering works cleanly with zero extra variants, but <code>retarget.rs:410-445</code> (<code>frame_departed_spell</code> / <code>prepare_copy</code>) retains LKI only for <code>Target::StackSpell</code> and returns <code>None</code> when a <code>Target::StackAbility</code> has already left the stack.</td>
+      </tr>
+      <tr>
+        <td><strong>"Whenever a player casts a spell, if it's not their turn"</strong> (<code>Adrenaline Jockey</code>): one printed triggered ability checking active-player identity against the caster.</td>
+        <td>Two separate <code>Ability::Triggered</code> definitions on <code>adrenaline_jockey()</code> (<code>You + !YourTurn</code> and <code>Opponent + YourTurn</code>).</td>
+        <td><strong>Split concept:</strong> duplicates one printed ability into two runtime abilities in <code>Observation</code>, <code>Scene</code>, <code>text_observation</code>, and Academy card inspection, and encodes a 2-player-only shortcut instead of the planned <code>Condition::PlayerTurn(PlayerSelector)</code>.</td>
+      </tr>
+      <tr>
+        <td><strong>"Whenever one or more creatures attack you"</strong> (<code>Sabotage Strategist</code>, CR 508.3a/d): only creatures attacking the player, never planeswalkers they control.</td>
+        <td><code>TriggerCondition::Attacks { attacked: Actor::You, attacked_kind: AttackedKind::PlayerOrPlaneswalker, .. }</code>.</td>
+        <td><strong>Wrong enum variant:</strong> triggers when an opponent attacks a planeswalker you control. Must be <code>AttackedKind::Player</code>.</td>
+      </tr>
+      <tr>
+        <td><strong>"Put a +1/+1 counter on each Merfolk creature you control"</strong> (<code>Mindspring Merfolk</code>): requires both <code>CardType::Creature</code> and subtype <code>Merfolk</code>.</td>
+        <td><code>ObjectSelector::each_you_control(CardPredicate::subtype("Merfolk"))</code>.</td>
+        <td><strong>Missing type constraint:</strong> matches noncreature Kindred Merfolk permanents instead of Merfolk creatures.</td>
+      </tr>
+      <tr>
+        <td><strong>"Any number of target players each mill cards equal to the number of cards in their graveyard"</strong> (<code>Riverchurn Monument</code>, CR 608.2c, 701.13a): one simultaneous mill event with per-player counts.</td>
+        <td><code>Effect::ForEachTarget</code> wrapping <code>Effect::MillCards</code>.</td>
+        <td><strong>Sequential workaround:</strong> <code>TargetIteration</code> runs each player in a separate frame with separate <code>EventBatch</code>es and event boundaries instead of one simultaneous <code>EventBatch</code> of <code>ProposedEvent::Mill</code>.</td>
+      </tr>
+      <tr>
+        <td><strong>Planned cohort primitives &amp; remaining 19 cards</strong> (M3 <code>NameFilter</code> + activation tax, M4 Exert + <code>YourNextUntapStep</code>, M5 variable sacrifice + <code>ExileFromGraveyardX</code>, M6 combat/entry history + 15 Batch B cards, Slice 7 stress states).</td>
+        <td>Not implemented in branch diff (<code>188/271</code> admitted; 19 planned cards and <code>bench_states/dft_third.rs</code> absent).</td>
+        <td><strong>Unfinished scope:</strong> Task <code>11760c</code> requires closing Batch B, Batch C, and Batch D (~64 cards to <code>207/271</code>) plus scaling stress-state recipes.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Biggest Mismatch &amp; Recommendation: Graveyard-Exile Mana Abilities (M1)</h2>
+  <p><code>Molt Tender</code>'s graveyard-exile mana ability was wired into <code>PaymentModel::witness</code> only, bypassing the fast bipartite flow matcher, source deduplication, spell-cost graveyard reservations, and cost-payment execution. Because all five <code>molt_tender</code> tests float mana at priority instead of casting a spell, none of the planner's hot-path bugs fired locally.</p>
+
+  <lf-file path="managym/src/flow/mana/matcher.rs" lines="194-210">
+    <lf-note line="200">Missing <code>&amp;&amp; ability.graveyard_exile == 0</code>: <code>SupplyIndex</code> treats <code>Molt Tender</code> as an unconditional free 5-color tap source even with an empty graveyard.</lf-note>
+  </lf-file>
+
+  <lf-file path="managym/src/flow/mana.rs" lines="488-501">
+    <lf-note line="495">Missing <code>|| x.graveyard_exile != y.graveyard_exile</code>: sibling pruning treats <code>Molt Tender</code> and <code>Birds of Paradise</code> as identical mana sources.</lf-note>
+  </lf-file>
+
+  <lf-diff path="managym/src/flow/mana.rs" lines="3993-4015">
+    <lf-note line="4007">Blanket zero disables <code>Molt Tender</code> on every Delve spell and coupled board even with ample graveyard cards, while spells with an already-satisfied <code>PaymentCost::ExileFromGraveyard</code> leave <code>graveyard</code> unreduced and allow double-spending.</lf-note>
+  </lf-diff>
+
+  <lf-diff path="managym/src/flow/mana.rs" lines="7105-7160">
+    <lf-note line="7108">Emits <code>AbilityActivated</code> before the graveyard card is chosen or exiled (CR 605.3b).</lf-note>
+    <lf-note line="7150">Executes a cost as an effect (<code>Effect::select_cards</code> -&gt; <code>LookAndSelect</code>) instead of a cost payment (<code>PayCost</code>).</lf-note>
+  </lf-diff>
+
+  <lf-component name="before-after">
+    <div slot="before">
+      <h4>Current (split across matcher, search, and effect frame)</h4>
+      <ul>
+        <li><code>matcher.rs::fixed_fee_tap</code> &amp; <code>counted_unit_cost</code> ignore <code>graveyard_exile</code>, advertising uncastable spells when graveyard is short.</li>
+        <li><code>mana.rs</code> sibling equivalence ignores <code>graveyard_exile</code>; <code>mana/tests.rs:2810</code> fails to compile.</li>
+        <li><code>model.life.graveyard = 0</code> on Delve / coupled boards; uncoupled <code>ExileFromGraveyard</code> spell costs do not reserve their count from <code>CostBudget.graveyard</code>.</li>
+        <li><code>complete_mana_upfront</code> emits <code>AbilityActivated</code> early, then opens <code>Decision::SelectCards</code> (<code>LookAndSelect</code>).</li>
+      </ul>
+    </div>
+    <div slot="after">
+      <h4>Recommended (single cost-budget &amp; cost-payment owner)</h4>
+      <ul>
+        <li>Gate <code>fixed_fee_tap</code>, <code>counted_unit_cost</code>, <code>source_bounds</code>, and source equivalence on <code>graveyard_exile</code>; fix <code>mana/tests.rs:2810</code> and rename <code>life: CostBudget</code> -&gt; <code>budget: CostBudget</code>.</li>
+        <li>Reserve any spell/ability <code>ExileFromGraveyard</code> count (and Delve shortfall) against <code>CostBudget.graveyard</code> and handle <code>Obligation::Exile</code> accurately in coupled search instead of zeroing the graveyard budget.</li>
+        <li>Collect graveyard-exile choice before emitting <code>AbilityActivated</code> (CR 605.3b) through cost payment (<code>PayCost</code> / <code>CostComponent::ExileFromGraveyard</code>) so <code>Observation</code>, <code>Scene</code>, <code>text_observation</code>, and Academy all report a mana-ability cost.</li>
+        <li>Test casting a spell with <code>Molt Tender</code> (empty graveyard refused, 2 Tenders + 1 card refuses <code>{2}</code>, Delve + <code>Molt Tender</code> shares exact graveyard count, coupled/forage cost cannot double-spend).</li>
+      </ul>
+    </div>
+  </lf-component>
+</section>
+
+<section>
+  <h2>Additional Code Mismatches</h2>
+
+  <h3>Pit Automaton: departed stack-ability LKI (CR 707.10b)</h3>
+  <lf-file path="managym/src/flow/retarget.rs" lines="410-446">
+    <lf-note line="442">Returns <code>None</code> whenever a copied <code>Target::StackAbility</code> was countered before the delayed trigger resolves.</lf-note>
+  </lf-file>
+
+  <h3>Batch C card definitions</h3>
+  <lf-diff path="managym/cards/src/dft.rs" lines="4869-4972">
+    <lf-note line="4882">Splits one printed ability into two <code>Ability::Triggered</code> entries instead of using <code>Condition::PlayerTurn(PlayerSelector)</code>.</lf-note>
+    <lf-note line="4919">Uses <code>ForEachTarget</code>, turning simultaneous multi-player mill into sequential batches.</lf-note>
+    <lf-note line="4962"><code>AttackedKind::PlayerOrPlaneswalker</code> triggers on attacks against planeswalkers; Oracle says "attack you" (<code>AttackedKind::Player</code>).</lf-note>
+  </lf-diff>
+</section>
+
+<section>
+  <h2>Cross-Consumer Handoff Checks &amp; Rulings Status</h2>
+  <ul>
+    <li><strong><code>cargo fmt --all -- --check</code>:</strong> passed.</li>
+    <li><strong><code>managym-cards --test d_g (dft::) --test catalog --test observability</code>:</strong> passed (45 new cards admitted; <code>dft</code> at <code>188/271</code>).</li>
+    <li><strong><code>managym-engine --lib</code>:</strong> <strong>FAILED TO COMPILE</strong> at <code>managym/src/flow/mana/tests.rs:2810</code> (<code>missing field graveyard_exile in initializer of ManaActivation</code>). Because this fails to compile, <code>state_edit</code>, <code>record_vocabulary</code>, and <code>effect_execution</code> could not run.</li>
+    <li><strong><code>conformance_tests</code>, <code>printings::</code>, <code>oracle_rulings</code>, <code>mechanic_rulings</code>:</strong> passed.
+      <ul>
+        <li>Oracle rulings ledger (<code>scripts/rulings_census.py --set dft</code>): <code>193</code> cards (<code>86</code> with <code>354</code> rulings, <code>107</code> with none); <code>353 tested, 0 ignored, 1 needs, 0 out-of-scope</code>; <code>0</code> missing, <code>0</code> stale. The single <code>needs</code> row is pre-existing <code>dft.caradora_heart_of_alacria</code> (<code data-no-check>21894eb501f6</code>, <code>opposing-counter-replacements</code>).</li>
+        <li>Release-note mechanic rulings ledger (<code>dft</code>): <code>cycling 3/3/0/0/0</code>, <code>energy 8/0/0/0/8</code>, <code>exhaust 3/3/0/0/0</code>, <code>saddle 6/6/0/0/0</code>, <code>speed 6/6/0/0/0</code>.</li>
+        <li>Judge Q&amp;A census (<code>scripts/judge_qa_census.py check</code>): <code>51</code> in-scope mined (<code>45 tested, 3 blocked, 3 out-of-scope</code>), <code>0</code> missing, <code>0</code> stale.</li>
+      </ul>
+    </li>
+    <li><strong>Python checks:</strong> <code>scripts/card_tests.py</code>, <code>scripts/public_api.py check</code>, <code>tests/infra/test_check_scryfall.py</code>, <code>tests/infra/test_card_coverage_audit.py</code>, <code>tests/semantic/test_text_observation.py</code> (label / observed fields), <code>tests/model/test_effect_vocabulary.py</code>, <code>tests/model/test_admission.py</code>, <code>tests/model/test_pinned_pilot.py</code>, <code>tests/model/test_input_scales.py</code>, and <code>tests/env/test_named_observation_layout.py</code> all passed.</li>
+    <li><strong><code>tests/model/test_record_coverage.py</code>:</strong> <strong>FAILED</strong> on case <code>[76]</code> (game 77, <code>_managym.PyAgentError: empty non-terminal action space: LookAndSelect</code>). Neither deck in game 77 contains a DFT card (<code>Repulsor Blast</code> / <code>msh</code> Teamwork pre-existing bug exposed by pool deal shift).</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Findings &amp; Disposition</h2>
+
+  <lf-component name="decision" id="f1" title="M1 Molt Tender planner soundness, compile failure, and cost-payment ordering" recommendation="Fix here">
+    <p><strong>Scope:</strong> <em>this work</em> (medium). Fix <code>mana/tests.rs:2810</code>; add <code>graveyard_exile</code> checks to <code>matcher.rs::fixed_fee_tap</code>, <code>counted_unit_cost</code>, <code>mana.rs</code> source equivalence, and <code>source_bounds</code>; reserve spell/ability <code>ExileFromGraveyard</code> and Delve counts accurately instead of zeroing <code>graveyard = 0</code> on coupled/Delve boards; pay graveyard exile before emitting <code>AbilityActivated</code> through a cost decision; add spell-casting tests alongside priority float tests.</p>
+  </lf-component>
+
+  <lf-component name="decision" id="f2" title="M2 Pit Automaton stack-ability copy LKI (CR 707.10b) and missing scenario tests" recommendation="Fix here">
+    <p><strong>Scope:</strong> <em>this work</em> (small-medium). Retain departed <code>StackAbility</code> LKI in <code>retarget.rs</code> / trigger capture so <code>CopyTriggeringObject</code> still copies an exhaust ability countered before resolution, and add directed tests for LKI copy, mana restriction (activations only, rejects spells/ward), and targeted/X exhaust retargeting (<code>Mindspring Merfolk</code> X=2, <code>Loot</code> Bolt).</p>
+  </lf-component>
+
+  <lf-component name="decision" id="f3" title="Batch C card rules defects (Sabotage Strategist, Mindspring Merfolk, Adrenaline Jockey, Riverchurn Monument)" recommendation="Fix here">
+    <p><strong>Scope:</strong> <em>this work</em> (small). Fix <code>Sabotage Strategist</code> to <code>AttackedKind::Player</code>; add <code>CardType::Creature</code> to <code>Mindspring Merfolk</code>'s Merfolk predicate; replace <code>Adrenaline Jockey</code>'s duplicate triggers with <code>Condition::PlayerTurn(PlayerSelector)</code>; replace <code>Riverchurn Monument</code>'s sequential <code>ForEachTarget</code> with simultaneous per-player <code>Effect::MillCards</code> and add a simultaneous both-players + zero-target test.</p>
+  </lf-component>
+
+  <lf-component name="decision" id="f4" title="Remaining 19 planned DFT 3 cards (Slices 2, 3, 4, 6a) and Slice 7 stress states" recommendation="Fix here">
+    <p><strong>Scope:</strong> <em>this work</em> (large — remaining planned slices). Implement M3 (<code>NameFilter</code> unification + activation tax + <code>Skyseer's Chariot</code>), M5 (<code>SacrificeCost.one_or_more</code> + <code>ExileFromGraveyardX</code> + <code>Radiant Lotus</code>, <code>Winter, Cursed Rider</code>), M4 (<code>How::Exerted</code> + <code>YourNextUntapStep</code> + <code>Basri, Tomorrow's Champion</code>), Slice 6a (M6 history primitives + 10 Saddle Mounts + 5 Pilot/history cards), and <code>managym/examples/bench_states/dft_third.rs</code>, then refresh Scryfall/printings/Oracle rulings and rebuild the native extension.</p>
+  </lf-component>
+
+  <lf-component name="decision" id="f5" title="Missing Forge/XMage edge-case witnesses on authored Batch B/C cards" recommendation="Fix here">
+    <p><strong>Scope:</strong> <em>this work</em> (small). Add missing directed witnesses for <code>Sita Varma, Masked Racer</code> (decline optional P/T, negative power CR 107.1b, LKI on death in response, snapshot survives later buff), <code>Gastal Blockbuster</code> (no target before sacrifice + opponent response to reflexive trigger + decline), <code>Agonasaur Rex</code> / <code>Howler's Heavy</code> (cycling trigger before draw, independent countering), <code>Cryptcaller Chariot</code> / <code>Scrounging Skyray</code> (2+ card batch discard), <code>Roadside Assistance</code> (stays attached when Vehicle uncrews + Pilot power remains 1), and <code>Broodheart Engine</code> (upkeep surveil).</p>
+  </lf-component>
+
+  <lf-component name="decision" id="f6" title="Pre-existing Repulsor Blast (msh Teamwork) empty LookAndSelect in test_record_coverage.py[76]" recommendation="File Task">
+    <p><strong>Scope:</strong> <em>separate outcome</em> (small bug Task in <code>msh</code> Teamwork). Game 77 has zero DFT cards and hits an empty <code>LookAndSelect</code> after <code>ChooseTarget</code> on <code>Repulsor Blast</code>. File a dedicated bug Task; also re-verify <code>test_record_coverage.py</code> after the remaining 19 DFT cards land and shift the pool deal.</p>
+  </lf-component>
+
+  <p><strong>Notes (non-blocking):</strong> Rename <code>SearchState.life</code> / <code>PaymentModel.life</code> / <code>Game::life_budget</code> to <code>budget</code> / <code>cost_budget</code> when cleaning up <code>CostBudget</code>; add <code>nonmana_only: true</code> to <code>observability.rs</code> / <code>ability_description.rs</code> unit tests; consider including <code>self.mana_graveyard_exile().is_some()</code> in <code>ActivatedAbilityDefinition::mana_parts</code>'s <code>finite</code> check if a non-tapping graveyard-exile mana ability is authored later; keep pre-existing <code>dft.caradora_heart_of_alacria</code> ruling <code data-no-check>21894eb501f6</code> (<code>opposing-counter-replacements</code>) out of DFT 3 scope.</p>
+</section>

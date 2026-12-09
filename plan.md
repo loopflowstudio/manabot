@@ -6,6 +6,45 @@
 
 ---
 
+## Review targets
+
+Review pass 1 (reviewed at `d430c33c49`; see `.lf/scratch/concept-review.html`). All items below block `advance` and must be resolved in the next implementation pass(es):
+
+1. **M1 (`Molt Tender`) compile fix, planner soundness, & CR 605.3b cost-payment ordering:**
+   - Fix `managym/src/flow/mana/tests.rs:2810` (`missing field graveyard_exile`) so `cargo nextest run -p managym-engine --lib` compiles and `state_edit`, `record_vocabulary`, `effect_execution`, and `mana::tests` all pass.
+   - Add `graveyard_exile == 0` guards to `managym/src/flow/mana/matcher.rs` (`fixed_fee_tap` line 194 and `counted_unit_cost` line 217), add `x.graveyard_exile != y.graveyard_exile` to source equivalence (`managym/src/flow/mana.rs:488-500`), and include `budget.graveyard >= ability.graveyard_exile` in `source_bounds` (`mana.rs:2315`).
+   - Replace the blanket `if model.coupled.is_some() || help.delve.is_some() { model.life.graveyard = 0; }` (`mana.rs:4007`) and the unreserved `PaymentCost::ExileFromGraveyard` shortfall bug (`payment.rs:1770`) with exact graveyard-count accounting: a spell/ability's own `ExileFromGraveyard` or Delve cost reserves from the shared graveyard pool without either hiding legal `Molt Tender` activations when enough cards exist or allowing double-spending the last graveyard card; handle `Obligation::Exile` accurately in coupled search.
+   - Pay the graveyard exile cost *before* emitting `AbilityActivated` (CR 605.3b, currently emitted early at `mana.rs:7108`) through cost-payment UI (`PayCost` / `CostComponent::ExileFromGraveyard`) instead of `Effect::select_cards` (`LookAndSelect` at `mana.rs:7150`).
+   - Add directed Rust tests that *cast spells* using `Molt Tender`: (a) `{G}` spell uncastable with empty graveyard + ready `Molt Tender`, (b) `{2}` spell uncastable with 2 `Molt Tender`s + 1 graveyard card (and castable with 2 cards), (c) `Molt Tender` + `Birds of Paradise` on the same board are not collapsed by sibling pruning, (d) `Molt Tender` + Delve / `ExileFromGraveyard` spell shares graveyard budget accurately without blackout or double-spend.
+2. **M2 (`Pit Automaton`) departed stack-ability copy LKI (CR 707.10b) & missing scenario witnesses:**
+   - Extend departed-object copy LKI (`managym/src/flow/retarget.rs:410-445` and trigger capture) so `Effect::CopyTriggeringObject` still copies a `Target::StackAbility` that was countered/removed before `Pit Automaton`'s delayed trigger resolves.
+   - Add directed tests for: (a) countering the original exhaust ability in response still produces the copy via LKI and consumes the delayed trigger once, (b) `{C}{C}` pays activated abilities (including exhaust/crew/cycling) and refuses spell casts and ward payments, (c) copying a targeted/X exhaust ability preserves X (`Mindspring Merfolk` X=2) and allows choosing a new target (`Loot`'s Bolt) without re-triggering activation triggers.
+3. **Batch C authored-card rules fixes:**
+   - `Sabotage Strategist` (`managym/cards/src/dft.rs:982`): change `attacked_kind: AttackedKind::PlayerOrPlaneswalker` to `AttackedKind::Player` (CR 508.3a/d) and add a witness proving attacks against a planeswalker you control do not trigger it.
+   - `Mindspring Merfolk` (`managym/cards/src/dft.rs:513`): constrain `CardPredicate::subtype("Merfolk")` with `CardType::Creature` so noncreature Merfolk permanents are not given counters.
+   - `Adrenaline Jockey` (`managym/cards/src/dft.rs:888-913`): implement `Condition::PlayerTurn(PlayerSelector)` (and project it across `ability_description`, `record_vocabulary`, `observability`, `ContextRead`) and replace the two duplicated triggers with one canonical `"Whenever a player casts a spell, if it's not their turn..."` trigger.
+   - `Riverchurn Monument` (`managym/cards/src/dft.rs:933-968`): replace sequential `Effect::ForEachTarget` with simultaneous per-player `Effect::MillCards` (`per_player: bool` or per-target count evaluation in one `EventBatch`, CR 608.2c / 701.13a) and add witnesses for targeting both players simultaneously (reading each player's pre-mill graveyard count) and targeting 0 players (still exhausting).
+4. **Complete remaining 19 planned DFT 3 cards (Slices 2, 3, 4, 6a) + Slice 7 stress states & handoff checks:**
+   - **Slice 2 (M3, 1 card):** `NameFilter::{Any, ArtifactOnly, Nonland}` unification, `EntryChoiceKind::NonlandCardName`, cross-zone + fixed-mana-ability `CostChange::Increase` (applied before reductions per CR 601.2f), and `Skyseer's Chariot` with all 4 planned tests.
+   - **Slice 3 (M5, 2 cards):** `SacrificeCost.one_or_more`, `objects(Paid(how))` fast path, `AddOneColorManaValue` frame `chosen_value`, `PaymentCost::ExileFromGraveyardX`, and `Radiant Lotus` + `Winter, Cursed Rider` with their planned tests (including Winter's Oracle rulings `83b6d0db4543` and `6e6281d45489`).
+   - **Slice 4 (M4, 1 card):** `How::Exerted`, `EffectDuration::YourNextUntapStep` (duration code 11 across `shared_effects.rs`, `text_observation.py`, `academy/ui/src/lib/board/inspect.ts`), and `Basri, Tomorrow's Champion` with all 4 planned tests (including double-exert CR 701.39b and stolen-creature XMage #3183 CR 701.39a).
+   - **Slice 6a (M6 + 15 Batch B cards):** `EffectValue::PermanentsEnteredThisTurn`, `TurnState.attacks_this_combat` + `Condition::AttackedThisCombat`, 10 Saddle Mounts (`Brightfield Glider`, `Brightfield Mustang`, `Bulwark Ox`, `Dracosaur Auxiliary`, `Gilded Ghoda`, `Gloryheath Lynx`, `Guardian Sunmare`, `Lagorin, Soul of Alacria`, `Unswerving Sloth`, `Venomsac Lagac`), and 5 Pilot/history cards (`Back on Track`, `Cloudspire Coordinator`, `Defend the Rider`, `Dynamite Diver`, `Fearless Swashbuckler`), advancing `dft` coverage to `207/271 (76.4%)`.
+   - **Slice 7:** Add `managym/examples/bench_states/dft_third.rs` (registered in `cohorts.rs`), rebuild native extension (`scripts/build_managym_extension.py`), refresh Scryfall/printings/Oracle rulings for all 64 cards, and record clean results + commit SHA for every card-batch handoff check in `plan.md`.
+5. **Missing Forge/XMage edge-case witnesses on already-authored Batch B/C cards:**
+   - `Sita Varma, Masked Racer`: decline optional base-P/T change, negative power (CR 107.1b), LKI power if Sita dies in response, and later buffs not changing snapshotted base P/T.
+   - `Gastal Blockbuster`: no target chosen before sacrificing, opponent response window on reflexive trigger (`8d622c8aec6c`), and declining sacrifice.
+   - `Agonasaur Rex` / `Howler's Heavy`: cycling trigger resolves before draw, countering cycling vs trigger independently (`07128e3a98c4`, `09c89ed84d6c`, `d94f31510b2c`).
+   - `Cryptcaller Chariot` / `Scrounging Skyray`: batch discard of 2+ cards creates that many tapped Zombies / +1/+1 counters in one trigger.
+   - `Roadside Assistance`: Aura stays attached when Vehicle stops being a creature at cleanup; Pilot token's actual power remains 1 (`90bacaa912e8`).
+   - `Broodheart Engine`: upkeep surveil 1 trigger.
+
+## Deferred findings
+
+- **Separate bug Task (`msh` Teamwork):** `tests/model/test_record_coverage.py[76]` (game 77, zero DFT cards) fails with `_managym.PyAgentError: empty non-terminal action space: LookAndSelect` on `Repulsor Blast` after `ChooseTarget`. Track as a separate `msh` bug Task and re-verify `test_record_coverage.py` once the remaining 19 DFT cards are admitted.
+- **Cleanup notes (low priority):** Rename `SearchState.life` / `PaymentModel.life` / `CachedPayment.life` / `Game::life_budget` to `budget` / `cost_budget` alongside `CostBudget`; add `nonmana_only: true` witness coverage in `observability.rs` and `ability_description.rs` unit tests; consider including `self.mana_graveyard_exile().is_some()` in `ActivatedAbilityDefinition::mana_parts` `finite` check for future non-tapping graveyard-exile mana abilities; pre-existing `dft.caradora_heart_of_alacria` ruling `21894eb501f6` (`needs: ["opposing-counter-replacements"]`) stays out of DFT 3 scope.
+
+---
+
 ## 1. Engine Audit Against Real Types
 
 Audited all 64 cards against `managym/state/src/` and `managym/src/flow/` (not ledger tags). All 64 cards have `dft` as their first printing (zero reprints in this cohort) and live in `managym/cards/src/dft.rs` (Cargo test root `--test d_g`, filter `dft::`). All required tokens already exist in `managym/cards/src/tokens.rs`: `token.pilot_1_1_c_crew_saddle`, `token.thopter_1_1_c_flying`, `token.zombie_2_2_b`, `token.treasure`, `token.cat_1_1_w_lifelink`. All 64 Oracle IDs already carry accurate cohort/dependency/obligation rows in `.lf/wave/coverage/review.jsonl` (left untouched per `managym/cards/tests/cards/README.md#coverage-records-and-refresh`).
