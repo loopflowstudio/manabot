@@ -2578,7 +2578,7 @@ impl Game {
                         if link.linked {
                             let ability_set = self.linked_to_printed(link.source).set;
                             self.state
-                                .exile_links
+                                .exile_links_mut()
                                 .push(crate::flow::trigger::ExileLink {
                                     source: link.source,
                                     ability_set,
@@ -2724,7 +2724,7 @@ impl Game {
                         }
                         _ => self
                             .state
-                            .exile_links
+                            .exile_links_mut()
                             .push(crate::flow::trigger::ExileLink {
                                 source: linked_source.creator,
                                 ability_set: linked_source.set,
@@ -4688,7 +4688,7 @@ impl Game {
                 delta,
                 by,
             } => {
-                let changed = self.state.players[player.0].counters.change(kind, delta);
+                let changed = self.state.change_player_counters(player, kind, delta);
                 if let Some(by) = by.filter(|_| changed && delta > 0) {
                     self.emit(GameEvent::PlayerCountersPut {
                         player,
@@ -4785,7 +4785,7 @@ impl Game {
                 .plus_one_counters_put_on_creatures += count.unsigned_abs();
         }
         if let Some(object) = self.permanent_object(permanent) {
-            self.state.turn.record_counter_put(object, by, kind);
+            self.state.record_counter_put(object, by, kind);
         }
         self.emit(GameEvent::CountersPut {
             permanent,

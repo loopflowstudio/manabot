@@ -473,7 +473,7 @@ impl GameState {
             )
     }
 
-    fn trigger_bindings_mut(&mut self) -> impl Iterator<Item = &mut ObjectBinding> {
+    pub(super) fn trigger_bindings_mut(&mut self) -> impl Iterator<Item = &mut ObjectBinding> {
         let placing = self.trigger_placement.iter_mut().flat_map(|placement| {
             placement
                 .remaining

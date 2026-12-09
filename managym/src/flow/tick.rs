@@ -267,14 +267,12 @@ impl Game {
         // Read before writing: a mutable borrow of `state` advances every
         // derived-cache revision, and most damage steps have no second pass.
         if self.visible_step() == StepKind::FirstStrikeCombatDamage {
-            let state = &mut *self.state;
-            state.combat.as_mut().unwrap().regular_damage_step = true;
-            state.turn.reset_step();
+            self.state.begin_regular_damage_step();
             return None;
         }
         if self.state.turn.cleanup_priority {
             // CR 514.3a: repeat cleanup after its priority round finishes.
-            self.state.turn.start_cleanup();
+            self.state.repeat_cleanup_step();
         } else {
             self.advance_to_next_step();
         }
@@ -306,7 +304,7 @@ impl Game {
             let turn = &self.state.turn;
             let Some(skipped) = self.skipped_step((turn.current_phase, turn.current_step)) else {
                 if !turn.player_controls.is_empty() {
-                    self.state.turn.start_control_interval();
+                    self.state.start_control_interval();
                 }
                 return;
             };
@@ -367,7 +365,7 @@ impl Game {
             self.emit_observation_event(event);
             // What an extra turn's creator arranged "during that turn" starts
             // with it (CR 500.7), before anything in the turn can happen.
-            if let Some(turn) = self.state.turn.beginning.take() {
+            if let Some(turn) = self.state.take_turn_beginning() {
                 let mut frame = EffectFrame::new(turn.player, turn.during);
                 frame.source_identity = turn.source;
                 frame.completion = FrameCompletion::Continue;
@@ -410,18 +408,15 @@ impl Game {
                 // CR 508.1 — Active player declares attackers.
                 let active = self.active_player();
                 let eligible = self.eligible_attackers(active);
-                let combat = self.state.combat.get_or_insert_default();
-                combat.already_attacking = combat.attack_targets.len();
-                combat.attackers_to_declare = eligible;
-                combat.declined_attackers.clear();
+                self.state
+                    .begin_declaration(DeclarationKind::Attackers, eligible);
             }
             StepKind::DeclareBlockers => {
                 // CR 509.1 — Defending player declares blockers.
                 let defender = self.non_active_player();
                 let eligible = self.eligible_blockers(defender);
-                let combat = self.state.combat.get_or_insert_default();
-                combat.blockers_to_declare = eligible;
-                combat.declined_blockers.clear();
+                self.state
+                    .begin_declaration(DeclarationKind::Blockers, eligible);
             }
             _ => {}
         }
@@ -540,13 +535,14 @@ impl Game {
                     return self.suspended_decision_action_space();
                 }
                 let Some(attacker) = self.state.next_declarer(DeclarationKind::Attackers) else {
-                    let combat = self.state.combat.get_or_insert_default();
-                    combat.attack_tax_charged = false;
-                    combat.declined_attackers.clear();
-                    combat.detached_declarers.clear();
                     // CR 508.1 — Attack triggers fire once the whole batch of
                     // attackers has been declared.
-                    let first = std::mem::take(&mut combat.already_attacking);
+                    let first = self.state.finish_declaration(DeclarationKind::Attackers);
+                    let combat = self
+                        .state
+                        .combat
+                        .as_ref()
+                        .expect("declaration began combat");
                     if first == combat.attack_targets.len() {
                         self.record_public_attackers(active, first);
                         return None;
@@ -561,10 +557,7 @@ impl Game {
                     for (attacker, target) in declared {
                         attackers.push(attacker);
                         let object = self.permanent_object(attacker).expect("declared attacker");
-                        self.state.turn.record_attack(object);
-                        if let Some(combat) = self.state.combat.as_mut() {
-                            combat.attacked.push(object);
-                        }
+                        self.state.record_attack(object);
                         if let Some(target @ super::combat::AttackTarget::Permanent(defender)) =
                             target
                         {
@@ -618,9 +611,7 @@ impl Game {
             StepKind::DeclareBlockers => {
                 let defending = self.non_active_player();
                 let Some(blocker) = self.state.next_declarer(DeclarationKind::Blockers) else {
-                    let combat = self.state.combat.get_or_insert_default();
-                    combat.declined_blockers.clear();
-                    combat.detached_declarers.clear();
+                    self.state.finish_declaration(DeclarationKind::Blockers);
                     let mut assignments = Vec::new();
                     let mut visible_assignments = Vec::new();
                     let combat = self.state.combat.as_ref().expect("block declaration");

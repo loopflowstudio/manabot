@@ -383,7 +383,7 @@ impl Game {
             .stack_index_of(object)
             .expect("retargeted stack object");
         let controller = self.state.stack_objects[index].controller();
-        let slots = self.state.stack_objects[index].targets_mut();
+        let slots = self.state.stack_objects_mut()[index].targets_mut();
         let targeted: Vec<Target> = targets
             .iter()
             .copied()

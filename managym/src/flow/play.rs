@@ -912,12 +912,12 @@ impl Game {
         cast: CastChoices,
     ) {
         if let Some(PlayRoute::Grant(key)) = cast.route {
-            self.state.cast_permissions.end_group_of(object, key);
+            self.state.cast_permissions_mut().end_group_of(object, key);
         }
         if cast.limited_route {
             if let Some(route) = cast.route {
                 self.state
-                    .cast_permissions
+                    .cast_permissions_mut()
                     .spent_types
                     .push((player, route));
             }
@@ -1167,7 +1167,7 @@ impl Game {
         let controller = (self.state[object].owner != player).then_some(player);
         let from = self.state.zones.zone_of(object).unwrap_or(ZoneType::Hand);
         self.start_public_land_play(player, object);
-        self.state.turn.lands_played += 1;
+        self.state.record_land_play();
         if from != ZoneType::Hand {
             super::turn::saturating_bump(
                 &mut self
@@ -2887,11 +2887,14 @@ impl Game {
                 1,
             );
         }
-        self.state.turn.casts_mut().this_turn[player.0].push(crate::flow::turn::RecordedCast {
-            object,
-            profile: cast.profile,
-            outside_hand,
-        });
+        self.state.record_cast(
+            player,
+            crate::flow::turn::RecordedCast {
+                object,
+                profile: cast.profile,
+                outside_hand,
+            },
+        );
         if cast.spell(&self.state[object]).types.is_creature() {
             self.end_next_creature_cast_flash(player);
         }

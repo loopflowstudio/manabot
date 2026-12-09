@@ -819,7 +819,7 @@ impl Game {
     ) -> Result<(), AgentError> {
         let placement = self
             .state
-            .trigger_placement
+            .trigger_placement_mut()
             .as_mut()
             .ok_or_else(|| AgentError("no trigger order pending".into()))?;
         if placement.placing.is_some() || placement.controller() != player {

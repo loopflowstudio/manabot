@@ -489,6 +489,27 @@ impl Game {
     }
 }
 
+/// A life-cost mana ability is only worth probing when a static reads life.
+#[cfg(test)]
+#[test]
+fn life_cost_activation_ignores_speed_only_reads() {
+    let facts = ActivationFacts {
+        life: true,
+        ..Default::default()
+    };
+    let with = |reads| {
+        let mut profile = BoardArithmeticProfile::default();
+        profile.finish(reads, StateReads::default());
+        profile.activation_mutates(facts, Help::default())
+    };
+    let mut speed = StateReads::default();
+    speed.speed = true;
+    let mut life = StateReads::default();
+    life.life = true;
+    assert!(!with(speed));
+    assert!(with(life));
+}
+
 /// Exhaust abilities can be mana abilities (Loot, the Pathfinder), so their
 /// cost reductions are payment reads; equip never is.
 #[cfg(test)]

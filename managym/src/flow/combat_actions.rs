@@ -501,11 +501,7 @@ impl Game {
         let Some(owed) = self.declared_attack_tax() else {
             return false;
         };
-        self.state
-            .combat
-            .as_mut()
-            .expect("declaration in progress")
-            .attack_tax_charged = true;
+        self.state.mark_attack_tax_charged();
         let mut payment = crate::flow::payment::PaymentProgress::new(
             active,
             vec![crate::flow::payment::CostComponent::mana(owed)],
@@ -740,7 +736,7 @@ impl Game {
             if first_strikers.is_empty() {
                 CombatDamagePass::Normal
             } else {
-                self.state.combat.as_mut().unwrap().first_strikers = first_strikers;
+                self.state.set_first_strikers(first_strikers);
                 CombatDamagePass::FirstStrike
             }
         };
