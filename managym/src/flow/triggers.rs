@@ -2900,6 +2900,9 @@ impl Game {
         event: &GameEvent,
         training_attackers: &mut Option<BTreeSet<PermanentId>>,
     ) {
+        if self.state.graveyard_triggers_absent() {
+            return;
+        }
         let mut fired = Vec::new();
         for owner in [PlayerId(0), PlayerId(1)] {
             for &object in self
@@ -3113,21 +3116,29 @@ impl Game {
             .fold(EventKinds::NONE, |kinds, entry| kinds | entry.kinds);
         // Graveyard abilities (CR 113.6k) are matched by `graveyard_triggers`,
         // but the events they watch must still be recorded.
-        for owner in [PlayerId(0), PlayerId(1)] {
-            for &object in self
-                .state
-                .zones
-                .zone_objects(ZoneType::Graveyard, owner)
-                .iter()
-            {
-                for ability in &self.state[object].abilities {
-                    let Ability::Triggered { condition, .. } = ability;
-                    if matches!(condition, TriggerCondition::InGraveyard { .. })
-                        && self.trigger_condition_functions(object, condition)
-                    {
-                        kinds = kinds | condition_event_kinds(condition);
+        if !self.state.graveyard_triggers_absent() {
+            let mut present = false;
+            for owner in [PlayerId(0), PlayerId(1)] {
+                for &object in self
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Graveyard, owner)
+                    .iter()
+                {
+                    for ability in &self.state[object].abilities {
+                        let Ability::Triggered { condition, .. } = ability;
+                        if !matches!(condition, TriggerCondition::InGraveyard { .. }) {
+                            continue;
+                        }
+                        present = true;
+                        if self.trigger_condition_functions(object, condition) {
+                            kinds = kinds | condition_event_kinds(condition);
+                        }
                     }
                 }
+            }
+            if !present {
+                self.state.mark_graveyard_triggers_absent();
             }
         }
         TriggerIndex { sources, kinds }

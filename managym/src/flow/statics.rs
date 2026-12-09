@@ -1239,6 +1239,21 @@ impl Game {
         if self.derived.borrow().validated == Some(writes) {
             return;
         }
+        if self.state.graveyard_triggers_absent() {
+            for owner in [PlayerId(0), PlayerId(1)] {
+                for &object in self
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Graveyard, owner)
+                    .iter()
+                {
+                    assert!(
+                        !super::game::has_graveyard_trigger(&self.state[object].abilities),
+                        "graveyard trigger marked absent"
+                    );
+                }
+            }
+        }
         let (board, index) = {
             let mut derived = self.derived.borrow_mut();
             let derived = derived.at(self.state.revisions());

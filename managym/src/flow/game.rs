@@ -5,7 +5,7 @@ use crate::state::card::SpellProfile;
 use crate::state::player::{ManaFloats, ManaPayment};
 use std::{
     borrow::Borrow,
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::{BTreeMap, BTreeSet},
     ops::{Deref, DerefMut},
     sync::Arc,
@@ -782,6 +782,9 @@ pub struct TrackedState {
     pub(super) stable_sba: Option<SbaReads>,
     /// Every token and spell copy was in its ordinary zone (or had ceased).
     pub(super) transients_checked: bool,
+    /// Neither graveyard holds a card with an ability that functions there
+    /// (CR 113.6k). A full scan sets it; a write that could break it clears it.
+    graveyard_triggers_absent: Cell<bool>,
     // Exact forks share immutable payment data. Replacing the state also
     // replaces its cached answers, even when two forks have equal revisions.
     pub(super) payment_sources: [std::sync::OnceLock<Arc<super::mana::ScannedSources>>; 2],
@@ -797,11 +800,20 @@ impl TrackedState {
             revisions: Revisions::default(),
             stable_sba: None,
             transients_checked: false,
+            graveyard_triggers_absent: Cell::new(false),
             help_taps: Default::default(),
             payment_sources: Default::default(),
             #[cfg(debug_assertions)]
             writes: std::num::NonZeroU32::MIN,
         }
+    }
+
+    pub(super) fn graveyard_triggers_absent(&self) -> bool {
+        self.graveyard_triggers_absent.get()
+    }
+
+    pub(super) fn mark_graveyard_triggers_absent(&self) {
+        self.graveyard_triggers_absent.set(true);
     }
 
     pub(crate) fn revisions(&self) -> Revisions {
@@ -1445,6 +1457,11 @@ impl TrackedState {
         if touches(to_zone) || from_zone.is_some_and(touches) {
             self.revisions.characteristics += 1;
         }
+        if to_zone == ZoneType::Graveyard
+            && has_graveyard_trigger(&self.state.objects[object.slot()].abilities)
+        {
+            self.graveyard_triggers_absent.set(false);
+        }
         let reads_delve_zones = |zone| matches!(zone, ZoneType::Graveyard | ZoneType::Exile);
         if reads_delve_zones(to_zone) || from_zone.is_some_and(reads_delve_zones) {
             self.revisions.graveyard_and_exile += 1;
@@ -1466,6 +1483,17 @@ impl TrackedState {
     }
 }
 
+/// Whether any of `abilities` functions from its owner's graveyard (CR 113.6k).
+pub(super) fn has_graveyard_trigger(abilities: &[crate::state::ability::Ability]) -> bool {
+    abilities.iter().any(|ability| {
+        let crate::state::ability::Ability::Triggered { condition, .. } = ability;
+        matches!(
+            condition,
+            crate::state::ability::TriggerCondition::InGraveyard { .. }
+        )
+    })
+}
+
 /// Formats as the state alone: the revisions are bookkeeping, not game state.
 impl std::fmt::Debug for TrackedState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1484,6 +1512,7 @@ impl Deref for TrackedState {
 impl DerefMut for TrackedState {
     fn deref_mut(&mut self) -> &mut GameState {
         self.transients_checked = false;
+        self.graveyard_triggers_absent.set(false);
         self.revisions.characteristics += 1;
         self.revisions.mana_pools += 1;
         self.revisions.tapped += 1;
