@@ -1198,6 +1198,60 @@ impl TrackedState {
         }
     }
 
+    /// Queue the creatures that may answer a declaration (CR 508.1, 509.1).
+    /// Like `next_declarer`, the queue is read only by declaration offers, so
+    /// it is not a write; the first attacker batch also marks the prefix
+    /// already in combat (CR 508.4).
+    pub(crate) fn begin_declaration(&mut self, role: DeclarationKind, eligible: Vec<PermanentId>) {
+        let combat = self.state.combat.get_or_insert_default();
+        match role {
+            DeclarationKind::Attackers => {
+                combat.already_attacking = combat.attack_targets.len();
+                combat.attackers_to_declare = eligible;
+                combat.declined_attackers.clear();
+            }
+            DeclarationKind::Blockers => {
+                combat.blockers_to_declare = eligible;
+                combat.declined_blockers.clear();
+            }
+        }
+    }
+
+    /// Drop the per-declaration scratch once a declaration finishes.
+    pub(crate) fn finish_declaration(&mut self, role: DeclarationKind) {
+        let combat = self.state.combat.get_or_insert_default();
+        match role {
+            DeclarationKind::Attackers => {
+                combat.attack_tax_charged = false;
+                combat.declined_attackers.clear();
+            }
+            DeclarationKind::Blockers => combat.declined_blockers.clear(),
+        }
+        combat.detached_declarers.clear();
+    }
+
+    /// Remember that the attack tax was paid for this declaration.
+    pub(crate) fn mark_attack_tax_charged(&mut self) {
+        if let Some(combat) = self.state.combat.as_mut() {
+            combat.attack_tax_charged = true;
+        }
+    }
+
+    /// CR 510.4: remember which combatants had first or double strike when
+    /// the first damage step began.
+    pub(crate) fn set_first_strikers(&mut self, strikers: Vec<PermanentId>) {
+        if let Some(combat) = self.state.combat.as_mut() {
+            combat.first_strikers = strikers;
+        }
+    }
+
+    /// Start the regular damage pass after a first-strike pass.
+    pub(crate) fn begin_regular_damage_step(&mut self) {
+        if let Some(combat) = self.state.combat.as_mut() {
+            combat.regular_damage_step = true;
+        }
+    }
+
     /// At stable priority with an empty stack only delayed instructions can
     /// still refer to a departed form. Pending decisions never reach this point.
     pub(crate) fn release_resolved_forms(&mut self) {
