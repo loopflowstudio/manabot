@@ -719,6 +719,7 @@ impl Game {
                 Some(CastOption::ExileFromHand) => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
                 Some(CastOption::WebSlinging(cost)) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
                 Some(CastOption::AlternativeMana(cost)) => format!("Choose whether to pay {} rather than the mana cost.", cost_description(cost)),
+                Some(CastOption::Evoke(cost)) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
                 Some(CastOption::Bargain) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
                 Some(CastOption::Gift(gift)) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
                 Some(CastOption::Teamwork(power)) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
@@ -741,9 +742,13 @@ impl Game {
                     "payment",
                     "Produce mana or finish the announced payment. Produced mana stays in the pool until spending. Unusable and surplus mana remain floating. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. The payment ends once no mana is owed.",
                 ),
-                CostComponent::Behold(_) => (
+                CostComponent::Behold { exile: false, .. } => (
                     "additional_cost",
                     "Choose a permanent you control or reveal an eligible card from your hand.",
+                ),
+                CostComponent::Behold { exile: true, .. } => (
+                    "additional_cost",
+                    "Choose a permanent you control or an eligible card in your hand to exile as a cost.",
                 ),
                 CostComponent::Blight(count) => (
                     "additional_cost",

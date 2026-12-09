@@ -655,8 +655,10 @@ fn coupled_per_permanent_fee_discount_reads_tapped_lands() {
     assert_eq!(game.state.stack_objects.len(), 1);
 }
 
+/// Losing hexproof on tap is unread by payment, so the only payment
+/// (both Druids for black) is folded as on a board without the grant.
 #[test]
-fn independent_druid_tap_reserves_its_other_mana_ability() {
+fn forced_druid_taps_skip_the_payment_decision() {
     let mut game = payment_game(
         546,
         [("Paradise Druid", 2), ("Gray Ogre", 1), ("Forest", 37)],
@@ -677,13 +679,10 @@ fn independent_druid_tap_reserves_its_other_mana_ability() {
     game.scenario_refresh_priority().unwrap();
     game.step(cast_offer(&game, spell).unwrap()).unwrap();
 
-    assert!(!offer(&game, &activate(first, 1)));
-    for druid in [first, second] {
-        step_action(&mut game, activate(druid, 0)).unwrap();
-        choose_mana(&mut game, "B");
-    }
-    finish_payment(&mut game);
     assert_eq!(game.state.stack_objects.len(), 1);
+    for druid in [first, second] {
+        assert!(game.live_permanent(druid).tapped);
+    }
 }
 
 #[test]
@@ -892,9 +891,14 @@ fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
         game.scenario_refresh_priority().unwrap();
         game.step(cast_offer(&game, spell).unwrap()).unwrap();
 
-        // Both any-color sources can go first unless tapping the Druid
-        // switches off the two mana needed from the third creature.
-        assert_eq!(offer(&game, &activate(druid, 0)), !needs_hexproof);
+        if !needs_hexproof {
+            // Nothing reads hexproof: the one payment needs no decision.
+            assert_eq!(game.state.stack_objects.len(), 1);
+            continue;
+        }
+        // Tapping the Druid first switches off the two mana needed from the
+        // third creature.
+        assert!(!offer(&game, &activate(druid, 0)));
         step_action(&mut game, activate(other, 0)).unwrap();
         choose_mana(&mut game, "B");
         step_action(&mut game, activate(reader, 0)).unwrap();
@@ -1551,6 +1555,15 @@ fn coupled_waterbend_shortfall_counts_a_dual_use_source_once() {
     game.state[object].mana_abilities.push(ManaAbility {
         mana: Mana::parse("GG"),
     });
+    // Ozai's flying and indestructible are payment-inert; a lifelink grant
+    // on the same unspent-mana condition keeps the search coupled.
+    game.state[object]
+        .statics
+        .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+            scope: StaticScope::This,
+            condition: Some(Condition::UnspentManaAtLeast { count: 6 }),
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+        }));
     let affected = game.affected_permanent(gran).unwrap();
     game.record_continuous(
         Some(object),
@@ -2308,4 +2321,39 @@ fn convoke_pip(pip: CostPip) {
     finish_payment(&mut game);
     assert_eq!(game.state.stack_objects.len(), 1);
     assert!(game.state.permanents[creature].as_ref().unwrap().tapped);
+}
+
+/// Indestructible on tapped creatures changes nothing payment reads until a
+/// mana ability inspects keywords; then every tap is ordered.
+#[test]
+fn tapped_keyword_grant_orders_taps_only_for_a_keyword_reader() {
+    for reads_keyword in [false, true] {
+        let mut game = payment_game(
+            547,
+            [("Adept Watershaper", 1), ("Gray Ogre", 1), ("Forest", 38)],
+        );
+        game.keep_opening_hands();
+        put(&mut game, "Adept Watershaper");
+        let reader = put(&mut game, "Gray Ogre");
+        let object = game.live_permanent(reader).object;
+        game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::source(How::Tapped)],
+            restrictions: ActivationRestrictions {
+                condition: reads_keyword.then_some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate {
+                        keyword: Some(Keyword::Indestructible),
+                        ..Default::default()
+                    })
+                    .count(),
+                    1,
+                )),
+                ..Default::default()
+            },
+            effects: vec![Effect::add_mana(Mana::parse("C"))],
+            ..Default::default()
+        }];
+        game.scenario_refresh_priority().unwrap();
+        let profile = game.with_layer_board(|board| board.arithmetic);
+        assert_eq!(profile.stateful_tap(), reads_keyword);
+    }
 }

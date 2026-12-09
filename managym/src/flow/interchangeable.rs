@@ -1311,7 +1311,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::Exile { .. }
-            | CostComponent::Behold(_)
+            | CostComponent::Behold { .. }
             | CostComponent::Blight(_) => {}
             CostComponent::AnyOf(choices) => {
                 for component in choices.iter().flatten() {
@@ -1696,6 +1696,7 @@ impl<'a> ReferenceCensus<'a> {
                 x: _,
                 payment,
                 cast_from: _,
+                cast_keyword: _,
             } = spell;
             if let Some(receipt) = payment {
                 receipt.visit_referenced_objects(|obj| self.mark_object(obj));
@@ -2116,15 +2117,24 @@ impl<'a> ReferenceCensus<'a> {
 
 /// Settled permanent `spell_entry` summary: whether it was paid, whether it
 /// was kicked, its announced X, and the zone it was cast from.
-fn settled_spell_entry_key(entry: Option<&SpellEntry>) -> (bool, bool, u8, Option<ZoneType>) {
+fn settled_spell_entry_key(
+    entry: Option<&SpellEntry>,
+) -> (
+    bool,
+    bool,
+    u8,
+    Option<ZoneType>,
+    Option<crate::state::permission::PlayKeyword>,
+) {
     match entry {
-        None => (false, false, 0, None),
+        None => (false, false, 0, None, None),
         Some(SpellEntry {
             kicked,
             x,
             payment,
             cast_from,
-        }) => (payment.is_some(), *kicked, *x, *cast_from),
+            cast_keyword,
+        }) => (payment.is_some(), *kicked, *x, *cast_from, *cast_keyword),
     }
 }
 
