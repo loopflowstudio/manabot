@@ -3188,7 +3188,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             selector_description(triggering, what),
             condition.as_ref().map(|condition| format!(" if {}", condition_text_in(triggering, condition))).unwrap_or_default()
         ),
-        ExileLinked { chooser, zone, predicate, up_to, terms, player, .. } => format!("{} {} {} {} from {}; {}", match chooser { LinkedChooser::Controller => "You exile", LinkedChooser::TargetPlayer => "That player exiles" }, if *up_to { "up to one" } else { "a" }, predicate_description(predicate, "card"), match zone { ZoneType::Battlefield => "they control", ZoneType::Hand => "they reveal from hand", _ => "" }, player_description(triggering, player), match &terms.cost { PlayCost::WaterbendManaValue => "for as long as you control this, you may cast it during your turn by waterbending {X}, where X is its mana value", _ if terms.flash => "during your turn, you may cast it as though it had flash, spending mana of any type", _ => "while this permanent’s controller meets its condition, they may cast it spending mana of any type" }),
+        ExileLinked { chooser, zone, predicate, up_to, terms, player, .. } => format!("{} {} {} {} from {}; {}", match chooser { LinkedChooser::Controller => "You exile", LinkedChooser::Owner => "That player exiles" }, if *up_to { "up to one" } else { "a" }, predicate_description(predicate, "card"), match zone { ZoneType::Battlefield => "they control", ZoneType::Hand => "they reveal from hand", _ => "" }, player_description(triggering, player), match &terms.cost { PlayCost::WaterbendManaValue => "for as long as you control this, you may cast it during your turn by waterbending {X}, where X is its mana value", _ if terms.flash => "during your turn, you may cast it as though it had flash, spending mana of any type", _ => "while this permanent’s controller meets its condition, they may cast it spending mana of any type" }),
         CumulativeUpkeep { each } => format!("Sacrifice this unless you pay {} for each age counter on it", cost_description(each)),
         MayCast(window) => cast_window_description(triggering, window),
         Modal(modes) => modes_description(triggering, modes),
@@ -3227,9 +3227,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             let limit = count.map_or_else(|| "any number of".into(), |n| format!("up to {n}"));
             format!("Choose {kind} name. Search the graveyard, hand, and library of {} for {limit} cards with that name and exile them. Then that player shuffles", player_description(triggering, player))
         }
-        ExileNamed { name, count, .. } => {
+        ExileNamed { name, player, count } => {
             let limit = count.map_or_else(|| "any number of".into(), |n| format!("up to {n}"));
-            format!("Exile {limit} cards named {name} from that player's graveyard, hand, and library, then they shuffle")
+            format!("Exile {limit} cards named {name} from the graveyard, hand, and library of {}, then that player shuffles", player_description(triggering, player))
         }
         SearchAndExileNamed { player, named } => format!(
             "Search the graveyard, hand, and library of {} for cards with the same name as {}, exile them, then that player shuffles",
@@ -3995,6 +3995,16 @@ pub(crate) mod value_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exile_named_description_names_its_player() {
+        let text = effects_description(&[Effect::ExileNamed {
+            name: "Bolt".into(),
+            player: PlayerSelector::EachOpponent,
+            count: None,
+        }]);
+        assert!(text.contains("of each opponent"), "{text}");
+    }
 
     #[test]
     fn loss_protection_description_addresses_the_affected_player() {

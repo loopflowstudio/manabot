@@ -1013,6 +1013,31 @@ fn damage_from_the_resolving_source_omits_the_source_selector() {
 }
 
 #[test]
+fn untargeted_exile_linked_owner_passes_the_target_audit() {
+    use managym::state::ability::{
+        CardPredicate, LinkedChooser, PlayDuration, PlayTerms, PlayerSelector,
+    };
+    use managym::state::types::ZoneType;
+
+    let mut audit = TargetAudit::default();
+    audit.program(
+        &[Effect::ExileLinked {
+            chooser: LinkedChooser::Owner,
+            zone: ZoneType::Hand,
+            predicate: CardPredicate::nonland(),
+            up_to: false,
+            until: PlayDuration::WhileControllingSource,
+            terms: Box::new(PlayTerms::default()),
+            player: PlayerSelector::EachOpponent,
+        }],
+        &[],
+        Placement::Spell,
+        "/exile_linked",
+    );
+    assert!(audit.0.is_empty(), "{:?}", audit.0);
+}
+
+#[test]
 fn targeted_players_in_object_slots_use_the_object_target() {
     use managym::state::ability::{PlayerSelector, TargetSpec};
 

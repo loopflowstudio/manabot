@@ -2974,7 +2974,7 @@ pub enum LinkedExile {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum LinkedChooser {
     Controller,
-    TargetPlayer,
+    Owner,
 }
 
 /// The next interval actually taken by a controlled player (CR 720).

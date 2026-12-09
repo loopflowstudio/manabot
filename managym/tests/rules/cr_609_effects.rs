@@ -274,6 +274,29 @@ fn single_player_verbs_do_nothing_unless_the_selector_names_one_player() {
 }
 
 #[test]
+fn each_player_chooses_over_no_players_does_nothing() {
+    let mut s = five_color_setup(&["Day of Judgment"]);
+    let spell = move_to_hand(&mut s, "Day of Judgment");
+    resolve_spell_with(
+        &mut s,
+        spell,
+        vec![Effect::EachPlayerChooses {
+            from: ObjectSelector::Zone(ZoneType::Hand),
+            own: true,
+            starting_with_you: false,
+            chooser: PlayerSelector::TriggeringPlayer,
+            per_chooser: false,
+            min: 0.into(),
+            max: Some(1.into()),
+            max_total_power: None,
+            effects: vec![Effect::GainLife { amount: 5.into() }],
+        }],
+    );
+    assert_eq!((s.life(0), s.life(1)), (20, 20));
+    assert!(s.game().state.suspended_decision.is_none());
+}
+
+#[test]
 fn players_selector_discards_bind_this_way_without_exporting_nested_choice_results() {
     let field = |name| (TokenKind::Text as u16, name_value(name));
     let binding = [

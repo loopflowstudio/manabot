@@ -3640,7 +3640,7 @@ impl Game {
                 let decision = Decision::ExileLinked {
                     player: match chooser {
                         LinkedChooser::Controller => frame.controller,
-                        LinkedChooser::TargetPlayer => owner,
+                        LinkedChooser::Owner => owner,
                     },
                     owner,
                     zone: *zone,
@@ -4673,6 +4673,9 @@ impl Game {
                 effects,
             } => {
                 let mut waiting: Vec<PlayerId> = self.selected_players(chooser, frame).collect();
+                if waiting.is_empty() {
+                    return None;
+                }
                 if *starting_with_you {
                     if let Some(pos) = waiting.iter().position(|&p| p == frame.controller) {
                         waiting.rotate_left(pos);

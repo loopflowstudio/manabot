@@ -1357,7 +1357,7 @@ fn azula_cunning_usurper() -> CardDefinition {
                 },
                 Ability::enters(vec![
                     Effect::ExileLinked {
-                        chooser: LinkedChooser::TargetPlayer,
+                        chooser: LinkedChooser::Owner,
                         zone: ZoneType::Battlefield,
                         predicate: CardPredicate {
                             card_type: Some(CardType::Creature),
@@ -1374,7 +1374,7 @@ fn azula_cunning_usurper() -> CardDefinition {
                         player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                     },
                     Effect::ExileLinked {
-                        chooser: LinkedChooser::TargetPlayer,
+                        chooser: LinkedChooser::Owner,
                         zone: ZoneType::Graveyard,
                         predicate: CardPredicate::nonland(),
                         up_to: false,

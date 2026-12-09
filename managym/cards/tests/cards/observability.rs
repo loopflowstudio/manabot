@@ -1294,7 +1294,7 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::Selected,
         },
         Effect::ExileLinked {
-            chooser: LinkedChooser::TargetPlayer,
+            chooser: LinkedChooser::Owner,
             zone: ZoneType::Battlefield,
             predicate: CardPredicate {
                 card_type: Some(CardType::Creature),
