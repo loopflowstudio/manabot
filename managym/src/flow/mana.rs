@@ -5869,7 +5869,7 @@ impl Game {
         if mana.mana_value != 0
             || mana.x != 0
             || payment.life_cost().amount != 0
-            || payment.owed.iter().any(|component| leaves(component))
+            || payment.owed.iter().any(leaves)
             || pending.owed.iter().any(leaves)
             || pending
                 .receipt
