@@ -1083,6 +1083,27 @@ impl PaymentProgress {
     pub fn waterbends(&self) -> bool {
         matches!(self.current(), Some(CostComponent::Mana { help, .. }) if help.waterbend > 0)
     }
+
+    /// Whether mana abilities may still pay: a waterbend tap already made
+    /// is a 601.2h payment (CR 608.2g), which closes them.
+    pub(crate) fn mana_abilities_open(&self) -> bool {
+        self.receipt
+            .contributed(How::Tapped, Toward::Waterbend)
+            .next()
+            .is_none()
+    }
+
+    /// The permission bundle for the mana `cost` still owes.
+    pub(crate) fn mana_permissions(&self, help: Help, cost: &ManaCost) -> CostPermissionContext {
+        CostPermissionContext {
+            stage: if self.mana_abilities_open() {
+                CostStage::ManaAbilities
+            } else {
+                CostStage::Costs
+            },
+            ..CostPermissionContext::for_receipt(help, cost, &self.receipt)
+        }
+    }
 }
 
 impl Game {
@@ -3578,10 +3599,9 @@ impl Game {
         player: PlayerId,
         tapped: PermanentId,
         cost: &mut ManaCost,
-        help: Help,
+        permissions: CostPermissionContext,
         receipt: &mut PaymentReceipt,
     ) -> Result<(), AgentError> {
-        let permissions = CostPermissionContext::for_receipt(help, cost, receipt);
         let paid = self
             .waterbend_candidates(player)
             .contains(&tapped)
