@@ -2258,7 +2258,11 @@ fn embalmed_ascendant_drains_on_deaths_at_max_speed() {
         bolt(&mut s, ogre);
         settle(&mut s);
         let delta = i32::from(drained);
-        assert_eq!((s.life(0) - mine, theirs - s.life(1)), (delta, delta), "speed {speed}");
+        assert_eq!(
+            (s.life(0) - mine, theirs - s.life(1)),
+            (delta, delta),
+            "speed {speed}"
+        );
     }
 }
 
@@ -2276,10 +2280,16 @@ fn bashtronaut_and_catalyzer_gain_abilities_at_max_speed() {
     let catalyzer = put_onto_battlefield(&mut s, 0, "Endrider Catalyzer");
     for (speed, expected) in [(3u8, false), (4, true)] {
         set_speed(&mut s, 0, speed);
-        assert_eq!(keywords(&s, bashtronaut).has(Keyword::DoubleStrike), expected);
+        assert_eq!(
+            keywords(&s, bashtronaut).has(Keyword::DoubleStrike),
+            expected
+        );
         assert!(keywords(&s, bashtronaut).has(Keyword::Menace));
         assert_eq!(
-            s.game().characteristics(catalyzer).activated_abilities.len(),
+            s.game()
+                .characteristics(catalyzer)
+                .activated_abilities
+                .len(),
             usize::from(expected)
         );
     }
@@ -2302,7 +2312,10 @@ fn swiftwing_and_gastal_raider_change_stats_only_at_max_speed() {
         assert_eq!(s.game().characteristics(swiftwing).pt(), (3, 3 + bonus));
         assert_eq!(keywords(&s, swiftwing).has(Keyword::Vigilance), max);
         assert!(keywords(&s, swiftwing).has(Keyword::Flying));
-        assert_eq!(s.game().characteristics(raider).pt(), (2 + bonus, 1 + bonus));
+        assert_eq!(
+            s.game().characteristics(raider).pt(),
+            (2 + bonus, 1 + bonus)
+        );
         assert_eq!(keywords(&s, raider).has(Keyword::Menace), max);
     }
 }
@@ -2348,7 +2361,11 @@ fn aether_syphon_mills_opponents_on_draws_only_at_max_speed() {
         s.allow_priority_floats();
         s.game_mut().scenario_refresh_priority().unwrap();
         let count = |s: &crate::support::game::Scenario| -> usize {
-            s.game().state.zones.zone_objects(ZoneType::Graveyard, PlayerId(1)).len()
+            s.game()
+                .state
+                .zones
+                .zone_objects(ZoneType::Graveyard, PlayerId(1))
+                .len()
         };
         let before = count(&s);
         activate(&mut s, syphon, 0);
@@ -2418,8 +2435,14 @@ fn samut_pumps_others_by_speed_and_mendicant_counts_artifacts() {
     for speed in [1u8, 3] {
         set_speed(&mut s, 0, speed);
         assert_eq!(s.game().characteristics(samut).pt(), (4, 5));
-        assert_eq!(s.game().characteristics(ogre).pt(), (2 + i32::from(speed), 2));
-        assert_eq!(s.game().characteristics(core).pt(), (1 + i32::from(speed), 3));
+        assert_eq!(
+            s.game().characteristics(ogre).pt(),
+            (2 + i32::from(speed), 2)
+        );
+        assert_eq!(
+            s.game().characteristics(core).pt(),
+            (1 + i32::from(speed), 3)
+        );
     }
     put_onto_battlefield(&mut s, 0, "Nesting Bot");
     assert_eq!(s.game().characteristics(core).pt(), (2 + 3, 3));
@@ -2499,7 +2522,11 @@ fn mendicant_core_copies_an_artifact_spell_only_when_paid() {
     set_speed(&mut s, 0, 3);
     cast(&mut s, "Nesting Bot");
     settle_paying(&mut s, true);
-    assert_eq!(s.battlefield_permanents_named(0, "Nesting Bot").len(), 1, "below max speed");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Nesting Bot").len(),
+        1,
+        "below max speed"
+    );
 }
 
 /// Samut reduces only noncreature spells, by the controller's speed.
@@ -2545,7 +2572,9 @@ fn slick_imitator_copies_a_permanent_spell_and_a_targeted_spell() {
     activate(&mut s, slick, 0);
     assert!(s.choose_target(Target::StackSpell(bot)));
     settle_paying(&mut s, true);
-    assert!(s.battlefield_permanents_named(0, "Slick Imitator").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Slick Imitator")
+        .is_empty());
     assert_eq!(s.battlefield_permanents_named(0, "Nesting Bot").len(), 2);
 
     // Below max speed the ability is not offered.
@@ -2570,4 +2599,64 @@ fn slick_imitator_copies_a_permanent_spell_and_a_targeted_spell() {
     assert!(s.choose_target(Target::StackSpell(bolt)));
     settle_paying(&mut s, true);
     assert_eq!(s.life(1), 20 - 6, "the original and the copy each deal 3");
+}
+
+/// Howlsquad Heavy makes a Goblin at the beginning of combat that has haste and
+/// must attack that combat; at max speed it taps for {R} per Goblin.
+#[test]
+fn howlsquad_heavy_token_has_haste_and_must_attack() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::{agent::action::Action, flow::turn::StepKind};
+    let mut s = five_color_unfunded_setup(&["Howlsquad Heavy"]);
+    put_onto_battlefield(&mut s, 0, "Howlsquad Heavy");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    let tokens = s.battlefield_permanents_named(0, "Goblin Token");
+    assert_eq!(tokens.len(), 1, "one Goblin token");
+    let token = tokens[0];
+    assert!(s
+        .game()
+        .characteristics(token)
+        .keywords
+        .has(managym::state::card::Keyword::Haste));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    // The token must attack: declining it is never offered.
+    let mut offered_decline_for_token = false;
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        offered_decline_for_token |= s.action_space().actions.iter().any(|a| {
+            matches!(a, Action::DeclareAttacker { permanent, attack: None, .. } if *permanent == token)
+        });
+        let attack = s.action_space().actions.iter().position(|a| {
+            matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == token)
+        });
+        match attack {
+            Some(i) => s.step_action(i),
+            None => s.decline_attack(),
+        }
+    }
+    assert!(!offered_decline_for_token, "the token attacks if able");
+}
+
+/// Zahur's sacrifice ability works once each turn, and at max speed a nontoken
+/// creature dying leaves a tapped 2/2 Zombie.
+#[test]
+fn zahur_surveils_once_a_turn_and_makes_zombies_at_max_speed() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, set_speed},
+        play::activate,
+    };
+    for (speed, zombies) in [(3u8, 0usize), (4, 1)] {
+        let mut s = five_color_unfunded_setup(&["Zahur, Glory's Past", "Gray Ogre"]);
+        let zahur = put_onto_battlefield(&mut s, 0, "Zahur, Glory's Past");
+        put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        set_speed(&mut s, 0, speed);
+        activate(&mut s, zahur, 0);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Zombie Token").len(),
+            zombies,
+            "speed {speed}"
+        );
+    }
 }
