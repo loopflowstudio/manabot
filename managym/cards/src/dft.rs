@@ -95,6 +95,15 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         burnout_bashtronaut(),
         nesting_bot(),
         embalmed_ascendant(),
+        swiftwing_assailant(),
+        pride_of_the_road(),
+        amonkhet_raceway(),
+        avishkar_raceway(),
+        aether_syphon(),
+        gas_guzzler(),
+        kickoff_celebrations(),
+        hour_of_victory(),
+        gastal_raider(),
     ]
 }
 
@@ -2138,6 +2147,276 @@ fn embalmed_ascendant() -> CardDefinition {
                     program: vec![Effect::DrainLife { amount: 1.into() }].into(),
                 },
             )))];
+        },
+    )
+}
+
+fn vehicle_or_creature() -> CardPredicate {
+    CardPredicate {
+        any_of: vec![CardPredicate::creature(), CardPredicate::subtype("Vehicle")],
+        ..Default::default()
+    }
+}
+
+fn swiftwing_assailant() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.swiftwing_assailant",
+            "72db9bb9-d930-40e5-b144-01ebfd377996",
+            "Swiftwing Assailant",
+            Some("{3}{W}"),
+            &[CardType::Creature],
+            &["Human", "Knight"],
+            Some((3, 3)),
+            "Flying\n{SYE}\nMax speed — This creature gets +0/+1 and has vigilance.",
+        ),
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Flying, Keyword::StartYourEngines]);
+            p.statics = vec![
+                max_speed(Modification::pump(0, 1)),
+                max_speed(Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance]))),
+            ];
+        },
+    )
+}
+
+fn pride_of_the_road() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.pride_of_the_road",
+            "4172222f-d871-4354-9a02-7af0001d8956",
+            "Pride of the Road",
+            Some("{3}{W}"),
+            &[CardType::Creature],
+            &["Cat", "Scout"],
+            Some((2, 5)),
+            "Vigilance\n{SYE}\nMax speed — At the beginning of combat on your turn, target creature or Vehicle you control gains double strike until end of turn.",
+        ),
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Vigilance, Keyword::StartYourEngines]);
+            p.statics = vec![max_speed(Modification::GrantTriggered(Box::new(
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                    intervening_if: None,
+                    program: vec![keywords_until_end_of_turn(
+                        ObjectSelector::Target(TargetSpec::permanent_you_control(
+                            vehicle_or_creature(),
+                        )),
+                        &[Kw::DoubleStrike],
+                    )]
+                    .into(),
+                },
+            )))];
+        },
+    )
+}
+
+fn raceway(
+    key: &'static str,
+    id: &'static str,
+    name: &str,
+    text: &str,
+    grant: ActivatedAbilityDefinition,
+) -> CardDefinition {
+    with(
+        engine_card(key, id, name, None, &[CardType::Land], &[], None, text),
+        |p| {
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::add_mana(Mana::parse("C"))],
+                ..Default::default()
+            }];
+            p.statics = vec![max_speed(Modification::GrantActivated(Box::new(grant)))];
+        },
+    )
+}
+
+fn amonkhet_raceway() -> CardDefinition {
+    raceway(
+        "dft.amonkhet_raceway",
+        "4f312807-ea2a-4385-8774-4e23b4a5d4a6",
+        "Amonkhet Raceway",
+        "{SYE}\n{T}: Add {C}.\nMax speed — {T}: Target creature gains haste until end of turn.",
+        ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::source(How::Tapped)],
+            effects: vec![keywords_until_end_of_turn(
+                ObjectSelector::Target(TargetSpec::creature()),
+                &[Kw::Haste],
+            )],
+            ..Default::default()
+        },
+    )
+}
+
+fn avishkar_raceway() -> CardDefinition {
+    raceway(
+        "dft.avishkar_raceway",
+        "08a6b378-c7fa-4226-a310-4ee7e550b4d6",
+        "Avishkar Raceway",
+        "{SYE}\n{T}: Add {C}.\nMax speed — {3}, {T}, Discard a card: Draw a card.",
+        ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::source(How::Tapped), PaymentCost::Discard],
+            mana_cost: ManaCost::parse("{3}"),
+            effects: vec![Effect::draw_cards(1.into())],
+            ..Default::default()
+        },
+    )
+}
+
+fn aether_syphon() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.aether_syphon",
+            "d7033739-4cd8-4727-b9b5-099fb597006b",
+            "Aether Syphon",
+            Some("{1}{U}{U}"),
+            &[CardType::Artifact],
+            &[],
+            None,
+            "{SYE}\n{2}, {T}: Draw a card.\nMax speed — Whenever you draw a card, each opponent mills two cards.",
+        ),
+        |p| {
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                mana_cost: ManaCost::parse("{2}"),
+                effects: vec![Effect::draw_cards(1.into())],
+                ..Default::default()
+            }];
+            p.statics = vec![max_speed(Modification::GrantTriggered(Box::new(
+                Ability::Triggered {
+                    condition: TriggerCondition::Draws {
+                        who: Actor::You,
+                        nth: None,
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::MillCards {
+                        player: PlayerSelector::EachOpponent,
+                        count: 2.into(),
+                    }]
+                    .into(),
+                },
+            )))];
+        },
+    )
+}
+
+fn gas_guzzler() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.gas_guzzler",
+            "4db3a28c-e4b4-4b18-8d56-e3842184d105",
+            "Gas Guzzler",
+            Some("{B}"),
+            &[CardType::Creature],
+            &["Vampire", "Rogue"],
+            Some((2, 1)),
+            "{SYE}\nThis creature enters tapped.\nMax speed — {B}, Sacrifice another creature or Vehicle: Draw a card.",
+        ),
+        |p| {
+            p.replacement_effects = vec![ReplacementEffect::enters_tapped()];
+            p.statics = vec![max_speed(Modification::GrantActivated(Box::new(
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{B}"),
+                    costs: vec![PaymentCost::Sacrifice(managym_state::card::SacrificeCost {
+                        predicate: vehicle_or_creature(),
+                        another: true,
+                        count: 1,
+                        attached_to_source: false,
+                    })],
+                    effects: vec![Effect::draw_cards(1.into())],
+                    ..Default::default()
+                },
+            )))];
+        },
+    )
+}
+
+fn kickoff_celebrations() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.kickoff_celebrations",
+            "4e5590e1-0ac0-4bdd-815b-136bf24ced03",
+            "Kickoff Celebrations",
+            Some("{1}{R}"),
+            &[CardType::Enchantment],
+            &[],
+            None,
+            "{SYE}\nWhen this enchantment enters, you may discard a card. If you do, draw two cards.\nMax speed — Sacrifice this enchantment: Creatures and Vehicles you control gain haste until end of turn.",
+        ),
+        |p| {
+            p.abilities = vec![Ability::enters(vec![Effect::may_discard(
+                1,
+                vec![Effect::draw_cards(2.into())],
+            )])];
+            p.statics = vec![max_speed(Modification::GrantActivated(Box::new(
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Sacrificed)],
+                    effects: vec![keywords_until_end_of_turn(
+                        ObjectSelector::each_you_control(vehicle_or_creature()),
+                        &[Kw::Haste],
+                    )],
+                    ..Default::default()
+                },
+            )))];
+        },
+    )
+}
+
+fn hour_of_victory() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.hour_of_victory",
+            "9192abc8-05a3-4e72-a634-fc5acbe97b26",
+            "Hour of Victory",
+            Some("{2}{B}"),
+            &[CardType::Enchantment],
+            &[],
+            None,
+            "{SYE}\nWhen this enchantment enters, create a 2/2 black Zombie creature token.\nMax speed — {1}{B}, Sacrifice this enchantment: Search your library for a card, put it into your hand, then shuffle. Activate only as a sorcery.",
+        ),
+        |p| {
+            p.abilities = vec![Ability::enters(vec![Effect::create_tokens(
+                "token.zombie_2_2_b",
+                1,
+            )])];
+            p.statics = vec![max_speed(Modification::GrantActivated(Box::new(
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Sacrificed)],
+                    mana_cost: ManaCost::parse("{1}{B}"),
+                    restrictions: ActivationRestrictions {
+                        sorcery_timing: true,
+                        ..Default::default()
+                    },
+                    effects: vec![Effect::search_for_card(ZoneType::Hand)],
+                    ..Default::default()
+                },
+            )))];
+        },
+    )
+}
+
+fn gastal_raider() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.gastal_raider",
+            "6e4877b5-4ce5-466a-810f-6501f2a0f217",
+            "Gastal Raider",
+            Some("{2}{B}"),
+            &[CardType::Creature],
+            &["Vampire", "Rogue"],
+            Some((2, 1)),
+            "{SYE}\nWhen this creature enters, target opponent reveals their hand. You choose an instant or sorcery card from it. That player discards that card.\nMax speed — This creature gets +1/+1 and has menace.",
+        ),
+        |p| {
+            p.abilities = vec![Ability::enters(vec![Effect::RevealHandDiscardChosen {
+                target: TargetSpec::opponent(),
+                predicate: CardPredicate::instant_or_sorcery(),
+                optional: false,
+            }])];
+            p.statics = vec![
+                max_speed(Modification::pump(1, 1)),
+                max_speed(Modification::AddKeywords(Keywords::of(&[Keyword::Menace]))),
+            ];
         },
     )
 }

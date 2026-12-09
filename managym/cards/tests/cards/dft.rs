@@ -2284,3 +2284,75 @@ fn bashtronaut_and_catalyzer_gain_abilities_at_max_speed() {
         );
     }
 }
+
+/// Swiftwing Assailant and Gastal Raider grow and gain keywords only at max speed.
+#[test]
+fn swiftwing_and_gastal_raider_change_stats_only_at_max_speed() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, set_speed},
+        inspect::keywords,
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Swiftwing Assailant", "Gastal Raider"]);
+    let swiftwing = put_onto_battlefield(&mut s, 0, "Swiftwing Assailant");
+    let raider = put_onto_battlefield(&mut s, 0, "Gastal Raider");
+    for (speed, max) in [(3u8, false), (4, true)] {
+        set_speed(&mut s, 0, speed);
+        let bonus = i32::from(max);
+        assert_eq!(s.game().characteristics(swiftwing).pt(), (3, 3 + bonus));
+        assert_eq!(keywords(&s, swiftwing).has(Keyword::Vigilance), max);
+        assert!(keywords(&s, swiftwing).has(Keyword::Flying));
+        assert_eq!(s.game().characteristics(raider).pt(), (2 + bonus, 1 + bonus));
+        assert_eq!(keywords(&s, raider).has(Keyword::Menace), max);
+    }
+}
+
+/// The Raceways, Aether Syphon, Gas Guzzler, Hour of Victory and Kickoff
+/// Celebrations gain their extra activated ability only at max speed.
+#[test]
+fn max_speed_activated_grants_appear_only_at_max_speed() {
+    use crate::support::game::{five_color_unfunded_setup, set_speed};
+    for (name, base) in [
+        ("Amonkhet Raceway", 1),
+        ("Avishkar Raceway", 1),
+        ("Gas Guzzler", 0),
+        ("Hour of Victory", 0),
+        ("Kickoff Celebrations", 0),
+    ] {
+        let mut s = five_color_unfunded_setup(&[name]);
+        let card = put_onto_battlefield(&mut s, 0, name);
+        for (speed, max) in [(3u8, false), (4, true)] {
+            set_speed(&mut s, 0, speed);
+            assert_eq!(
+                s.game().characteristics(card).activated_abilities.len(),
+                base + usize::from(max),
+                "{name} at speed {speed}"
+            );
+        }
+    }
+}
+
+/// Aether Syphon mills each opponent for two whenever its controller draws,
+/// but only at max speed.
+#[test]
+fn aether_syphon_mills_opponents_on_draws_only_at_max_speed() {
+    use crate::support::{
+        game::{five_color_setup, set_speed},
+        play::activate,
+    };
+    for (speed, milled) in [(3u8, 0usize), (4, 2)] {
+        let mut s = five_color_setup(&["Aether Syphon"]);
+        let syphon = s.force_permanent_on_battlefield(0, "Aether Syphon");
+        set_speed(&mut s, 0, speed);
+        s.set_player_mana_pool(0, "2");
+        s.allow_priority_floats();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let count = |s: &crate::support::game::Scenario| -> usize {
+            s.game().state.zones.zone_objects(ZoneType::Graveyard, PlayerId(1)).len()
+        };
+        let before = count(&s);
+        activate(&mut s, syphon, 0);
+        settle(&mut s);
+        assert_eq!(count(&s) - before, milled, "speed {speed}");
+    }
+}
