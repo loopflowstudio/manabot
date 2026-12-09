@@ -2749,6 +2749,24 @@ fn champion_of_the_clachan_exiles_a_kithkin_from_hand_and_returns_it_on_leaving(
     let _ = now;
 }
 
+/// CR 701.4 + 607.2a: beholding a Kithkin on the battlefield exiles that
+/// permanent for Champion of the Clachan; it returns when the Champion leaves.
+#[test]
+fn champion_of_the_clachan_exiles_a_battlefield_kithkin_and_returns_it() {
+    use crate::support::inspect::zone_of;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Champion of the Clachan", "Kinsbaile Aspirant"]);
+    let aspirant = s.force_permanent_on_battlefield(0, "Kinsbaile Aspirant");
+    let aspirant_card = s.game().state.permanents[aspirant].as_ref().unwrap().object;
+    cast_champion(&mut s, "Champion of the Clachan", aspirant_card, "WWWW");
+    assert!(s.game().state.permanents[aspirant].is_none());
+    assert_eq!(zone_of(&s, aspirant_card), Some(ZoneType::Exile));
+    let champion = s.battlefield_permanents_named(0, "Champion of the Clachan")[0];
+    let champion = s.game().state.permanents[champion].as_ref().unwrap().object;
+    crate::support::play::move_and_settle(&mut s, champion, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, aspirant_card), Some(ZoneType::Hand));
+}
+
 /// A countered Champion never links its exiled card (CR 400.7d): it stays exiled.
 #[test]
 fn champion_of_the_clachan_countered_leaves_the_beheld_card_exiled() {
