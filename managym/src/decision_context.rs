@@ -724,9 +724,9 @@ impl Game {
                 Some(AdditionalCost::Gift(gift)) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
                 Some(AdditionalCost::Optional(crate::state::ability::PaymentCost::TapPower { power, toward: Toward::Teamwork })) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
                 Some(AdditionalCost::Sneak(cost)) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
-                Some(cost) if cost.is_kicker() => "Choose whether to pay the kicker cost.".into(),
-                Some(_) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
-                None => String::new(),
+                Some(AdditionalCost::Kicker(_)) => "Choose whether to pay the kicker cost.".into(),
+                Some(AdditionalCost::Optional(_)) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
+                Some(AdditionalCost::Pay(_) | AdditionalCost::Replicate(_) | AdditionalCost::Convoke | AdditionalCost::Improvise | AdditionalCost::Delve | AdditionalCost::Cleave(_)) | None => String::new(),
             }),
             _ => String::new(),
         };

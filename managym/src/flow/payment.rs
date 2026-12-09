@@ -2030,10 +2030,6 @@ impl Game {
         if cast.alternative == Some(crate::flow::game::AlternativeCost::ExileFromHand) {
             owed.push(CostComponent::ExileFromHand);
         }
-        let card = cast.spell(&self.state[object]);
-        if cast.kicked && card.bargain() {
-            owed.push(CostComponent::Sacrifice(bargain_cost(), Toward::Bargain));
-        }
         if cast.alternative == Some(crate::flow::game::AlternativeCost::Sneak) {
             owed.push(CostComponent::ReturnToHand(
                 SacrificeCost {

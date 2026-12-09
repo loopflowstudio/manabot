@@ -47,6 +47,7 @@ use crate::{
             AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, PublicId, Target,
         },
         mana::{Color, ManaCost, ManaSpending, SpellSnapshot, SpendingContext, SpendingObject},
+        payment::Toward,
         payment::{How, PaymentReceipt},
         permanent::CounterKind,
         permission::{
@@ -250,13 +251,22 @@ impl CastChoices {
             }
             AdditionalCost::Sneak(_) => (alternative(self, AlternativeCost::Sneak), None),
             AdditionalCost::Evoke(_) => (alternative(self, AlternativeCost::Evoke), None),
-            _ => (
+            AdditionalCost::Kicker(_)
+            | AdditionalCost::Optional(_)
+            | AdditionalCost::Bargain
+            | AdditionalCost::Gift(_) => (
                 Self {
                     kicked: pay,
                     ..self
                 },
                 None,
             ),
+            AdditionalCost::Pay(_)
+            | AdditionalCost::Replicate(_)
+            | AdditionalCost::Convoke
+            | AdditionalCost::Improvise
+            | AdditionalCost::Delve
+            | AdditionalCost::Cleave(_) => (self, None),
         }
     }
 
@@ -1016,15 +1026,24 @@ impl Game {
             .chain(kicker)
             .chain(extra)
             .chain(life.as_ref());
-        let mut components = matches!(cast.alternative, Some(AlternativeCost::WebSlinging(_)))
+        let bargain = (cast.kicked && spell.bargain())
+            .then(|| CostComponent::Sacrifice(bargain_cost(), Toward::Bargain));
+        let components: Vec<_> = matches!(cast.alternative, Some(AlternativeCost::WebSlinging(_)))
             .then(web_slinging_return)
             .into_iter()
             .chain(costs.flat_map(CostComponent::resolving))
-            .peekable();
-        if components.peek().is_none() {
-            return Vec::new();
+            .chain(bargain)
+            .collect();
+        if components.is_empty() {
+            Vec::new()
+        } else if components
+            .iter()
+            .any(|component| matches!(component, CostComponent::AnyOf(_)))
+        {
+            CostComponent::alternatives(components)
+        } else {
+            vec![components]
         }
-        CostComponent::alternatives(components.collect())
     }
 
     pub(crate) fn spell_extra_costs(
@@ -1073,11 +1092,6 @@ impl Game {
         if let Some(replicate) = card_ref.replicate() {
             for _ in 0..cast.x {
                 cost = cost.plus(replicate);
-            }
-        }
-        if cast.kicked {
-            if let Some(kicker) = card_ref.kicker_mana() {
-                cost = cost.plus(kicker);
             }
         }
         if let Some(tier) = cast.tiered_mode.and_then(|mode| {
@@ -1516,10 +1530,14 @@ impl Game {
         // CR 702.194a: the creatures tapped for teamwork no longer make
         // mana, so the mana is checked on every board a teamwork payment can
         // leave.
-        let teamwork = cast
-            .spell(&self.state[object])
-            .teamwork()
-            .filter(|_| cast.kicked);
+        let teamwork = extra.iter().find_map(|part| match part {
+            CostComponent::TapPower {
+                power,
+                toward: Toward::Teamwork,
+                ..
+            } => Some(i64::from(*power)),
+            _ => None,
+        });
         if let Some(power) = teamwork {
             if !self.any_teamwork_taps(player, power, &[], &mut |_| true) {
                 return None;
@@ -1676,15 +1694,11 @@ impl Game {
         } else {
             0
         };
-        let bargain = (cast.kicked && cast.spell(&self.state[object]).bargain()).then(bargain_cost);
-        let sacrifice = extra
-            .iter()
-            .find_map(|part| match part {
-                CostComponent::Sacrifice(cost, _) => Some(cost),
-                CostComponent::ReturnToHand(cost, _) if !cost.predicate.tapped => Some(cost),
-                _ => None,
-            })
-            .or(bargain.as_ref());
+        let sacrifice = extra.iter().find_map(|part| match part {
+            CostComponent::Sacrifice(cost, _) => Some(cost),
+            CostComponent::ReturnToHand(cost, _) if !cost.predicate.tapped => Some(cost),
+            _ => None,
+        });
         let food;
         let (sacrifice, asker) = if let Some(cost) = sacrifice {
             (cost, Asker::Source(object))
@@ -1996,8 +2010,8 @@ impl Game {
     }
 
     /// The yes-or-no cost the pending tail choice asks about: the first
-    /// open cost by [`AdditionalCost::choice_rank`]. Web-slinging is settled
-    /// before the tail, so it is never offered here.
+    /// open cost by [`AdditionalCost::tail_choice_rank`]. Web-slinging is
+    /// settled before the tail, so it is never offered here.
     fn tail_cast_cost(
         &self,
         player: PlayerId,
@@ -2005,22 +2019,13 @@ impl Game {
         cast: CastChoices,
     ) -> Option<&AdditionalCost> {
         let spell = cast.spell(&self.state[object]);
-        if let Some(cost) = spell
-            .additional_costs
-            .iter()
-            .find(|cost| matches!(cost, AdditionalCost::FlashSurcharge(_)))
-        {
-            return (!cast.flash_surcharge && !cast.resolving).then_some(cost);
-        }
-        if cast.kicked {
-            return None;
-        }
         spell
             .additional_costs
             .iter()
-            .filter(|cost| !matches!(cost, AdditionalCost::WebSlinging(_)))
-            .filter(|cost| self.cast_choice_open(player, cost, cast, spell))
-            .min_by_key(|cost| cost.choice_rank())
+            .filter_map(|cost| Some((cost.tail_choice_rank()?, cost)))
+            .filter(|(_, cost)| self.cast_choice_open(player, cost, cast, spell))
+            .min_by_key(|(rank, _)| *rank)
+            .map(|(_, cost)| cost)
     }
 
     /// Whether `cost` may be offered as a yes-or-no choice now. Sneak is
@@ -2033,22 +2038,23 @@ impl Game {
         spell: &PrintedCharacteristics,
     ) -> bool {
         match cost {
+            AdditionalCost::FlashSurcharge(_) => !cast.flash_surcharge && !cast.resolving,
             AdditionalCost::ExileFromHandAlternative { .. } | AdditionalCost::Evoke(_) => {
-                permits_alternative_cost(cast, spell)
+                !cast.kicked && permits_alternative_cost(cast, spell)
             }
             AdditionalCost::AlternativeMana { condition, .. } => {
-                permits_alternative_cost(cast, spell)
+                !cast.kicked
+                    && permits_alternative_cost(cast, spell)
                     && self.check_static_condition(condition, player)
             }
             AdditionalCost::Sneak(_) => {
-                permits_alternative_cost(cast, spell) && self.can_sneak(player)
+                !cast.kicked && permits_alternative_cost(cast, spell) && self.can_sneak(player)
             }
             AdditionalCost::Kicker(_)
             | AdditionalCost::Optional(_)
             | AdditionalCost::Bargain
-            | AdditionalCost::Gift(_) => true,
-            AdditionalCost::FlashSurcharge(_)
-            | AdditionalCost::WebSlinging(_)
+            | AdditionalCost::Gift(_) => !cast.kicked,
+            AdditionalCost::WebSlinging(_)
             | AdditionalCost::Pay(_)
             | AdditionalCost::Replicate(_)
             | AdditionalCost::Convoke
@@ -2269,15 +2275,7 @@ impl Game {
         spell
             .additional_costs
             .iter()
-            .filter(|cost| {
-                matches!(
-                    cost,
-                    AdditionalCost::ExileFromHandAlternative { .. }
-                        | AdditionalCost::AlternativeMana { .. }
-                        | AdditionalCost::Evoke(_)
-                        | AdditionalCost::Sneak(_)
-                )
-            })
+            .filter(|cost| cost.is_tail_alternative())
             .any(|cost| self.cast_choice_open(player, cost, cast, spell))
             || self
                 .payable_web_slinging_cost(player, object, cast)
@@ -2327,18 +2325,13 @@ impl Game {
     /// "waterbending {X}" (Hama).
     pub(crate) fn cast_waterbend_generic(&self, object: ObjectId, cast: CastChoices) -> u8 {
         let card_ref = cast.spell(&self.state[object]);
-        let optional = card_ref
-            .optional_payment()
-            .filter(|_| cast.kicked)
-            .into_iter()
-            .filter_map(|cost| match cost {
-                crate::state::ability::PaymentCost::Waterbend { generic, .. } => Some(*generic),
-                _ => None,
+        let kicker = card_ref.optional_payment().filter(|_| cast.kicked);
+        let waterbend = card_ref
+            .payment_costs()
+            .chain(kicker)
+            .fold(0u8, |sum, cost| {
+                sum.saturating_add(cost.waterbend_generic(cast.x))
             });
-        let required = card_ref
-            .required_waterbend()
-            .map(|cost| cost.with_x(cast.x).generic());
-        let waterbend = optional.chain(required).fold(0u8, u8::saturating_add);
         let granted = self
             .cast_play_permission(object, cast)
             .is_some_and(|permission| permission.terms().cost == PlayCost::WaterbendManaValue);
@@ -3744,5 +3737,61 @@ mod alternative_cost_tests {
             ..Default::default()
         };
         assert!(kicked.marks_kicked());
+    }
+
+    fn each_additional_cost() -> Vec<AdditionalCost> {
+        use crate::state::ability::PaymentCost;
+        let mana = || ManaCost::default().with_generic(1);
+        vec![
+            AdditionalCost::Pay(PaymentCost::Life(1)),
+            AdditionalCost::Kicker(PaymentCost::Mana(mana())),
+            AdditionalCost::Optional(PaymentCost::waterbend(2)),
+            AdditionalCost::Optional(PaymentCost::teamwork(4)),
+            AdditionalCost::Bargain,
+            AdditionalCost::Gift(crate::state::card::GiftKind::Treasure),
+            AdditionalCost::FlashSurcharge(mana()),
+            AdditionalCost::Replicate(mana()),
+            AdditionalCost::WebSlinging(mana()),
+            AdditionalCost::Sneak(mana()),
+            AdditionalCost::Evoke(mana()),
+            AdditionalCost::Cleave(mana()),
+            AdditionalCost::Convoke,
+            AdditionalCost::Improvise,
+            AdditionalCost::Delve,
+        ]
+    }
+
+    #[test]
+    fn a_cost_marks_kicked_exactly_when_answering_yes_marks_the_cast() {
+        for cost in each_additional_cost() {
+            let (cast, _) = CastChoices::default().answer_cast_cost(&cost, true, None);
+            assert_eq!(cost.marks_kicked(), cast.marks_kicked(), "{cost:?}");
+            assert_eq!(
+                cost.kicked_words().is_some(),
+                cost.marks_kicked(),
+                "{cost:?}"
+            );
+            if cost.tail_choice_rank().is_some() {
+                assert!(cost.is_cast_choice(), "{cost:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_cost_a_reader_names_for_kicked_skips_costs_that_do_not_set_it() {
+        use crate::state::ability::PaymentCost;
+        let kicker = AdditionalCost::Kicker(PaymentCost::Mana(ManaCost::default()));
+        for shadow in [
+            AdditionalCost::WebSlinging(ManaCost::default()),
+            AdditionalCost::FlashSurcharge(ManaCost::default()),
+            AdditionalCost::Evoke(ManaCost::default()),
+        ] {
+            let card = PrintedCharacteristics {
+                additional_costs: vec![shadow.clone(), kicker.clone()],
+                ..Default::default()
+            };
+            assert_eq!(card.kicked_cost(), Some(&kicker), "{shadow:?}");
+            assert!(card.has_cast_choice());
+        }
     }
 }

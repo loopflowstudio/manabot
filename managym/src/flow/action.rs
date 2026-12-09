@@ -425,7 +425,14 @@ impl Game {
                             "Sneak {}: return an unblocked attacker you control",
                             cost_description(cost)
                         )),
-                        _ => None,
+                        AdditionalCost::Kicker(_)
+                        | AdditionalCost::Optional(_)
+                        | AdditionalCost::Pay(_)
+                        | AdditionalCost::Replicate(_)
+                        | AdditionalCost::Convoke
+                        | AdditionalCost::Improvise
+                        | AdditionalCost::Delve
+                        | AdditionalCost::Cleave(_) => None,
                     })
                 }
                 Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
@@ -1045,18 +1052,11 @@ impl Game {
                 if let Action::CastSpell { object, .. } = action {
                     let spell = cast.spell(&self.state[object]);
                     spell_spends = mana_value > 0
-                        || spell.flash_surcharge().is_some()
                         || self.cast_needs_x_announcement(object, cast)
                         || spell
-                            .optional_cost()
-                            .is_some_and(|cost| cost.mana_value > 0)
-                        || spell.sneak_cost().is_some_and(|cost| cost.mana_value > 0)
-                        || spell
-                            .payment_costs()
-                            .any(crate::state::ability::PaymentCost::may_spend_mana)
-                        || spell
-                            .optional_payment()
-                            .is_some_and(crate::state::ability::PaymentCost::may_spend_mana)
+                            .additional_costs
+                            .iter()
+                            .any(AdditionalCost::may_spend_mana)
                         || spell.spell_modes().is_some_and(|modes| {
                             modes.costs.iter().any(|cost| cost.mana_value > 0)
                         });

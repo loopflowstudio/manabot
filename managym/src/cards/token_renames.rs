@@ -1711,6 +1711,30 @@ mod tests {
     }
 
     #[test]
+    fn waterbend_and_teamwork_additional_costs_retire_into_optional_payments() {
+        for old in [
+            "AdditionalCost::Waterbend",
+            "/AdditionalCost::Waterbend",
+            "AdditionalCost::Teamwork",
+            "/AdditionalCost::Teamwork",
+        ] {
+            let kind = if old.starts_with('/') {
+                Structure
+            } else {
+                Variant
+            };
+            assert!(
+                token_renames().any(|entry| entry == (kind, old, None)),
+                "{old}"
+            );
+            assert!(
+                !PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))),
+                "{old}"
+            );
+        }
+    }
+
+    #[test]
     fn player_effect_tokens_fold_into_the_live_mixed_recipient_verbs() {
         for (kind, old, new) in [
             (Variant, "Effect::DealDamageToPlayer", "Effect::DealDamage"),

@@ -3254,27 +3254,28 @@ impl GiftKind {
 }
 
 impl AdditionalCost {
-    /// Precedence among the yes-or-no cost choices one spell may offer
-    /// (CR 601.2b): lower asks first. `None` for costs that are not a choice.
-    /// One `PendingChoice::CastCostChoice` records the answer for every kind:
-    /// an optional additional cost sets `CastChoices.kicked`, an alternative
-    /// cost sets `CastChoices.alternative`.
-    pub fn choice_rank(&self) -> Option<u8> {
+    /// Precedence among the yes-or-no tail choices one spell may offer
+    /// (CR 601.2b): lower asks first. One `PendingChoice::CastCostChoice`
+    /// records the answer for every kind: an optional additional cost sets
+    /// `CastChoices.kicked`, an alternative cost sets `CastChoices.alternative`.
+    /// `None` for web-slinging, which is settled before the tail across every
+    /// price the spell has, and for costs that are not a choice.
+    pub fn tail_choice_rank(&self) -> Option<u8> {
         match self {
             Self::FlashSurcharge(_) => Some(0),
             Self::ExileFromHandAlternative { .. } => Some(1),
-            Self::WebSlinging(_) => Some(2),
-            Self::AlternativeMana { .. } => Some(3),
-            Self::Evoke(_) => Some(4),
-            Self::Sneak(_) => Some(5),
+            Self::AlternativeMana { .. } => Some(2),
+            Self::Evoke(_) => Some(3),
+            Self::Sneak(_) => Some(4),
             Self::Optional(PaymentCost::TapPower {
                 toward: Toward::Teamwork,
                 ..
-            }) => Some(6),
-            Self::Bargain => Some(7),
-            Self::Gift(_) => Some(8),
-            Self::Kicker(_) | Self::Optional(_) => Some(9),
-            Self::Pay(_)
+            }) => Some(5),
+            Self::Bargain => Some(6),
+            Self::Gift(_) => Some(7),
+            Self::Kicker(_) | Self::Optional(_) => Some(8),
+            Self::WebSlinging(_)
+            | Self::Pay(_)
             | Self::Replicate(_)
             | Self::Convoke
             | Self::Improvise
@@ -3283,10 +3284,81 @@ impl AdditionalCost {
         }
     }
 
+    /// Whether answering this cost is a yes-or-no choice of the cast.
+    pub fn is_cast_choice(&self) -> bool {
+        matches!(self, Self::WebSlinging(_)) || self.tail_choice_rank().is_some()
+    }
+
+    /// Whether this is an alternative cost offered in the tail choice.
+    pub fn is_tail_alternative(&self) -> bool {
+        match self {
+            Self::ExileFromHandAlternative { .. }
+            | Self::AlternativeMana { .. }
+            | Self::Evoke(_)
+            | Self::Sneak(_) => true,
+            Self::FlashSurcharge(_)
+            | Self::WebSlinging(_)
+            | Self::Kicker(_)
+            | Self::Optional(_)
+            | Self::Bargain
+            | Self::Gift(_)
+            | Self::Pay(_)
+            | Self::Replicate(_)
+            | Self::Convoke
+            | Self::Improvise
+            | Self::Delve
+            | Self::Cleave(_) => false,
+        }
+    }
+
+    /// Whether some way of paying this cost spends mana.
+    pub fn may_spend_mana(&self) -> bool {
+        let spends = |cost: &ManaCost| cost.mana_value > 0 || cost.x > 0;
+        match self {
+            Self::Pay(cost) | Self::Kicker(cost) | Self::Optional(cost) => cost.may_spend_mana(),
+            Self::FlashSurcharge(cost)
+            | Self::WebSlinging(cost)
+            | Self::Evoke(cost)
+            | Self::Sneak(cost)
+            | Self::Cleave(cost)
+            | Self::Replicate(cost)
+            | Self::AlternativeMana { cost, .. } => spends(cost),
+            Self::ExileFromHandAlternative { .. }
+            | Self::Bargain
+            | Self::Gift(_)
+            | Self::Convoke
+            | Self::Improvise
+            | Self::Delve => false,
+        }
+    }
+
+    /// Whether taking this cost sets the stack's `kicked` bit
+    /// (`CastChoices::marks_kicked`).
+    pub fn marks_kicked(&self) -> bool {
+        match self {
+            Self::Kicker(_)
+            | Self::Optional(_)
+            | Self::Bargain
+            | Self::Gift(_)
+            | Self::Sneak(_)
+            | Self::AlternativeMana { .. }
+            | Self::ExileFromHandAlternative { .. } => true,
+            Self::WebSlinging(_)
+            | Self::FlashSurcharge(_)
+            | Self::Evoke(_)
+            | Self::Cleave(_)
+            | Self::Pay(_)
+            | Self::Replicate(_)
+            | Self::Convoke
+            | Self::Improvise
+            | Self::Delve => false,
+        }
+    }
+
     /// The word for a spell cast with this cost taken, as a participle
-    /// ("kicked") and as the cost itself ("kicker"); `None` when the cost is
-    /// not a choice.
-    pub fn words(&self) -> Option<(&'static str, &'static str)> {
+    /// ("kicked") and as the cost itself ("kicker"); `Some` exactly when the
+    /// cost [`marks_kicked`](Self::marks_kicked).
+    pub fn kicked_words(&self) -> Option<(&'static str, &'static str)> {
         Some(match self {
             Self::Kicker(_) => ("kicked", "kicker"),
             Self::Optional(PaymentCost::TapPower {
@@ -3294,30 +3366,22 @@ impl AdditionalCost {
                 ..
             }) => ("cast using teamwork", "teamwork"),
             Self::Optional(_) => ("cast with its optional cost paid", "optional cost"),
-            Self::FlashSurcharge(_) => ("cast as though it had flash", "flash surcharge"),
             Self::Bargain => ("bargained", "bargain"),
-            Self::Evoke(_) => ("evoked", "evoke"),
             Self::Sneak(_) => ("cast using sneak", "sneak"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),
-            Self::AlternativeMana { .. }
-            | Self::ExileFromHandAlternative { .. }
-            | Self::WebSlinging(_) => ("cast for its alternative cost", "alternative cost"),
-            Self::Pay(_)
+            Self::AlternativeMana { .. } | Self::ExileFromHandAlternative { .. } => {
+                ("cast for its alternative cost", "alternative cost")
+            }
+            Self::WebSlinging(_)
+            | Self::FlashSurcharge(_)
+            | Self::Evoke(_)
+            | Self::Cleave(_)
+            | Self::Pay(_)
             | Self::Replicate(_)
             | Self::Convoke
             | Self::Improvise
-            | Self::Delve
-            | Self::Cleave(_) => return None,
+            | Self::Delve => return None,
         })
-    }
-
-    /// Whether answering yes sets `CastChoices.kicked` rather than choosing
-    /// an alternative or flash surcharge.
-    pub fn is_optional_additional(&self) -> bool {
-        matches!(
-            self,
-            Self::Kicker(_) | Self::Optional(_) | Self::Bargain | Self::Gift(_)
-        )
     }
 
     /// Whether this is kicker, rather than a plain optional additional cost.
@@ -3398,8 +3462,7 @@ impl PrintedCharacteristics {
         })
     }
 
-    /// A mana kicker, which prices the cast directly; other optional costs
-    /// join the cast as [`PrintedCharacteristics::optional_payment`].
+    /// A mana kicker as a price, for readers that weigh its colored pips.
     pub fn kicker_mana(&self) -> Option<&ManaCost> {
         self.additional_costs.iter().find_map(|cost| match cost {
             AdditionalCost::Kicker(PaymentCost::Mana(kicker)) => Some(kicker),
@@ -3407,24 +3470,29 @@ impl PrintedCharacteristics {
         })
     }
 
-    /// An optional additional cost paid with something other than a mana
-    /// kicker: "Kicker—Sacrifice an artifact", "you may blight 1", an
-    /// optional waterbend, or teamwork.
+    /// The optional additional cost a kicked cast pays: kicker (mana or
+    /// otherwise), "you may blight 1", an optional waterbend, or teamwork.
     pub fn optional_payment(&self) -> Option<&PaymentCost> {
         self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::Kicker(cost) if !matches!(cost, PaymentCost::Mana(_)) => Some(cost),
-            AdditionalCost::Optional(cost) => Some(cost),
+            AdditionalCost::Kicker(cost) | AdditionalCost::Optional(cost) => Some(cost),
             _ => None,
         })
     }
 
-    /// The cost whose yes-or-no choice a catalog reader names: the first by
-    /// [`AdditionalCost::choice_rank`].
-    pub fn cast_choice(&self) -> Option<&AdditionalCost> {
+    /// Whether the spell offers any yes-or-no cost choice.
+    pub fn has_cast_choice(&self) -> bool {
         self.additional_costs
             .iter()
-            .filter(|cost| cost.choice_rank().is_some())
-            .min_by_key(|cost| cost.choice_rank())
+            .any(AdditionalCost::is_cast_choice)
+    }
+
+    /// The cost a catalog reader names when it sees `kicked`: the first
+    /// cost that sets the bit, by [`AdditionalCost::tail_choice_rank`].
+    pub fn kicked_cost(&self) -> Option<&AdditionalCost> {
+        self.additional_costs
+            .iter()
+            .filter(|cost| cost.marks_kicked())
+            .min_by_key(|cost| cost.tail_choice_rank())
     }
 
     pub fn flash_surcharge(&self) -> Option<&ManaCost> {
@@ -3448,17 +3516,6 @@ impl PrintedCharacteristics {
             AdditionalCost::Sneak(cost) => Some(cost),
             _ => None,
         })
-    }
-
-    /// The total power teamwork asks (CR 702.194a).
-    pub fn teamwork(&self) -> Option<i64> {
-        match self.optional_payment() {
-            Some(PaymentCost::TapPower {
-                power,
-                toward: Toward::Teamwork,
-            }) => Some(i64::from(*power)),
-            _ => None,
-        }
     }
 
     /// Whether the spell has bargain.

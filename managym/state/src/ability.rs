@@ -2731,6 +2731,18 @@ impl PaymentCost {
         Some(symbols)
     }
 
+    /// The generic mana waterbend taps may pay when `{X}` is announced as
+    /// `x`: every waterbend part of this cost.
+    pub fn waterbend_generic(&self, x: u8) -> u8 {
+        match self {
+            Self::Waterbend { generic, x: each } => generic.saturating_add(each.saturating_mul(x)),
+            Self::All(parts) => parts
+                .iter()
+                .fold(0, |sum, part| sum.saturating_add(part.waterbend_generic(x))),
+            _ => 0,
+        }
+    }
+
     /// Whether some way of paying this cost spends mana.
     pub fn may_spend_mana(&self) -> bool {
         match self {

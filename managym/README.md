@@ -1267,23 +1267,28 @@ scene projection, and catalog metadata. `CastCostChoice` offers printed and
 granted `AdditionalCost::WebSlinging` costs first in announcement order
 (keeping its offer cursor on `CastCostChoice.web_slinging_index` rather than
 `CastChoices`), then the spell's remaining tail choice in
-`AdditionalCost::choice_rank` order (`FlashSurcharge`,
+`AdditionalCost::tail_choice_rank` order (`FlashSurcharge`,
 `ExileFromHandAlternative`, `AlternativeMana`, `Evoke`, `Sneak`, teamwork,
 `Bargain`, `Gift`, `Kicker`, or `Optional`). A new choice is one
-`AdditionalCost` variant: the exhaustive matches in `choice_rank` and `words`
-fail to compile until it is wired. Optional additional costs that pay a
-`PaymentCost`—kicker, blight, optional waterbend, and teamwork (via
-`AdditionalCost::Kicker` or `AdditionalCost::Optional`)—compile through
-`Game::spell_cost_branches` beside the mandatory `Pay` costs; a mana kicker is
-priced directly (`PrintedCharacteristics::kicker_mana`) and `Bargain` adds its
-sacrifice in `spell_cost_components`. `CastChoices.kicked` records only optional
+`AdditionalCost` variant: the exhaustive matches in `tail_choice_rank`,
+`marks_kicked`, `kicked_words`, `may_spend_mana`, `is_tail_alternative`, and
+`CastChoices::answer_cast_cost` fail to compile until it is wired. Optional
+additional costs and `Bargain` compile through `Game::spell_cost_branches`
+beside the mandatory `Pay` costs: kicker and optional costs
+(`PrintedCharacteristics::optional_payment`, mana kickers included) and
+`Bargain`'s sacrifice join the selected branch, and a spell with no `AnyOf`
+component keeps its single branch. `CastChoices.kicked` records only optional
 additional costs; `CastChoices::marks_kicked()` combines `kicked` with `Sneak`,
 `AlternativeMana`, and `ExileFromHand` when writing `SpellOnStack.kicked` or
-checking kicked-dependent target and mode rules. The chosen `AdditionalCost`
-supplies its instructions and offer labels directly, and
-`PrintedCharacteristics::cast_choice` with `AdditionalCost::words` populate
-catalog `public["cast_option"]`. Optional waterbend labels as `"optional cost"`
-and still feeds `v11` `kicker_cost` via `PrintedCharacteristics::optional_cost`.
+checking kicked-dependent target and mode rules, and
+`AdditionalCost::marks_kicked` states the same per cost. The chosen
+`AdditionalCost` supplies its instructions and offer labels directly, and
+`PrintedCharacteristics::kicked_cost` with `AdditionalCost::kicked_words`
+populate catalog `public["cast_option"]` (never for web-slinging, flash
+surcharge, or evoke, which do not set `kicked`);
+`PrintedCharacteristics::has_cast_choice` reports any offered choice. Optional
+waterbend labels as `"optional cost"` and still feeds `v11` `kicker_cost` via
+`PrintedCharacteristics::optional_cost`.
 [Casting rules](../docs/engine.md#zone-changes)
 
 Mandatory and optional additional costs share the `PaymentCost` vocabulary an
