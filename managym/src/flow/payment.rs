@@ -1060,6 +1060,30 @@ impl PaymentProgress {
     pub fn waterbends(&self) -> bool {
         matches!(self.current(), Some(CostComponent::Mana { help, .. }) if help.waterbend > 0)
     }
+
+    /// Whether mana abilities may still pay: a waterbend tap already made
+    /// is a 601.2h payment (CR 608.2g), which closes them.
+    pub(crate) fn mana_abilities_open(&self) -> bool {
+        self.receipt
+            .contributed(How::Tapped, Toward::Waterbend)
+            .next()
+            .is_none()
+    }
+
+    /// The permission bundle for the mana still owed, if the current cost is mana.
+    pub(crate) fn mana_permissions(&self) -> Option<CostPermissionContext> {
+        match self.current() {
+            Some(CostComponent::Mana { cost, help }) => Some(CostPermissionContext {
+                stage: if self.mana_abilities_open() {
+                    CostStage::ManaAbilities
+                } else {
+                    CostStage::Costs
+                },
+                ..CostPermissionContext::for_receipt(*help, cost, &self.receipt)
+            }),
+            _ => None,
+        }
+    }
 }
 
 impl Game {

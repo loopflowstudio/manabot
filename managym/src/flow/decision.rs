@@ -3017,11 +3017,13 @@ impl Game {
                                 .is_some()
                     }
                     Some(CostComponent::Mana { cost, help }) => {
-                        let permissions = crate::flow::payment::CostPermissionContext::for_receipt(
-                            *help,
-                            cost,
-                            &payment.receipt,
-                        );
+                        let permissions = payment.mana_permissions().unwrap_or_else(|| {
+                            crate::flow::payment::CostPermissionContext::for_receipt(
+                                *help,
+                                cost,
+                                &payment.receipt,
+                            )
+                        });
                         if self.automatic_mana_payment(player)
                             && payment.can_decline()
                             && !self.offers_life_for_mana(player, cost)
@@ -7068,10 +7070,40 @@ mod payment_tests {
 
         let mut branch = game.clone();
         let outer = branch.clone();
-        apply_payment_action(
-            &mut branch,
-            |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == waterbend),
+        let root_resolution = branch.state.suspended_decision.clone().unwrap();
+        let activate_prism = |a: &Action| matches!(a, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == prism);
+        let waterbend_tap = |a: &Action| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == waterbend);
+        // Mana abilities come first (CR 601.2g): Prism suspends the payment
+        // for its immediate color choice.
+        apply_payment_action(&mut branch, activate_prism);
+        assert_eq!(branch.state.players[0].mana_pool.total(), 0);
+        assert!(branch.state.permanents[prism].as_ref().unwrap().tapped);
+        let modal_resolution = branch.state.suspended_decision.clone().unwrap();
+        let Decision::ManaChoice {
+            resume: Some(resume),
+            ..
+        } = &modal_resolution.decision
+        else {
+            panic!("Prism must suspend the committed payment for its immediate color choice");
+        };
+        assert_eq!(**resume, root_resolution.decision);
+        assert_eq!(modal_resolution.frame, root_resolution.frame);
+        assert_eq!(branch.action_space().unwrap().kind, ActionSpaceKind::Modal);
+        let modal = witness(&branch);
+
+        let color_mark = branch.clone();
+        let choose_blue = |a: &Action| matches!(a, Action::ChooseMode { mode: 1, .. });
+        apply_payment_action(&mut branch, choose_blue);
+        assert_eq!(
+            branch.state.suspended_decision,
+            Some(root_resolution.clone())
         );
+        assert_eq!(branch.state.players[0].mana_pool, Mana::parse("U"));
+        let chosen = witness(&branch);
+
+        // The first waterbend tap is a 601.2h payment: mana abilities close.
+        let inner = branch.clone();
+        apply_payment_action(&mut branch, waterbend_tap);
         let partial = witness(&branch);
         let partial_resolution = branch.state.suspended_decision.clone().unwrap();
         let Decision::Payment(payment) = &partial_resolution.decision else {
@@ -7095,49 +7127,12 @@ mod payment_tests {
             vec![sources[0]]
         );
         assert!(!payment.can_decline());
-        assert!(!branch
-            .action_space()
-            .unwrap()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::Decline { .. })));
-
-        let inner = branch.clone();
-        let activate_prism = |a: &Action| matches!(a, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == prism);
-        apply_payment_action(&mut branch, activate_prism);
-        assert_eq!(branch.state.players[0].mana_pool.total(), 0);
-        assert!(branch.state.permanents[prism].as_ref().unwrap().tapped);
-        let modal_resolution = branch.state.suspended_decision.clone().unwrap();
-        let Decision::ManaChoice {
-            resume: Some(resume),
-            ..
-        } = &modal_resolution.decision
-        else {
-            panic!("Prism must suspend the committed payment for its immediate color choice");
-        };
-        assert_eq!(**resume, partial_resolution.decision);
-        assert_eq!(modal_resolution.frame, partial_resolution.frame);
-        assert_eq!(branch.action_space().unwrap().kind, ActionSpaceKind::Modal);
-        let modal = witness(&branch);
-
-        let color_mark = branch.clone();
-        let choose_blue = |a: &Action| matches!(a, Action::ChooseMode { mode: 1, .. });
-        apply_payment_action(&mut branch, choose_blue);
-        assert_eq!(
-            branch.state.suspended_decision,
-            Some(partial_resolution.clone())
-        );
-        assert_eq!(branch.state.players[0].mana_pool, Mana::parse("U"));
+        assert!(!branch.action_space().unwrap().actions.iter().any(|a| {
+            matches!(a, Action::Decline { .. } | Action::ActivateAbility { .. })
+        }));
         for source in [waterbend, prism] {
             assert!(branch.state.permanents[source].as_ref().unwrap().tapped);
         }
-        assert!(!branch
-            .action_space()
-            .unwrap()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::Decline { .. })));
-        let resumed = witness(&branch);
         apply_payment_action(&mut branch, |a| matches!(a, Action::PayCost { .. }));
         assert!(branch.state.suspended_decision.is_none());
         assert_eq!(
@@ -7151,17 +7146,19 @@ mod payment_tests {
         assert_eq!(witness(&branch), modal);
         assert_eq!(branch.state.suspended_decision, Some(modal_resolution));
         apply_payment_action(&mut branch, choose_blue);
-        assert_eq!(witness(&branch), resumed);
+        assert_eq!(witness(&branch), chosen);
+        apply_payment_action(&mut branch, waterbend_tap);
+        assert_eq!(witness(&branch), partial);
         apply_payment_action(&mut branch, |a| matches!(a, Action::PayCost { .. }));
         assert_eq!(witness(&branch), completed);
 
         branch = inner;
+        assert_eq!(witness(&branch), chosen);
+        assert_eq!(branch.state.suspended_decision, Some(root_resolution));
+        assert!(!branch.state.permanents[waterbend].as_ref().unwrap().tapped);
+        assert_eq!(branch.state.players[0].mana_pool, Mana::parse("U"));
+        apply_payment_action(&mut branch, waterbend_tap);
         assert_eq!(witness(&branch), partial);
-        assert_eq!(branch.state.suspended_decision, Some(partial_resolution));
-        assert!(!branch.state.permanents[prism].as_ref().unwrap().tapped);
-        assert_eq!(branch.state.players[0].mana_pool, Mana::parse("1"));
-        apply_payment_action(&mut branch, activate_prism);
-        assert_eq!(witness(&branch), modal);
         branch = outer;
         assert_eq!(witness(&branch), root);
         assert_eq!(witness(&game), root);

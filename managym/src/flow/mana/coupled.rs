@@ -898,7 +898,7 @@ impl CoupledSearch<'_, '_> {
         for &reservation in &self.payment.reservations {
             model.reserve_source(reservation);
         }
-        game.reserve_mana_callers(&mut model);
+        game.reserve_mana_callers(self.payment.player, &mut model);
         game.mark_help_taps(&mut model, self.payment.help);
         let profile = game.with_layer_board(|board| board.arithmetic);
         if self

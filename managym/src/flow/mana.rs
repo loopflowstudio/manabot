@@ -3978,7 +3978,7 @@ impl Game {
         if let Some(PendingChoice::Pay { player, payment }) = &self.pending_choice {
             self.reserve_announced_payment(*player, payment, &mut model);
         }
-        self.reserve_mana_callers(&mut model);
+        self.reserve_mana_callers(player, &mut model);
         self.mark_help_taps(&mut model, help);
         if !choosing_sacrifice
             && model
@@ -4003,7 +4003,7 @@ impl Game {
         }
     }
 
-    fn reserve_mana_callers(&self, model: &mut PaymentModel) {
+    fn reserve_mana_callers(&self, player: PlayerId, model: &mut PaymentModel) {
         if let Some(suspended) = &self.state.suspended_decision {
             for decision in suspended.decisions().rev() {
                 match decision {
@@ -4013,6 +4013,15 @@ impl Game {
                         if let SpendCompletion::Announced(payment) = completion.as_ref() {
                             self.reserve_announced_payment(*player, payment, model);
                         }
+                    }
+                    Decision::Payment(progress)
+                        if progress.player == player && !progress.mana_abilities_open() =>
+                    {
+                        model.close_mana_abilities(
+                            self,
+                            self.with_layer_board(|board| board.arithmetic),
+                            false,
+                        );
                     }
                     Decision::ManaUpfront {
                         permanent,
@@ -4691,8 +4700,9 @@ impl Game {
                 Decision::Payment(progress) if !progress.can_decline() => {
                     if let Some(CostComponent::Mana { cost, help }) = progress.owed.first() {
                         if coupled {
-                            let permissions =
-                                CostPermissionContext::for_receipt(*help, cost, &progress.receipt);
+                            let permissions = progress.mana_permissions().unwrap_or_else(|| {
+                                CostPermissionContext::for_receipt(*help, cost, &progress.receipt)
+                            });
                             result.extend(self.cost_obligations(
                                 player,
                                 cost,
@@ -5062,11 +5072,16 @@ impl Game {
                 SourcePolicy::All,
             )
             .ok_or_else(|| AgentError("committed cost has no payment witness".into()))?;
-        let next = if self
-            .paying()
-            .is_some_and(|(_, payment, _)| payment.waterbends())
-            && self.state.suspended_decision.is_none()
-        {
+        let waterbends = match &self.state.suspended_decision {
+            Some(suspended) => matches!(
+                &suspended.decision,
+                Decision::Payment(progress) if progress.waterbends()
+            ),
+            None => self
+                .paying()
+                .is_some_and(|(_, payment, _)| payment.waterbends()),
+        };
+        let next = if waterbends {
             // Mana abilities are activated before a tap pays (CR 601.2g-h),
             // wherever the witness names them.
             path.iter()
@@ -5191,7 +5206,7 @@ impl Game {
             retained.filter(|_| model.coupled.is_none()),
         );
         let (fixed_payable, can_pay) = self.automatic_payability(&model, &pool, player, cost);
-        if !payment.waterbends() || awaiting {
+        if !payment.waterbends() || awaiting || model.coupled.is_some() {
             if let PaymentTaps::Choose(taps) = self.useful_payment_taps(
                 &model,
                 &pool,
@@ -5295,8 +5310,8 @@ impl Game {
                 Vec::new()
             };
         if tail_payable
-            && !payment.waterbends()
-            && (!self.automatic_mana_payment(player) || model.coupled.is_some())
+            && (model.coupled.is_some()
+                || (!payment.waterbends() && !self.automatic_mana_payment(player)))
         {
             if let PaymentTaps::Choose(taps) = self.useful_payment_taps(
                 &model,
@@ -5359,7 +5374,9 @@ impl Game {
         if let Some(CostComponent::Mana { cost, help }) = payment.current() {
             if self.can_pay_remaining_tail(payment, frame) {
                 let player = payment.player;
-                let permissions = CostPermissionContext::for_receipt(*help, cost, &payment.receipt);
+                let permissions = payment.mana_permissions().unwrap_or_else(|| {
+                    CostPermissionContext::for_receipt(*help, cost, &payment.receipt)
+                });
                 if let Some(choice) = self
                     .resolution_life_payments(
                         payment,
@@ -5393,7 +5410,9 @@ impl Game {
         options: TapOptions,
     ) -> PaymentTaps<'a> {
         let obligations = || {
-            let optional = if LifePayment::available(cost, model.life_colors) {
+            let optional = if help != Help::default()
+                || LifePayment::available(cost, model.life_colors)
+            {
                 match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
                     Some(Decision::Payment(payment)) if payment.can_decline() => Some(payment),
                     _ => None,
@@ -5405,11 +5424,15 @@ impl Game {
                 self.cost_obligations(
                     player,
                     cost,
-                    CostPermissionContext::for_receipt(help, cost, &payment.receipt),
+                    payment.mana_permissions().unwrap_or_else(|| {
+                        CostPermissionContext::for_receipt(help, cost, &payment.receipt)
+                    }),
                     payment.tail_life_cost(),
                     model.coupled.is_some(),
                 )
-            } else if help.keyworded() || LifePayment::available(cost, model.life_colors) {
+            } else if help != Help::default()
+                || LifePayment::available(cost, model.life_colors)
+            {
                 self.payment_obligations_for(player, model)
             } else {
                 let mut obligations = vec![Obligation::mana(cost.clone())];
@@ -5447,7 +5470,7 @@ impl Game {
         if missing == 0 {
             return PaymentTaps::Determined(Vec::new());
         }
-        let helped = help.keyworded();
+        let helped = help != Help::default();
         let color_matters = pool.usable_total(cost) > spendable
             || self
                 .paying()
