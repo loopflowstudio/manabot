@@ -1,0 +1,1 @@
+- Assumption: fold six named flags only; library-top/haste left (see plan).
