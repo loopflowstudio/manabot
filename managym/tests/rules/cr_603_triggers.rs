@@ -581,12 +581,20 @@ fn granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve() {
         panic!("expected the granted trigger");
     };
     let key = trigger.ability_key().unwrap();
-    assert_eq!(s.game().state.turn.ability_triggers_this_turn[&key], 1);
+    assert_eq!(
+        s.game().state.turn.ability_triggers_this_turn.get(&key),
+        Some(1)
+    );
     let mut held = s.clone();
     settle(&mut held);
     assert_eq!(counters(&held, target), 1);
     assert_eq!(
-        held.game().state.turn.ability_resolutions_this_turn[&key],
+        held.game()
+            .state
+            .turn
+            .ability_resolutions_this_turn
+            .get(&key)
+            .unwrap(),
         1
     );
 
@@ -594,7 +602,10 @@ fn granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve() {
     move_card(&mut s, other, ZoneType::Graveyard);
     settle(&mut s);
     assert_eq!(counters(&s, target), 0);
-    assert_eq!(s.game().state.turn.ability_triggers_this_turn[&key], 1);
+    assert_eq!(
+        s.game().state.turn.ability_triggers_this_turn.get(&key),
+        Some(1)
+    );
     assert!(s.game().state.turn.ability_resolutions_this_turn.is_empty());
 }
 

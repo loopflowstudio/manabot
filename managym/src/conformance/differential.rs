@@ -368,12 +368,16 @@ impl HistoryFold {
             .iter()
             .map(|(&object, &count)| (object, count))
             .collect();
-        equal("turn.attacks_this_turn", &attacks, &turn.attacks_this_turn)?;
+        equal(
+            "turn.attacks_this_turn",
+            attacks.as_slice(),
+            turn.attacks_this_turn.as_slice(),
+        )?;
         let counters_put: Vec<_> = self.counters_put.iter().copied().collect();
         equal(
             "turn.counters_put_this_turn",
-            &counters_put,
-            &turn.counters_put_this_turn,
+            counters_put.as_slice(),
+            turn.counters_put_this_turn.as_slice(),
         )?;
         self.compare_combat_hits(game, &turn.combat_hit_sources)?;
         self.compare_graveyard(&turn.graveyard_arrivals)?;
@@ -694,6 +698,7 @@ mod tests {
                     .state
                     .turn
                     .graveyard_arrivals
+                    .make_mut()
                     .iter_mut()
                     .find(|(_, origin)| *origin == GraveyardArrival::Discarded)
                     .unwrap();

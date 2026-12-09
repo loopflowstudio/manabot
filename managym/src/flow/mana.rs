@@ -4245,7 +4245,7 @@ impl Game {
         ) {
             return None;
         }
-        let mut fork = self.clone();
+        let mut fork = self.fork_unobserved();
         *fork.state.suspended_decision_mut() = None;
         let mut frame = EffectFrame::new(player, suffix.to_vec());
         frame.bind_source(Some(object), Some(object));
@@ -6156,7 +6156,7 @@ impl Game {
         }
         // Price the payment after announcement has closed exhaust reuse.
         if ability.restrictions.exhaust && self.exhaust_reuse_available(player) {
-            let mut branch = self.clone();
+            let mut branch = self.fork_unobserved();
             branch.record_activation_start(player, ability);
             return branch.activation_operation_payable(player, source, ability_index, ability, x);
         }
