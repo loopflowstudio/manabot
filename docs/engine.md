@@ -2156,12 +2156,16 @@ Twinflame Tyrants turn 2 damage into 8, two Daunting Defenders reduce 3 damage
 to a Cleric you control to 1, two fixed `+1` damage replacements (such as
 non-legendary copies of Tomik, Izzet Sparkmage) turn 2 noncombat damage into 4,
 two Angels of Vitality turn 2 life gained into 4, two Anointed Processions
-create 4 tokens instead of 1, and Doubling Season plus The Earth Crystal put
-4 +1/+1 counters on a creature from an effect — all with no prompt. Genuine
-non-commuting choices still appear: two Angels of Vitality with The Wind Crystal
-offer two initial choices instead of three and preserve all three outcomes
-(6, 7, and 8 life from a 2-life gain), and two Doubling Seasons with Quina, Qu
-Gourmet still prompt between multiplying and adding a Frog token.
+create 4 tokens instead of 1, Doubling Season plus The Earth Crystal put
+4 +1/+1 counters on a creature from an effect, and two non-legendary copies of
+The Water Crystal turn an opponent's mill 2 into mill 10 — all with no prompt.
+Genuine non-commuting choices still appear: two Angels of Vitality with The Wind
+Crystal offer two initial choices instead of three and preserve all three
+outcomes (6, 7, and 8 life from a 2-life gain), two Doubling Seasons with Quina,
+Qu Gourmet still prompt between multiplying and adding a Frog token, and two
+non-legendary copies of The Water Crystal with a mill doubler (`*2`) offer one
+`+4` and one `*2` so the milling player can still choose 12, 16, or 20 milled
+cards from a mill 2.
 
 | Event | Folding rule | Pool guard and key |
 | --- | --- | --- |
@@ -2169,13 +2173,14 @@ Gourmet still prompt between multiplying and adding a Frog token.
 | `ProposedEvent::LifeChange` | Equal `ModifyLifeGain` candidates. | Every eligible candidate must be `ModifyLifeGain`; keyed on `(multiplier, additional)`. |
 | `ProposedEvent::CreateTokens` | Equal `MultiplyTokens` candidates. | Every eligible candidate must be `MultiplyTokens`, `AddTokens`, or `ReplaceTokenCreation`; keyed on `multiplier.max(0)`. `AddTokens` and `ReplaceTokenCreation` never fold. |
 | `ProposedEvent::CounterChange`, battlefield `ProposedEvent::ZoneMove` | Equal `ModifyCounters` candidates (on entry, after non-counter entry replacements finish per CR 616.1g). | Every eligible candidate must be `ModifyCounters`; keyed on `(multiplier, additional)` when one counter kind is affected. On `CounterChange` from a cost or turn action, round 1 still folds equal `effects_only: false` copies: applying one marks the event replaced so round 2 collects any newly applicable `effects_only: true` replacement (such as Doubling Season) alongside the remaining copy. On a `ZoneMove` placing more than one positive counter kind, `kind: Option<CounterKind>` joins the key so a wildcard modifier (`kind: None`) stays separate from a single-kind modifier (`kind: Some(k)`). |
+| `ProposedEvent::Mill` | Equal `ModifyMill` candidates. | Every eligible candidate must be `ModifyMill`; keyed on `(multiplier, additional)`. |
 
 Distinct parameters (such as `+1` with `+2`, or `*2` with `*3`) and all other
 replacement variants stay unfolded. Differential conformance inspects every raw
 candidate before filtering or folding. [Daunting Defender](../managym/cards/src/ons.rs) ·
 [Tomik, Izzet Sparkmage](../managym/cards/src/fra.rs) · [Angel of Vitality](../managym/cards/src/m20.rs) ·
 [Anointed Procession](../managym/cards/src/akh.rs) · [Doubling Season](../managym/cards/src/rav.rs) ·
-[The Earth Crystal, The Wind Crystal, and Quina, Qu Gourmet](../managym/cards/src/fin.rs)
+[The Earth Crystal, The Water Crystal, The Wind Crystal, and Quina, Qu Gourmet](../managym/cards/src/fin.rs)
 
 ### Continuous restrictions, replacements, and player statics
 
@@ -3922,8 +3927,8 @@ triggers again at pre-priority stabilization.
 A single instruction can make several changes between checks. The untap step
 also has no mid-step check.
 
-**Proposed events.** Damage, life change, destruction, counter change and zone
-movement are submitted as a typed `ProposedEvent` before any state mutates.
+**Proposed events.** Damage, life change, mill, destruction, counter change and
+zone movement are submitted as a typed `ProposedEvent` before any state mutates.
 The affected player or object's controller chooses among competing applicable
 replacements (CR 616.1). The engine retains the batch and its caller through
 each choice, rechecks applicability, then commits the results together. When
@@ -3976,6 +3981,19 @@ Rats in either order. For a life change, the prompt points to the player whose
 life would change. Each lifelink gain names its own damage source and amount
 after prevention. The damage and all the gains commit once the last player
 has chosen a replacement order.
+
+For a mill (`Effect::MillCards`), the prompt points to the milling player and
+shows the proposed count and resolving source (`EventWord::Mill`). Zero-count
+mills and mills from an empty library enter no proposal, so mill replacements
+never apply or prompt on them (CR 701.17b, 614.7). With both The Water Crystal
+(`+4`) and a mill doubler (`*2`) affecting a mill 2, the milling player chooses
+between milling 12 (`(2 + 4) * 2`) and milling 8 (`2 * 2 + 4`). Every seat's
+mill replacements finish across the batch before the engine reads any library
+cards or expands the surviving counts into library-to-graveyard `ZoneMove`s
+(CR 616.1g), so graveyard replacements such as Dryad Militant still apply to
+the moved cards without exposing unseen library cards during the mill choice.
+`Effect::MillUntil` ("reveal until") is not keyword mill and goes straight to
+graveyard moves.
 
 A mode chosen during resolution carries the instructions that choosing it will
 execute. For example, when Uncharted Voyage targets an opponent’s Gray Ogre,
