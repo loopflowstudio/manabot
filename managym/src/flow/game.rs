@@ -827,7 +827,7 @@ impl PendingChoice {
 /// - `life`: life totals, which a static condition may read ("as long as
 ///   you have 25 or more life"); compared like `mana_pools`.
 /// - `history`: committed turn facts (`PlayerTurnHistory`, written only
-///   through `turn_history_mut`, life gained and lost and noncombat damage
+///   through `record_player`, life gained and lost and noncombat damage
 ///   taken included) and combat damage dealt by a battlefield incarnation,
 ///   checked by history-dependent layers.
 /// - `hand`: changes to hand sizes, read by effects such as Maro.
@@ -1275,7 +1275,7 @@ impl TrackedState {
             ));
             let history = self.record_player(player, PlayerHistoryFact::LifeGains);
             history.life_gained += old.abs_diff(new);
-            history.life_gains += 1;
+            super::turn::saturating_bump(&mut history.life_gains, 1);
             Some(u32::from(history.life_gains))
         } else {
             self.record_player(player, PlayerHistoryFact::LifeLost)
@@ -1387,17 +1387,6 @@ impl TrackedState {
         }
     }
 
-    /// The one write path for this turn's `PlayerTurnHistory`, advancing
-    /// `history` only. Every reader of these facts declares `history`.
-    pub(crate) fn turn_history_mut(
-        &mut self,
-        player: PlayerId,
-    ) -> &mut super::turn::PlayerTurnHistory {
-        self.note_turn_or_stack_write();
-        self.log_history(HistoryWrite::ALL);
-        &mut self.state.turn.history[player.0]
-    }
-
     /// Write one fact of this turn's `PlayerTurnHistory`; only boards reading
     /// that fact are evicted.
     pub(crate) fn record_player(
@@ -1405,9 +1394,27 @@ impl TrackedState {
         player: PlayerId,
         fact: PlayerHistoryFact,
     ) -> &mut super::turn::PlayerTurnHistory {
+        self.record_players(player, &[fact])
+    }
+
+    /// `record_player` for a site that writes several facts at once.
+    pub(crate) fn record_players(
+        &mut self,
+        player: PlayerId,
+        facts: &[PlayerHistoryFact],
+    ) -> &mut super::turn::PlayerTurnHistory {
         self.note_turn_or_stack_write();
-        self.log_history(HistoryWrite::player(fact, HistoryTurn::ThisTurn));
+        for &fact in facts {
+            self.log_history(HistoryWrite::player(fact, HistoryTurn::ThisTurn));
+        }
         &mut self.state.turn.history[player.0]
+    }
+
+    /// The speed trigger's once-a-turn latch; no layer reads it, so no board
+    /// is evicted.
+    pub(crate) fn mark_speed_trigger_fired(&mut self, player: PlayerId) {
+        self.note_turn_or_stack_write();
+        self.state.turn.history[player.0].speed_trigger_fired = true;
     }
 
     /// Record a completed draw and return its ordinal for draw triggers.

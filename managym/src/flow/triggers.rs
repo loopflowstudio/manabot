@@ -2815,7 +2815,7 @@ impl Game {
         {
             return;
         }
-        self.state.turn_history_mut(active).speed_trigger_fired = true;
+        self.state.mark_speed_trigger_fired(active);
         let mut speed_trigger = InlineTrigger::new(
             TriggerEvent::Condition(TriggerCondition::LosesLife {
                 who: Actor::Opponent,

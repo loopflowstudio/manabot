@@ -6,6 +6,7 @@
 //! source snapshot and returns its results with the consequences its caller
 //! runs next.
 
+use super::history_reads::PlayerHistoryFact;
 use crate::state::ability::{InlineTrigger, TriggerEvent};
 use std::{cell::LazyCell, collections::VecDeque, sync::Arc};
 
@@ -2232,9 +2233,13 @@ impl Game {
                     }
                 }
                 if let Some((object_id, controller)) = pending.sacrifice {
-                    self.state
-                        .turn_history_mut(controller)
-                        .permanents_sacrificed += 1;
+                    super::turn::saturating_bump(
+                        &mut self
+                            .state
+                            .record_player(controller, PlayerHistoryFact::PermanentsSacrificed)
+                            .permanents_sacrificed,
+                        1,
+                    );
                     self.emit(GameEvent::PermanentSacrificed {
                         object_id,
                         controller,
@@ -2682,7 +2687,13 @@ impl Game {
             .enumerate()
             .filter(|(_, cards)| !cards.is_empty())
         {
-            self.state.turn_history_mut(PlayerId(seat)).cards_discarded += cards.len() as u16;
+            super::turn::saturating_bump(
+                &mut self
+                    .state
+                    .record_player(PlayerId(seat), PlayerHistoryFact::CardsDiscarded)
+                    .cards_discarded,
+                cards.len() as u16,
+            );
             self.emit_trigger_event(GameEvent::CardsDiscarded {
                 player: PlayerId(seat),
                 cards,
@@ -4661,7 +4672,7 @@ impl Game {
     ) {
         if kind == CounterKind::PlusOnePlusOne && self.layer_view(permanent).is_creature() {
             self.state
-                .turn_history_mut(by)
+                .record_player(by, PlayerHistoryFact::PlusOneCountersPutOnCreatures)
                 .plus_one_counters_put_on_creatures += count.unsigned_abs();
         }
         if let Some(object) = self.permanent_object(permanent) {

@@ -3643,7 +3643,7 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
         .change(CounterKind::Poison, 2);
     game.state.players[player.0].enduring_story = true;
     game.state.players[player.0].speed = 3;
-    game.state.turn_history_mut(player).speed_trigger_fired = true;
+    game.state.mark_speed_trigger_fired(player);
     game.state
         .turn
         .extra_turns

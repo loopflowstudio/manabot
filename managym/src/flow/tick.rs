@@ -1,6 +1,7 @@
 // tick.rs
 // Game loop: step, tick, turn_tick, tick_priority, and turn-based actions.
 
+use super::history_reads::PlayerHistoryFact;
 use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
     flow::{
@@ -376,9 +377,23 @@ impl Game {
         // CR 500.11: only steps that begin count; skipped ones never do.
         let active = self.active_player();
         match step {
-            StepKind::BeginningOfCombat => self.state.turn_history_mut(active).combat_phases += 1,
+            StepKind::BeginningOfCombat => {
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(active, PlayerHistoryFact::CombatPhases)
+                        .combat_phases,
+                    1,
+                );
+            }
             StepKind::End => {
-                self.state.turn_history_mut(active).end_steps += 1;
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(active, PlayerHistoryFact::EndSteps)
+                        .end_steps,
+                    1,
+                );
                 self.expire_end_step_cast_grants(active);
             }
             _ => {}
@@ -540,7 +555,9 @@ impl Game {
                     let mut attackers = Vec::with_capacity(declared.len());
                     let mut permanent_defenders = Vec::new();
                     let mut visible_defenders = Vec::new();
-                    self.state.turn_history_mut(active).attacked = true;
+                    self.state
+                        .record_player(active, PlayerHistoryFact::Attacked)
+                        .attacked = true;
                     for (attacker, target) in declared {
                         attackers.push(attacker);
                         let object = self.permanent_object(attacker).expect("declared attacker");
@@ -568,7 +585,9 @@ impl Game {
                             .sum::<i32>()
                     });
                     let total_power = u32::try_from(total_power).unwrap_or(0);
-                    let history = self.state.turn_history_mut(active);
+                    let history = self
+                        .state
+                        .record_player(active, PlayerHistoryFact::MaxAttackBatchPower);
                     let earlier_max_power = history.max_attack_batch_power;
                     history.max_attack_batch_power = earlier_max_power.max(total_power);
                     self.record_public_attackers(active, first);
