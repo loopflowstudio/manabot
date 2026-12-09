@@ -197,7 +197,8 @@ fn springleaf_drum() -> CardDefinition {
                 effects: vec![Effect::one_mana_of_any_color(None)],
                 ..Default::default()
             }],
-            text_box: "{T}, Tap an untapped creature you control: Add one mana of any color.".into(),
+            text_box: "{T}, Tap an untapped creature you control: Add one mana of any color."
+                .into(),
             ..Default::default()
         },
         ..Default::default()

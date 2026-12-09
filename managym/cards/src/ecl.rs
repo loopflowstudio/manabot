@@ -2,17 +2,19 @@
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, Condition, DamageKind, DamageRecipientFilter, DelayedEvent,
-        DelayedExpiry, DelayedFrequency, Effect, EffectValue, Modes, ObjectClause,
-        ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, TargetRequirement, TargetSpec,
+        DelayedExpiry, DelayedFrequency, Effect, EffectValue, Modes, ObjectClause, ObjectProperty,
+        ObjectSelector, PaymentCost, PlayerSelector, TargetRequirement, TargetSpec,
         TriggerCondition, TriggerSubject, TurnStep, WhenKicked, Whose,
     },
-    cost_modification::{CostModification, CostSubject},
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
-        CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform, EntryChoiceKind, EntryScope, TriggeredManaAbility, TriggeredManaOutput, Keyword, Keywords, PrintedCharacteristics,
-        ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope, TapCost,
+        CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
+        EntryChoiceKind, EntryCopyScope, EntryScope, Keyword, Keywords, PrintedCharacteristics,
+        ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction,
+        StaticScope, TapCost, TriggeredManaAbility, TriggeredManaOutput,
     },
-    effect::Modification,
+    cost_modification::{CostModification, CostSubject},
+    effect::{CopyException, Modification},
     mana::{Mana, ManaCost, ManaRestriction},
     payment::{How, Toward},
     permanent::CounterKind,
@@ -124,6 +126,24 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         mistmeadow_council(),
         sapling_nursery(),
         sunderflock(),
+        gangly_stompling(),
+        prideful_feastling(),
+        sizzling_changeling(),
+        stalactite_dagger(),
+        glamer_gifter(),
+        omni_changeling(),
+        adept_watershaper(),
+        illusion_spinners(),
+        chronicle_of_victory(),
+        boldwyr_aggressor(),
+        boneclub_berserker(),
+        deepchannel_duelist(),
+        gallant_fowlknight(),
+        morcants_loyalist(),
+        gravelgill_scoundrel(),
+        meanders_guide(),
+        hexing_squelcher(),
+        wanderbrine_trapper(),
     ]
 }
 
@@ -676,6 +696,7 @@ fn high_perfect_morcant() -> CardDefinition {
                     TapCost {
                         predicate: elf(),
                         count: 3,
+                        another: false,
                     },
                     Toward::Printed,
                 )],
@@ -2850,7 +2871,9 @@ fn shimmerwilds_growth() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{G}")),
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],
-            spell_effects: vec![Effect::enchant(TargetSpec::permanent(CardPredicate::land()))],
+            spell_effects: vec![Effect::enchant(
+                TargetSpec::permanent(CardPredicate::land()),
+            )],
             replacement_effects: vec![ReplacementEffect::AsEntersChoose {
                 kind: EntryChoiceKind::Color,
                 look_at_opponent_hand: false,
@@ -3133,14 +3156,18 @@ fn collective_inferno() -> CardDefinition {
 }
 
 fn two_mana_in_any_combination(spend: &ManaRestriction) -> Effect {
-    Effect::mana_choice((0..5).flat_map(|first| {
-        (first..5).map(move |second| {
-            let mut amounts = [0; 6];
-            amounts[first] += 1;
-            amounts[second] += 1;
-            amounts
-        })
-    }).map(|amounts| Mana::restricted_to(spend.clone(), amounts)))
+    Effect::mana_choice(
+        (0..5)
+            .flat_map(|first| {
+                (first..5).map(move |second| {
+                    let mut amounts = [0; 6];
+                    amounts[first] += 1;
+                    amounts[second] += 1;
+                    amounts
+                })
+            })
+            .map(|amounts| Mana::restricted_to(spend.clone(), amounts)),
+    )
 }
 
 fn flamebraider() -> CardDefinition {
@@ -3274,5 +3301,459 @@ fn sunderflock() -> CardDefinition {
             ..Default::default()
         },
         "This spell costs {X} less to cast, where X is the greatest mana value among Elementals you control.\nFlying\nWhen this creature enters, if you cast it, return all non-Elemental creatures to their owners' hands.",
+    )
+}
+
+fn merfolk() -> CardPredicate {
+    CardPredicate::subtype("Merfolk")
+}
+
+fn gangly_stompling() -> CardDefinition {
+    changeling_creature(
+        (
+            "ecl.gangly_stompling",
+            "502000a7-a3c1-4259-aea5-ff01724396a1",
+            "Gangly Stompling",
+        ),
+        "{2}{R/G}",
+        (4, 2),
+        &[Keyword::Trample],
+        vec![],
+        "\nTrample",
+    )
+}
+
+fn prideful_feastling() -> CardDefinition {
+    changeling_creature(
+        (
+            "ecl.prideful_feastling",
+            "7578cb61-f606-4559-a10a-343a583228ab",
+            "Prideful Feastling",
+        ),
+        "{2}{W/B}",
+        (2, 3),
+        &[Keyword::Lifelink],
+        vec![],
+        "\nLifelink",
+    )
+}
+
+fn sizzling_changeling() -> CardDefinition {
+    changeling_creature(
+        ("ecl.sizzling_changeling", "e58f0722-9ad1-4952-9aee-ea8137c58911", "Sizzling Changeling"),
+        "{2}{R}",
+        (3, 2),
+        &[],
+        vec![Ability::Triggered {
+            condition: TriggerCondition::dies(TriggerSubject::This),
+            intervening_if: None,
+            program: Effect::exile_top_to_play(1, PlayDuration::ThroughYourNextTurn).into(),
+        }],
+        "\nWhen this creature dies, exile the top card of your library. Until the end of your next turn, you may play that card.",
+    )
+}
+
+fn stalactite_dagger() -> CardDefinition {
+    CardDefinition {
+        key: "ecl.stalactite_dagger",
+        scryfall_id: "6954df09-95f3-46cf-9ba8-2a1aea653d8f",
+        printed: PrintedCharacteristics {
+            name: "Stalactite Dagger".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Equipment".into()],
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.shapeshifter_1_1_changeling",
+                1,
+            )])],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::pump(1, 1), Modification::AllCreatureTypes],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
+            text_box: "When this Equipment enters, create a 1/1 colorless Shapeshifter creature token with changeling. (It's every creature type.)\nEquipped creature gets +1/+1 and is all creature types.\nEquip {2}".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn glamer_gifter() -> CardDefinition {
+    let target = TargetSpec::creature();
+    lorwyn_creature(
+        ("ecl.glamer_gifter", "bd764dd4-2395-4138-ac29-260eac1aeaae", "Glamer Gifter"),
+        "{1}{U}",
+        &["Faerie", "Wizard"],
+        (1, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flash, Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    another: true,
+                    ..TargetRequirement::up_to(1, target.clone())
+                },
+                effects: vec![
+                    Effect::until_end_of_turn(
+                        ObjectSelector::Target(target.clone()),
+                        Modification::base_pt(Some(4), Some(4)),
+                    ),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::Target(target),
+                        Modification::AllCreatureTypes,
+                    ),
+                ],
+            }])],
+            ..Default::default()
+        },
+        "Flash\nFlying\nWhen this creature enters, choose up to one other target creature. Until end of turn, that creature has base power and toughness 4/4 and gains all creature types.",
+    )
+}
+
+fn omni_changeling() -> CardDefinition {
+    lorwyn_creature(
+        ("ecl.omni_changeling", "f29ce8f9-42a3-43fa-8197-666cc26e2c76", "Omni-Changeling"),
+        "{3}{U}{U}",
+        &["Shapeshifter"],
+        (0, 0),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Changeling]),
+            additional_costs: vec![AdditionalCost::Convoke],
+            replacement_effects: vec![ReplacementEffect::EntersAsCopy {
+                on: EntryCopyScope::This(ObjectClause::permanent(CardPredicate::creature())),
+                exceptions: vec![CopyException::AddKeywords(Keywords::of(&[Keyword::Changeling]))],
+                additional_counters: None,
+                then: Vec::new(),
+            }],
+            ..Default::default()
+        },
+        "Changeling (This card is every creature type.)\nConvoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nYou may have this creature enter as a copy of any creature on the battlefield, except it has changeling.",
+    )
+}
+
+fn adept_watershaper() -> CardDefinition {
+    lorwyn_creature(
+        (
+            "ecl.adept_watershaper",
+            "6e53f246-8347-4632-9d5b-4aeb12f7b762",
+            "Adept Watershaper",
+        ),
+        "{2}{W}",
+        &["Merfolk", "Cleric"],
+        (3, 4),
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::other_you_control(CardPredicate {
+                    tapped: true,
+                    ..CardPredicate::creature()
+                }),
+                condition: None,
+                keywords: Keywords::of(&[Keyword::Indestructible]),
+            })],
+            ..Default::default()
+        },
+        "Other tapped creatures you control have indestructible.",
+    )
+}
+
+fn illusion_spinners() -> CardDefinition {
+    lorwyn_creature(
+        ("ecl.illusion_spinners", "eb4229a9-8df4-4adc-9d3e-acd2221fa3e9", "Illusion Spinners"),
+        "{4}{U}",
+        &["Faerie", "Wizard"],
+        (4, 3),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![
+                StaticAbility::FlashIf(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Faerie")).count(),
+                    1,
+                )),
+                StaticAbility::KeywordGrant(StaticKeywordGrant {
+                    scope: StaticScope::This,
+                    condition: Some(Condition::not(Condition::SourceTapped)),
+                    keywords: Keywords::of(&[Keyword::Hexproof]),
+                }),
+            ],
+            ..Default::default()
+        },
+        "You may cast this spell as though it had flash if you control a Faerie.\nFlying\nThis creature has hexproof as long as it's untapped. (It can't be the target of spells or abilities your opponents control.)",
+    )
+}
+
+fn chronicle_of_victory() -> CardDefinition {
+    CardDefinition {
+        key: "ecl.chronicle_of_victory",
+        scryfall_id: "b3c2d68d-690b-41e7-99ed-2d20c7e0a9b4",
+        printed: PrintedCharacteristics {
+            name: "Chronicle of Victory".into(),
+            mana_cost: Some(ManaCost::parse("{6}")),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Artifact]),
+            replacement_effects: vec![ReplacementEffect::AsEntersChoose {
+                kind: EntryChoiceKind::CreatureType,
+                look_at_opponent_hand: false,
+            }],
+            statics: vec![
+                StaticAbility::continuous(
+                    StaticScope::Matching {
+                        whose: Whose::controlled_by(Actor::You),
+                        predicate: Box::new(CardPredicate::creature().with_source(SourceRelation::ChosenSubtype)),
+                        another: false,
+                    },
+                    None,
+                    vec![
+                        Modification::pump(2, 2),
+                        Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike, Keyword::Trample])),
+                    ],
+                ),
+            ],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, chosen_type()),
+                intervening_if: None,
+                program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
+            }],
+            text_box: "As Chronicle of Victory enters, choose a creature type.\nCreatures you control of the chosen type get +2/+2 and have first strike and trample.\nWhenever you cast a spell of the chosen type, draw a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn boldwyr_aggressor() -> CardDefinition {
+    lorwyn_creature(
+        (
+            "ecl.boldwyr_aggressor",
+            "76bbccd2-8a90-49a7-921a-6565b495efdf",
+            "Boldwyr Aggressor",
+        ),
+        "{3}{R}{R}",
+        &["Giant", "Warrior"],
+        (2, 5),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::DoubleStrike]),
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::other_you_control(CardPredicate::subtype("Giant")),
+                condition: None,
+                keywords: Keywords::of(&[Keyword::DoubleStrike]),
+            })],
+            ..Default::default()
+        },
+        "Double strike\nOther Giants you control have double strike.",
+    )
+}
+
+fn boneclub_berserker() -> CardDefinition {
+    lorwyn_creature(
+        (
+            "ecl.boneclub_berserker",
+            "b3dbbe30-3d6e-46f8-92c1-caee995cba1a",
+            "Boneclub Berserker",
+        ),
+        "{3}{R}",
+        &["Goblin", "Berserker"],
+        (2, 4),
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                None,
+                vec![Modification::ModifyPt {
+                    power: ObjectSelector::each_other_you_control(CardPredicate::subtype("Goblin"))
+                        .count()
+                        .times(2),
+                    toughness: EffectValue::Fixed(0),
+                }],
+            )],
+            ..Default::default()
+        },
+        "This creature gets +2/+0 for each other Goblin you control.",
+    )
+}
+
+fn deepchannel_duelist() -> CardDefinition {
+    let target = TargetSpec::permanent_you_control(merfolk());
+    lorwyn_creature(
+        ("ecl.deepchannel_duelist", "1b742172-7118-45e7-9945-62bd77d94e85", "Deepchannel Duelist"),
+        "{W}{U}",
+        &["Merfolk", "Soldier"],
+        (2, 2),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(target.clone()),
+                    effects: vec![Effect::untap(ObjectSelector::Target(target))],
+                }]
+                .into(),
+            }],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::other_you_control(merfolk()),
+                None,
+                vec![Modification::pump(1, 1)],
+            )],
+            ..Default::default()
+        },
+        "At the beginning of your end step, untap target Merfolk you control.\nOther Merfolk you control get +1/+1.",
+    )
+}
+
+fn gallant_fowlknight() -> CardDefinition {
+    lorwyn_creature(
+        ("ecl.gallant_fowlknight", "fb6096ba-8083-4207-9a3f-c1e4ff095204", "Gallant Fowlknight"),
+        "{3}{W}",
+        &["Kithkin", "Knight"],
+        (3, 4),
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![
+                Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::creature()),
+                    Modification::pump(1, 0),
+                ),
+                Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate {
+                        subtype: Some("Kithkin".into()),
+                        ..CardPredicate::creature()
+                    }),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike])),
+                ),
+            ])],
+            ..Default::default()
+        },
+        "When this creature enters, creatures you control get +1/+0 until end of turn. Kithkin creatures you control also gain first strike until end of turn.",
+    )
+}
+
+fn morcants_loyalist() -> CardDefinition {
+    let elf = TargetSpec::graveyard_card_you_own(CardPredicate::subtype("Elf"));
+    lorwyn_creature(
+        ("ecl.morcants_loyalist", "175c6b1c-8790-41a2-ae15-5031206c410f", "Morcant's Loyalist"),
+        "{1}{B}{G}",
+        &["Elf", "Warrior"],
+        (3, 2),
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::other_you_control(CardPredicate::subtype("Elf")),
+                None,
+                vec![Modification::pump(1, 1)],
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::This),
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        another: true,
+                        ..TargetRequirement::one(elf.clone())
+                    },
+                    effects: vec![Effect::return_to_hand(ObjectSelector::Target(elf))],
+                }]
+                .into(),
+            }],
+            ..Default::default()
+        },
+        "Other Elves you control get +1/+1.\nWhen this creature dies, return another target Elf card from your graveyard to your hand.",
+    )
+}
+
+fn gravelgill_scoundrel() -> CardDefinition {
+    lorwyn_creature(
+        ("ecl.gravelgill_scoundrel", "320bc30c-7a8a-411a-9f36-9c69126e131b", "Gravelgill Scoundrel"),
+        "{1}{U}",
+        &["Merfolk", "Rogue"],
+        (1, 3),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, managym_state::ability::Per::Object),
+                intervening_if: None,
+                program: vec![Effect::OptionalPayment {
+                    cost: PaymentCost::tap_another(CardPredicate::creature()),
+                    if_paid: vec![Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::Restriction(Restriction::CantBeBlocked),
+                    )],
+                    if_declined: vec![],
+                }]
+                .into(),
+            }],
+            ..Default::default()
+        },
+        "Vigilance\nWhenever this creature attacks, you may tap another untapped creature you control. If you do, this creature can't be blocked this turn.",
+    )
+}
+
+fn meanders_guide() -> CardDefinition {
+    let back = TargetSpec::graveyard_card_you_own(CardPredicate {
+        max_mana_value: Some(3),
+        ..CardPredicate::creature()
+    });
+    lorwyn_creature(
+        ("ecl.meanders_guide", "8c41a0ad-138e-4eef-8f7f-35017e3b086f", "Meanders Guide"),
+        "{2}{W}",
+        &["Merfolk", "Scout"],
+        (3, 2),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, managym_state::ability::Per::Object),
+                intervening_if: None,
+                program: vec![Effect::OptionalPayment {
+                    cost: PaymentCost::tap_another(merfolk()),
+                    if_paid: vec![Effect::WhenYouDo {
+                        x: None,
+                        program: vec![Effect::put_onto_battlefield(ObjectSelector::Target(back), false)]
+                            .into(),
+                    }],
+                    if_declined: vec![],
+                }]
+                .into(),
+            }],
+            ..Default::default()
+        },
+        "Whenever this creature attacks, you may tap another untapped Merfolk you control. When you do, return target creature card with mana value 3 or less from your graveyard to the battlefield.",
+    )
+}
+
+fn hexing_squelcher() -> CardDefinition {
+    lorwyn_creature(
+        ("ecl.hexing_squelcher", "674960ce-ff33-4d5e-a24a-a4582b2e9809", "Hexing Squelcher"),
+        "{1}{R}",
+        &["Goblin", "Sorcerer"],
+        (2, 2),
+        PrintedCharacteristics {
+            statics: vec![
+                StaticAbility::CantBeCountered,
+                StaticAbility::Ward(PaymentCost::Life(2)),
+                StaticAbility::SpellsCantBeCountered(CardPredicate::default()),
+                StaticAbility::continuous(
+                    StaticScope::other_you_control(CardPredicate::creature()),
+                    None,
+                    vec![Modification::GrantStatic(Box::new(StaticAbility::Ward(PaymentCost::Life(2))))],
+                ),
+            ],
+            ..Default::default()
+        },
+        "This spell can't be countered.\nWard\u{2014}Pay 2 life.\nSpells you control can't be countered.\nOther creatures you control have \"Ward\u{2014}Pay 2 life.\"",
+    )
+}
+
+fn wanderbrine_trapper() -> CardDefinition {
+    lorwyn_creature(
+        ("ecl.wanderbrine_trapper", "f4c134ed-adbf-4e88-80e0-75c176ce94c3", "Wanderbrine Trapper"),
+        "{W}",
+        &["Merfolk", "Scout"],
+        (2, 1),
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}"),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::tap_another(CardPredicate::creature()),
+                ],
+                effects: vec![Effect::tap(ObjectSelector::Target(TargetSpec::creature_opponent_controls()))],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        "{1}, {T}, Tap another untapped creature you control: Tap target creature an opponent controls.",
     )
 }

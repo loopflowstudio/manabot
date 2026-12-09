@@ -5880,6 +5880,7 @@ fn rent_is_due() -> CardDefinition {
                                 ..Default::default()
                             },
                             count: 2,
+                            another: false,
                         },
                         Toward::Printed,
                     ),

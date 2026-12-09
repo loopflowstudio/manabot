@@ -2567,6 +2567,7 @@ impl PaymentCost {
             crate::card::TapCost {
                 predicate: CardPredicate::creature(),
                 count: 1,
+                another: false,
             },
             Toward::Station,
         )
@@ -2574,7 +2575,26 @@ impl PaymentCost {
 
     /// "Tap N untapped [predicate] you control".
     pub fn tap(predicate: CardPredicate, count: usize) -> Self {
-        Self::Tap(crate::card::TapCost { predicate, count }, Toward::Printed)
+        Self::Tap(
+            crate::card::TapCost {
+                predicate,
+                count,
+                another: false,
+            },
+            Toward::Printed,
+        )
+    }
+
+    /// "Tap another untapped [predicate] you control": never the source.
+    pub fn tap_another(predicate: CardPredicate) -> Self {
+        Self::Tap(
+            crate::card::TapCost {
+                predicate,
+                count: 1,
+                another: true,
+            },
+            Toward::Printed,
+        )
     }
 
     /// "Remove N [kind] counters from this".

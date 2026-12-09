@@ -1693,7 +1693,9 @@ impl<N> Operation<N> {
                 Modification::AddTypes(_) | Modification::BecomeCreature => CARD_TYPES,
                 Modification::SetTypes { .. } => CARD_TYPES | SUBTYPES,
                 Modification::Nonlegendary | Modification::Legendary => SUPERTYPES,
-                Modification::SetColors(_) | Modification::AddColors(_) | Modification::SetChosenColor => COLORS,
+                Modification::SetColors(_)
+                | Modification::AddColors(_)
+                | Modification::SetChosenColor => COLORS,
                 Modification::LoseKeywords(keywords) if keywords.has(Keyword::Hexproof) => {
                     ABILITIES | KEYWORDS
                 }
@@ -1905,7 +1907,9 @@ fn layer<N>(modification: &Modification<N>) -> Option<Layer> {
         | Modification::BecomeCreature
         | Modification::Nonlegendary
         | Modification::Legendary => Layer::Type,
-        Modification::SetColors(_) | Modification::AddColors(_) | Modification::SetChosenColor => Layer::Color,
+        Modification::SetColors(_) | Modification::AddColors(_) | Modification::SetChosenColor => {
+            Layer::Color
+        }
         Modification::AddKeywords(_)
         | Modification::LoseNonManaAbilities
         | Modification::LoseAllAbilities

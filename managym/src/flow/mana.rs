@@ -7448,7 +7448,9 @@ impl Game {
             .filter(|trigger| {
                 trigger.who.includes(trigger.controller, producer)
                     && tapped.matched.contains(trigger.predicate)
-                    && trigger.only_for.is_none_or(|host| tapped.permanent == Some(host))
+                    && trigger
+                        .only_for
+                        .is_none_or(|host| tapped.permanent == Some(host))
             })
             .map(|trigger| PendingManaBonus {
                 source: trigger.source,

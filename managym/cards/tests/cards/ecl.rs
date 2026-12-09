@@ -6,8 +6,8 @@ use crate::support::{
         force_new_card_in_hand, Scenario,
     },
     inspect::{
-        assert_choice_contract, can_cast, card_of, counters_of, has_action, object_public_id,
-        offer_labels, tap_pays_choice, tapped, top_spell,
+        assert_choice_contract, can_activate, can_cast, card_of, counters_of, has_action,
+        object_public_id, offer_labels, tap_pays_choice, tapped, top_spell,
     },
     play::{
         activate, cast_card, castable, choose, fork_choosing, pass_until, pay_rest,
@@ -2834,7 +2834,12 @@ fn wither_combat_damage_to_a_player_is_ordinary_life_loss() {
 fn doubling_season_does_not_double_wither_counters_from_combat_damage() {
     use crate::support::play::attack_with;
     use managym::flow::turn::StepKind;
-    let mut s = five_color_setup(&["Barbed Bloodletter", "Gray Ogre", "Doubling Season", "Gigantosaurus"]);
+    let mut s = five_color_setup(&[
+        "Barbed Bloodletter",
+        "Gray Ogre",
+        "Doubling Season",
+        "Gigantosaurus",
+    ]);
     s.force_permanent_on_battlefield(1, "Doubling Season");
     let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, attacker);
@@ -2906,9 +2911,15 @@ fn shimmerwilds_forest(s: &mut Scenario, color: Option<Color>) -> PermanentId {
 fn shimmerwilds_growth_recolors_the_land_and_adds_chosen_mana() {
     let mut s = five_color_unfunded_setup(&["Shimmerwilds Growth"]);
     let forest = shimmerwilds_forest(&mut s, Some(Color::Blue));
-    assert_eq!(s.game().characteristics(forest).colors, [Color::Blue].into());
+    assert_eq!(
+        s.game().characteristics(forest).colors,
+        [Color::Blue].into()
+    );
     tap_for_mana(&mut s, forest);
-    assert_eq!(s.game().state.players[0].mana_pool, managym::state::mana::Mana::parse("GU"));
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        managym::state::mana::Mana::parse("GU")
+    );
 }
 
 /// An Aura that entered with no chosen color recolors nothing and adds nothing.
@@ -2918,7 +2929,10 @@ fn shimmerwilds_growth_without_a_choice_does_nothing() {
     let forest = shimmerwilds_forest(&mut s, None);
     assert!(s.game().characteristics(forest).colors.is_empty());
     tap_for_mana(&mut s, forest);
-    assert_eq!(s.game().state.players[0].mana_pool, managym::state::mana::Mana::parse("G"));
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        managym::state::mana::Mana::parse("G")
+    );
 }
 
 /// Only the enchanted land triggers it; another land taps for just its own mana.
@@ -2928,7 +2942,10 @@ fn shimmerwilds_growth_ignores_other_lands() {
     let other = s.force_permanent_on_battlefield(0, "Forest");
     shimmerwilds_forest(&mut s, Some(Color::Blue));
     tap_for_mana(&mut s, other);
-    assert_eq!(s.game().state.players[0].mana_pool, managym::state::mana::Mana::parse("G"));
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        managym::state::mana::Mana::parse("G")
+    );
 }
 
 /// Puca's Eye draws, then becomes the color its controller chooses.
@@ -2951,14 +2968,7 @@ fn merrow_skyswimmer_creates_a_white_blue_merfolk_token() {
     let mut s = five_color_unfunded_setup(&["Merrow Skyswimmer"]);
     enter_and_settle(&mut s, "Merrow Skyswimmer");
     resolve_everything(&mut s);
-    crate::assert_creature_tokens(
-        &s,
-        "Merfolk",
-        1,
-        (1, 1),
-        &[Color::White, Color::Blue],
-        &[],
-    );
+    crate::assert_creature_tokens(&s, "Merfolk", 1, (1, 1), &[Color::White, Color::Blue], &[]);
 }
 
 /// Cast `name` from hand with the floating pool, resolve it, and answer its
@@ -3054,7 +3064,10 @@ fn lavaleaper_doubles_basic_land_mana_but_not_nonbasic() {
     s.game_mut().mana_floats[0] = managym::state::player::ManaFloats::All;
     s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
     tap_for_mana(&mut s, forest);
-    assert_eq!(s.game().state.players[0].mana_pool, managym::state::mana::Mana::parse("GG"));
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        managym::state::mana::Mana::parse("GG")
+    );
 }
 
 /// Mistmeadow Council costs {1} less with a Kithkin on the battlefield.
@@ -3070,7 +3083,11 @@ fn mistmeadow_council_costs_one_less_with_a_kithkin() {
             s.force_permanent_on_battlefield(0, "Kinsbaile Aspirant");
         }
         let council = move_to_hand(&mut s, "Mistmeadow Council");
-        assert_eq!(can_cast(&s, council), castable_with_four, "kithkin: {kithkin}");
+        assert_eq!(
+            can_cast(&s, council),
+            castable_with_four,
+            "kithkin: {kithkin}"
+        );
     }
 }
 
@@ -3083,7 +3100,14 @@ fn sapling_nursery_landfall_creates_a_reach_treefolk() {
     s.force_permanent_on_battlefield(0, "Sapling Nursery");
     enter_and_settle(&mut s, "Forest");
     resolve_everything(&mut s);
-    crate::assert_creature_tokens(&s, "Treefolk", 1, (3, 4), &[Color::Green], &[managym::state::card::Keyword::Reach]);
+    crate::assert_creature_tokens(
+        &s,
+        "Treefolk",
+        1,
+        (3, 4),
+        &[Color::Green],
+        &[managym::state::card::Keyword::Reach],
+    );
 }
 
 /// Exiling Sapling Nursery makes Treefolk and Forests indestructible, and
@@ -3182,4 +3206,181 @@ fn disruptor_of_currents_bounces_another_nonland_permanent() {
     assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
     resolve_everything(&mut s);
     assert!(s.game().permanent_object(ogre).is_none());
+}
+
+fn power_of(s: &Scenario, id: PermanentId) -> i32 {
+    crate::support::inspect::observed(s, id).power
+}
+
+/// Adept Watershaper makes only the other tapped creatures indestructible, the
+/// moment they tap or untap.
+#[test]
+fn adept_watershaper_protects_other_tapped_creatures() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Adept Watershaper", "Gray Ogre"]);
+    let shaper = s.force_permanent_on_battlefield(0, "Adept Watershaper");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!keywords(&s, ogre).has(Keyword::Indestructible));
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+    s.game_mut().state.permanents[shaper]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    assert!(!keywords(&s, shaper).has(Keyword::Indestructible));
+}
+
+/// Illusion Spinners has hexproof only while untapped.
+#[test]
+fn illusion_spinners_has_hexproof_while_untapped() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Illusion Spinners"]);
+    let spinners = s.force_permanent_on_battlefield(0, "Illusion Spinners");
+    assert!(keywords(&s, spinners).has(Keyword::Hexproof));
+    s.game_mut().state.permanents[spinners]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    assert!(!keywords(&s, spinners).has(Keyword::Hexproof));
+}
+
+/// Boneclub Berserker counts only the other Goblins, and the other Goblins
+/// are not boosted by it.
+#[test]
+fn boneclub_berserker_gets_two_power_per_other_goblin() {
+    let mut s = five_color_setup(&["Boneclub Berserker", "Warren Torchmaster"]);
+    let berserker = s.force_permanent_on_battlefield(0, "Boneclub Berserker");
+    assert_eq!(power_of(&s, berserker), 2);
+    let goblin = s.force_permanent_on_battlefield(0, "Warren Torchmaster");
+    assert_eq!(power_of(&s, berserker), 4);
+    assert_eq!(power_of(&s, goblin), 2);
+    s.force_permanent_on_battlefield(1, "Warren Torchmaster");
+    assert_eq!(power_of(&s, berserker), 4);
+}
+
+/// Deepchannel Duelist and Morcant's Loyalist pump only their other tribe members.
+#[test]
+fn tribal_lords_pump_only_other_members_you_control() {
+    let mut s = five_color_setup(&[
+        "Deepchannel Duelist",
+        "Morcant's Loyalist",
+        "Wanderbrine Trapper",
+        "Llanowar Elves",
+    ]);
+    let duelist = s.force_permanent_on_battlefield(0, "Deepchannel Duelist");
+    let trapper = s.force_permanent_on_battlefield(0, "Wanderbrine Trapper");
+    let loyalist = s.force_permanent_on_battlefield(0, "Morcant's Loyalist");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    assert_eq!(power_of(&s, duelist), 2);
+    assert_eq!(power_of(&s, trapper), 3);
+    assert_eq!(power_of(&s, loyalist), 3);
+    assert_eq!(power_of(&s, elves), 2);
+}
+
+/// Boldwyr Aggressor shares double strike with other Giants only.
+#[test]
+fn boldwyr_aggressor_grants_double_strike_to_other_giants() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Boldwyr Aggressor", "Hill Giant", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Boldwyr Aggressor");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(keywords(&s, giant).has(Keyword::DoubleStrike));
+    assert!(!keywords(&s, ogre).has(Keyword::DoubleStrike));
+}
+
+/// "Tap another untapped creature you control" never taps its own source:
+/// Wanderbrine Trapper can't activate alone, and taps its partner when it can.
+#[test]
+fn wanderbrine_trapper_needs_another_untapped_creature() {
+    let mut s = five_color_setup(&["Wanderbrine Trapper", "Gray Ogre", "Hill Giant"]);
+    let trapper = s.force_permanent_on_battlefield(0, "Wanderbrine Trapper");
+    clear_summoning_sickness(&mut s, trapper);
+    let foe = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, trapper));
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, trapper));
+    activate(&mut s, trapper, 0);
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(foe)));
+        } else if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            let card = card_of(&s, ogre);
+            select_card(&mut s, card);
+        } else {
+            break;
+        }
+    }
+    resolve_everything(&mut s);
+    assert!(tapped(&s, trapper));
+    assert!(tapped(&s, ogre));
+    assert!(tapped(&s, foe));
+}
+
+/// Gravelgill Scoundrel's "tap another untapped creature" never taps the
+/// vigilant attacker itself: alone it has no payment to offer.
+#[test]
+fn gravelgill_scoundrel_alone_cannot_pay_its_tap() {
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Gravelgill Scoundrel"]);
+    let scoundrel = s.force_permanent_on_battlefield(0, "Gravelgill Scoundrel");
+    clear_summoning_sickness(&mut s, scoundrel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, scoundrel);
+    settle(&mut s);
+    assert!(!tapped(&s, scoundrel));
+    assert!(!offer_labels(&s).iter().any(|label| label.contains("Tap")));
+}
+
+/// With a partner, the Scoundrel's controller may tap it to make the attacker unblockable.
+#[test]
+fn gravelgill_scoundrel_taps_a_partner_to_become_unblockable() {
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Gravelgill Scoundrel", "Gray Ogre"]);
+    let scoundrel = s.force_permanent_on_battlefield(0, "Gravelgill Scoundrel");
+    let ally = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, scoundrel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, scoundrel);
+    for _ in 0..6 {
+        match s.action_space().kind {
+            ActionSpaceKind::LookAndSelect => {
+                let card = card_of(&s, ally);
+                select_card(&mut s, card);
+            }
+            ActionSpaceKind::Priority => crate::support::play::resolve_top(&mut s),
+            _ => choose(&mut s, |a| !matches!(a, Action::Decline { .. })),
+        }
+    }
+    assert!(tapped(&s, ally));
+    assert!(!tapped(&s, scoundrel));
+}
+
+/// Omni-Changeling enters as a copy of a creature on the battlefield, plus changeling.
+#[test]
+fn omni_changeling_copies_a_creature_and_keeps_changeling() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Omni-Changeling", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let omni = crate::support::game::move_to_hand(&mut s, "Omni-Changeling");
+    cast_card(&mut s, omni);
+    pay_rest(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let copy =
+        crate::support::inspect::permanent_of(&s, omni).expect("the copy stays on the battlefield");
+    assert_eq!(power_of(&s, copy), 2);
+    assert!(keywords(&s, copy).has(Keyword::Changeling));
 }

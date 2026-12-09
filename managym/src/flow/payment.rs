@@ -2396,7 +2396,12 @@ impl Game {
         cost: &'a TapCost,
         frame: &'a EffectFrame,
     ) -> impl Iterator<Item = ObjectId> + 'a {
+        let source = cost
+            .another
+            .then(|| self.source_permanent_id(frame))
+            .flatten();
         self.tap_candidates(player, &cost.predicate, Asker::Frame(frame))
+            .filter(move |id| Some(*id) != source)
             .filter_map(|id| self.permanent_object(id))
     }
 
@@ -2422,9 +2427,9 @@ impl Game {
         toward: Toward,
     ) -> impl Iterator<Item = PermanentId> + 'a {
         let asker = Asker::if_present(self.payment_source_object(operation));
-        let station_source = station_source(operation, toward);
+        let excluded = excluded_tap_source(operation, cost, toward);
         self.tap_candidates(player, &cost.predicate, asker)
-            .filter(move |id| Some(*id) != station_source)
+            .filter(move |id| Some(*id) != excluded)
     }
 
     /// Whether `id` is one of `tap_component_candidate_iter`'s candidates,
@@ -2437,7 +2442,7 @@ impl Game {
         toward: Toward,
         id: PermanentId,
     ) -> bool {
-        let accepts = Some(id) != station_source(operation, toward)
+        let accepts = Some(id) != excluded_tap_source(operation, cost, toward)
             && self.state.permanents[id]
                 .as_ref()
                 .is_some_and(|permanent| permanent.controller == player && !permanent.tapped)
@@ -3644,16 +3649,17 @@ pub(super) fn bargain_cost() -> SacrificeCost {
     }
 }
 
-/// Station taps another creature than its source.
-fn station_source<A>(operation: &Operation<A>, toward: Toward) -> Option<PermanentId> {
-    match (toward, operation) {
-        (
-            Toward::Station,
-            Operation::Activation {
-                source: ActivationSource::Permanent(source),
-                ..
-            },
-        ) => Some(*source),
+/// Station and "tap another" costs tap a permanent other than their source.
+fn excluded_tap_source<A>(
+    operation: &Operation<A>,
+    cost: &TapCost,
+    toward: Toward,
+) -> Option<PermanentId> {
+    match operation {
+        Operation::Activation {
+            source: ActivationSource::Permanent(source),
+            ..
+        } if toward == Toward::Station || cost.another => Some(*source),
         _ => None,
     }
 }

@@ -370,6 +370,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     let tap = || TapCost {
         predicate: creature(),
         count: 1,
+        another: false,
     };
     let sacrifice = || SacrificeCost {
         count: 2,
