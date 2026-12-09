@@ -2660,3 +2660,196 @@ fn zahur_surveils_once_a_turn_and_makes_zombies_at_max_speed() {
         );
     }
 }
+
+/// Gas Guzzler's max-speed ability sacrifices another creature to draw, never itself.
+#[test]
+fn gas_guzzler_sacrifices_another_creature_to_draw_at_max_speed() {
+    use crate::support::{
+        game::{five_color_setup, set_speed},
+        play::activate,
+    };
+    let mut s = five_color_setup(&["Gas Guzzler", "Gray Ogre"]);
+    let guzzler = put_onto_battlefield(&mut s, 0, "Gas Guzzler");
+    put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    set_speed(&mut s, 0, 4);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, guzzler, 0);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Gas Guzzler").len(), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Kickoff Celebrations' max-speed sacrifice gives haste to creatures and Vehicles you control.
+#[test]
+fn kickoff_celebrations_grants_haste_at_max_speed() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, set_speed},
+        inspect::keywords,
+        play::activate,
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Kickoff Celebrations", "Gray Ogre"]);
+    let kickoff = put_onto_battlefield(&mut s, 0, "Kickoff Celebrations");
+    let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    set_speed(&mut s, 0, 4);
+    assert!(!keywords(&s, ogre).has(Keyword::Haste));
+    activate(&mut s, kickoff, 0);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Kickoff Celebrations")
+        .is_empty());
+    assert!(keywords(&s, ogre).has(Keyword::Haste));
+}
+
+/// Hour of Victory leaves a Zombie, and at max speed sacrifices itself at sorcery
+/// speed to tutor any card into hand.
+#[test]
+fn hour_of_victory_makes_a_zombie_and_tutors_at_max_speed() {
+    use crate::support::{game::set_speed, inspect::hand, play::activate};
+    let mut s = five_color_setup(&["Hour of Victory", "Lightning Bolt"]);
+    let entered = crate::support::play::enter_and_settle(&mut s, "Hour of Victory");
+    let hour = crate::support::inspect::permanent_of(&s, crate::support::inspect::now(&s, entered))
+        .expect("Hour of Victory is on the battlefield");
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 1);
+    set_speed(&mut s, 0, 4);
+    let before = hand(&s, 0).len();
+    activate(&mut s, hour, 0);
+    settle_tutor(&mut s, "Lightning Bolt");
+    assert!(s
+        .battlefield_permanents_named(0, "Hour of Victory")
+        .is_empty());
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+fn settle_tutor(s: &mut crate::support::game::Scenario, name: &str) {
+    use crate::support::{inspect::offered_cards, play::select_card};
+    for _ in 0..40 {
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            let wanted = offered_cards(s)
+                .into_iter()
+                .find(|o| s.game().state[*o].name == name)
+                .expect("the tutor offers the named card");
+            select_card(s, wanted);
+            continue;
+        }
+        if s.game().state.stack_objects.is_empty()
+            && s.action_space().kind == ActionSpaceKind::Priority
+        {
+            return;
+        }
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            // Floating mana: spend whichever is offered first.
+            crate::support::play::choose_mode(s, 0);
+            continue;
+        }
+        s.pass_priority();
+    }
+    panic!("tutor never settled");
+}
+
+/// Point the Way fetches as many basic lands as your speed, tapped.
+#[test]
+fn point_the_way_fetches_basics_equal_to_speed() {
+    use crate::support::{game::set_speed, play::activate};
+    for speed in [1u8, 3] {
+        let mut s = five_color_setup(&["Point the Way", "Forest"]);
+        let way = put_onto_battlefield(&mut s, 0, "Point the Way");
+        set_speed(&mut s, 0, speed);
+        s.set_player_mana_pool(0, "3G");
+        s.allow_priority_floats();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let lands = |s: &crate::support::game::Scenario| {
+            s.game()
+                .state
+                .zones
+                .zone_objects(ZoneType::Battlefield, PlayerId(0))
+                .len()
+        };
+        let before = lands(&s);
+        activate(&mut s, way, 0);
+        settle_fetching(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Point the Way")
+            .is_empty());
+        // The enchantment leaves; each fetched land enters.
+        assert_eq!(lands(&s), before - 1 + usize::from(speed), "speed {speed}");
+    }
+}
+
+fn settle_fetching(s: &mut crate::support::game::Scenario) {
+    use crate::support::{inspect::offered_cards, play::select_card};
+    for _ in 0..60 {
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            let wanted = offered_cards(s)[0];
+            select_card(s, wanted);
+            continue;
+        }
+        if s.game().state.stack_objects.is_empty()
+            && s.action_space().kind == ActionSpaceKind::Priority
+        {
+            return;
+        }
+        s.pass_priority();
+    }
+    panic!("search never settled");
+}
+
+/// Gastal Raider's entry trigger discards only an instant or sorcery from the
+/// opponent's revealed hand.
+#[test]
+fn gastal_raider_discards_an_instant_or_sorcery_from_the_opponents_hand() {
+    use crate::support::{
+        game::{clear_hand, force_new_card_in_hand},
+        inspect::{hand, zone_of},
+        play::select_card,
+    };
+    let mut s = five_color_setup(&["Gastal Raider", "Lightning Bolt", "Gray Ogre"]);
+    clear_hand(&mut s, 1);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    crate::support::play::enter_until_target(&mut s, "Gastal Raider");
+    crate::support::play::target_opponent(&mut s);
+    for _ in 0..20 {
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            let offered = crate::support::inspect::offered_cards(&s);
+            assert_eq!(offered, vec![bolt], "only the instant is choosable");
+            select_card(&mut s, bolt);
+        } else if s.action_space().kind == ActionSpaceKind::Priority {
+            break;
+        } else {
+            s.pass_priority();
+        }
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&s, 1), vec![ogre]);
+}
+
+/// Perilous Snare exiles an opposing permanent until it leaves, and at max speed
+/// taps at sorcery speed for a +1/+1 counter.
+#[test]
+fn perilous_snare_exiles_until_it_leaves_and_adds_counters_at_max_speed() {
+    use crate::support::{
+        game::set_speed,
+        inspect::counters,
+        play::{activate, enter_until_target},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Perilous Snare", "Gray Ogre"]);
+    let ogre = put_onto_battlefield(&mut s, 1, "Gray Ogre");
+    let mine = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    let entered = enter_until_target(&mut s, "Perilous Snare");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    let snare =
+        crate::support::inspect::permanent_of(&s, crate::support::inspect::now(&s, entered))
+            .expect("Snare on the battlefield");
+    set_speed(&mut s, 0, 4);
+    crate::support::game::clear_summoning_sickness(&mut s, snare);
+    activate(&mut s, snare, 0);
+    assert!(s.choose_target(Target::Permanent(mine)));
+    settle(&mut s);
+    assert_eq!(counters(&s, mine), 1);
+}
