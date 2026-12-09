@@ -2148,7 +2148,13 @@ impl Game {
                     owed.push(CostComponent::Source(How::Tapped));
                 }
                 // The source's own costs last, in one fixed order.
-                for how in [How::Sacrificed, How::Exiled, How::Returned, How::Discarded] {
+                for how in [
+                    How::Exerted,
+                    How::Sacrificed,
+                    How::Exiled,
+                    How::Returned,
+                    How::Discarded,
+                ] {
                     if ability.pays_with(&ObjectSelector::This, how) {
                         owed.push(CostComponent::Source(how));
                     }
@@ -3114,6 +3120,10 @@ impl Game {
                                 .contribute(source_object, how, Toward::Printed);
                             match how {
                                 How::Tapped | How::Sacrificed => continue,
+                                How::Exerted => {
+                                    self.exert_permanent(source_object, player);
+                                    continue;
+                                }
                                 How::Discarded => {
                                     self.discard_proposal(source_object, DiscardCause::Cost(player))
                                 }

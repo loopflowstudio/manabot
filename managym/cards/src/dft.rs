@@ -160,6 +160,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         broadside_barrage(),
         bulwark_ox(),
         lagorin_soul_of_alacria(),
+        basri_tomorrows_champion(),
         back_on_track(),
         cloudspire_coordinator(),
         defend_the_rider(),
@@ -5324,5 +5325,27 @@ fn sita_varma_masked_racer() -> CardDefinition {
                 if_declined: vec![],
             });
             p.activated_abilities = vec![exhaust_ability("{X}{G}{G}{U}", effects)];
+        })
+}
+
+fn basri_tomorrows_champion() -> CardDefinition {
+    card("dft.basri_tomorrows_champion", "991270fa-a391-4c2e-bd9a-19151386fb67", "Basri, Tomorrow's Champion", "{W}",
+        &[CardType::Creature], &["Human", "Knight"], Some((2, 1)),
+        "{W}, {T}, Exert Basri: Create a 1/1 white Cat creature token with lifelink. (An exerted creature won't untap during your next untap step.)\nCycling {2}{W} ({2}{W}, Discard this card: Draw a card.)\nWhen you cycle this card, Cats you control gain hexproof and indestructible until end of turn.",
+        |p| {
+            p.supertypes = vec!["Legendary".into()];
+            p.activated_abilities = vec![
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{W}"),
+                    costs: vec![PaymentCost::source(How::Tapped), PaymentCost::source(How::Exerted)],
+                    effects: vec![Effect::create_tokens("token.cat_1_1_w_lifelink", 1)],
+                    ..Default::default()
+                },
+                cycling("{2}{W}"),
+            ];
+            p.abilities = vec![when_you_cycle_this(vec![keywords_until_end_of_turn(
+                ObjectSelector::each_you_control(CardPredicate::subtype("Cat")),
+                &[Kw::Hexproof, Kw::Indestructible],
+            )])];
         })
 }

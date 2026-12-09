@@ -2426,7 +2426,13 @@ impl Game {
             .into_iter()
             .flatten()
             .filter_map(move |record| match record.modification {
-                Modification::Restriction(rule) if matches(rule) => Some((target, rule)),
+                Modification::Restriction(rule)
+                    if matches(rule)
+                        && (record.duration != crate::state::effect::EffectDuration::YourNextUntapStep
+                            || record.controller == self.active_player()) =>
+                {
+                    Some((target, rule))
+                }
                 _ => None,
             });
         let printed = if board.has_restriction(kind) {

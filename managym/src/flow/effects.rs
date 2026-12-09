@@ -226,6 +226,23 @@ impl Game {
         }));
     }
 
+    /// CR 701.39a: the exerted permanent won't untap during `player`'s next
+    /// untap step. Each exert is its own record; all end at that step
+    /// (CR 701.39b).
+    pub(super) fn exert_permanent(&mut self, object: ObjectId, player: PlayerId) {
+        let timestamp = self.state.id_gen_mut().next_id();
+        let source = self.observed_source_definition(object);
+        self.push_effects([ContinuousEffect {
+            timestamp,
+            source,
+            controller: player,
+            affected: Affected::Object(object),
+            modification: Modification::Restriction(Restriction::DoesntUntap),
+            duration: EffectDuration::YourNextUntapStep,
+            source_object: None,
+        }]);
+    }
+
     pub(super) fn push_effects(&mut self, records: impl IntoIterator<Item = ContinuousEffect>) {
         let mut records = records.into_iter().peekable();
         // Test emptiness before borrowing tracked state mutably: an empty
@@ -656,6 +673,9 @@ impl Game {
     /// untap step of the controller of a permanent they affect end, whether
     /// or not that permanent would have untapped (CR 502.3).
     pub(crate) fn end_controllers_next_untap_step(&mut self, active: PlayerId) {
+        self.end_effects(|effect| {
+            effect.duration == EffectDuration::YourNextUntapStep && effect.controller == active
+        });
         let controlled_by_active = |object: ObjectId| {
             self.state
                 .permanent_of(object)

@@ -5796,8 +5796,11 @@ fn saddle_and_attack(
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(s, mount);
     s.advance_until(
-        |sc| sc.game().state.stack_objects.is_empty(),
-        "the attack trigger resolves".into(),
+        |sc| {
+            sc.game().state.stack_objects.is_empty()
+                || sc.action_space().kind == ActionSpaceKind::LookAndSelect
+        },
+        "the attack trigger resolves or asks for a selection".into(),
     );
 }
 
@@ -5979,4 +5982,178 @@ fn lagorin_counters_itself_when_it_attacks_saddled() {
     }
     settle(&mut s);
     assert_eq!(counters_of(&s, lagorin, CounterKind::PlusOnePlusOne), 1);
+}
+
+mod basri {
+    //! Exert (CR 701.39) lasts through the exerter's next untap step, however many times it was paid.
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::permanent,
+        play::{activate, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{effect::EffectDuration, game_object::PlayerId},
+    };
+
+    fn exerted_basri() -> (crate::support::game::Scenario, managym::state::game_object::PermanentId) {
+        let mut s = five_color_unfunded_setup(&["Basri, Tomorrow's Champion"]);
+        s.set_player_mana_pool(0, "WW");
+        let basri = s.force_permanent_on_battlefield(0, "Basri, Tomorrow's Champion");
+        clear_summoning_sickness(&mut s, basri);
+        activate(&mut s, basri, 0);
+        settle(&mut s);
+        (s, basri)
+    }
+
+    fn exert_records(s: &crate::support::game::Scenario) -> usize {
+        s.game()
+            .state
+            .effects
+            .iter()
+            .filter(|e| e.duration == EffectDuration::YourNextUntapStep)
+            .count()
+    }
+
+    #[test]
+    fn exert_skips_the_next_untap_step_then_untaps_the_following_turn() {
+        let (mut s, basri) = exerted_basri();
+        assert!(permanent(&s, basri).tapped);
+        assert_eq!(exert_records(&s), 1);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert!(permanent(&s, basri).tapped, "exerted: skipped the untap step");
+        assert_eq!(exert_records(&s), 0);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert!(!permanent(&s, basri).tapped);
+    }
+
+    #[test]
+    fn exerting_twice_before_the_untap_step_skips_only_one() {
+        let (mut s, basri) = exerted_basri();
+        s.game_mut().state.permanents[basri].as_mut().unwrap().tapped = false;
+        s.set_player_mana_pool(0, "W");
+        activate(&mut s, basri, 0);
+        settle(&mut s);
+        assert_eq!(exert_records(&s), 2);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert!(permanent(&s, basri).tapped);
+        assert_eq!(exert_records(&s), 0);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert!(!permanent(&s, basri).tapped, "the second exert did not extend it");
+    }
+
+    /// An exert by someone else (a stolen creature) doesn't bind its owner's untap step.
+    #[test]
+    fn exert_by_another_player_does_not_bind_the_owners_untap_step() {
+        let (mut s, basri) = exerted_basri();
+        let mut record = s
+            .game()
+            .state
+            .effects
+            .iter()
+            .find(|e| e.duration == EffectDuration::YourNextUntapStep)
+            .cloned()
+            .expect("exert record");
+        s.game_mut().state.effects.retain(|e| e.duration != EffectDuration::YourNextUntapStep);
+        record.controller = PlayerId(1);
+        s.game_mut().state.effects.extend([record]);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert_eq!(exert_records(&s), 0, "ended at the exerter's untap step");
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert!(!permanent(&s, basri).tapped);
+    }
+}
+
+mod slice_6a_witnesses {
+    //! Saddled-attack searches and damage, Pilot riders, reanimation and Defend the Rider's modes.
+    use super::saddle_and_attack;
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, plant_in_graveyard},
+        inspect::tapped,
+        play::{cast, choose_mode, select_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{card::Keyword, game_object::PlayerId, target::Target, zone::ZoneType},
+    };
+
+    fn ready(s: &mut crate::support::game::Scenario, name: &str) -> managym::state::game_object::PermanentId {
+        let id = s.force_permanent_on_battlefield(0, name);
+        clear_summoning_sickness(s, id);
+        id
+    }
+
+    #[test]
+    fn dracosaur_auxiliary_deals_two_to_the_chosen_target_when_it_attacks_saddled() {
+        let mut s = five_color_unfunded_setup(&["Dracosaur Auxiliary", "Hill Giant"]);
+        let mount = ready(&mut s, "Dracosaur Auxiliary");
+        let rider = ready(&mut s, "Hill Giant");
+        saddle_and_attack(&mut s, mount, &[rider]);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(s.life(1), 18);
+    }
+
+    #[test]
+    fn gloryheath_lynx_fetches_a_plains_when_it_attacks_saddled_by_a_dynamite_diver() {
+        let mut s = five_color_unfunded_setup(&["Gloryheath Lynx", "Dynamite Diver", "Plains"]);
+        let mount = ready(&mut s, "Gloryheath Lynx");
+        // The Diver has power 1 but saddles as though its power were 2 greater (Saddle 2).
+        let diver = ready(&mut s, "Dynamite Diver");
+        saddle_and_attack(&mut s, mount, &[diver]);
+        assert!(tapped(&s, diver));
+                assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let plains = crate::support::inspect::offered_cards(&s)[0];
+        select_card(&mut s, plains);
+        settle(&mut s);
+        assert!(s.game().state.zones.zone_objects(ZoneType::Hand, PlayerId(0)).iter().any(|o| s.game().state[*o].name == "Plains"));
+    }
+
+    #[test]
+    fn guardian_sunmare_puts_a_cheap_nonland_permanent_onto_the_battlefield() {
+        let mut s = five_color_unfunded_setup(&["Guardian Sunmare", "Gray Ogre", "Hill Giant"]);
+        let mount = ready(&mut s, "Guardian Sunmare");
+        let riders = [ready(&mut s, "Gray Ogre"), ready(&mut s, "Gray Ogre")];
+        saddle_and_attack(&mut s, mount, &riders);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let offered = crate::support::inspect::offered_cards(&s);
+        assert!(offered.iter().all(|o| s.game().state[*o].name != "Hill Giant"), "mana value 4 is not offered");
+        select_card(&mut s, offered[0]);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 3);
+    }
+
+    #[test]
+    fn back_on_track_returns_a_creature_card_and_makes_a_pilot() {
+        let mut s = five_color_setup(&["Back on Track", "Gray Ogre"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        cast(&mut s, "Back on Track");
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Pilot Token").len(), 1);
+    }
+
+    #[test]
+    fn defend_the_rider_protects_a_permanent_or_makes_a_pilot() {
+        let mut s = five_color_setup(&["Defend the Rider", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Defend the Rider");
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let keywords = s.game().characteristics(ogre).keywords;
+        assert!(keywords.has(Keyword::Hexproof) && keywords.has(Keyword::Indestructible));
+
+        let mut s = five_color_setup(&["Defend the Rider"]);
+        cast(&mut s, "Defend the Rider");
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Pilot Token").len(), 1);
+    }
 }

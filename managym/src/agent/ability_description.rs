@@ -2798,6 +2798,7 @@ pub(crate) fn paid_object_verb(how: How) -> &'static str {
         How::Returned => "Return to hand",
         How::Beheld => "Behold",
         How::Blighted => "Blight",
+        How::Exerted => "Exert",
     }
 }
 
@@ -3610,6 +3611,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         EffectDuration::UntilEndOfYourNextTurn => " until the end of your next turn",
         EffectDuration::UntilSourceCastFromExile => " until the source card is cast from exile",
         EffectDuration::ControllersNextUntapStep => " during its controller's next untap step",
+        EffectDuration::YourNextUntapStep => " during your next untap step",
         EffectDuration::WhileSourceOnBattlefield => {
             " for as long as this remains on the battlefield"
         }
@@ -3809,6 +3811,9 @@ fn continuous_description_in(
                 format!("{subject}'s nonmana abilities can't be activated{until}")
             }
             Restriction::CantAttackOrBlock => format!("{subject} can't attack or block{until}"),
+            Restriction::DoesntUntap if duration == EffectDuration::YourNextUntapStep => {
+                format!("{subject} doesn't untap during your next untap step")
+            }
             Restriction::DoesntUntap if duration == EffectDuration::ControllersNextUntapStep => {
                 format!("{subject} doesn't untap during its controller's next untap step")
             }
