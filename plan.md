@@ -96,3 +96,8 @@ No user-facing docs change: this is solver perf plus config. `docs/development.m
 states the ceiling rule (override only when a state exceeds half a default; value = smallest 1/2/5×10^n
 at least 2× measured peak; absent entry = default). Open question for implement: pass 3 says "peak +25%",
 which conflicts with that documented rule. Assumption: follow the documented rule (2× peak, 1/2/5 steps).
+
+## Implement progress
+- Pass 0 done (commit "Drop the fin_kicker_land_sacrifice stress override..."): removed `fin_kicker_land_sacrifice` from `known_heavy`.
+- Decision: `mixed-pools` stays (peak calls 12518 > half of default 20000, so docs/development.md rule keeps a 50000 override; 2x-peak 1/2/5 values for counted-tap/float-origins/diverse-mana already equal the current ceilings). Ceilings only shrink if the engine pass lowers peaks below those thresholds; revisit `mixed-pools` the same way.
+- Next pass (probe, pass 1): `PaymentQuery` (mana.rs ~L1909) has no Hash; temp-instrument `counted_choices` (~L3251) and `payable`/`activation_payment_possible` callers with a hashed (pool, obligations, reservations, counted candidates+selected, source tapped state) signature, run `bench_states` counted-tap with a release build (CARGO_BUILD_JOBS=2), report distinct vs total calls. <2x repeats => stop, ceilings already at the doc rule, update the counted-tap description only. Do not commit probe code.
