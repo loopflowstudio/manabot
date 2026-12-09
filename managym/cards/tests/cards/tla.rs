@@ -7751,6 +7751,196 @@ fn katara_waterbends_x_to_set_your_creatures_base_pt() {
     assert!(!offers_ability(&mut s, katara, 0), "only during your turn");
 }
 
+/// Ozai's unspent-mana reads plus Air Nomad Legacy's flying read couple the
+/// payment search. Every waterbend window must still offer a way forward and
+/// finish under both payment modes.
+fn finish_coupled_waterbend(s: &mut Scenario, spent: usize) {
+    for _ in 0..40 {
+        let space = s.action_space();
+        if space.kind != ActionSpaceKind::Waterbend {
+            return;
+        }
+        assert!(
+            !space.actions.is_empty(),
+            "empty non-terminal action space: Waterbend after {spent} steps"
+        );
+        let pick = space
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::TapForMana { .. }))
+            .or_else(|| {
+                space
+                    .actions
+                    .iter()
+                    .position(|a| matches!(a, Action::WaterbendTap { .. }))
+            })
+            .or_else(|| {
+                space
+                    .actions
+                    .iter()
+                    .position(|a| matches!(a, Action::PayCost { .. }))
+            })
+            .expect("a payment step");
+        s.step_action(pick);
+    }
+    panic!("waterbend payment did not finish");
+}
+
+fn coupled_waterbend_board(names: &[&str], lands: usize, ogres: usize) -> Scenario {
+    let mut s = five_color_unfunded_setup(names);
+    s.force_permanent_on_battlefield(0, "Ozai, the Phoenix King");
+    s.force_permanent_on_battlefield(0, "Air Nomad Legacy");
+    for _ in 0..lands {
+        s.force_permanent_on_battlefield(0, "Island");
+    }
+    for _ in 0..ogres {
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+    }
+    s
+}
+
+#[test]
+fn katara_waterbend_completes_on_a_coupled_board_under_both_payment_modes() {
+    use managym::state::player::ManaPayment;
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        for wanted in [2usize, usize::MAX] {
+            let mut s = coupled_waterbend_board(
+                &[
+                    "Katara, Water Tribe's Hope",
+                    "Ozai, the Phoenix King",
+                    "Air Nomad Legacy",
+                    "Gray Ogre",
+                ],
+                5,
+                7,
+            );
+            let katara = s.force_permanent_on_battlefield(0, "Katara, Water Tribe's Hope");
+            s.game_mut().mana_payment[0] = mode;
+            activate(&mut s, katara, 0);
+            let offered: Vec<usize> = s
+                .action_space()
+                .actions
+                .iter()
+                .filter_map(|a| match a {
+                    Action::ChooseMode { mode, .. } => Some(*mode),
+                    _ => None,
+                })
+                .collect();
+            let x = wanted.min(*offered.iter().max().unwrap());
+            assert!(x >= 2, "{offered:?}");
+            choose_mode(&mut s, x);
+            finish_coupled_waterbend(&mut s, x);
+            settle(&mut s);
+            assert_eq!(s.game().characteristics(katara).pt(), (x as i32, x as i32));
+        }
+    }
+}
+
+#[test]
+fn watery_grasp_waterbend_completes_on_a_coupled_board_under_both_payment_modes() {
+    use managym::state::player::ManaPayment;
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        let mut s = coupled_waterbend_board(
+            &[
+                "Watery Grasp",
+                "Ozai, the Phoenix King",
+                "Air Nomad Legacy",
+                "Gray Ogre",
+            ],
+            4,
+            1,
+        );
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let grasp = enchant(&mut s, "Watery Grasp", "U", theirs);
+        let card = card_of(&s, theirs);
+        s.set_player_mana_pool(0, "");
+        s.game_mut().mana_payment[0] = mode;
+        for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+            permanent.tapped = false;
+        }
+        activate(&mut s, grasp, 0);
+        if mode == ManaPayment::Manual {
+            let space = s.action_space();
+            assert_eq!(space.kind, ActionSpaceKind::Waterbend);
+            assert!(space
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::TapForMana { .. })));
+            assert!(
+                !space.actions.iter().any(|a| matches!(a, Action::WaterbendTap { .. })),
+                "creatures alone cannot pay Waterbend {{5}}, so no WaterbendTap is a legal first step"
+            );
+        }
+        finish_coupled_waterbend(&mut s, 5);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+    }
+}
+
+#[test]
+fn watery_grasp_waterbend_on_an_uncoupled_board_still_offers_creature_taps() {
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_unfunded_setup(&["Watery Grasp", "Gray Ogre"]);
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Island");
+    }
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+    }
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let grasp = enchant(&mut s, "Watery Grasp", "U", theirs);
+    let card = card_of(&s, theirs);
+    s.set_player_mana_pool(0, "");
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = false;
+    }
+    activate(&mut s, grasp, 0);
+    let space = s.action_space();
+    assert_eq!(space.kind, ActionSpaceKind::Waterbend);
+    assert!(space
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::WaterbendTap { .. })));
+    finish_coupled_waterbend(&mut s, 5);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+}
+
+#[test]
+fn avatar_kuruk_waterbend_completes_on_a_coupled_board_with_distinct_creatures() {
+    use managym::state::player::ManaPayment;
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        let mut s = coupled_waterbend_board(
+            &[
+                "The Legend of Kuruk",
+                "Ozai, the Phoenix King",
+                "Air Nomad Legacy",
+                "Wind Drake",
+                "Gray Ogre",
+            ],
+            12,
+            3,
+        );
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, "Wind Drake");
+        }
+        let kuruk = transformed_saga(&mut s, "The Legend of Kuruk");
+        s.set_player_mana_pool(0, "");
+        s.game_mut().mana_payment[0] = mode;
+        for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+            permanent.tapped = false;
+        }
+        activate(&mut s, kuruk, 0);
+        finish_coupled_waterbend(&mut s, 20);
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.turn.extra_turns,
+            vec![managym::flow::turn::ExtraTurn::plain(PlayerId(0))]
+        );
+    }
+}
+
 #[test]
 fn katara_announces_x_before_paying_with_mana_and_artifact_taps() {
     let mut s = five_color_unfunded_setup(&[
