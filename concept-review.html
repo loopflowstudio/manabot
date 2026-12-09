@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept Review: ExIt Throughput Optimization &amp;amp; 6h L40S Trial</title>
+<title>Concept Review (Built): ExIt Throughput Optimization &amp;amp; 6h Blackwell Trial</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -1051,24 +1051,41 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept Review: ExIt Throughput Optimization &amp; 6h L40S Trial</h1>
+<h1>Concept Review (Built): ExIt Throughput Optimization &amp; 6h Blackwell Trial</h1>
 
 <p>
-  <strong>Area &amp; setup:</strong> Search Expert Iteration (ExIt) determinization, batched rollout execution,
-  active-time checkpointing, and cohort orchestration across
+  <strong>Area &amp; setup:</strong> Search Expert Iteration (ExIt) native world sampling, reused rollout
+  vectors, active-time checkpointing, and cohort orchestration across
   <code>managym</code> (<code>VectorEnv</code>, <code>managym/search.py</code>),
-  <code>manabot/training/loops/</code> (<code>search_exit.py</code>, <code>self_play.py</code>), and
-  <code>experiments/search_exit.py</code> — serving <strong>3 packed training arms</strong>
-  (<code>pure-rl</code>, <code>exit-hybrid</code>, <code>exit-pure</code>) on one 12-vCPU / 48 GB RAM /
-  44.4 GiB VRAM RunPod L40S (<code>rp-l40s-s6</code>), plus hosted L40S closed-deck evaluation within a
-  <strong>$25.00 total Etude budget</strong>.
+  <code>manabot/training/loops/</code> (<code>search_exit.py</code>, <code>self_play.py</code>,
+  <code>policy_sources.py</code>), and <code>experiments/search_exit.py</code> — serving
+  <strong>6 packed training arms</strong> (<code>u400</code> and <code>u1600</code> ×
+  <code>pure-rl</code>, <code>exit-pure</code>, <code>exit-hybrid</code>) on one
+  16-vCPU / 64 GB RAM (<strong>57.6 GiB usable</strong>) / 80 GiB usable VRAM RunPod RTX PRO 6000 Blackwell
+  (<code>rp-pro6000-s8</code>, $2.69/h) plus hosted closed-deck evaluation within a
+  <strong>$25.00 total Etude ceiling</strong> (~$2.53 already committed from prior probes).
 </p>
 
 <p>
-  <strong>Review stage:</strong> Plan review (pre-implementation; no branch diff yet, no
-  <code>## Review targets</code> in <code>plan.md</code>). Clear conceptual fixes are applied directly to
-  <code>.lf/scratch/plan.md</code>.
+  <strong>Review stage:</strong> Built review (Decision pass 1; 18 files changed since base
+  <code>337f8e8184</code>, Blackwell probe <code>search_exit/throughput-opt@79101</code> delivered at
+  14.11 retained labels/wall-s = 2.24× the 6.29 L40S reference). All five pre-implementation plan-review
+  items landed cleanly; three built mismatches block the 6h cohort launch and readout.
 </p>
+
+<section>
+  <h2>Review Targets</h2>
+  <p>
+    No prior <code>## Review targets</code> section existed in <code>.lf/scratch/plan.md</code> (the earlier
+    review was pre-implementation). Every Pass 1 runtime fix from that review holds in the built code:
+  </p>
+  <ul>
+    <li><strong>Met:</strong> Unencoded rollout loads no longer poison slots (<code>slots.rs</code> separates <code>SlotState::Poisoned</code> from <code>obs.is_none()</code>), <code>_load_slots_unencoded</code> clears stale <code>packed.slots</code>, <code>_RolloutVectorCache</code> is context-managed with strong layout refs, and sparse waves spread across native <code>SlotRanges</code> in slot order.</li>
+    <li><strong>Met:</strong> Native parallel determinization uses read-only <code>game.decision_projection</code> on live slots (zero <code>semantic_object_candidates</code> mutation), returns <code>(viewer, offer_count, snapshots)</code> for exact branch-seed parity, rejects invalid/unreadable slots with <code>Err(AgentError)</code>, and balances requests across <code>min(threads, roots.len())</code>.</li>
+    <li><strong>Met:</strong> <code>evaluate_search_batch</code> does one concatenated readback per ply and passes Torch tensors to <code>rl.NumericalError</code>; <code>checkpoint_every_seconds</code> and <code>forward_rows</code> are excluded from <code>learner_digest</code> and <code>search_digest</code>.</li>
+    <li><strong>New blocking targets added to <code>plan.md</code>:</strong> F1 (Blackwell usable-RAM packing bug causing the Pass 4 quote failure), F2 (loop/experiment <code>search_streams</code> default drift and non-binding <code>batch_roots</code>), and F3 (<code>RAW_SHARD_USD</code> eval cap below Blackwell startup reserve / compute budget).</li>
+  </ul>
+</section>
 
 <section>
   <h2>Domain vs. Code Concepts</h2>
@@ -1076,82 +1093,82 @@ button.lf-btn-quiet[aria-pressed="true"] {
     <thead>
       <tr>
         <th>Domain concept</th>
-        <th>Code / Plan concept</th>
+        <th>Built code / Plan concept</th>
         <th>Alignment</th>
       </tr>
     </thead>
     <tbody>
       <tr>
-        <td><strong>Unencoded rollout root</strong><br/>Snapshot restored solely to step on ply 0 (never read before stepping).</td>
-        <td><code>SlotLoadContext::prepare</code> uses <code>obs: Option&lt;Observation&gt;</code> where <code>None</code> means <code>SlotState::Poisoned</code>; <code>PackedVector.slots</code> retains prior-wave <code>ObservationBatch</code>es.</td>
-        <td><strong>Mismatch (blocks Pass 1).</strong> Skipping encoding by returning <code>obs = None</code> poisons every loaded slot; reusing <code>VectorEnv</code> without clearing <code>packed.slots</code> leaks old batches and crashes <code>truncated_action_slots</code> on <code>None</code>.</td>
+        <td><strong>6-arm shared rental on 64 GB Blackwell</strong><br/>Etude reserves 10% host RAM headroom (<code>57.6 GiB</code> usable) and splits rental cost across co-packed jobs.</td>
+        <td><code>TRAINING_RESOURCES = Resources(vram_gb=12, ram_gb=10, vcpus=2)</code> requests <code>60 GiB</code> RAM; test checks raw <code>&lt;= 64</code>; Pass 4 plan blames Etude for lacking shared-rental accounting.</td>
+        <td><strong>Mismatch (blocks Pass 3 launch).</strong> <code>6 × 10 = 60 &gt; 57.6 GiB</code> fits only <strong>5</strong> arms, raising per-arm share to <code>$4.17 &gt; $3.50</code> and rejecting the quote. Switching to <code>ram_gb=9</code> immediately packs all 6 arms at <code>$3.47/arm</code>.</td>
       </tr>
       <tr>
-        <td><strong>Generation size vs. stream concurrency</strong><br/>Online ExIt wants ~2k labels/update (fast policy refresh) with bounded rollout RAM.</td>
-        <td><code>collect_search_targets</code> drains all <code>search_streams</code> games to completion before each update (~31 labels/game); <code>score_search_roots</code> has no wave slot cap.</td>
-        <td><strong>Mismatch (blocks Pass 2/3).</strong> <code>search_streams=256</code> silently forces ~8k labels/update (4× staler targets, ~35m probe) and allows 8k–12k concurrent branches to breach 14 GiB RAM.</td>
+        <td><strong>Single source of truth for promoted ExIt defaults</strong><br/>Verified throughput winners land at the deepest config layer, with generation size matching batch quota.</td>
+        <td><code>experiments/search_exit.py</code> defaults <code>search_streams=128</code> with <code>batch_roots=2048</code>; <code>SearchExit.search_streams</code> and <code>docs/training-loop.md</code> remain at <code>64</code>.</td>
+        <td><strong>Mismatch (violates default-promotion rule).</strong> Loop and experiment disagree on <code>search_streams</code>, and draining 128 streams produces ~3,925 labels/update, making <code>batch_roots=2048</code> a dead cap.</td>
       </tr>
       <tr>
-        <td><strong>Two matched cohorts</strong><br/>Independent <code>u400</code> and <code>u1600</code> trials sharing one experiment file.</td>
-        <td><code>TrainingJob(name=arm)</code>, <code>study_lines</code>, <code>raw_strength_job</code>, and <code>WARM</code> assume one starting checkpoint; <code>eval_jobs</code> unconditionally launches Value Lens and search screens.</td>
-        <td><strong>Mismatch (blocks Pass 3/4).</strong> Cohort A and Cohort B collide on Etude job and tournament names; unpruned eval jobs and tight <code>$3.00</code> job caps threaten budget and quote admission.</td>
+        <td><strong>Funded hourly closed-deck evals (20,480 games)</strong><br/>Grouped eval rental must cover startup reserve plus compute for 14 tournaments (or a single retry).</td>
+        <td><code>RAW_SHARD_USD = Decimal("0.25")</code> with <code>workers=1</code>, <code>MANABOT_TORCH_COMPILE=0</code> on <code>DEFAULT_EVAL_RESOURCES</code>.</td>
+        <td><strong>Mismatch (blocks Pass 4).</strong> On Blackwell ($2.69/h, $0.6725 startup reserve), a single tournament ($0.25) is unquotable, one cohort ($1.75) buys only 24 min compute for 10,240 games, and 14 grouped tournaments ($3.50) buy only 63 min for 20,480 eager games.</td>
       </tr>
       <tr>
-        <td><strong>Execution knob vs. learning identity</strong><br/>Checkpointing cadence and forward chunk size do not alter the learned update.</td>
-        <td><code>learner_digest</code> hashes <code>SelfPlay</code>; <code>search_digest</code> hashes <code>SearchExit</code> minus <code>self_play</code>.</td>
-        <td><strong>Mismatch (breaks resume/digest).</strong> Adding <code>checkpoint_every_seconds</code> and <code>forward_rows</code> without excluding them breaks existing digests and cross-GPU resume; keeping <code>checkpoint_every=5</code> floods R2 on <code>pure-rl</code>.</td>
+        <td><strong>Unencoded rollout vector reuse</strong><br/>Restore branch snapshots once per wave without opening-state encoding or cross-wave leaks.</td>
+        <td><code>load_rollout_slots</code> + <code>_load_slots_unencoded</code> clear <code>packed.slots</code>; <code>SlotState::Poisoned</code> is isolated to <code>SlotLoad::Fresh</code>; generation-scoped <code>_RolloutVectorCache</code>.</td>
+        <td><strong>Aligned.</strong> Measured 2.24× labels/wall-s on Blackwell at 5.12 GiB RSS, 8.89 GiB VRAM, 0 timed recompiles.</td>
       </tr>
       <tr>
-        <td><strong>Closed-deck root determinization</strong><br/>Parallel Rust hypothesis + CRN world sampling matching <code>physical_search_worlds</code> bit-for-bit.</td>
-        <td>Plan specifies <code>PyDeck</code> (actual type is <code>Deck</code>), omits <code>offer_count</code> naming, and maps <code>None</code> onto all errors.</td>
-        <td><strong>Minor mismatch (Pass 1 polish).</strong> Out-of-bounds/unreadable slots must return <code>Err</code>, not <code>None</code>; request-balanced chunking beats static <code>SlotRanges</code>; <code>NumericalError</code> requires Torch tensors.</td>
+        <td><strong>Native parallel closed-deck determinization</strong><br/>Hypothesize and sample CRN worlds in Rust without mutating live object-candidate tables.</td>
+        <td><code>Env::sample_closed_deck_worlds</code> reads <code>game.decision_projection</code> on live slots, runs <code>semantic_decision_frame</code> only on detached forks, and returns <code>(viewer, offer_count, snapshots)</code>.</td>
+        <td><strong>Mostly aligned (minor stub gap).</strong> Logic and RNG parity hold; <code>_sample_closed_deck_worlds</code> is omitted from <code>managym/__init__.pyi</code> (deferred cleanup).</td>
       </tr>
       <tr>
-        <td><strong>Public API stability</strong><br/>Patch-clean <code>0.Y.x</code> line on <code>managym</code> and <code>manabot</code>.</td>
-        <td><code>_</code>-prefixed internal methods on <code>PyVectorEnv</code> and internal <code>_RolloutVectorCache</code> off <code>PUBLIC_MODULES</code>.</td>
-        <td><strong>Aligned.</strong> Matches existing <code>_set_step_outcomes</code>, <code>_scene_rows</code>, and <code>_acting_player_clocks</code>.</td>
+        <td><strong>Active-time checkpointing &amp; digest identity</strong><br/>Hourly checkpoints and forward batching do not alter mathematical learner identity.</td>
+        <td><code>checkpoint_every_seconds</code> excluded from <code>learner_digest</code>; <code>forward_rows</code> excluded from <code>search_digest</code>; crossing check composes with <code>checkpoint_every</code>.</td>
+        <td><strong>Aligned.</strong> Resumes preserve cadence and digests cleanly.</td>
       </tr>
     </tbody>
   </table>
 </section>
 
 <section>
-  <h2>Biggest Mismatch: Reused Rollout <code>VectorEnv</code> Lifecycle</h2>
+  <h2>Biggest Mismatch: Raw Physical RAM vs. Etude Usable Capacity (The False Pass 4 Blocker)</h2>
   <p>
-    <code>VectorEnv</code> was designed for long-lived self-play streams where every slot holds an encoded
-    <code>ObservationBatch</code> row and <code>obs.is_none()</code> exclusively signals an isolated-deal
-    failure (<code>SlotState::Poisoned</code>). Reusing <code>VectorEnv</code> for variable-sized rollout
-    waves via <code>_load_slots_unencoded</code> breaks four invariants at once:
+    Pass 4 concluded that <em>"Etude has no shared-rental cost accounting for packed jobs"</em> after
+    <code>etude launch experiments/search_exit.py --cohort all --rent rp-pro6000-s8 --quote</code>
+    returned <code>quote_unavailable: max_usd 3.50 does not cover the requested rental at $2.69/hour</code>
+    and a temporary raise to <code>max_usd=17.00</code> also failed. Tracing Etude's own scheduler
+    (<code>etude/launch/scheduler/resources.py</code>, <code>placement.py</code>, <code>costs.py</code>,
+    and <code>reconciler/advance.py</code>) proves the opposite:
   </p>
   <ol>
-    <li><code>slots.rs</code> sets <code>state = SlotState::Poisoned</code> and <code>terminal = false</code> whenever <code>obs.is_none()</code>.</li>
-    <li><code>PackedVector.slots</code> keeps old <code>Py&lt;ObservationBatch&gt;</code> handles from earlier larger waves alive in RAM unless cleared on unencoded load.</li>
-    <li><code>truncated_action_slots</code> unpacks <code>(batch, row)</code> unconditionally on every slot, crashing with <code>TypeError</code> on <code>None</code> rows from <code>_active_observation_rows(active)</code> under production <code>action_overflow="first-legal"</code>.</li>
-    <li><code>command_trace</code> emits raw physical-slot order of length <code>capacity</code> instead of logical branch order of length <code>count</code> (breaking <code>test_rollout_values.py:100</code>), and <code>test_rollout_values.py:85</code> asserts <code>load/encode &gt; 0</code>.</li>
+    <li><strong>Etude deducts 10% host RAM headroom:</strong> <code>rp-pro6000-s8</code> offers <code>64 GB</code> RAM with no explicit override, so <code>effective_capacity</code> is <code>vram_gb=80.0, ram_gb=57.6, vcpus=16</code>.</li>
+    <li><strong><code>ram_gb=10</code> fits only 5 arms, not 6:</strong> <code>6 × 10 = 60.0 &gt; 57.6 GiB</code>. Splitting a <code>7.75 h</code> rental (<code>7.5 h + 900 s</code> RunPod startup reserve = <code>$20.85</code>) across 5 arms costs <code>$4.17/arm &gt; $3.50</code>, so <code>_price_group</code> rejects every candidate.</li>
+    <li><strong>Testing <code>max_usd=17.00</code> hit the experiment ceiling first:</strong> <code>advance.py:plan_spend</code> admitted only 1 job (<code>$2.53 + $17.00 = $19.53</code>; jobs 2–6 refused against <code>$25.00</code>), so the server quoted a <em>solo</em> rental (<code>$20.85 &gt; $17.00</code>).</li>
+    <li><strong>The probe already proved <code>ram_gb=9</code> has 3.88 GiB spare:</strong> At <code>search_streams=128, forward_rows=1024</code> (<code>throughput-opt@79101</code> update 5), peak process-tree RSS was <strong>5.12 GiB</strong> (5.50 GB) and peak reserved VRAM was <strong>8.89 GiB</strong> (9.55 GB). With <code>ram_gb=9</code> (matching <code>tla_trophy.DEFAULT_TRAINING_RESOURCES</code>), Etude's <code>quote_new_rental</code> places all <strong>6</strong> arms on one Blackwell at <strong>$3.4746/arm</strong> (<code>$20.85</code> total).</li>
   </ol>
 
   <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-      <h3>Before (Plan draft)</h3>
+      <h3>Before (Current branch)</h3>
       <ul>
-        <li><code>skip_encode</code> returns <code>obs = None</code> into <code>SlotLoadContext::prepare</code> → collides with <code>SlotState::Poisoned</code>.</li>
-        <li><code>_load_slots_unencoded</code> leaves previous wave's <code>PackedVector.slots</code> pinned in memory.</li>
-        <li><code>_RolloutVectorCache</code> keys by <code>id(layout)</code> without retaining <code>layout</code> and grows unbounded to <code>next_pow2(peak_count)</code> (up to 16,384 zombie <code>Game</code>s at <code>search_streams=256</code>).</li>
-        <li><code>truncated_action_slots</code> and <code>command_trace</code> assume dense <code>0..count</code> slots with non-<code>None</code> rows.</li>
+        <li><code>TRAINING_RESOURCES = Resources(vram_gb=12, ram_gb=10, vcpus=2)</code> requests <code>60 GiB &gt; 57.6 GiB</code> usable RAM → packs 5 arms at <code>$4.17/arm</code> → rejected at <code>$3.50</code>.</li>
+        <li><code>TRAINING_MAX_USD = Decimal("3.50")</code> leaves only <code>$0.025/arm</code> margin at <code>$2.69/h</code> (breaks if price ticks toward the <code>$2.75/h</code> ceiling, where 6-arm share is <code>$3.552</code>).</li>
+        <li><code>tests/eval/test_search_exit_eval.py:148</code> asserts raw <code>sum(ram_gb) &lt;= 64</code>, hiding the headroom failure.</li>
       </ul>
     
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-      <h3>After (Corrected model)</h3>
+      <h3>After (Corrected placement &amp; test)</h3>
       <ul>
-        <li>Separate <code>poisoned: bool</code> from <code>obs: Option&lt;Observation&gt;</code> in <code>slots.rs</code>; compute <code>terminal = !poisoned &amp;&amp; env.is_game_over()</code>.</li>
-        <li><code>_load_slots_unencoded(requests, *, clear_packed=True)</code> clears stale <code>packed.slots</code> entries so no prior-wave <code>ObservationBatch</code> leaks.</li>
-        <li>Context-managed <code>_RolloutVectorCache</code> retains strong <code>layout</code> refs, drops native memory on scope exit (even on exceptions), and pairs with wave chunking (<code>max_wave_slots</code>) in <code>score_search_roots</code> so capacity stays bounded (≤ 4,096).</li>
-        <li><code>truncated_action_slots</code> skips <code>None</code> inactive rows; <code>command_trace</code> maps physical slots back to logical branch order; <code>test_rollout_values.py</code> asserts <code>load/encode == 0</code>.</li>
+        <li>Use <code>Resources(vram_gb=12, ram_gb=9, vcpus=2)</code> (or <code>tla_trophy.DEFAULT_TRAINING_RESOURCES</code> at <code>10/9/2</code>): <code>6 × 9 = 54.0 &lt;= 57.6 GiB</code> usable RAM, with <code>3.88 GiB</code> RSS headroom above the measured <code>5.12 GiB</code> peak.</li>
+        <li>Set <code>TRAINING_MAX_USD = Decimal("3.60")</code> (<code>6 × $3.60 = $21.60</code>; committed <code>$2.53 + $21.60 = $24.13 &lt;= $25.00</code>), covering the full <code>$2.75/h</code> RunPod ceiling while still settling around <code>~$17.50</code> for 6h active training.</li>
+        <li>Test packing directly through Etude's <code>effective_capacity</code> / <code>quote_new_rental</code> for <code>rp-pro6000-s8</code> so raw hardware numbers can never drift from scheduler admission again.</li>
       </ul>
     
   </div>
@@ -1159,94 +1176,73 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 
   <h3>Current code evidence</h3>
-  <div class="lf-codeblock" data-path="managym/src/agent/vector_env/slots.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/vector_env/slots.rs:394-436</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="394"><td class="lf-ln lf-ln-single">394</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="395"><td class="lf-ln lf-ln-single">395</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="396"><td class="lf-ln lf-ln-single">396</td><td>        let terminal = obs.is_some() &amp;&amp; env.is_game_over();</td></tr>
-<tr class="lf-code-row" data-line="397"><td class="lf-ln lf-ln-single">397</td><td>        if let Some(winner) = terminal.then(|| env.winner_index()).flatten() {</td></tr>
-<tr class="lf-code-row" data-line="398"><td class="lf-ln lf-ln-single">398</td><td>            info.insert(&quot;winner_index&quot;.into(), InfoValue::Int(winner as i64));</td></tr>
-<tr class="lf-code-row" data-line="399"><td class="lf-ln lf-ln-single">399</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="400"><td class="lf-ln lf-ln-single">400</td><td>        let result = SlotLoadResult {</td></tr>
-<tr class="lf-code-row" data-line="401"><td class="lf-ln lf-ln-single">401</td><td>            slot,</td></tr>
-<tr class="lf-code-row" data-line="402"><td class="lf-ln lf-ln-single">402</td><td>            generation: env.capture_generation,</td></tr>
-<tr class="lf-code-row" data-line="403"><td class="lf-ln lf-ln-single">403</td><td>            seed: env.reset_seed(),</td></tr>
-<tr class="lf-code-row" data-line="404"><td class="lf-ln lf-ln-single">404</td><td>            acting_player: if terminal || obs.is_none() {</td></tr>
-<tr class="lf-code-row" data-line="405"><td class="lf-ln lf-ln-single">405</td><td>                None</td></tr>
-<tr class="lf-code-row" data-line="406"><td class="lf-ln lf-ln-single">406</td><td>            } else {</td></tr>
-<tr class="lf-code-row" data-line="407"><td class="lf-ln lf-ln-single">407</td><td>                env.current_agent_index()</td></tr>
-<tr class="lf-code-row" data-line="408"><td class="lf-ln lf-ln-single">408</td><td>            },</td></tr>
-<tr class="lf-code-row" data-line="409"><td class="lf-ln lf-ln-single">409</td><td>            terminal,</td></tr>
-<tr class="lf-code-row" data-line="410"><td class="lf-ln lf-ln-single">410</td><td>            source_digest,</td></tr>
-<tr class="lf-code-row" data-line="411"><td class="lf-ln lf-ln-single">411</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="412"><td class="lf-ln lf-ln-single">412</td><td>        let recording = if replaces_opening || state == SlotState::Poisoned {</td></tr>
-<tr class="lf-code-row" data-line="413"><td class="lf-ln lf-ln-single">413</td><td>            Default::default()</td></tr>
-<tr class="lf-code-row" data-line="414"><td class="lf-ln lf-ln-single">414</td><td>        } else {</td></tr>
-<tr class="lf-code-row" data-line="415"><td class="lf-ln lf-ln-single">415</td><td>            previous.current_recording()?</td></tr>
-<tr class="lf-code-row" data-line="416"><td class="lf-ln lf-ln-single">416</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="417"><td class="lf-ln lf-ln-single">417</td><td>        Ok(SlotReplacement {</td></tr>
-<tr class="lf-code-row" data-line="418"><td class="lf-ln lf-ln-single">418</td><td>            setup: match request {</td></tr>
-<tr class="lf-code-row" data-line="419"><td class="lf-ln lf-ln-single">419</td><td>                SlotLoad::Fresh(_, setup, ..) =&gt; setup.clone(),</td></tr>
-<tr class="lf-code-row" data-line="420"><td class="lf-ln lf-ln-single">420</td><td>                SlotLoad::Snapshot(..) =&gt; None,</td></tr>
-<tr class="lf-code-row" data-line="421"><td class="lf-ln lf-ln-single">421</td><td>            },</td></tr>
-<tr class="lf-code-row" data-line="422"><td class="lf-ln lf-ln-single">422</td><td>            result,</td></tr>
-<tr class="lf-code-row" data-line="423"><td class="lf-ln lf-ln-single">423</td><td>            env,</td></tr>
-<tr class="lf-code-row" data-line="424"><td class="lf-ln lf-ln-single">424</td><td>            state: if obs.is_none() {</td></tr>
-<tr class="lf-code-row" data-line="425"><td class="lf-ln lf-ln-single">425</td><td>                SlotState::Poisoned</td></tr>
-<tr class="lf-code-row" data-line="426"><td class="lf-ln lf-ln-single">426</td><td>            } else if terminal {</td></tr>
-<tr class="lf-code-row" data-line="427"><td class="lf-ln lf-ln-single">427</td><td>                SlotState::Terminal</td></tr>
-<tr class="lf-code-row" data-line="428"><td class="lf-ln lf-ln-single">428</td><td>            } else {</td></tr>
-<tr class="lf-code-row" data-line="429"><td class="lf-ln lf-ln-single">429</td><td>                state</td></tr>
-<tr class="lf-code-row" data-line="430"><td class="lf-ln lf-ln-single">430</td><td>            },</td></tr>
-<tr class="lf-code-row" data-line="431"><td class="lf-ln lf-ln-single">431</td><td>            obs,</td></tr>
-<tr class="lf-code-row" data-line="432"><td class="lf-ln lf-ln-single">432</td><td>            info,</td></tr>
-<tr class="lf-code-row" data-line="433"><td class="lf-ln lf-ln-single">433</td><td>            next_seed,</td></tr>
-<tr class="lf-code-row" data-line="434"><td class="lf-ln lf-ln-single">434</td><td>            recording,</td></tr>
-<tr class="lf-code-row" data-line="435"><td class="lf-ln lf-ln-single">435</td><td>        })</td></tr>
-<tr class="lf-code-row" data-line="436"><td class="lf-ln lf-ln-single">436</td><td>    }</td></tr>
+  <div class="lf-codeblock" data-path="experiments/search_exit.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/search_exit.py:73-90</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -19,59 +15,43 @@ from etude.eval.records import (</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="73"><td class="lf-ln lf-ln-old">73</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    start_search_games,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="74"><td class="lf-ln lf-ln-old">74</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    step_search_games,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="75" data-line="55"><td class="lf-ln lf-ln-old">75</td><td class="lf-ln lf-ln-new">55</td><td class="lf-sign"> </td><td>)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="76" data-line="56"><td class="lf-ln lf-ln-old">76</td><td class="lf-ln lf-ln-new">56</td><td class="lf-sign"> </td><td>from manabot.training.loops.self_play import (</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="77" data-line="57"><td class="lf-ln lf-ln-old">77</td><td class="lf-ln lf-ln-new">57</td><td class="lf-sign"> </td><td>    CLOCKS,</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -79,56 +59,47 @@ from manabot.training.loops.self_play import (</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="79" data-line="59"><td class="lf-ln lf-ln-old">79</td><td class="lf-ln lf-ln-new">59</td><td class="lf-sign"> </td><td>    MINIBATCH_SEED,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="80" data-line="60"><td class="lf-ln lf-ln-old">80</td><td class="lf-ln lf-ln-new">60</td><td class="lf-sign"> </td><td>    Counts,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="81" data-line="61"><td class="lf-ln lf-ln-old">81</td><td class="lf-ln lf-ln-new">61</td><td class="lf-sign"> </td><td>    SelfPlay,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="82"><td class="lf-ln lf-ln-old">82</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    collection_layout,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="83" data-line="62"><td class="lf-ln lf-ln-old">83</td><td class="lf-ln lf-ln-new">62</td><td class="lf-sign"> </td><td>    create,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="84" data-line="63"><td class="lf-ln lf-ln-old">84</td><td class="lf-ln lf-ln-new">63</td><td class="lf-sign"> </td><td>    device_settings,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="85"><td class="lf-ln lf-ln-old">85</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    resource_metrics,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="86" data-line="64"><td class="lf-ln lf-ln-old">86</td><td class="lf-ln lf-ln-new">64</td><td class="lf-sign"> </td><td>    sample_resources,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="87" data-line="65"><td class="lf-ln lf-ln-old">87</td><td class="lf-ln lf-ln-new">65</td><td class="lf-sign"> </td><td>    self_play,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="88" data-line="66"><td class="lf-ln lf-ln-old">88</td><td class="lf-ln lf-ln-new">66</td><td class="lf-sign"> </td><td>)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="89" data-line="67"><td class="lf-ln lf-ln-old">89</td><td class="lf-ln lf-ln-new">67</td><td class="lf-sign"> </td><td>from manabot.training.panels import ML, PERF</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="90" data-line="68"><td class="lf-ln lf-ln-old">90</td><td class="lf-ln lf-ln-new">68</td><td class="lf-sign"> </td><td>from manabot.training.state.game_errors import GameErrorPolicy, GameErrorState</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="106" data-line="73"><td class="lf-ln lf-ln-old">106</td><td class="lf-ln lf-ln-new">73</td><td class="lf-sign"> </td><td>Arm = Literal[&quot;pure-rl&quot;, &quot;exit-pure&quot;, &quot;exit-hybrid&quot;]</td></tr>
+<tr class="lf-add lf-code-row" data-line="74"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">74</td><td class="lf-sign">+</td><td>Cohort = Literal[&quot;u400&quot;, &quot;u1600&quot;]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="107" data-line="75"><td class="lf-ln lf-ln-old">107</td><td class="lf-ln lf-ln-new">75</td><td class="lf-sign"> </td><td>ARMS: tuple[Arm, ...] = get_args(Arm)</td></tr>
+<tr class="lf-add lf-code-row" data-line="76"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">76</td><td class="lf-sign">+</td><td>COHORTS: tuple[Cohort, ...] = get_args(Cohort)</td></tr>
+<tr class="lf-add lf-code-row" data-line="77"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">77</td><td class="lf-sign">+</td><td>SEED = 79101</td></tr>
+<tr class="lf-add lf-code-row" data-line="78"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">78</td><td class="lf-sign">+</td><td>HOUR = 3600</td></tr>
+<tr class="lf-add lf-code-row" data-line="79"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">79</td><td class="lf-sign">+</td><td>ACTIVE_SECONDS = 6 * HOUR</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="110" data-line="80"><td class="lf-ln lf-ln-old">110</td><td class="lf-ln lf-ln-new">80</td><td class="lf-sign"> </td><td>RAW_DEALS = range(64)</td></tr>
+<tr class="lf-add lf-code-row" data-line="81"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">81</td><td class="lf-sign">+</td><td>RAW_SHARD_USD = Decimal(&quot;0.25&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="82"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">82</td><td class="lf-sign">+</td><td>PROBE_MAX_USD = Decimal(&quot;6.10&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="83"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">83</td><td class="lf-sign">+</td><td>TRAINING_MAX_USD = Decimal(&quot;3.50&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="84"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">84</td><td class="lf-sign">+</td><td>TRAINING_RESOURCES = Resources(vram_gb=12, ram_gb=10, vcpus=2)</td></tr>
+<tr class="lf-add lf-code-row" data-line="85"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">85</td><td class="lf-sign">+</td><td>TEACHER = SearchTeacher(</td></tr>
+<tr class="lf-add lf-code-row" data-line="86"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">86</td><td class="lf-sign">+</td><td>    worlds=16, depth=48, turn_horizon=1, gate=&quot;no_mana_payment&quot;, beta=0.05</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="122" data-line="87"><td class="lf-ln lf-ln-old">122</td><td class="lf-ln lf-ln-new">87</td><td class="lf-sign"> </td><td>)</td></tr>
+<tr class="lf-add lf-code-row" data-line="88"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">88</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="89"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">89</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="90"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">90</td><td class="lf-sign">+</td><td>@dataclass(frozen=True)</td></tr>
 </tbody></table></div></div>
-  <div class="lf-codeblock" data-path="managym/search.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/search.py:291-311</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="291"><td class="lf-ln lf-ln-single">291</td><td>def truncated_action_slots(</td></tr>
-<tr class="lf-code-row" data-line="292"><td class="lf-ln lf-ln-single">292</td><td>    vector: managym.VectorEnv,</td></tr>
-<tr class="lf-code-row" data-line="293"><td class="lf-ln lf-ln-single">293</td><td>    rows: Sequence[tuple[managym.ObservationBatch, int]],</td></tr>
-<tr class="lf-code-row" data-line="294"><td class="lf-ln lf-ln-single">294</td><td>    active: Sequence[bool],</td></tr>
-<tr class="lf-code-row" data-line="295"><td class="lf-ln lf-ln-single">295</td><td>    capacity: int,</td></tr>
-<tr class="lf-code-row" data-line="296"><td class="lf-ln lf-ln-single">296</td><td>) -&gt; list[int]:</td></tr>
-<tr class="lf-code-row" data-line="297"><td class="lf-ln lf-ln-single">297</td><td>    &quot;&quot;&quot;Read native offers only where the encoded row could have hit the cap.&quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="298"><td class="lf-ln lf-ln-single">298</td><td>    counts: dict[managym.ObservationBatch, list[int]] = {}</td></tr>
-<tr class="lf-code-row" data-line="299"><td class="lf-ln lf-ln-single">299</td><td>    saturated = []</td></tr>
-<tr class="lf-code-row" data-line="300"><td class="lf-ln lf-ln-single">300</td><td>    for (batch, row), live in zip(rows, active, strict=True):</td></tr>
-<tr class="lf-code-row" data-line="301"><td class="lf-ln lf-ln-single">301</td><td>        if live and batch not in counts:</td></tr>
-<tr class="lf-code-row" data-line="302"><td class="lf-ln lf-ln-single">302</td><td>            counts[batch] = batch.action_counts</td></tr>
-<tr class="lf-code-row" data-line="303"><td class="lf-ln lf-ln-single">303</td><td>        saturated.append(live and counts[batch][row] == capacity)</td></tr>
-<tr class="lf-code-row" data-line="304"><td class="lf-ln lf-ln-single">304</td><td>    if not any(saturated):</td></tr>
-<tr class="lf-code-row" data-line="305"><td class="lf-ln lf-ln-single">305</td><td>        return []</td></tr>
-<tr class="lf-code-row" data-line="306"><td class="lf-ln lf-ln-single">306</td><td>    return [</td></tr>
-<tr class="lf-code-row" data-line="307"><td class="lf-ln lf-ln-single">307</td><td>        slot</td></tr>
-<tr class="lf-code-row" data-line="308"><td class="lf-ln lf-ln-single">308</td><td>        for slot, frame in enumerate(vector.semantic_decision_frames_json(saturated))</td></tr>
-<tr class="lf-code-row" data-line="309"><td class="lf-ln lf-ln-single">309</td><td>        if frame is not None and len(DecisionFrame.from_json(frame).offers) &gt; capacity</td></tr>
-<tr class="lf-code-row" data-line="310"><td class="lf-ln lf-ln-single">310</td><td>    ]</td></tr>
-<tr class="lf-code-row" data-line="311"><td class="lf-ln lf-ln-single">311</td><td></td></tr>
-</tbody></table></div></div>
-  <div class="lf-codeblock" data-path="managym/search.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/search.py:494-512</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="494"><td class="lf-ln lf-ln-single">494</td><td>    for ply in range(depth):</td></tr>
-<tr class="lf-code-row" data-line="495"><td class="lf-ln lf-ln-single">495</td><td>        rows: list[tuple[managym.ObservationBatch, int]] = []</td></tr>
-<tr class="lf-code-row" data-line="496"><td class="lf-ln lf-ln-single">496</td><td>        pending: list[tuple[RolloutSlots, int, int]] = []</td></tr>
-<tr class="lf-code-row" data-line="497"><td class="lf-ln lf-ln-single">497</td><td>        for pool in pools:</td></tr>
-<tr class="lf-code-row" data-line="498"><td class="lf-ln lf-ln-single">498</td><td>            if not any(pool.active):</td></tr>
-<tr class="lf-code-row" data-line="499"><td class="lf-ln lf-ln-single">499</td><td>                continue</td></tr>
-<tr class="lf-code-row" data-line="500"><td class="lf-ln lf-ln-single">500</td><td>            check()</td></tr>
-<tr class="lf-code-row" data-line="501"><td class="lf-ln lf-ln-single">501</td><td>            actions = [choices[index] for index in pool.indices]</td></tr>
-<tr class="lf-code-row" data-line="502"><td class="lf-ln lf-ln-single">502</td><td>            if command_trace is not None:</td></tr>
-<tr class="lf-code-row" data-line="503"><td class="lf-ln lf-ln-single">503</td><td>                command_trace.append(</td></tr>
-<tr class="lf-code-row" data-line="504"><td class="lf-ln lf-ln-single">504</td><td>                    [</td></tr>
-<tr class="lf-code-row" data-line="505"><td class="lf-ln lf-ln-single">505</td><td>                        action if active else -1</td></tr>
-<tr class="lf-code-row" data-line="506"><td class="lf-ln lf-ln-single">506</td><td>                        for action, active in zip(actions, pool.active, strict=True)</td></tr>
-<tr class="lf-code-row" data-line="507"><td class="lf-ln lf-ln-single">507</td><td>                    ]</td></tr>
-<tr class="lf-code-row" data-line="508"><td class="lf-ln lf-ln-single">508</td><td>                )</td></tr>
-<tr class="lf-code-row" data-line="509"><td class="lf-ln lf-ln-single">509</td><td>            pool.vector.step_into_buffers(actions, pool.active)</td></tr>
-<tr class="lf-code-row" data-line="510"><td class="lf-ln lf-ln-single">510</td><td>            if profiler is not None:</td></tr>
-<tr class="lf-code-row" data-line="511"><td class="lf-ln lf-ln-single">511</td><td>                pool.record_native_time(profiler)</td></tr>
-<tr class="lf-code-row" data-line="512"><td class="lf-ln lf-ln-single">512</td><td>            check()</td></tr>
+  <div class="lf-codeblock" data-path="tests/eval/test_search_exit_eval.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">tests/eval/test_search_exit_eval.py:140-152</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -111,395 +99,183 @@ def test_active_time_selection_uses_continuations_and_requires_coverage() -&gt; Non</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="140"><td class="lf-ln lf-ln-old">140</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    assert all(job.max_hours == 4.5 for job in training)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="141"><td class="lf-ln lf-ln-old">141</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    assert all(job.max_attempts == 2 for job in training)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="142"><td class="lf-ln lf-ln-old">142</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    assert all(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="143"><td class="lf-ln lf-ln-old">143</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        job.resources == search_exit.tla_trophy.DEFAULT_TRAINING_RESOURCES</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="144"><td class="lf-ln lf-ln-old">144</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        for job in [probe, *training]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="145" data-line="124"><td class="lf-ln lf-ln-old">145</td><td class="lf-ln lf-ln-new">124</td><td class="lf-sign"> </td><td>    )</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="146"><td class="lf-ln lf-ln-old">146</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    evals = search_exit.eval_jobs(full_state())</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="147"><td class="lf-ln lf-ln-old">147</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    assert all(job.resources == search_exit.DEFAULT_EVAL_RESOURCES for job in evals)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="148"><td class="lf-ln lf-ln-old">148</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    assert all(job.max_hours &gt;= 2 for job in evals)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="149"><td class="lf-ln lf-ln-old">149</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    assert (</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="150"><td class="lf-ln lf-ln-old">150</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        Decimal(&quot;1.14&quot;)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="151"><td class="lf-ln lf-ln-old">151</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        + probe.max_usd</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="152"><td class="lf-ln lf-ln-old">152</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        + sum(job.max_usd * len(job.seeds) for job in training)</td></tr>
+<tr class="lf-add lf-code-row" data-line="140"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">140</td><td class="lf-sign">+</td><td>        assert config.teacher.gate == &quot;no_mana_payment&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="141"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">141</td><td class="lf-sign">+</td><td>        assert config.teacher.rollout_mana_payment == &quot;auto&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="142"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">142</td><td class="lf-sign">+</td><td>        assert config.search_probability == 0.50</td></tr>
+<tr class="lf-add lf-code-row" data-line="143"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">143</td><td class="lf-sign">+</td><td>        assert job.seeds == (79101,)</td></tr>
+<tr class="lf-add lf-code-row" data-line="144"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">144</td><td class="lf-sign">+</td><td>        assert job.resources is not None</td></tr>
+<tr class="lf-add lf-code-row" data-line="145"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">145</td><td class="lf-sign">+</td><td>        assert job.resources.vcpus == config.workers</td></tr>
+<tr class="lf-add lf-code-row" data-line="146"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">146</td><td class="lf-sign">+</td><td>        assert job.max_hours == 7.5 and job.max_usd == Decimal(&quot;3.50&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="147"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">147</td><td class="lf-sign">+</td><td>    assert sum(job.resources.vram_gb for job in jobs if job.resources) &lt;= 80</td></tr>
+<tr class="lf-add lf-code-row" data-line="148"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">148</td><td class="lf-sign">+</td><td>    assert sum(job.resources.ram_gb for job in jobs if job.resources) &lt;= 64</td></tr>
+<tr class="lf-add lf-code-row" data-line="149"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">149</td><td class="lf-sign">+</td><td>    assert sum(job.resources.vcpus for job in jobs if job.resources) &lt;= 16</td></tr>
+<tr class="lf-add lf-code-row" data-line="150"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">150</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="151"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">151</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="152"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">152</td><td class="lf-sign">+</td><td>def test_probe_warms_then_times_matched_updates(</td></tr>
 </tbody></table></div></div>
 </section>
 
@@ -1255,22 +1251,24 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
   <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F1 · Separate unencoded load from SlotState::Poisoned and clear stale packed rows (this work)</span>
+    <span class="lf-decision-title">F1 · Fix Blackwell usable-RAM declaration (ram_gb=9) and test via Etude capacity (this work)</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
     <p>
-      In <code>managym/src/agent/vector_env/slots.rs</code>, <code>obs.is_none()</code> currently encodes
-      isolated-deal failure. Separate <code>poisoned: bool</code> from <code>obs: Option&lt;Observation&gt;</code>,
-      clear stale <code>packed.slots</code> in <code>_load_slots_unencoded</code>, make
-      <code>truncated_action_slots</code> accept <code>Option</code> rows, preserve logical branch order in
-      <code>command_trace</code>, retain a strong <code>layout</code> reference in context-managed
-      <code>_RolloutVectorCache</code>, and flip <code>test_rollout_values.py:85</code> to assert
-      <code>load/encode == 0</code>.
+      Change <code>TRAINING_RESOURCES</code> in <code>experiments/search_exit.py</code> from
+      <code>ram_gb=10</code> to <code>ram_gb=9</code> (keeping <code>vram_gb=12, vcpus=2</code> or
+      reusing <code>tla_trophy.DEFAULT_TRAINING_RESOURCES</code> at <code>10/9/2</code>), raise
+      <code>TRAINING_MAX_USD</code> from <code>$3.50</code> to <code>$3.60</code> so the 6-arm quote stays
+      valid up to <code>rp-pro6000-s8</code>'s <code>$2.75/h</code> ceiling while total commitment stays
+      under <code>$25.00</code> (<code>$2.53 + $21.60 = $24.13</code>), and update
+      <code>test_training_cohorts_bind_distinct_anchors_and_fit_one_blackwell</code> to assert packing
+      through Etude's <code>effective_capacity</code> / <code>quote_new_rental</code> rather than raw
+      <code>&lt;= 64</code>. Then re-quote and launch <code>--cohort all --rent rp-pro6000-s8</code>.
     </p>
-    <p><strong>Scope:</strong> This work (low cost; prevents Pass 1 breakage and wave-to-wave RAM leaks). Applied to <code>plan.md</code>.</p>
+    <p><strong>Scope:</strong> This work (trivial cost; directly unblocks Pass 3 without any Etude server change).</p>
   </div>
-  <div data-choice="f1" data-label="F1 · Separate unencoded load from SlotState::Poisoned and clear stale packed rows (this work)">
+  <div data-choice="f1" data-label="F1 · Fix Blackwell usable-RAM declaration (ram_gb=9) and test via Etude capacity (this work)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1280,50 +1278,55 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
   <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F2 · Bound rollout wave slots and account for search_streams → batch_roots coupling (this work)</span>
+    <span class="lf-decision-title">F2 · Promote search_streams=128 into SearchExit default and reconcile batch_roots (this work)</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
     <p>
-      <code>collect_search_targets</code> starts <code>search_streams</code> games and drains all of them to
-      completion before one optimizer update (~31.2 labels/game in 8264ec). At <code>search_streams=256</code>,
-      one generation produces ~8,000 labels (4× <code>batch_roots=2048</code>), cutting online updates/hr 4×,
-      stretching a <code>batch_roots=None</code> probe to ~35 min, and risking 8k–12k branch waves past 14 GiB RAM.
+      Commit <code>b73c46926c</code> changed <code>search_streams</code> to <code>128</code> only in
+      <code>experiments/search_exit.py:188</code>, leaving <code>SearchExit.search_streams = 64</code> in
+      <code>manabot/training/loops/search_exit.py:111</code> and <code>docs/training-loop.md:590</code>.
+      In addition, draining 128 streams to completion already yields ~3,925 labels per generation
+      (<code>throughput-opt@79101</code> u5), so <code>batch_roots=2048</code> never binds and misleads
+      readers into expecting 2k-label updates (~20 updates/h instead of the actual ~13 updates/h).
     </p>
-    <div class="lf-codeblock" data-path="manabot/training/loops/search_exit.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/loops/search_exit.py:687-708</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="687"><td class="lf-ln lf-ln-single">687</td><td>                        # Refill only streams that moved the quota. A generation</td></tr>
-<tr class="lf-code-row" data-line="688"><td class="lf-ln lf-ln-single">688</td><td>                        # with no usable labels drains its initial cohort.</td></tr>
-<tr class="lf-code-row" data-line="689"><td class="lf-ln lf-ln-single">689</td><td>                        if game.pending:</td></tr>
-<tr class="lf-code-row" data-line="690"><td class="lf-ln lf-ln-single">690</td><td>                            finished.append(slot)</td></tr>
-<tr class="lf-code-row" data-line="691"><td class="lf-ln lf-ln-single">691</td><td>                    game.pending.clear()</td></tr>
-<tr class="lf-code-row" data-line="692"><td class="lf-ln lf-ln-single">692</td><td>                    active[slot] = False</td></tr>
-<tr class="lf-code-row" data-line="693"><td class="lf-ln lf-ln-single">693</td><td>                if (</td></tr>
-<tr class="lf-code-row" data-line="694"><td class="lf-ln lf-ln-single">694</td><td>                    finished</td></tr>
-<tr class="lf-code-row" data-line="695"><td class="lf-ln lf-ln-single">695</td><td>                    and settings.batch_roots is not None</td></tr>
-<tr class="lf-code-row" data-line="696"><td class="lf-ln lf-ln-single">696</td><td>                    and len(targets) + sum(len(game.pending) for game in traces)</td></tr>
-<tr class="lf-code-row" data-line="697"><td class="lf-ln lf-ln-single">697</td><td>                    &lt; settings.batch_roots</td></tr>
-<tr class="lf-code-row" data-line="698"><td class="lf-ln lf-ln-single">698</td><td>                ):</td></tr>
-<tr class="lf-code-row" data-line="699"><td class="lf-ln lf-ln-single">699</td><td>                    loads = [managym.SlotLoad.fresh(slot) for slot in finished]</td></tr>
-<tr class="lf-code-row" data-line="700"><td class="lf-ln lf-ln-single">700</td><td>                    vector.load_slots_into_buffers(loads)</td></tr>
-<tr class="lf-code-row" data-line="701"><td class="lf-ln lf-ln-single">701</td><td>                    setups, seeds = (</td></tr>
-<tr class="lf-code-row" data-line="702"><td class="lf-ln lf-ln-single">702</td><td>                        vector.current_player_configs(),</td></tr>
-<tr class="lf-code-row" data-line="703"><td class="lf-ln lf-ln-single">703</td><td>                        vector.current_game_seeds(),</td></tr>
-<tr class="lf-code-row" data-line="704"><td class="lf-ln lf-ln-single">704</td><td>                    )</td></tr>
-<tr class="lf-code-row" data-line="705"><td class="lf-ln lf-ln-single">705</td><td>                    for slot in finished:</td></tr>
-<tr class="lf-code-row" data-line="706"><td class="lf-ln lf-ln-single">706</td><td>                        active[slot] = True</td></tr>
-<tr class="lf-code-row" data-line="707"><td class="lf-ln lf-ln-single">707</td><td>                        traces[slot] = GameTrace(setups[slot], seeds[slot])</td></tr>
-<tr class="lf-code-row" data-line="708"><td class="lf-ln lf-ln-single">708</td><td>        runtime.synchronize(base.device)</td></tr>
+    <div class="lf-codeblock" data-path="manabot/training/loops/search_exit.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/loops/search_exit.py:102-114</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="102"><td class="lf-ln lf-ln-single">102</td><td>class SearchExit(BaseModel):</td></tr>
+<tr class="lf-code-row" data-line="103"><td class="lf-ln lf-ln-single">103</td><td>    model_config = ConfigDict(extra=&quot;forbid&quot;, frozen=True)</td></tr>
+<tr class="lf-code-row" data-line="104"><td class="lf-ln lf-ln-single">104</td><td></td></tr>
+<tr class="lf-code-row" data-line="105"><td class="lf-ln lf-ln-single">105</td><td>    self_play: SelfPlay</td></tr>
+<tr class="lf-code-row" data-line="106"><td class="lf-ln lf-ln-single">106</td><td>    teacher: SearchTeacher</td></tr>
+<tr class="lf-code-row" data-line="107"><td class="lf-ln lf-ln-single">107</td><td>    search_probability: float = Field(default=1, gt=0, le=1)</td></tr>
+<tr class="lf-code-row" data-line="108"><td class="lf-ln lf-ln-single">108</td><td>    target_learning: SearchTargetLearning = SearchTargetLearning()</td></tr>
+<tr class="lf-code-row" data-line="109"><td class="lf-ln lf-ln-single">109</td><td>    # None collects just the initial cohort, for whole-game throughput cells.</td></tr>
+<tr class="lf-code-row" data-line="110"><td class="lf-ln lf-ln-single">110</td><td>    batch_roots: int | None = Field(default=2048, ge=1)</td></tr>
+<tr class="lf-code-row" data-line="111"><td class="lf-ln lf-ln-single">111</td><td>    search_streams: int = Field(default=64, ge=1)</td></tr>
+<tr class="lf-code-row" data-line="112"><td class="lf-ln lf-ln-single">112</td><td>    forward_rows: int = Field(default=FORWARD_ROWS, ge=1)</td></tr>
+<tr class="lf-code-row" data-line="113"><td class="lf-ln lf-ln-single">113</td><td>    hybrid_rl_steps: int = Field(default=0, ge=0)</td></tr>
+<tr class="lf-code-row" data-line="114"><td class="lf-ln lf-ln-single">114</td><td></td></tr>
+</tbody></table></div></div>
+    <div class="lf-codeblock" data-path="experiments/search_exit.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/search_exit.py:185-193</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -146,40 +117,77 @@ PROBE_PHASES = (</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="178" data-line="185"><td class="lf-ln lf-ln-old">178</td><td class="lf-ln lf-ln-new">185</td><td class="lf-sign"> </td><td>    )</td></tr>
+<tr class="lf-add lf-code-row" data-line="186"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">186</td><td class="lf-sign">+</td><td>    teacher: SearchTeacher = TEACHER</td></tr>
+<tr class="lf-add lf-code-row" data-line="187"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">187</td><td class="lf-sign">+</td><td>    search_probability: float = Field(default=0.50, gt=0, le=1)</td></tr>
+<tr class="lf-add lf-code-row" data-line="188"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">188</td><td class="lf-sign">+</td><td>    search_streams: int = Field(default=128, ge=1)</td></tr>
+<tr class="lf-add lf-code-row" data-line="189"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">189</td><td class="lf-sign">+</td><td>    forward_rows: int = Field(default=1024, ge=1)</td></tr>
+<tr class="lf-add lf-code-row" data-line="190"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">190</td><td class="lf-sign">+</td><td>    batch_roots: int | None = Field(default=2048, ge=1)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="183" data-line="191"><td class="lf-ln lf-ln-old">183</td><td class="lf-ln lf-ln-new">191</td><td class="lf-sign"> </td><td>    target_beta: float = Field(default=0.1, gt=0, allow_inf_nan=False)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="184" data-line="192"><td class="lf-ln lf-ln-old">184</td><td class="lf-ln lf-ln-new">192</td><td class="lf-sign"> </td><td>    hybrid_rl_steps: int = Field(default=1, ge=1)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="185" data-line="193"><td class="lf-ln lf-ln-old">185</td><td class="lf-ln lf-ln-new">193</td><td class="lf-sign"> </td><td></td></tr>
 </tbody></table></div></div>
     <p>
-      <strong>Fix:</strong> Chunk <code>score_search_roots</code> to a bounded wave-slot cap
-      (<code>max_wave_slots = max(2048, 2 * forward_rows)</code>, mirroring <code>probe_root_chunks</code>),
-      add <code>(64, 1024, auto)</code> to Pass 2's probe grid (isolating higher <code>forward_rows</code>
-      without inflating generation size), trim redundant cells so the probe finishes in ~15–20 min, and log
-      <code>updates_per_hour</code> and <code>labels_per_update</code> beside <code>retained_labels_per_wall_second</code>.
+      <strong>Fix:</strong> Promote <code>SearchExit.search_streams = 128</code> (and update
+      <code>docs/training-loop.md</code>) so the loop default matches the verified Blackwell probe winner,
+      and clarify or align <code>batch_roots</code> (e.g., set <code>batch_roots=None</code> or document
+      <code>2048</code> explicitly as a minimum floor when fewer streams are used) so no dead knob sits on
+      the config.
     </p>
-    <p><strong>Scope:</strong> This work (low cost). Applied to <code>plan.md</code>.</p>
+    <p><strong>Scope:</strong> This work (low cost; keeps loop defaults and docs consistent before launch).</p>
   </div>
-  <div data-choice="f2" data-label="F2 · Bound rollout wave slots and account for search_streams → batch_roots coupling (this work)">
+  <div data-choice="f2" data-label="F2 · Promote search_streams=128 into SearchExit default and reconcile batch_roots (this work)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1333,115 +1336,70 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
   <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F3 · Make Cohort (u400 / u1600) first-class in experiments/search_exit.py and fix eval/cap math (this work)</span>
+    <span class="lf-decision-title">F3 · Size Pass 4 eval cap and throughput budget for Blackwell (this work)</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
     <p>
-      <code>experiments/search_exit.py</code> currently names jobs by <code>arm</code> alone, hardcodes
-      <code>WARM</code> in <code>train()</code> and <code>raw_strength_job()</code>, and unconditionally launches
-      Value Lens and open-deck search screens in <code>eval_jobs(state)</code>. Additionally, <code>max_hours=7.5</code>
-      with <code>max_usd=$3.00</code> on packed L40S sits right on Etude's quote cliff
-      (<code>7.5 × $1.09 / 3 × 1.12 ≈ $3.05</code>), risking a repeat of 8264ec's <code>$2.35</code> rejection.
+      <code>experiments/search_exit.py:81, 564</code> sets <code>RAW_SHARD_USD = Decimal("0.25")</code> per
+      tournament with <code>workers=1</code> and <code>MANABOT_TORCH_COMPILE=0</code>. All 14 tournaments
+      (2 cohorts × 7 hours, 80 pairings = <strong>20,480 games</strong>, including 7,680 dual-neural H2H
+      games) group to <code>$3.50</code> — only <strong>63 minutes</strong> of compute on
+      <code>rp-pro6000-s8</code> after the 15-minute startup reserve (<code>$0.6725</code>). One cohort
+      alone (<code>$1.75</code>) gets only 24 minutes for 10,240 games, and any single retry tournament
+      (<code>$0.25 &lt; $0.6725</code>) fails quoting outright.
     </p>
-    <div class="lf-codeblock" data-path="experiments/search_exit.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/search_exit.py:770-804</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="770"><td class="lf-ln lf-ln-single">770</td><td>    for arm in (&quot;exit-pure&quot;,) if probe else ARMS:</td></tr>
-<tr class="lf-code-row" data-line="771"><td class="lf-ln lf-ln-single">771</td><td>        smoke = tla_trophy.smoke_config(</td></tr>
-<tr class="lf-code-row" data-line="772"><td class="lf-ln lf-ln-single">772</td><td>            Config,</td></tr>
-<tr class="lf-code-row" data-line="773"><td class="lf-ln lf-ln-single">773</td><td>            arm=arm,</td></tr>
-<tr class="lf-code-row" data-line="774"><td class="lf-ln lf-ln-single">774</td><td>            fixture=True,</td></tr>
-<tr class="lf-code-row" data-line="775"><td class="lf-ln lf-ln-single">775</td><td>            updates=2 if arm == &quot;exit-hybrid&quot; else 1,</td></tr>
-<tr class="lf-code-row" data-line="776"><td class="lf-ln lf-ln-single">776</td><td>            max_training_seconds=None,</td></tr>
-<tr class="lf-code-row" data-line="777"><td class="lf-ln lf-ln-single">777</td><td>            teacher=SearchTeacher(rollouts=4, depth=2, beta=0.02, prior_floor=0.01),</td></tr>
-<tr class="lf-code-row" data-line="778"><td class="lf-ln lf-ln-single">778</td><td>            search_streams=2,</td></tr>
-<tr class="lf-code-row" data-line="779"><td class="lf-ln lf-ln-single">779</td><td>            batch_roots=6,</td></tr>
-<tr class="lf-code-row" data-line="780"><td class="lf-ln lf-ln-single">780</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="781"><td class="lf-ln lf-ln-single">781</td><td>        jobs.append(</td></tr>
-<tr class="lf-code-row" data-line="782"><td class="lf-ln lf-ln-single">782</td><td>            TrainingJob(</td></tr>
-<tr class="lf-code-row" data-line="783"><td class="lf-ln lf-ln-single">783</td><td>                name=&quot;throughput-finalists&quot; if probe else arm,</td></tr>
-<tr class="lf-code-row" data-line="784"><td class="lf-ln lf-ln-single">784</td><td>                train=run_probe if probe else train,</td></tr>
-<tr class="lf-code-row" data-line="785"><td class="lf-ln lf-ln-single">785</td><td>                config=smoke if fixture else Config(arm=arm),</td></tr>
-<tr class="lf-code-row" data-line="786"><td class="lf-ln lf-ln-single">786</td><td>                smoke=smoke if fixture else None,</td></tr>
-<tr class="lf-code-row" data-line="787"><td class="lf-ln lf-ln-single">787</td><td>                repo=None if fixture else root,</td></tr>
-<tr class="lf-code-row" data-line="788"><td class="lf-ln lf-ln-single">788</td><td>                revision=revision,</td></tr>
-<tr class="lf-code-row" data-line="789"><td class="lf-ln lf-ln-single">789</td><td>                seeds=SEEDS[:1] if fixture or probe else SEEDS,</td></tr>
-<tr class="lf-code-row" data-line="790"><td class="lf-ln lf-ln-single">790</td><td>                inputs=inputs,</td></tr>
-<tr class="lf-code-row" data-line="791"><td class="lf-ln lf-ln-single">791</td><td>                setup=None if fixture else machine_setup(&quot; --extra artifacts&quot;),</td></tr>
-<tr class="lf-code-row" data-line="792"><td class="lf-ln lf-ln-single">792</td><td>                extras=() if fixture else (&quot;artifacts&quot;,),</td></tr>
-<tr class="lf-code-row" data-line="793"><td class="lf-ln lf-ln-single">793</td><td>                environment=local</td></tr>
-<tr class="lf-code-row" data-line="794"><td class="lf-ln lf-ln-single">794</td><td>                + tuple(</td></tr>
-<tr class="lf-code-row" data-line="795"><td class="lf-ln lf-ln-single">795</td><td>                    Variable(name=name, value=str(smoke.threads if fixture else 2))</td></tr>
-<tr class="lf-code-row" data-line="796"><td class="lf-ln lf-ln-single">796</td><td>                    for name in (&quot;OMP_NUM_THREADS&quot;, &quot;MKL_NUM_THREADS&quot;)</td></tr>
-<tr class="lf-code-row" data-line="797"><td class="lf-ln lf-ln-single">797</td><td>                ),</td></tr>
-<tr class="lf-code-row" data-line="798"><td class="lf-ln lf-ln-single">798</td><td>                max_hours=2.0 if probe else 4.5,</td></tr>
-<tr class="lf-code-row" data-line="799"><td class="lf-ln lf-ln-single">799</td><td>                max_usd=PROBE_TIMING_MAX_USD if probe else TRAINING_MAX_USD,</td></tr>
-<tr class="lf-code-row" data-line="800"><td class="lf-ln lf-ln-single">800</td><td>                max_attempts=1 if fixture or probe else 2,</td></tr>
-<tr class="lf-code-row" data-line="801"><td class="lf-ln lf-ln-single">801</td><td>                resources=tla_trophy.DEFAULT_TRAINING_RESOURCES,</td></tr>
-<tr class="lf-code-row" data-line="802"><td class="lf-ln lf-ln-single">802</td><td>            )</td></tr>
-<tr class="lf-code-row" data-line="803"><td class="lf-ln lf-ln-single">803</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="804"><td class="lf-ln lf-ln-single">804</td><td>    return jobs</td></tr>
-</tbody></table></div></div>
-    <div class="lf-codeblock" data-path="experiments/search_exit.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/search_exit.py:1052-1098</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1052"><td class="lf-ln lf-ln-single">1052</td><td>def eval_jobs(state: ExperimentState) -&gt; list[EvalJob]:</td></tr>
-<tr class="lf-code-row" data-line="1053"><td class="lf-ln lf-ln-single">1053</td><td>    &quot;&quot;&quot;Freeze same-seed raw comparisons and each endpoint&#39;s own search lift.&quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="1054"><td class="lf-ln lf-ln-single">1054</td><td>    grid = study_lines(state)</td></tr>
-<tr class="lf-code-row" data-line="1055"><td class="lf-ln lf-ln-single">1055</td><td>    if len(grid) != len(ARMS) * len(SEEDS) or any(</td></tr>
-<tr class="lf-code-row" data-line="1056"><td class="lf-ln lf-ln-single">1056</td><td>        not line.ended for line in grid.values()</td></tr>
-<tr class="lf-code-row" data-line="1057"><td class="lf-ln lf-ln-single">1057</td><td>    ):</td></tr>
-<tr class="lf-code-row" data-line="1058"><td class="lf-ln lf-ln-single">1058</td><td>        return []</td></tr>
-<tr class="lf-code-row" data-line="1059"><td class="lf-ln lf-ln-single">1059</td><td>    pools = tla_trophy.corpus_input()</td></tr>
-<tr class="lf-code-row" data-line="1060"><td class="lf-ln lf-ln-single">1060</td><td>    raw_environment = tla_trophy_deals.trophy_environment(pools.sha256)</td></tr>
-<tr class="lf-code-row" data-line="1061"><td class="lf-ln lf-ln-single">1061</td><td>    teacher = Config(arm=&quot;exit-pure&quot;).teacher</td></tr>
-<tr class="lf-code-row" data-line="1062"><td class="lf-ln lf-ln-single">1062</td><td>    params: dict[str, JsonValue] = {</td></tr>
-<tr class="lf-code-row" data-line="1063"><td class="lf-ln lf-ln-single">1063</td><td>        &quot;beta&quot;: teacher.beta,</td></tr>
-<tr class="lf-code-row" data-line="1064"><td class="lf-ln lf-ln-single">1064</td><td>        &quot;depth&quot;: teacher.depth,</td></tr>
-<tr class="lf-code-row" data-line="1065"><td class="lf-ln lf-ln-single">1065</td><td>        &quot;gate&quot;: teacher.gate,</td></tr>
-<tr class="lf-code-row" data-line="1066"><td class="lf-ln lf-ln-single">1066</td><td>        &quot;rollout_mana_payment&quot;: &quot;manual&quot;,</td></tr>
-<tr class="lf-code-row" data-line="1067"><td class="lf-ln lf-ln-single">1067</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="1068"><td class="lf-ln lf-ln-single">1068</td><td>    if teacher.worlds is not None:</td></tr>
-<tr class="lf-code-row" data-line="1069"><td class="lf-ln lf-ln-single">1069</td><td>        params[&quot;worlds&quot;] = teacher.worlds</td></tr>
-<tr class="lf-code-row" data-line="1070"><td class="lf-ln lf-ln-single">1070</td><td>    if teacher.turn_horizon is not None:</td></tr>
-<tr class="lf-code-row" data-line="1071"><td class="lf-ln lf-ln-single">1071</td><td>        params[&quot;turns&quot;] = teacher.turn_horizon</td></tr>
-<tr class="lf-code-row" data-line="1072"><td class="lf-ln lf-ln-single">1072</td><td>    search_arm = search_benchmark.SearchArm(</td></tr>
-<tr class="lf-code-row" data-line="1073"><td class="lf-ln lf-ln-single">1073</td><td>        algorithm=&quot;flat_mirror&quot;, budget=teacher.rollouts, params=params</td></tr>
-<tr class="lf-code-row" data-line="1074"><td class="lf-ln lf-ln-single">1074</td><td>    )</td></tr>
-<tr class="lf-code-row" data-line="1075"><td class="lf-ln lf-ln-single">1075</td><td>    jobs: list[EvalJob] = []</td></tr>
-<tr class="lf-code-row" data-line="1076"><td class="lf-ln lf-ln-single">1076</td><td>    for seconds in (ACTIVE_SECONDS / 2, ACTIVE_SECONDS):</td></tr>
-<tr class="lf-code-row" data-line="1077"><td class="lf-ln lf-ln-single">1077</td><td>        selected = {</td></tr>
-<tr class="lf-code-row" data-line="1078"><td class="lf-ln lf-ln-single">1078</td><td>            key: ref</td></tr>
-<tr class="lf-code-row" data-line="1079"><td class="lf-ln lf-ln-single">1079</td><td>            for key, line in grid.items()</td></tr>
-<tr class="lf-code-row" data-line="1080"><td class="lf-ln lf-ln-single">1080</td><td>            if (ref := checkpoint_at(line, seconds)) is not None</td></tr>
-<tr class="lf-code-row" data-line="1081"><td class="lf-ln lf-ln-single">1081</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="1082"><td class="lf-ln lf-ln-single">1082</td><td>        if len(selected) != len(ARMS) * len(SEEDS):</td></tr>
-<tr class="lf-code-row" data-line="1083"><td class="lf-ln lf-ln-single">1083</td><td>            continue</td></tr>
-<tr class="lf-code-row" data-line="1084"><td class="lf-ln lf-ln-single">1084</td><td>        jobs.extend(</td></tr>
-<tr class="lf-code-row" data-line="1085"><td class="lf-ln lf-ln-single">1085</td><td>            raw_strength_job(</td></tr>
-<tr class="lf-code-row" data-line="1086"><td class="lf-ln lf-ln-single">1086</td><td>                {arm: selected[arm, seed] for arm in ARMS},</td></tr>
-<tr class="lf-code-row" data-line="1087"><td class="lf-ln lf-ln-single">1087</td><td>                pools=pools,</td></tr>
-<tr class="lf-code-row" data-line="1088"><td class="lf-ln lf-ln-single">1088</td><td>                environment=raw_environment,</td></tr>
-<tr class="lf-code-row" data-line="1089"><td class="lf-ln lf-ln-single">1089</td><td>                seed=seed,</td></tr>
-<tr class="lf-code-row" data-line="1090"><td class="lf-ln lf-ln-single">1090</td><td>                seconds=seconds,</td></tr>
-<tr class="lf-code-row" data-line="1091"><td class="lf-ln lf-ln-single">1091</td><td>                warm_anchor=seconds == ACTIVE_SECONDS and seed == SEEDS[0],</td></tr>
-<tr class="lf-code-row" data-line="1092"><td class="lf-ln lf-ln-single">1092</td><td>            )</td></tr>
-<tr class="lf-code-row" data-line="1093"><td class="lf-ln lf-ln-single">1093</td><td>            for seed in SEEDS</td></tr>
-<tr class="lf-code-row" data-line="1094"><td class="lf-ln lf-ln-single">1094</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="1095"><td class="lf-ln lf-ln-single">1095</td><td>        if seconds != ACTIVE_SECONDS:</td></tr>
-<tr class="lf-code-row" data-line="1096"><td class="lf-ln lf-ln-single">1096</td><td>            continue</td></tr>
-<tr class="lf-code-row" data-line="1097"><td class="lf-ln lf-ln-single">1097</td><td>        jobs.append(value_lens_job(selected, pools))</td></tr>
-<tr class="lf-code-row" data-line="1098"><td class="lf-ln lf-ln-single">1098</td><td>        environment = search_benchmark.search_environment()</td></tr>
+    <div class="lf-codeblock" data-path="experiments/search_exit.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/search_exit.py:544-568</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -545,6 +310,13 @@ def time_probe_cell(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="545" data-line="310"><td class="lf-ln lf-ln-old">545</td><td class="lf-ln lf-ln-new">310</td><td class="lf-sign"> </td><td>        | {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="546" data-line="311"><td class="lf-ln lf-ln-old">546</td><td class="lf-ln lf-ln-new">311</td><td class="lf-sign"> </td><td>            **{f&quot;probe/{key}&quot;: value for key, value in resources.items()},</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="547" data-line="312"><td class="lf-ln lf-ln-old">547</td><td class="lf-ln lf-ln-new">312</td><td class="lf-sign"> </td><td>            &quot;probe/cell_wall_seconds&quot;: wall,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="548" data-line="320"><td class="lf-ln lf-ln-old">548</td><td class="lf-ln lf-ln-new">320</td><td class="lf-sign"> </td><td>            &quot;probe/retained_labels_per_wall_second&quot;: metrics[&quot;exit/roots&quot;] / wall,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="549" data-line="321"><td class="lf-ln lf-ln-old">549</td><td class="lf-ln lf-ln-new">321</td><td class="lf-sign"> </td><td>            &quot;probe/reproducible_overrides_per_wall_second&quot;: (</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="550" data-line="322"><td class="lf-ln lf-ln-old">550</td><td class="lf-ln lf-ln-new">322</td><td class="lf-sign"> </td><td>                metrics.get(&quot;labels/reproducible_overrides&quot;, 0) / wall</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -553,100 +325,21 @@ def time_probe_cell(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="553" data-line="325"><td class="lf-ln lf-ln-old">553</td><td class="lf-ln lf-ln-new">325</td><td class="lf-sign"> </td><td>    )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="554" data-line="326"><td class="lf-ln lf-ln-old">554</td><td class="lf-ln lf-ln-new">326</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="555" data-line="327"><td class="lf-ln lf-ln-old">555</td><td class="lf-ln lf-ln-new">327</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="556"><td class="lf-ln lf-ln-old">556</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>def fixture_probe_quality(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="557"><td class="lf-ln lf-ln-old">557</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    run: TrainingRun,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="558"><td class="lf-ln lf-ln-old">558</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    fixed: SearchExit,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="559"><td class="lf-ln lf-ln-old">559</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    learner: Learner[ActorCritic],</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="560"><td class="lf-ln lf-ln-old">560</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    check: Callable[[], None],</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="561"><td class="lf-ln lf-ln-old">561</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>) -&gt; ProbeQuality:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="562"><td class="lf-ln lf-ln-old">562</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    &quot;&quot;&quot;Score a small shared-root cohort for the offline timing fixture.&quot;&quot;&quot;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="563"><td class="lf-ln lf-ln-old">563</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    base, incumbent = fixed.self_play, fixed.teacher</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="564"><td class="lf-ln lf-ln-old">564</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    end_of_turn = SearchTeacher(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="565"><td class="lf-ln lf-ln-old">565</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        worlds=2, depth=3, turn_horizon=1, gate=&quot;no_mana_payment&quot;, beta=incumbent.beta</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="566"><td class="lf-ln lf-ln-old">566</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    )</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="567"><td class="lf-ln lf-ln-old">567</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    fit_worlds, judge_worlds = 4, 2</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="568"><td class="lf-ln lf-ln-old">568</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    started = perf_counter()</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -890,243 +556,49 @@ def raw_strength_job(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="890" data-line="556"><td class="lf-ln lf-ln-old">890</td><td class="lf-ln lf-ln-new">556</td><td class="lf-sign"> </td><td>            Variable(name=&quot;MANABOT_TORCH_COMPILE&quot;, value=&quot;0&quot;),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="891" data-line="557"><td class="lf-ln lf-ln-old">891</td><td class="lf-ln lf-ln-new">557</td><td class="lf-sign"> </td><td>            Variable(name=&quot;OMP_NUM_THREADS&quot;, value=&quot;1&quot;),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="892" data-line="558"><td class="lf-ln lf-ln-old">892</td><td class="lf-ln lf-ln-new">558</td><td class="lf-sign"> </td><td>            Variable(name=&quot;MKL_NUM_THREADS&quot;, value=&quot;1&quot;),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="894" data-line="559"><td class="lf-ln lf-ln-old">894</td><td class="lf-ln lf-ln-new">559</td><td class="lf-sign"> </td><td>        ),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="895" data-line="560"><td class="lf-ln lf-ln-old">895</td><td class="lf-ln lf-ln-new">560</td><td class="lf-sign"> </td><td>        setup=machine_setup(&quot; --extra artifacts --extra evaluation&quot;),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="896" data-line="561"><td class="lf-ln lf-ln-old">896</td><td class="lf-ln lf-ln-new">561</td><td class="lf-sign"> </td><td>        extras=(&quot;artifacts&quot;, &quot;evaluation&quot;),</td></tr>
+<tr class="lf-add lf-code-row" data-line="562"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">562</td><td class="lf-sign">+</td><td>        # Etude combines compatible hours as well as dollars. Fund the shared</td></tr>
+<tr class="lf-add lf-code-row" data-line="563"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">563</td><td class="lf-sign">+</td><td>        # GPU by the aggregate dollar cap rather than 2h for every tournament.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="898" data-line="564"><td class="lf-ln lf-ln-old">898</td><td class="lf-ln lf-ln-new">564</td><td class="lf-sign"> </td><td>        max_usd=RAW_SHARD_USD,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="899" data-line="565"><td class="lf-ln lf-ln-old">899</td><td class="lf-ln lf-ln-new">565</td><td class="lf-sign"> </td><td>        max_attempts=1,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="900" data-line="566"><td class="lf-ln lf-ln-old">900</td><td class="lf-ln lf-ln-new">566</td><td class="lf-sign"> </td><td>        resources=DEFAULT_EVAL_RESOURCES,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="901" data-line="567"><td class="lf-ln lf-ln-old">901</td><td class="lf-ln lf-ln-new">567</td><td class="lf-sign"> </td><td>    )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="902" data-line="568"><td class="lf-ln lf-ln-old">902</td><td class="lf-ln lf-ln-new">568</td><td class="lf-sign"> </td><td></td></tr>
 </tbody></table></div></div>
     <p>
-      <strong>Fix:</strong> Add <code>Cohort = Literal["u400", "u1600"]</code> to <code>Config</code>, prefix
-      job names (<code>u400-pure-rl</code>, …, <code>u1600-exit-pure</code>) and raw tournament names
-      (<code>raw-{cohort}-{hour}h-s{seed}</code>), pair each cohort with its own anchor checkpoint, score
-      <code>vs native-v4</code> + 3 pairwise H2H per hour (plus <code>0h</code> anchor vs <code>native-v4</code>
-      and <code>6h</code> arms vs anchor), remove unrequested Value Lens / search screens from default
-      <code>eval_jobs</code>, and set <code>max_usd=Decimal("3.50")</code> per 7.5h job (actual 6h spend stays
-      ~$7.10/cohort).
+      <strong>Fix:</strong> Before launching Pass 4 (after training settles around <code>~$20.03</code>
+      committed, leaving <code>~$4.97</code>), quote the grouped evaluation job against the remaining
+      experiment ceiling. Raise <code>RAW_SHARD_USD</code> (e.g. <code>$0.35</code> → <code>$4.90</code>
+      grouped, or run eval on L40S if stocked at <code>$1.09/h</code>) and verify whether
+      <code>workers=2</code> fits <code>DEFAULT_EVAL_RESOURCES</code> so all 20,480 games finish within one
+      funded window without partial delivery.
     </p>
-    <p><strong>Scope:</strong> This work (low cost; prevents Etude collisions and quote failures). Applied to <code>plan.md</code>.</p>
+    <p><strong>Scope:</strong> This work (low cost; prevents Pass 4 timeout or unquotable retries).</p>
   </div>
-  <div data-choice="f3" data-label="F3 · Make Cohort (u400 / u1600) first-class in experiments/search_exit.py and fix eval/cap math (this work)">
+  <div data-choice="f3" data-label="F3 · Size Pass 4 eval cap and throughput budget for Blackwell (this work)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1451,60 +1409,19 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
   <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F4 · Keep checkpoint_every_seconds and forward_rows out of learner/ExIt identity digests (this work)</span>
+    <span class="lf-decision-title">F4 · Add _sample_closed_deck_worlds to managym/__init__.pyi (this work, deferred)</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
     <p>
-      <code>learner_digest</code> and <code>search_digest</code> bind mathematical training identity, not
-      checkpointing cadence or GPU chunk size. Adding <code>checkpoint_every_seconds</code> to
-      <code>SelfPlay</code> or <code>forward_rows</code> to <code>SearchExit</code> without excluding them breaks
-      digest stability and cross-GPU resume. Also, leaving <code>Config.checkpoint_every=5</code> active alongside
-      <code>checkpoint_every_seconds=3600</code> would publish ~60 checkpoints (~7.2 GB) on <code>pure-rl</code>.
+      <code>managym/__init__.pyi</code> declares <code>_active_observation_rows</code> and
+      <code>_load_slots_unencoded</code> on <code>VectorEnv</code>, but omits
+      <code>_sample_closed_deck_worlds</code> even though
+      <code>manabot/training/loops/search_exit.py:421</code> calls it directly.
     </p>
-    <div class="lf-codeblock" data-path="manabot/training/state/policy_sources.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/state/policy_sources.py:105-128</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="105"><td class="lf-ln lf-ln-single">105</td><td>def learner_digest(</td></tr>
-<tr class="lf-code-row" data-line="106"><td class="lf-ln lf-ln-single">106</td><td>    settings: SelfPlay, *, policies: AdmittedPolicies | None = None</td></tr>
-<tr class="lf-code-row" data-line="107"><td class="lf-ln lf-ln-single">107</td><td>) -&gt; str:</td></tr>
-<tr class="lf-code-row" data-line="108"><td class="lf-ln lf-ln-single">108</td><td>    &quot;&quot;&quot;Identity of the learner settings, independent of execution and recording.&quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="109"><td class="lf-ln lf-ln-single">109</td><td>    checksums = policy_checksums(settings) if policies is None else policies.checksums()</td></tr>
-<tr class="lf-code-row" data-line="110"><td class="lf-ln lf-ln-single">110</td><td>    return canonical_sha256(</td></tr>
-<tr class="lf-code-row" data-line="111"><td class="lf-ln lf-ln-single">111</td><td>        settings.model_dump(</td></tr>
-<tr class="lf-code-row" data-line="112"><td class="lf-ln lf-ln-single">112</td><td>            mode=&quot;json&quot;,</td></tr>
-<tr class="lf-code-row" data-line="113"><td class="lf-ln lf-ln-single">113</td><td>            exclude={</td></tr>
-<tr class="lf-code-row" data-line="114"><td class="lf-ln lf-ln-single">114</td><td>                &quot;device&quot;,</td></tr>
-<tr class="lf-code-row" data-line="115"><td class="lf-ln lf-ln-single">115</td><td>                &quot;workers&quot;,</td></tr>
-<tr class="lf-code-row" data-line="116"><td class="lf-ln lf-ln-single">116</td><td>                &quot;threads&quot;,</td></tr>
-<tr class="lf-code-row" data-line="117"><td class="lf-ln lf-ln-single">117</td><td>                &quot;run_settings&quot;,</td></tr>
-<tr class="lf-code-row" data-line="118"><td class="lf-ln lf-ln-single">118</td><td>                &quot;checkpoint_learner&quot;,</td></tr>
-<tr class="lf-code-row" data-line="119"><td class="lf-ln lf-ln-single">119</td><td>                &quot;collection_rows&quot;,</td></tr>
-<tr class="lf-code-row" data-line="120"><td class="lf-ln lf-ln-single">120</td><td>                &quot;bootstrap_rows&quot;,</td></tr>
-<tr class="lf-code-row" data-line="121"><td class="lf-ln lf-ln-single">121</td><td>                &quot;learner_rows&quot;,</td></tr>
-<tr class="lf-code-row" data-line="122"><td class="lf-ln lf-ln-single">122</td><td>                &quot;pretrained&quot;,</td></tr>
-<tr class="lf-code-row" data-line="123"><td class="lf-ln lf-ln-single">123</td><td>                &quot;teacher&quot;,</td></tr>
-<tr class="lf-code-row" data-line="124"><td class="lf-ln lf-ln-single">124</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="125"><td class="lf-ln lf-ln-single">125</td><td>            | ({&quot;scene&quot;} if settings.scene is None else set()),</td></tr>
-<tr class="lf-code-row" data-line="126"><td class="lf-ln lf-ln-single">126</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="127"><td class="lf-ln lf-ln-single">127</td><td>        | checksums</td></tr>
-<tr class="lf-code-row" data-line="128"><td class="lf-ln lf-ln-single">128</td><td>    )</td></tr>
-</tbody></table></div></div>
-    <div class="lf-codeblock" data-path="manabot/training/loops/self_play.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/loops/self_play.py:1537-1542</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1537"><td class="lf-ln lf-ln-single">1537</td><td>    search_digest = (</td></tr>
-<tr class="lf-code-row" data-line="1538"><td class="lf-ln lf-ln-single">1538</td><td>        canonical_sha256(search_exit.model_dump(mode=&quot;json&quot;, exclude={&quot;self_play&quot;}))</td></tr>
-<tr class="lf-code-row" data-line="1539"><td class="lf-ln lf-ln-single">1539</td><td>        if search_exit is not None</td></tr>
-<tr class="lf-code-row" data-line="1540"><td class="lf-ln lf-ln-single">1540</td><td>        else None</td></tr>
-<tr class="lf-code-row" data-line="1541"><td class="lf-ln lf-ln-single">1541</td><td>    )</td></tr>
-<tr class="lf-code-row" data-line="1542"><td class="lf-ln lf-ln-single">1542</td><td>    has_rl = search_exit is None or search_exit.hybrid_rl_steps &gt; 0</td></tr>
-</tbody></table></div></div>
-    <p>
-      <strong>Fix:</strong> Exclude <code>"checkpoint_every_seconds"</code> from <code>learner_digest</code>
-      (with <code>allow_inf_nan=False</code>), exclude <code>"forward_rows"</code> from <code>search_digest</code>,
-      and default <code>Config.checkpoint_every: int | None = None</code> on hosted runs (keeping
-      <code>checkpoint_every=1, checkpoint_every_seconds=None</code> on CPU smoke fixtures).
-    </p>
-    <p><strong>Scope:</strong> This work (trivial cost). Applied to <code>plan.md</code>.</p>
+    <p><strong>Scope:</strong> Deferred cleanup (trivial; does not block runtime or launch).</p>
   </div>
-  <div data-choice="f4" data-label="F4 · Keep checkpoint_every_seconds and forward_rows out of learner/ExIt identity digests (this work)">
+  <div data-choice="f4" data-label="F4 · Add _sample_closed_deck_worlds to managym/__init__.pyi (this work, deferred)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1514,52 +1431,25 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
   <div class="lf-decision" data-decision-id="f5">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F5 · Tighten _sample_closed_deck_worlds types, error boundary, balancing, and NumericalError tensors (this work)</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-    <p>
-      In <code>managym</code>, the Rust deck binding type is <code>Deck</code> (<code>bindings.rs:4489</code>),
-      not <code>PyDeck</code>. Return <code>Vec&lt;Option&lt;(usize, usize, Vec&lt;PyGameSnapshot&gt;)&gt;&gt;</code>
-      explicitly as <code>(viewer, offer_count, snapshots)</code> so Python draws <code>offer_count</code>
-      branch seeds (exact RNG parity even on prefix-overflowed roots). Reject invalid/unreadable slots with
-      <code>Err(AgentError)</code> (never <code>None</code>), chunk the <code>requests</code> slice directly
-      across <code>min(self.threads, requests.len())</code> instead of static <code>SlotRanges</code>, and pass
-      Torch tensors (not NumPy arrays) into <code>rl.NumericalError</code> in <code>evaluate_search_batch</code>
-      because <code>NumericalError.__init__</code> calls <code>.detach()</code>.
-    </p>
-    <p><strong>Scope:</strong> This work (low cost). Applied to <code>plan.md</code>.</p>
-  </div>
-  <div data-choice="f5" data-label="F5 · Tighten _sample_closed_deck_worlds types, error boundary, balancing, and NumericalError tensors (this work)">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-  <div class="lf-decision" data-decision-id="f6">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">F6 · Note: Persistent cross-generation search streams &amp; terminal-row encoding skip (separate outcome)</span>
+    <span class="lf-decision-title">F5 · Note: Solo ExIt CPU/prepare bottleneck at 14.7% GPU util (separate outcome)</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
     <p>
-      <strong>Observation (speculative until Pass 2 profile):</strong>
-      (1) <code>VectorEnv</code> does not own a persistent OS thread pool — <code>map_chunks</code> spawns
-      <code>std::thread::scope</code> per call (reusing <code>VectorEnv</code> still removes per-wave allocation
-      and wasted <code>load/encode</code>).
-      (2) <code>step_into_buffers</code> still encodes observations for newly terminated rollout branches, forcing
-      <code>batch.gather</code> on any ply with a terminal branch.
-      (3) Draining all <code>search_streams</code> games to completion per generation causes tail-drain GPU
-      underutilization; persistent cross-generation search streams (like <code>self_play</code>'s
-      <code>complete-games</code> collector) would eliminate tail drain and decouple <code>search_streams</code>
-      from <code>batch_roots</code>, at the cost of serializing in-flight search streams in
-      <code>continuation.py</code>.
+      <strong>Observation from <code>throughput-opt@79101</code> (update 5, 128 streams, 278.2 s):</strong>
+      Solo GPU utilization averaged only <strong>14.7%</strong>. Host observation preparation
+      (<code>prepare = 59.2 s</code>, 21.3%) nearly matched <code>cuda_model = 70.1 s</code> (25.2%),
+      alongside Rust <code>step = 81.0 s</code> (29.1%) and <code>encode = 17.4 s</code> (6.3%). At 256
+      streams / 2048 forward rows (u6), <code>prepare</code> (<code>133.6 s</code>) surpassed
+      <code>cuda_model</code> (<code>118.0 s</code>) and <code>readback</code> quadrupled
+      (<code>25.7 s</code>). Packing 6 arms onto one Blackwell amortizes the GPU for this trial; further
+      single-arm wins (overlapping <code>prepare</code>, persistent cross-generation search streams to
+      remove tail drain, or skipping terminal-branch encoding) should wait as a separate outcome until the 6h
+      curves show whether ExIt beats pure RL.
     </p>
-    <p><strong>Scope:</strong> Separate outcome (medium cost). Revisit only if Pass 2's L40S phase breakdown shows tail-drain or terminal-ply gather still dominates after Pass 1.</p>
+    <p><strong>Scope:</strong> Separate outcome (medium cost; speculative until 6h strength curves land).</p>
   </div>
-  <div data-choice="f6" data-label="F6 · Note: Persistent cross-generation search streams &amp; terminal-row encoding skip (separate outcome)">
+  <div data-choice="f5" data-label="F5 · Note: Solo ExIt CPU/prepare bottleneck at 14.7% GPU util (separate outcome)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1568,7 +1458,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 </section>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"04d456"},"directory":"/Users/jack/.lf/workspaces/manabot-c912e343/04d456-optimize-exit-throughput","base":"979bd594ff6b35f5d332f9ec2af6aa36ca5921ba","head":"979bd594ff","path":".lf/scratch/concept-review.html","build_id":"bf69a9f577e28768","protocol":{"revision":26,"min_revision":26}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"04d456"},"directory":"/Users/jack/.lf/workspaces/manabot-c912e343/04d456-optimize-exit-throughput","base":"337f8e8184cd2f5cccfce21910d3ca0186d8625d","head":"05412351ef","path":".lf/scratch/concept-review.html","build_id":"e1b5e8b092517d29","protocol":{"revision":26,"min_revision":26}}</script>
 <script>
 (function () {
   "use strict";

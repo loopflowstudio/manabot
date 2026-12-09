@@ -1,21 +1,38 @@
-<h1>Concept Review: ExIt Throughput Optimization &amp; 6h L40S Trial</h1>
+<h1>Concept Review (Built): ExIt Throughput Optimization &amp; 6h Blackwell Trial</h1>
 
 <p>
-  <strong>Area &amp; setup:</strong> Search Expert Iteration (ExIt) determinization, batched rollout execution,
-  active-time checkpointing, and cohort orchestration across
+  <strong>Area &amp; setup:</strong> Search Expert Iteration (ExIt) native world sampling, reused rollout
+  vectors, active-time checkpointing, and cohort orchestration across
   <code>managym</code> (<code>VectorEnv</code>, <code>managym/search.py</code>),
-  <code>manabot/training/loops/</code> (<code>search_exit.py</code>, <code>self_play.py</code>), and
-  <code>experiments/search_exit.py</code> — serving <strong>3 packed training arms</strong>
-  (<code>pure-rl</code>, <code>exit-hybrid</code>, <code>exit-pure</code>) on one 12-vCPU / 48 GB RAM /
-  44.4 GiB VRAM RunPod L40S (<code>rp-l40s-s6</code>), plus hosted L40S closed-deck evaluation within a
-  <strong>$25.00 total Etude budget</strong>.
+  <code>manabot/training/loops/</code> (<code>search_exit.py</code>, <code>self_play.py</code>,
+  <code>policy_sources.py</code>), and <code>experiments/search_exit.py</code> — serving
+  <strong>6 packed training arms</strong> (<code>u400</code> and <code>u1600</code> ×
+  <code>pure-rl</code>, <code>exit-pure</code>, <code>exit-hybrid</code>) on one
+  16-vCPU / 64 GB RAM (<strong>57.6 GiB usable</strong>) / 80 GiB usable VRAM RunPod RTX PRO 6000 Blackwell
+  (<code>rp-pro6000-s8</code>, $2.69/h) plus hosted closed-deck evaluation within a
+  <strong>$25.00 total Etude ceiling</strong> (~$2.53 already committed from prior probes).
 </p>
 
 <p>
-  <strong>Review stage:</strong> Plan review (pre-implementation; no branch diff yet, no
-  <code>## Review targets</code> in <code>plan.md</code>). Clear conceptual fixes are applied directly to
-  <code>.lf/scratch/plan.md</code>.
+  <strong>Review stage:</strong> Built review (Decision pass 1; 18 files changed since base
+  <code>337f8e8184</code>, Blackwell probe <code>search_exit/throughput-opt@79101</code> delivered at
+  14.11 retained labels/wall-s = 2.24× the 6.29 L40S reference). All five pre-implementation plan-review
+  items landed cleanly; three built mismatches block the 6h cohort launch and readout.
 </p>
+
+<section>
+  <h2>Review Targets</h2>
+  <p>
+    No prior <code>## Review targets</code> section existed in <code>.lf/scratch/plan.md</code> (the earlier
+    review was pre-implementation). Every Pass 1 runtime fix from that review holds in the built code:
+  </p>
+  <ul>
+    <li><strong>Met:</strong> Unencoded rollout loads no longer poison slots (<code>slots.rs</code> separates <code>SlotState::Poisoned</code> from <code>obs.is_none()</code>), <code>_load_slots_unencoded</code> clears stale <code>packed.slots</code>, <code>_RolloutVectorCache</code> is context-managed with strong layout refs, and sparse waves spread across native <code>SlotRanges</code> in slot order.</li>
+    <li><strong>Met:</strong> Native parallel determinization uses read-only <code>game.decision_projection</code> on live slots (zero <code>semantic_object_candidates</code> mutation), returns <code>(viewer, offer_count, snapshots)</code> for exact branch-seed parity, rejects invalid/unreadable slots with <code>Err(AgentError)</code>, and balances requests across <code>min(threads, roots.len())</code>.</li>
+    <li><strong>Met:</strong> <code>evaluate_search_batch</code> does one concatenated readback per ply and passes Torch tensors to <code>rl.NumericalError</code>; <code>checkpoint_every_seconds</code> and <code>forward_rows</code> are excluded from <code>learner_digest</code> and <code>search_digest</code>.</li>
+    <li><strong>New blocking targets added to <code>plan.md</code>:</strong> F1 (Blackwell usable-RAM packing bug causing the Pass 4 quote failure), F2 (loop/experiment <code>search_streams</code> default drift and non-binding <code>batch_roots</code>), and F3 (<code>RAW_SHARD_USD</code> eval cap below Blackwell startup reserve / compute budget).</li>
+  </ul>
+</section>
 
 <section>
   <h2>Domain vs. Code Concepts</h2>
@@ -23,190 +40,170 @@
     <thead>
       <tr>
         <th>Domain concept</th>
-        <th>Code / Plan concept</th>
+        <th>Built code / Plan concept</th>
         <th>Alignment</th>
       </tr>
     </thead>
     <tbody>
       <tr>
-        <td><strong>Unencoded rollout root</strong><br/>Snapshot restored solely to step on ply 0 (never read before stepping).</td>
-        <td><code>SlotLoadContext::prepare</code> uses <code>obs: Option&lt;Observation&gt;</code> where <code>None</code> means <code>SlotState::Poisoned</code>; <code>PackedVector.slots</code> retains prior-wave <code>ObservationBatch</code>es.</td>
-        <td><strong>Mismatch (blocks Pass 1).</strong> Skipping encoding by returning <code>obs = None</code> poisons every loaded slot; reusing <code>VectorEnv</code> without clearing <code>packed.slots</code> leaks old batches and crashes <code>truncated_action_slots</code> on <code>None</code>.</td>
+        <td><strong>6-arm shared rental on 64 GB Blackwell</strong><br/>Etude reserves 10% host RAM headroom (<code>57.6 GiB</code> usable) and splits rental cost across co-packed jobs.</td>
+        <td><code>TRAINING_RESOURCES = Resources(vram_gb=12, ram_gb=10, vcpus=2)</code> requests <code>60 GiB</code> RAM; test checks raw <code>&lt;= 64</code>; Pass 4 plan blames Etude for lacking shared-rental accounting.</td>
+        <td><strong>Mismatch (blocks Pass 3 launch).</strong> <code>6 × 10 = 60 &gt; 57.6 GiB</code> fits only <strong>5</strong> arms, raising per-arm share to <code>$4.17 &gt; $3.50</code> and rejecting the quote. Switching to <code>ram_gb=9</code> immediately packs all 6 arms at <code>$3.47/arm</code>.</td>
       </tr>
       <tr>
-        <td><strong>Generation size vs. stream concurrency</strong><br/>Online ExIt wants ~2k labels/update (fast policy refresh) with bounded rollout RAM.</td>
-        <td><code>collect_search_targets</code> drains all <code>search_streams</code> games to completion before each update (~31 labels/game); <code>score_search_roots</code> has no wave slot cap.</td>
-        <td><strong>Mismatch (blocks Pass 2/3).</strong> <code>search_streams=256</code> silently forces ~8k labels/update (4× staler targets, ~35m probe) and allows 8k–12k concurrent branches to breach 14 GiB RAM.</td>
+        <td><strong>Single source of truth for promoted ExIt defaults</strong><br/>Verified throughput winners land at the deepest config layer, with generation size matching batch quota.</td>
+        <td><code>experiments/search_exit.py</code> defaults <code>search_streams=128</code> with <code>batch_roots=2048</code>; <code>SearchExit.search_streams</code> and <code>docs/training-loop.md</code> remain at <code>64</code>.</td>
+        <td><strong>Mismatch (violates default-promotion rule).</strong> Loop and experiment disagree on <code>search_streams</code>, and draining 128 streams produces ~3,925 labels/update, making <code>batch_roots=2048</code> a dead cap.</td>
       </tr>
       <tr>
-        <td><strong>Two matched cohorts</strong><br/>Independent <code>u400</code> and <code>u1600</code> trials sharing one experiment file.</td>
-        <td><code>TrainingJob(name=arm)</code>, <code>study_lines</code>, <code>raw_strength_job</code>, and <code>WARM</code> assume one starting checkpoint; <code>eval_jobs</code> unconditionally launches Value Lens and search screens.</td>
-        <td><strong>Mismatch (blocks Pass 3/4).</strong> Cohort A and Cohort B collide on Etude job and tournament names; unpruned eval jobs and tight <code>$3.00</code> job caps threaten budget and quote admission.</td>
+        <td><strong>Funded hourly closed-deck evals (20,480 games)</strong><br/>Grouped eval rental must cover startup reserve plus compute for 14 tournaments (or a single retry).</td>
+        <td><code>RAW_SHARD_USD = Decimal("0.25")</code> with <code>workers=1</code>, <code>MANABOT_TORCH_COMPILE=0</code> on <code>DEFAULT_EVAL_RESOURCES</code>.</td>
+        <td><strong>Mismatch (blocks Pass 4).</strong> On Blackwell ($2.69/h, $0.6725 startup reserve), a single tournament ($0.25) is unquotable, one cohort ($1.75) buys only 24 min compute for 10,240 games, and 14 grouped tournaments ($3.50) buy only 63 min for 20,480 eager games.</td>
       </tr>
       <tr>
-        <td><strong>Execution knob vs. learning identity</strong><br/>Checkpointing cadence and forward chunk size do not alter the learned update.</td>
-        <td><code>learner_digest</code> hashes <code>SelfPlay</code>; <code>search_digest</code> hashes <code>SearchExit</code> minus <code>self_play</code>.</td>
-        <td><strong>Mismatch (breaks resume/digest).</strong> Adding <code>checkpoint_every_seconds</code> and <code>forward_rows</code> without excluding them breaks existing digests and cross-GPU resume; keeping <code>checkpoint_every=5</code> floods R2 on <code>pure-rl</code>.</td>
+        <td><strong>Unencoded rollout vector reuse</strong><br/>Restore branch snapshots once per wave without opening-state encoding or cross-wave leaks.</td>
+        <td><code>load_rollout_slots</code> + <code>_load_slots_unencoded</code> clear <code>packed.slots</code>; <code>SlotState::Poisoned</code> is isolated to <code>SlotLoad::Fresh</code>; generation-scoped <code>_RolloutVectorCache</code>.</td>
+        <td><strong>Aligned.</strong> Measured 2.24× labels/wall-s on Blackwell at 5.12 GiB RSS, 8.89 GiB VRAM, 0 timed recompiles.</td>
       </tr>
       <tr>
-        <td><strong>Closed-deck root determinization</strong><br/>Parallel Rust hypothesis + CRN world sampling matching <code>physical_search_worlds</code> bit-for-bit.</td>
-        <td>Plan specifies <code>PyDeck</code> (actual type is <code>Deck</code>), omits <code>offer_count</code> naming, and maps <code>None</code> onto all errors.</td>
-        <td><strong>Minor mismatch (Pass 1 polish).</strong> Out-of-bounds/unreadable slots must return <code>Err</code>, not <code>None</code>; request-balanced chunking beats static <code>SlotRanges</code>; <code>NumericalError</code> requires Torch tensors.</td>
+        <td><strong>Native parallel closed-deck determinization</strong><br/>Hypothesize and sample CRN worlds in Rust without mutating live object-candidate tables.</td>
+        <td><code>Env::sample_closed_deck_worlds</code> reads <code>game.decision_projection</code> on live slots, runs <code>semantic_decision_frame</code> only on detached forks, and returns <code>(viewer, offer_count, snapshots)</code>.</td>
+        <td><strong>Mostly aligned (minor stub gap).</strong> Logic and RNG parity hold; <code>_sample_closed_deck_worlds</code> is omitted from <code>managym/__init__.pyi</code> (deferred cleanup).</td>
       </tr>
       <tr>
-        <td><strong>Public API stability</strong><br/>Patch-clean <code>0.Y.x</code> line on <code>managym</code> and <code>manabot</code>.</td>
-        <td><code>_</code>-prefixed internal methods on <code>PyVectorEnv</code> and internal <code>_RolloutVectorCache</code> off <code>PUBLIC_MODULES</code>.</td>
-        <td><strong>Aligned.</strong> Matches existing <code>_set_step_outcomes</code>, <code>_scene_rows</code>, and <code>_acting_player_clocks</code>.</td>
+        <td><strong>Active-time checkpointing &amp; digest identity</strong><br/>Hourly checkpoints and forward batching do not alter mathematical learner identity.</td>
+        <td><code>checkpoint_every_seconds</code> excluded from <code>learner_digest</code>; <code>forward_rows</code> excluded from <code>search_digest</code>; crossing check composes with <code>checkpoint_every</code>.</td>
+        <td><strong>Aligned.</strong> Resumes preserve cadence and digests cleanly.</td>
       </tr>
     </tbody>
   </table>
 </section>
 
 <section>
-  <h2>Biggest Mismatch: Reused Rollout <code>VectorEnv</code> Lifecycle</h2>
+  <h2>Biggest Mismatch: Raw Physical RAM vs. Etude Usable Capacity (The False Pass 4 Blocker)</h2>
   <p>
-    <code>VectorEnv</code> was designed for long-lived self-play streams where every slot holds an encoded
-    <code>ObservationBatch</code> row and <code>obs.is_none()</code> exclusively signals an isolated-deal
-    failure (<code>SlotState::Poisoned</code>). Reusing <code>VectorEnv</code> for variable-sized rollout
-    waves via <code>_load_slots_unencoded</code> breaks four invariants at once:
+    Pass 4 concluded that <em>"Etude has no shared-rental cost accounting for packed jobs"</em> after
+    <code>etude launch experiments/search_exit.py --cohort all --rent rp-pro6000-s8 --quote</code>
+    returned <code>quote_unavailable: max_usd 3.50 does not cover the requested rental at $2.69/hour</code>
+    and a temporary raise to <code>max_usd=17.00</code> also failed. Tracing Etude's own scheduler
+    (<code>etude/launch/scheduler/resources.py</code>, <code>placement.py</code>, <code>costs.py</code>,
+    and <code>reconciler/advance.py</code>) proves the opposite:
   </p>
   <ol>
-    <li><code>slots.rs</code> sets <code>state = SlotState::Poisoned</code> and <code>terminal = false</code> whenever <code>obs.is_none()</code>.</li>
-    <li><code>PackedVector.slots</code> keeps old <code>Py&lt;ObservationBatch&gt;</code> handles from earlier larger waves alive in RAM unless cleared on unencoded load.</li>
-    <li><code>truncated_action_slots</code> unpacks <code>(batch, row)</code> unconditionally on every slot, crashing with <code>TypeError</code> on <code>None</code> rows from <code>_active_observation_rows(active)</code> under production <code>action_overflow="first-legal"</code>.</li>
-    <li><code>command_trace</code> emits raw physical-slot order of length <code>capacity</code> instead of logical branch order of length <code>count</code> (breaking <code>test_rollout_values.py:100</code>), and <code>test_rollout_values.py:85</code> asserts <code>load/encode &gt; 0</code>.</li>
+    <li><strong>Etude deducts 10% host RAM headroom:</strong> <code>rp-pro6000-s8</code> offers <code>64 GB</code> RAM with no explicit override, so <code>effective_capacity</code> is <code>vram_gb=80.0, ram_gb=57.6, vcpus=16</code>.</li>
+    <li><strong><code>ram_gb=10</code> fits only 5 arms, not 6:</strong> <code>6 × 10 = 60.0 &gt; 57.6 GiB</code>. Splitting a <code>7.75 h</code> rental (<code>7.5 h + 900 s</code> RunPod startup reserve = <code>$20.85</code>) across 5 arms costs <code>$4.17/arm &gt; $3.50</code>, so <code>_price_group</code> rejects every candidate.</li>
+    <li><strong>Testing <code>max_usd=17.00</code> hit the experiment ceiling first:</strong> <code>advance.py:plan_spend</code> admitted only 1 job (<code>$2.53 + $17.00 = $19.53</code>; jobs 2–6 refused against <code>$25.00</code>), so the server quoted a <em>solo</em> rental (<code>$20.85 &gt; $17.00</code>).</li>
+    <li><strong>The probe already proved <code>ram_gb=9</code> has 3.88 GiB spare:</strong> At <code>search_streams=128, forward_rows=1024</code> (<code>throughput-opt@79101</code> update 5), peak process-tree RSS was <strong>5.12 GiB</strong> (5.50 GB) and peak reserved VRAM was <strong>8.89 GiB</strong> (9.55 GB). With <code>ram_gb=9</code> (matching <code>tla_trophy.DEFAULT_TRAINING_RESOURCES</code>), Etude's <code>quote_new_rental</code> places all <strong>6</strong> arms on one Blackwell at <strong>$3.4746/arm</strong> (<code>$20.85</code> total).</li>
   </ol>
 
   <lf-component name="before-after">
     <div slot="before">
-      <h3>Before (Plan draft)</h3>
+      <h3>Before (Current branch)</h3>
       <ul>
-        <li><code>skip_encode</code> returns <code>obs = None</code> into <code>SlotLoadContext::prepare</code> → collides with <code>SlotState::Poisoned</code>.</li>
-        <li><code>_load_slots_unencoded</code> leaves previous wave's <code>PackedVector.slots</code> pinned in memory.</li>
-        <li><code>_RolloutVectorCache</code> keys by <code>id(layout)</code> without retaining <code>layout</code> and grows unbounded to <code>next_pow2(peak_count)</code> (up to 16,384 zombie <code>Game</code>s at <code>search_streams=256</code>).</li>
-        <li><code>truncated_action_slots</code> and <code>command_trace</code> assume dense <code>0..count</code> slots with non-<code>None</code> rows.</li>
+        <li><code>TRAINING_RESOURCES = Resources(vram_gb=12, ram_gb=10, vcpus=2)</code> requests <code>60 GiB &gt; 57.6 GiB</code> usable RAM → packs 5 arms at <code>$4.17/arm</code> → rejected at <code>$3.50</code>.</li>
+        <li><code>TRAINING_MAX_USD = Decimal("3.50")</code> leaves only <code>$0.025/arm</code> margin at <code>$2.69/h</code> (breaks if price ticks toward the <code>$2.75/h</code> ceiling, where 6-arm share is <code>$3.552</code>).</li>
+        <li><code>tests/eval/test_search_exit_eval.py:148</code> asserts raw <code>sum(ram_gb) &lt;= 64</code>, hiding the headroom failure.</li>
       </ul>
     </div>
     <div slot="after">
-      <h3>After (Corrected model)</h3>
+      <h3>After (Corrected placement &amp; test)</h3>
       <ul>
-        <li>Separate <code>poisoned: bool</code> from <code>obs: Option&lt;Observation&gt;</code> in <code>slots.rs</code>; compute <code>terminal = !poisoned &amp;&amp; env.is_game_over()</code>.</li>
-        <li><code>_load_slots_unencoded(requests, *, clear_packed=True)</code> clears stale <code>packed.slots</code> entries so no prior-wave <code>ObservationBatch</code> leaks.</li>
-        <li>Context-managed <code>_RolloutVectorCache</code> retains strong <code>layout</code> refs, drops native memory on scope exit (even on exceptions), and pairs with wave chunking (<code>max_wave_slots</code>) in <code>score_search_roots</code> so capacity stays bounded (≤ 4,096).</li>
-        <li><code>truncated_action_slots</code> skips <code>None</code> inactive rows; <code>command_trace</code> maps physical slots back to logical branch order; <code>test_rollout_values.py</code> asserts <code>load/encode == 0</code>.</li>
+        <li>Use <code>Resources(vram_gb=12, ram_gb=9, vcpus=2)</code> (or <code>tla_trophy.DEFAULT_TRAINING_RESOURCES</code> at <code>10/9/2</code>): <code>6 × 9 = 54.0 &lt;= 57.6 GiB</code> usable RAM, with <code>3.88 GiB</code> RSS headroom above the measured <code>5.12 GiB</code> peak.</li>
+        <li>Set <code>TRAINING_MAX_USD = Decimal("3.60")</code> (<code>6 × $3.60 = $21.60</code>; committed <code>$2.53 + $21.60 = $24.13 &lt;= $25.00</code>), covering the full <code>$2.75/h</code> RunPod ceiling while still settling around <code>~$17.50</code> for 6h active training.</li>
+        <li>Test packing directly through Etude's <code>effective_capacity</code> / <code>quote_new_rental</code> for <code>rp-pro6000-s8</code> so raw hardware numbers can never drift from scheduler admission again.</li>
       </ul>
     </div>
   </lf-component>
 
   <h3>Current code evidence</h3>
-  <lf-file path="managym/src/agent/vector_env/slots.rs" lines="394-436"></lf-file>
-  <lf-file path="managym/search.py" lines="291-311"></lf-file>
-  <lf-file path="managym/search.py" lines="494-512"></lf-file>
+  <lf-diff path="experiments/search_exit.py" lines="73-90"></lf-diff>
+  <lf-diff path="tests/eval/test_search_exit_eval.py" lines="140-152"></lf-diff>
 </section>
 
 <section>
   <h2>Findings &amp; Open Questions</h2>
 
-  <lf-component name="decision" id="f1" title="F1 · Separate unencoded load from SlotState::Poisoned and clear stale packed rows (this work)" recommendation="Fix here">
+  <lf-component name="decision" id="f1" title="F1 · Fix Blackwell usable-RAM declaration (ram_gb=9) and test via Etude capacity (this work)" recommendation="Fix here">
     <p>
-      In <code>managym/src/agent/vector_env/slots.rs</code>, <code>obs.is_none()</code> currently encodes
-      isolated-deal failure. Separate <code>poisoned: bool</code> from <code>obs: Option&lt;Observation&gt;</code>,
-      clear stale <code>packed.slots</code> in <code>_load_slots_unencoded</code>, make
-      <code>truncated_action_slots</code> accept <code>Option</code> rows, preserve logical branch order in
-      <code>command_trace</code>, retain a strong <code>layout</code> reference in context-managed
-      <code>_RolloutVectorCache</code>, and flip <code>test_rollout_values.py:85</code> to assert
-      <code>load/encode == 0</code>.
+      Change <code>TRAINING_RESOURCES</code> in <code>experiments/search_exit.py</code> from
+      <code>ram_gb=10</code> to <code>ram_gb=9</code> (keeping <code>vram_gb=12, vcpus=2</code> or
+      reusing <code>tla_trophy.DEFAULT_TRAINING_RESOURCES</code> at <code>10/9/2</code>), raise
+      <code>TRAINING_MAX_USD</code> from <code>$3.50</code> to <code>$3.60</code> so the 6-arm quote stays
+      valid up to <code>rp-pro6000-s8</code>'s <code>$2.75/h</code> ceiling while total commitment stays
+      under <code>$25.00</code> (<code>$2.53 + $21.60 = $24.13</code>), and update
+      <code>test_training_cohorts_bind_distinct_anchors_and_fit_one_blackwell</code> to assert packing
+      through Etude's <code>effective_capacity</code> / <code>quote_new_rental</code> rather than raw
+      <code>&lt;= 64</code>. Then re-quote and launch <code>--cohort all --rent rp-pro6000-s8</code>.
     </p>
-    <p><strong>Scope:</strong> This work (low cost; prevents Pass 1 breakage and wave-to-wave RAM leaks). Applied to <code>plan.md</code>.</p>
+    <p><strong>Scope:</strong> This work (trivial cost; directly unblocks Pass 3 without any Etude server change).</p>
   </lf-component>
 
-  <lf-component name="decision" id="f2" title="F2 · Bound rollout wave slots and account for search_streams → batch_roots coupling (this work)" recommendation="Fix here">
+  <lf-component name="decision" id="f2" title="F2 · Promote search_streams=128 into SearchExit default and reconcile batch_roots (this work)" recommendation="Fix here">
     <p>
-      <code>collect_search_targets</code> starts <code>search_streams</code> games and drains all of them to
-      completion before one optimizer update (~31.2 labels/game in 8264ec). At <code>search_streams=256</code>,
-      one generation produces ~8,000 labels (4× <code>batch_roots=2048</code>), cutting online updates/hr 4×,
-      stretching a <code>batch_roots=None</code> probe to ~35 min, and risking 8k–12k branch waves past 14 GiB RAM.
+      Commit <code>b73c46926c</code> changed <code>search_streams</code> to <code>128</code> only in
+      <code>experiments/search_exit.py:188</code>, leaving <code>SearchExit.search_streams = 64</code> in
+      <code>manabot/training/loops/search_exit.py:111</code> and <code>docs/training-loop.md:590</code>.
+      In addition, draining 128 streams to completion already yields ~3,925 labels per generation
+      (<code>throughput-opt@79101</code> u5), so <code>batch_roots=2048</code> never binds and misleads
+      readers into expecting 2k-label updates (~20 updates/h instead of the actual ~13 updates/h).
     </p>
-    <lf-file path="manabot/training/loops/search_exit.py" lines="687-708"></lf-file>
+    <lf-file path="manabot/training/loops/search_exit.py" lines="102-114"></lf-file>
+    <lf-diff path="experiments/search_exit.py" lines="185-193"></lf-diff>
     <p>
-      <strong>Fix:</strong> Chunk <code>score_search_roots</code> to a bounded wave-slot cap
-      (<code>max_wave_slots = max(2048, 2 * forward_rows)</code>, mirroring <code>probe_root_chunks</code>),
-      add <code>(64, 1024, auto)</code> to Pass 2's probe grid (isolating higher <code>forward_rows</code>
-      without inflating generation size), trim redundant cells so the probe finishes in ~15–20 min, and log
-      <code>updates_per_hour</code> and <code>labels_per_update</code> beside <code>retained_labels_per_wall_second</code>.
+      <strong>Fix:</strong> Promote <code>SearchExit.search_streams = 128</code> (and update
+      <code>docs/training-loop.md</code>) so the loop default matches the verified Blackwell probe winner,
+      and clarify or align <code>batch_roots</code> (e.g., set <code>batch_roots=None</code> or document
+      <code>2048</code> explicitly as a minimum floor when fewer streams are used) so no dead knob sits on
+      the config.
     </p>
-    <p><strong>Scope:</strong> This work (low cost). Applied to <code>plan.md</code>.</p>
+    <p><strong>Scope:</strong> This work (low cost; keeps loop defaults and docs consistent before launch).</p>
   </lf-component>
 
-  <lf-component name="decision" id="f3" title="F3 · Make Cohort (u400 / u1600) first-class in experiments/search_exit.py and fix eval/cap math (this work)" recommendation="Fix here">
+  <lf-component name="decision" id="f3" title="F3 · Size Pass 4 eval cap and throughput budget for Blackwell (this work)" recommendation="Fix here">
     <p>
-      <code>experiments/search_exit.py</code> currently names jobs by <code>arm</code> alone, hardcodes
-      <code>WARM</code> in <code>train()</code> and <code>raw_strength_job()</code>, and unconditionally launches
-      Value Lens and open-deck search screens in <code>eval_jobs(state)</code>. Additionally, <code>max_hours=7.5</code>
-      with <code>max_usd=$3.00</code> on packed L40S sits right on Etude's quote cliff
-      (<code>7.5 × $1.09 / 3 × 1.12 ≈ $3.05</code>), risking a repeat of 8264ec's <code>$2.35</code> rejection.
+      <code>experiments/search_exit.py:81, 564</code> sets <code>RAW_SHARD_USD = Decimal("0.25")</code> per
+      tournament with <code>workers=1</code> and <code>MANABOT_TORCH_COMPILE=0</code>. All 14 tournaments
+      (2 cohorts × 7 hours, 80 pairings = <strong>20,480 games</strong>, including 7,680 dual-neural H2H
+      games) group to <code>$3.50</code> — only <strong>63 minutes</strong> of compute on
+      <code>rp-pro6000-s8</code> after the 15-minute startup reserve (<code>$0.6725</code>). One cohort
+      alone (<code>$1.75</code>) gets only 24 minutes for 10,240 games, and any single retry tournament
+      (<code>$0.25 &lt; $0.6725</code>) fails quoting outright.
     </p>
-    <lf-file path="experiments/search_exit.py" lines="770-804"></lf-file>
-    <lf-file path="experiments/search_exit.py" lines="1052-1098"></lf-file>
+    <lf-diff path="experiments/search_exit.py" lines="544-568"></lf-diff>
     <p>
-      <strong>Fix:</strong> Add <code>Cohort = Literal["u400", "u1600"]</code> to <code>Config</code>, prefix
-      job names (<code>u400-pure-rl</code>, …, <code>u1600-exit-pure</code>) and raw tournament names
-      (<code>raw-{cohort}-{hour}h-s{seed}</code>), pair each cohort with its own anchor checkpoint, score
-      <code>vs native-v4</code> + 3 pairwise H2H per hour (plus <code>0h</code> anchor vs <code>native-v4</code>
-      and <code>6h</code> arms vs anchor), remove unrequested Value Lens / search screens from default
-      <code>eval_jobs</code>, and set <code>max_usd=Decimal("3.50")</code> per 7.5h job (actual 6h spend stays
-      ~$7.10/cohort).
+      <strong>Fix:</strong> Before launching Pass 4 (after training settles around <code>~$20.03</code>
+      committed, leaving <code>~$4.97</code>), quote the grouped evaluation job against the remaining
+      experiment ceiling. Raise <code>RAW_SHARD_USD</code> (e.g. <code>$0.35</code> → <code>$4.90</code>
+      grouped, or run eval on L40S if stocked at <code>$1.09/h</code>) and verify whether
+      <code>workers=2</code> fits <code>DEFAULT_EVAL_RESOURCES</code> so all 20,480 games finish within one
+      funded window without partial delivery.
     </p>
-    <p><strong>Scope:</strong> This work (low cost; prevents Etude collisions and quote failures). Applied to <code>plan.md</code>.</p>
+    <p><strong>Scope:</strong> This work (low cost; prevents Pass 4 timeout or unquotable retries).</p>
   </lf-component>
 
-  <lf-component name="decision" id="f4" title="F4 · Keep checkpoint_every_seconds and forward_rows out of learner/ExIt identity digests (this work)" recommendation="Fix here">
+  <lf-component name="decision" id="f4" title="F4 · Add _sample_closed_deck_worlds to managym/__init__.pyi (this work, deferred)" recommendation="Fix here">
     <p>
-      <code>learner_digest</code> and <code>search_digest</code> bind mathematical training identity, not
-      checkpointing cadence or GPU chunk size. Adding <code>checkpoint_every_seconds</code> to
-      <code>SelfPlay</code> or <code>forward_rows</code> to <code>SearchExit</code> without excluding them breaks
-      digest stability and cross-GPU resume. Also, leaving <code>Config.checkpoint_every=5</code> active alongside
-      <code>checkpoint_every_seconds=3600</code> would publish ~60 checkpoints (~7.2 GB) on <code>pure-rl</code>.
+      <code>managym/__init__.pyi</code> declares <code>_active_observation_rows</code> and
+      <code>_load_slots_unencoded</code> on <code>VectorEnv</code>, but omits
+      <code>_sample_closed_deck_worlds</code> even though
+      <code>manabot/training/loops/search_exit.py:421</code> calls it directly.
     </p>
-    <lf-file path="manabot/training/state/policy_sources.py" lines="105-128"></lf-file>
-    <lf-file path="manabot/training/loops/self_play.py" lines="1537-1542"></lf-file>
-    <p>
-      <strong>Fix:</strong> Exclude <code>"checkpoint_every_seconds"</code> from <code>learner_digest</code>
-      (with <code>allow_inf_nan=False</code>), exclude <code>"forward_rows"</code> from <code>search_digest</code>,
-      and default <code>Config.checkpoint_every: int | None = None</code> on hosted runs (keeping
-      <code>checkpoint_every=1, checkpoint_every_seconds=None</code> on CPU smoke fixtures).
-    </p>
-    <p><strong>Scope:</strong> This work (trivial cost). Applied to <code>plan.md</code>.</p>
+    <p><strong>Scope:</strong> Deferred cleanup (trivial; does not block runtime or launch).</p>
   </lf-component>
 
-  <lf-component name="decision" id="f5" title="F5 · Tighten _sample_closed_deck_worlds types, error boundary, balancing, and NumericalError tensors (this work)" recommendation="Fix here">
+  <lf-component name="decision" id="f5" title="F5 · Note: Solo ExIt CPU/prepare bottleneck at 14.7% GPU util (separate outcome)" recommendation="File Task">
     <p>
-      In <code>managym</code>, the Rust deck binding type is <code>Deck</code> (<code>bindings.rs:4489</code>),
-      not <code>PyDeck</code>. Return <code>Vec&lt;Option&lt;(usize, usize, Vec&lt;PyGameSnapshot&gt;)&gt;&gt;</code>
-      explicitly as <code>(viewer, offer_count, snapshots)</code> so Python draws <code>offer_count</code>
-      branch seeds (exact RNG parity even on prefix-overflowed roots). Reject invalid/unreadable slots with
-      <code>Err(AgentError)</code> (never <code>None</code>), chunk the <code>requests</code> slice directly
-      across <code>min(self.threads, requests.len())</code> instead of static <code>SlotRanges</code>, and pass
-      Torch tensors (not NumPy arrays) into <code>rl.NumericalError</code> in <code>evaluate_search_batch</code>
-      because <code>NumericalError.__init__</code> calls <code>.detach()</code>.
+      <strong>Observation from <code>throughput-opt@79101</code> (update 5, 128 streams, 278.2 s):</strong>
+      Solo GPU utilization averaged only <strong>14.7%</strong>. Host observation preparation
+      (<code>prepare = 59.2 s</code>, 21.3%) nearly matched <code>cuda_model = 70.1 s</code> (25.2%),
+      alongside Rust <code>step = 81.0 s</code> (29.1%) and <code>encode = 17.4 s</code> (6.3%). At 256
+      streams / 2048 forward rows (u6), <code>prepare</code> (<code>133.6 s</code>) surpassed
+      <code>cuda_model</code> (<code>118.0 s</code>) and <code>readback</code> quadrupled
+      (<code>25.7 s</code>). Packing 6 arms onto one Blackwell amortizes the GPU for this trial; further
+      single-arm wins (overlapping <code>prepare</code>, persistent cross-generation search streams to
+      remove tail drain, or skipping terminal-branch encoding) should wait as a separate outcome until the 6h
+      curves show whether ExIt beats pure RL.
     </p>
-    <p><strong>Scope:</strong> This work (low cost). Applied to <code>plan.md</code>.</p>
-  </lf-component>
-
-  <lf-component name="decision" id="f6" title="F6 · Note: Persistent cross-generation search streams &amp; terminal-row encoding skip (separate outcome)" recommendation="File Task">
-    <p>
-      <strong>Observation (speculative until Pass 2 profile):</strong>
-      (1) <code>VectorEnv</code> does not own a persistent OS thread pool — <code>map_chunks</code> spawns
-      <code>std::thread::scope</code> per call (reusing <code>VectorEnv</code> still removes per-wave allocation
-      and wasted <code>load/encode</code>).
-      (2) <code>step_into_buffers</code> still encodes observations for newly terminated rollout branches, forcing
-      <code>batch.gather</code> on any ply with a terminal branch.
-      (3) Draining all <code>search_streams</code> games to completion per generation causes tail-drain GPU
-      underutilization; persistent cross-generation search streams (like <code>self_play</code>'s
-      <code>complete-games</code> collector) would eliminate tail drain and decouple <code>search_streams</code>
-      from <code>batch_roots</code>, at the cost of serializing in-flight search streams in
-      <code>continuation.py</code>.
-    </p>
-    <p><strong>Scope:</strong> Separate outcome (medium cost). Revisit only if Pass 2's L40S phase breakdown shows tail-drain or terminal-ply gather still dominates after Pass 1.</p>
+    <p><strong>Scope:</strong> Separate outcome (medium cost; speculative until 6h strength curves land).</p>
   </lf-component>
 </section>
