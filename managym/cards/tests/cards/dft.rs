@@ -4682,6 +4682,19 @@ mod batch_c_vehicles_and_sacrifice {
             Some(ZoneType::Exile)
         );
     }
+
+    #[test]
+    fn earthrumbler_stops_being_a_creature_at_end_of_turn() {
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_unfunded_setup(&["Earthrumbler", "Gray Ogre"]);
+        let id = s.force_permanent_on_battlefield(0, "Earthrumbler");
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        activate(&mut s, id, 0);
+        settle(&mut s);
+        assert!(is_creature(&s, id));
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(!is_creature(&s, id), "the animation ended with the turn");
+    }
 }
 
 mod slice_6b_vehicles {
@@ -5158,6 +5171,24 @@ mod batch_c_activation {
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         crate::support::play::attack_with_group(s, &[giant]);
         (v, giant)
+    }
+
+    #[test]
+    fn rocketeer_boostbuggy_makes_a_treasure_when_it_attacks() {
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_unfunded_setup(&["Rocketeer Boostbuggy", "Hill Giant"]);
+        let buggy = s.force_permanent_on_battlefield(0, "Rocketeer Boostbuggy");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        crate::support::game::clear_summoning_sickness(&mut s, buggy);
+        crate::support::game::clear_summoning_sickness(&mut s, giant);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        activate(&mut s, buggy, 1);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with_group(&mut s, &[buggy]);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
     }
 
     #[test]
