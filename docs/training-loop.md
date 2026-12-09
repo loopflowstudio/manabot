@@ -587,7 +587,7 @@ settings = SearchExit(
     ),
     search_probability=0.5,
     target_learning=SearchTargetLearning(target_beta=0.1),
-    search_streams=64,
+    search_streams=128,
     forward_rows=1024,          # GPU forward batch size; excluded from search_digest
     batch_roots=2048,
     hybrid_rl_steps=1,          # 0 for pure ExIt; k > 0 interleaves k self-play RL updates
@@ -641,7 +641,9 @@ prior, retained offer indices, and per-world scores. Once retained and pending
 roots reach `batch_roots`, the collector stops starting games and finishes live
 games through their final decision. Before the quota, a stream starts another
 game only when its completed game contributed labels. With `batch_roots=None`,
-the collector runs just the initial cohort.
+the collector runs just the initial cohort. At `search_streams=128` the initial
+cohort already yields about 3,900 labels, so `batch_roots=2048` ends collection
+after that cohort and its live games finish; raise it to collect more per update.
 `exit/search_fallbacks` counts unsuccessful determinizations, prefix-overflow
 counters track truncated root and rollout action offers, and the base recipe's
 `GameErrorPolicy` handles game failures.

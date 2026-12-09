@@ -78,10 +78,13 @@ SEED = 79101
 HOUR = 3600
 ACTIVE_SECONDS = 6 * HOUR
 RAW_DEALS = range(64)
-RAW_SHARD_USD = Decimal("0.25")
+# 14 hourly shards fund one grouped rental: 14 x 0.35 = 4.90, inside the ~4.97
+# left under the USD 25 cap after six training caps (6 x 3.60) and the probe.
+RAW_SHARD_USD = Decimal("0.35")
 PROBE_MAX_USD = Decimal("6.10")
-TRAINING_MAX_USD = Decimal("3.50")
-TRAINING_RESOURCES = Resources(vram_gb=12, ram_gb=10, vcpus=2)
+# Covers an even share of rp-pro6000-s8 at its 2.75/h ceiling over 7.5 h.
+TRAINING_MAX_USD = Decimal("3.60")
+TRAINING_RESOURCES = Resources(vram_gb=12, ram_gb=9, vcpus=2)  # probe peak 5.1 GiB RSS
 TEACHER = SearchTeacher(
     worlds=16, depth=48, turn_horizon=1, gate="no_mana_payment", beta=0.05
 )

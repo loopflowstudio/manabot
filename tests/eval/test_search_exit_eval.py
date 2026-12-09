@@ -11,6 +11,8 @@ from etude.eval.records import CheckpointPlayer, Code, Match, Scheduled, assembl
 from etude.eval.result import Result
 from etude.eval.tournament import evaluating
 from etude.jobs import Checkpoints, EvalJob, ExperimentState, TrainingRunSummary
+from etude.launch.records import GPU
+from etude.launch.scheduler.resources import effective_capacity
 from etude.reconciler.declarations import asked, read_experiment
 from etude.records import ArtifactRef
 from etude.train.read import read
@@ -143,10 +145,15 @@ def test_training_cohorts_bind_distinct_anchors_and_fit_one_blackwell() -> None:
         assert job.seeds == (79101,)
         assert job.resources is not None
         assert job.resources.vcpus == config.workers
-        assert job.max_hours == 7.5 and job.max_usd == Decimal("3.50")
-    assert sum(job.resources.vram_gb for job in jobs if job.resources) <= 80
-    assert sum(job.resources.ram_gb for job in jobs if job.resources) <= 64
-    assert sum(job.resources.vcpus for job in jobs if job.resources) <= 16
+        assert job.max_hours == 7.5 and job.max_usd == search_exit.TRAINING_MAX_USD
+    usable = effective_capacity(
+        None, offer=GPU(id="NVIDIA RTX PRO 6000", vram_gb=80, min_vcpus=16, min_memory_gb=64)
+    )
+    resources = [job.resources for job in jobs if job.resources]
+    assert sum(r.vram_gb for r in resources) <= usable.vram_gb
+    assert sum(r.ram_gb for r in resources) <= usable.ram_gb
+    assert sum(r.vcpus for r in resources) <= usable.vcpus
+    assert sum(job.max_usd for job in jobs) + Decimal("2.53") <= Decimal("25")
 
 
 def test_probe_warms_then_times_matched_updates(
@@ -219,7 +226,7 @@ def test_etude_seats_hourly_checkpoints_for_each_finished_cohort() -> None:
     }
     assert len(asked(discover, replace(state, runs=state.runs[:-1]))) == 7
     assert all(job.max_attempts == job.workers == 1 for job in jobs)
-    assert sum(job.max_usd for job in jobs) == Decimal("3.50")
+    assert sum(job.max_usd for job in jobs) == 14 * search_exit.RAW_SHARD_USD
 
     keys = []
     for job in jobs:

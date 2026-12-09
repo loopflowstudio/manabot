@@ -108,7 +108,7 @@ class SearchExit(BaseModel):
     target_learning: SearchTargetLearning = SearchTargetLearning()
     # None collects just the initial cohort, for whole-game throughput cells.
     batch_roots: int | None = Field(default=2048, ge=1)
-    search_streams: int = Field(default=64, ge=1)
+    search_streams: int = Field(default=128, ge=1)
     forward_rows: int = Field(default=FORWARD_ROWS, ge=1)
     hybrid_rl_steps: int = Field(default=0, ge=0)
 
