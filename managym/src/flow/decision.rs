@@ -1002,6 +1002,7 @@ pub enum SelectionOrigin {
 #[serde(untagged)]
 pub enum AfterNaming {
     Exile {
+        player: crate::state::ability::PlayerSelector,
         #[serde(skip_serializing_if = "Option::is_none")]
         count: Option<usize>,
     },
@@ -4856,9 +4857,10 @@ impl Game {
                     return Err(AgentError("name option out of range".into()));
                 };
                 match after {
-                    AfterNaming::Exile { count } => {
+                    AfterNaming::Exile { player, count } => {
                         suspended.frame.queue.push_front(Effect::ExileNamed {
                             name: candidate.name.clone(),
+                            player: player.clone(),
                             count: *count,
                         })
                     }

@@ -209,7 +209,7 @@ fn pilfer() -> CardDefinition {
         scryfall_id: "6d872c10-4126-4130-a74a-1331ed418ca8",
         printed: PrintedCharacteristics {
             spell_effects: vec![Effect::RevealHandDiscardChosen {
-                target: TargetSpec::opponent(),
+                player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                 predicate: CardPredicate::nonland(),
                 optional: false,
             }],

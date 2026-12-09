@@ -580,15 +580,16 @@ impl Projection<'_> {
                 self.event_prompt(frame)?;
                 self.ask_text.extend(program(&question.kind)?);
             }
-            AfterNaming::Exile { count } => {
+            AfterNaming::Exile { player, count } => {
                 let node = self.resolving_choice(frame, decision)?;
                 let text = effect_program(&[Effect::NameAndExileFromTargetPlayer {
+                    player: player.clone(),
                     count: *count,
                     artifact_only: scope.artifact_only,
                 }])?;
                 let span = self.instruction_span(node, text);
-                if let Some(target) = self.game.present_primary_target(frame) {
-                    let target = self.target(target);
+                if let Some(target) = self.game.selected_player(player, frame) {
+                    let target = self.target(Target::Player(target));
                     self.instruction_edge(node, span, answer(AnswerLabel::Target), target, 0);
                 }
             }

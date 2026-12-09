@@ -236,7 +236,7 @@ Equip {1}"#;
                     )],
                     costs: vec![PaymentCost::grantor(How::Exiled)],
                     effects: vec![Effect::ControlPlayer {
-                        what: ObjectSelector::Target(TargetSpec::opponent()),
+                        player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                         duration: PlayerControlDuration::NextTurn,
                     }],
                     ..Default::default()
@@ -943,7 +943,7 @@ fn temporal_intervention() -> CardDefinition {
                 .when(void_condition())
                 .into()],
             spell_effects: vec![Effect::RevealHandDiscardChosen {
-                target: TargetSpec::opponent(),
+                player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                 predicate: CardPredicate::nonland(),
                 optional: false,
             }],

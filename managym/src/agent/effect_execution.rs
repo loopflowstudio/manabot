@@ -3596,6 +3596,7 @@ mod tests {
                 Effect::Scry { count: 1 },
                 Effect::ExileNamed {
                     name: name.into(),
+                    player: crate::state::ability::PlayerSelector::EachOpponent,
                     count: Some(1),
                 },
             ];
