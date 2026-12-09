@@ -2410,7 +2410,7 @@ fn tapped_keyword_grant_orders_taps_only_for_a_keyword_reader() {
 }
 
 /// Offering the fixed taps of a coupled waterbend must not enumerate every
-/// subset of the remaining helper creatures.
+/// subset of the remaining helper creatures (measured: 56 states).
 #[test]
 fn coupled_waterbend_offers_fixed_taps_within_a_state_bound() {
     let mut game = payment_game(
@@ -2446,5 +2446,5 @@ fn coupled_waterbend_offers_fixed_taps_within_a_state_bound() {
     game.step(cast_offer(&game, spell).unwrap()).unwrap();
     assert!(forests.iter().any(|&forest| offer(&game, &tap(forest))));
     let visited = game.payment_cache.borrow().coupled.states - before;
-    assert!(visited < 20_000, "{visited}");
+    assert!(visited < 500, "{visited}");
 }
