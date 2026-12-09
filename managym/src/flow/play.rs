@@ -47,8 +47,7 @@ use crate::{
             AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, PublicId, Target,
         },
         mana::{Color, ManaCost, ManaSpending, SpellSnapshot, SpendingContext, SpendingObject},
-        payment::Toward,
-        payment::{How, PaymentReceipt},
+        payment::{How, PaymentReceipt, Toward},
         permanent::CounterKind,
         permission::{
             LeaveStack, PlayCost, PlayFace, PlayKeyword, PlayLimit, PlayScope, PlayTerms,
