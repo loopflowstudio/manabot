@@ -1860,7 +1860,7 @@ impl Observation {
             } else {
                 counts
                     .range(abilities)
-                    .map(|(key, count)| (key.index, *count))
+                    .map(|(key, count)| (key.index, count))
                     .collect()
             }
         };
@@ -2218,7 +2218,6 @@ impl Observation {
                 StackObject::Spell(_) => None,
             }
             .and_then(|key| game.state.turn.ability_resolutions_this_turn.get(&key))
-            .copied()
             .unwrap_or(0),
             description: viewer
                 .and_then(|viewer| match stack_object {

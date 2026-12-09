@@ -708,6 +708,7 @@ fn graveyard_activations_fold_only_when_readable_history_matches() {
             .state
             .turn
             .graveyard_arrivals
+            .make_mut()
             .iter_mut()
             .find(|(object, _)| *object == discarded)
             .unwrap();
@@ -1881,7 +1882,7 @@ fn declare_blockers_folds_identical_attackers_and_declined_blockers() {
         .state
         .turn
         .attacks_this_turn
-        .retain(|&(obj, _)| obj != first_obj);
+        .retain(|(obj, _)| *obj != first_obj);
     let other_attacker = mixed.state.combat.as_ref().unwrap().attack_targets[1].0;
     let other_obj = mixed.permanent_object(other_attacker).unwrap();
     assert!(mixed.interchangeable(first_obj, other_obj));

@@ -7115,9 +7115,10 @@ fn transforms_and_scheduled_combat_restrictions_reach_policy_facts() {
     s.game_mut().state.turn.extra_turns = vec![
         managym::flow::turn::ExtraTurn::plain(PlayerId(0)),
         managym::flow::turn::ExtraTurn::plain(PlayerId(1)),
-    ];
+    ]
+    .into();
     let order = encoded(&s, 0).cells("relations");
-    s.game_mut().state.turn.extra_turns.reverse();
+    s.game_mut().state.turn.extra_turns.make_mut().reverse();
     assert_ne!(
         order,
         encoded(&s, 0).cells("relations"),
@@ -7282,10 +7283,11 @@ fn secret_of_bloodbending_control_reaches_tokens_and_native_policy_relations() {
     });
     let pending = encoded(&s, 0);
     assert_ne!(pending.rows("relations"), baseline.rows("relations"));
-    s.game_mut().state.turn.player_controls[0].duration = PlayerControlDuration::NextTurn;
+    s.game_mut().state.turn.player_controls.make_mut()[0].duration =
+        PlayerControlDuration::NextTurn;
     let whole_turn = encoded(&s, 0);
     assert_ne!(pending.rows("relations"), whole_turn.rows("relations"));
-    s.game_mut().state.turn.player_controls[0].active = true;
+    s.game_mut().state.turn.player_controls.make_mut()[0].active = true;
     let active = encoded(&s, 0);
     assert_ne!(active.rows("relations"), whole_turn.rows("relations"));
     let headers: Vec<_> = active

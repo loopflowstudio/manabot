@@ -82,14 +82,49 @@ fn ability_counts_saturate_but_their_sources_stay_distinct() {
         unreachable!("the deck holds Ogres");
     };
     let fingerprint_with = |game: &mut Game, object, count| {
-        game.state.turn.ability_resolutions_this_turn = BTreeMap::from([(
+        game.state.turn.ability_resolutions_this_turn = Default::default();
+        game.state.turn.ability_resolutions_this_turn.insert(
             crate::state::ability::AbilityKey::printed(object, definition, 0),
             count,
-        )]);
+        );
         game.state.loop_fingerprint()
     };
     let many = fingerprint_with(&mut game, first, 20);
     assert_eq!(fingerprint_with(&mut game, first, 30), many);
     assert_ne!(fingerprint_with(&mut game, first, 3), many);
     assert_ne!(fingerprint_with(&mut game, second, 20), many);
+}
+
+/// Per-turn ability counts stay sorted by key, and a fork's counts never see
+/// writes made after it was taken.
+#[test]
+fn turn_ability_counts_are_sorted_and_isolated_across_clones() {
+    use crate::state::ability::AbilityKey;
+    let game = game();
+    let mut ids: Vec<_> = game
+        .state
+        .latest_objects()
+        .map(|(id, object)| (id, object.definition_id))
+        .take(3)
+        .collect();
+    ids.sort();
+    let key = |n: usize| AbilityKey::printed(ids[n].0, ids[n].1, 0);
+    let mut counts = crate::flow::turn::TurnAbilityCounts::default();
+    assert_eq!(counts.increment(key(2)), 1);
+    assert_eq!(counts.increment(key(0)), 1);
+    assert_eq!(counts.increment(key(2)), 2);
+    let sources: Vec<_> = counts.iter().map(|(k, c)| (k.source, c)).collect();
+    assert_eq!(sources, [(ids[0].0, 1), (ids[2].0, 2)]);
+
+    let fork = counts.clone();
+    counts.increment(key(0));
+    counts.increment(key(1));
+    assert_eq!((fork.get(&key(0)), fork.get(&key(1))), (Some(1), None));
+    assert_eq!(
+        (counts.get(&key(0)), counts.get(&key(1))),
+        (Some(2), Some(1))
+    );
+    assert_eq!(counts.range(key(1)..).count(), 2);
+    counts.clear();
+    assert!(counts.is_empty() && fork.len() == 2);
 }

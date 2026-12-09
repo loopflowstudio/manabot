@@ -548,7 +548,7 @@ impl CoupledMemoKey {
                 objects
             })
         });
-        let mut arrivals = state.turn.graveyard_arrivals.clone();
+        let mut arrivals = state.turn.graveyard_arrivals.to_vec();
         arrivals.sort_unstable();
         let mut permanents = state.permanents.0.clone();
         for permanent in permanents.iter_mut().flatten() {

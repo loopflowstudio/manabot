@@ -1114,8 +1114,7 @@ impl EffectRecords {
     /// your next turn" records.
     pub fn has_end_of_your_next_turn(&self, player: PlayerId) -> bool {
         self.iter().any(|effect| {
-            effect.duration == EffectDuration::UntilEndOfYourNextTurn
-                && effect.controller == player
+            effect.duration == EffectDuration::UntilEndOfYourNextTurn && effect.controller == player
         })
     }
 
@@ -1147,9 +1146,9 @@ impl EffectRecords {
     }
 
     pub fn has_spell_cost(&self, player: PlayerId, kind: SpellCostRecord) -> bool {
-        self.inner.as_ref().is_some_and(|inner| {
-            inner.spell_cost_bits & ((kind as u8) << (4 * player.0)) != 0
-        })
+        self.inner
+            .as_ref()
+            .is_some_and(|inner| inner.spell_cost_bits & ((kind as u8) << (4 * player.0)) != 0)
     }
 
     pub fn has_spell_costs(&self, player: PlayerId) -> bool {
@@ -1175,7 +1174,9 @@ impl EffectRecords {
     /// Whether any record carries a replacement or prevention effect.
     #[inline]
     pub fn has_replacement(&self) -> bool {
-        self.inner.as_ref().is_some_and(|inner| inner.has_replacement)
+        self.inner
+            .as_ref()
+            .is_some_and(|inner| inner.has_replacement)
     }
 
     /// Keep the records `keep` accepts, in order, and rebuild the index.
@@ -1221,9 +1222,15 @@ mod effect_records_tests {
     #[test]
     fn fork_writes_do_not_reach_the_source() {
         let mut source = EffectRecords::default();
-        source.push(record(Affected::Object(ObjectId::in_slot(1, 0)), EffectDuration::EndOfTurn));
+        source.push(record(
+            Affected::Object(ObjectId::in_slot(1, 0)),
+            EffectDuration::EndOfTurn,
+        ));
         let mut fork = source.clone();
-        fork.push(record(Affected::Object(ObjectId::in_slot(2, 0)), EffectDuration::EndOfTurn));
+        fork.push(record(
+            Affected::Object(ObjectId::in_slot(2, 0)),
+            EffectDuration::EndOfTurn,
+        ));
         assert_eq!(source.as_slice().len(), 1);
         assert_eq!(fork.as_slice().len(), 2);
         assert_eq!(source.on(ObjectId::in_slot(2, 0)).count(), 0);
@@ -1232,7 +1239,10 @@ mod effect_records_tests {
     #[test]
     fn retaining_everything_keeps_the_shared_table() {
         let mut source = EffectRecords::default();
-        source.push(record(Affected::Object(ObjectId::in_slot(1, 0)), EffectDuration::EndOfTurn));
+        source.push(record(
+            Affected::Object(ObjectId::in_slot(1, 0)),
+            EffectDuration::EndOfTurn,
+        ));
         let mut fork = source.clone();
         fork.retain(|_| true);
         assert!(Arc::ptr_eq(
@@ -1244,7 +1254,10 @@ mod effect_records_tests {
     #[test]
     fn retaining_nothing_equals_default() {
         let mut records = EffectRecords::default();
-        records.push(record(Affected::Object(ObjectId::in_slot(1, 0)), EffectDuration::EndOfTurn));
+        records.push(record(
+            Affected::Object(ObjectId::in_slot(1, 0)),
+            EffectDuration::EndOfTurn,
+        ));
         records.retain(|_| false);
         assert_eq!(records, EffectRecords::default());
         assert!(records.is_empty());
@@ -1253,7 +1266,10 @@ mod effect_records_tests {
     #[test]
     fn turn_start_without_matching_records_keeps_the_shared_table() {
         let mut source = EffectRecords::default();
-        source.push(record(Affected::Object(ObjectId::in_slot(1, 0)), EffectDuration::EndOfTurn));
+        source.push(record(
+            Affected::Object(ObjectId::in_slot(1, 0)),
+            EffectDuration::EndOfTurn,
+        ));
         let mut fork = source.clone();
         fork.begin_end_of_your_next_turn(PlayerId(0));
         assert!(Arc::ptr_eq(
