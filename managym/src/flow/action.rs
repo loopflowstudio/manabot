@@ -399,6 +399,9 @@ impl Game {
                             "Pay {} instead of the mana cost",
                             cost_description(cost)
                         )),
+                        CastOption::Evoke(cost) => {
+                            Some(format!("Evoke {}", cost_description(cost)))
+                        }
                         CastOption::Bargain => {
                             Some("Bargain: sacrifice an artifact, enchantment or token".into())
                         }

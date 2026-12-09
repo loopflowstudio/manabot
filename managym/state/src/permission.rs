@@ -133,10 +133,12 @@ pub enum PlayKeyword {
     /// exiling other cards from the graveyard.
     Escape,
     Warp,
+    /// Evoke (CR 702.74a): the spell was cast for its evoke cost.
+    Evoke,
 }
 
 impl PlayKeyword {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Flashback,
         Self::Disturb,
         Self::Foretold,
@@ -146,6 +148,7 @@ impl PlayKeyword {
         Self::Sneak,
         Self::Escape,
         Self::Warp,
+        Self::Evoke,
     ];
 }
 

@@ -444,6 +444,8 @@ pub enum AlternativeCost {
     Sneak,
     /// A printed alternative mana cost that applies while a condition holds.
     AlternativeMana,
+    /// The printed evoke cost (CR 702.74a).
+    Evoke,
     /// Exile a card from hand rather than pay the mana cost.
     ExileFromHand,
     /// The Warp cost of the selected play permission (CR 702.185a).

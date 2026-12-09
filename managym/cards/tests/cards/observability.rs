@@ -2361,6 +2361,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "countersculpt_announces_payable_additional_costs",
         ),
         AdditionalCost::FlashSurcharge(_) => witnessed("AdditionalCost::FlashSurcharge", Seen::Actions("timing-dependent total casting cost"), "Harbinger of the Tides","ori","harbinger_requires_its_surcharge_only_for_its_own_flash_permission"),
+        AdditionalCost::Evoke(_) => witnessed(
+            "AdditionalCost::Evoke",
+            Seen::Actions("the cast offers a yes-or-no evoke cost taken rather than the mana cost; the evoked permanent is sacrificed as it enters"),
+            "Catharsis",
+            "ecl",
+            "catharsis_evoked_with_white_makes_kithkin_then_is_sacrificed",
+        ),
         AdditionalCost::Sneak(_) => witnessed(
             "AdditionalCost::Sneak",
             Seen::Actions("the cast is offered at its caster's declare blockers step while they control an unblocked attacker; paying returns that attacker, a receipt reference"),

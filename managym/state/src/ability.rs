@@ -92,6 +92,21 @@ impl Ability {
         }
     }
 
+    /// Evoke's triggered ability (CR 702.74a): "When this permanent enters,
+    /// if its evoke cost was paid, its controller sacrifices it."
+    pub fn evoke() -> Self {
+        Self::Triggered {
+            condition: TriggerCondition::EntersTheBattlefield {
+                subject: TriggerSubject::This,
+                per: Per::Object,
+            },
+            intervening_if: Some(Condition::CastWithKeyword(
+                crate::permission::PlayKeyword::Evoke,
+            )),
+            program: vec![Effect::sacrifice_this()].into(),
+        }
+    }
+
     /// Vanishing's two triggered abilities (CR 702.63a): "At the beginning of
     /// your upkeep, if this permanent has a time counter on it, remove a time
     /// counter from it" and "When the last time counter is removed from this
@@ -6526,9 +6541,8 @@ impl EffectValue {
             | Self::LifeLostThisWay
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay
-            | Self::StationAmount
-            | Self::ManaSpentToCast { .. }
-            | Self::ColorsSpentToCast => Needs::FRAME,
+            | Self::StationAmount => Needs::FRAME,
+            Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => Needs::SOURCE,
         }
     }
 }

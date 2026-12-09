@@ -2611,3 +2611,78 @@ fn doubling_season_doubles_counters_from_an_effect() {
         "Doubling Season doubles Blight Rot's 4 counters on player 0's creature to 8"
     );
 }
+
+/// Cast `name` from hand, answering the evoke offer with `evoke`, then spend
+/// the colored mana in `colors` (one per pip, "W" for `{W}`) and generic mana
+/// as colorless.
+fn cast_incarnation(s: &mut Scenario, name: &str, evoke: bool, colors: &str) {
+    let card = force_new_card_in_hand(s, 0, name);
+    cast_card(s, card);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    choose(s, |a| {
+        if evoke {
+            matches!(a, Action::PayCost { .. })
+        } else {
+            matches!(a, Action::Decline { .. })
+        }
+    });
+    for color in colors.chars() {
+        let label = format!("Spend {{{color}}}");
+        crate::support::play::spend_named(s, |l| l.starts_with(&label));
+    }
+    spend_colorless(s);
+}
+
+/// CR 702.74a: an evoked Incarnation enters, triggers its colored abilities
+/// from the mana spent on the evoke cost, and is sacrificed.
+#[test]
+fn catharsis_evoked_with_white_makes_kithkin_then_is_sacrificed() {
+    let mut s = five_color_setup(&["Catharsis"]);
+    cast_incarnation(&mut s, "Catharsis", true, "WW");
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Kithkin Token").len(), 2);
+    assert!(s.battlefield_permanents_named(0, "Catharsis").is_empty());
+}
+
+/// Evoke is an alternative cost, so the spell keeps its printed mana value
+/// (CR 118.9c) while only the two evoke pips are paid.
+#[test]
+fn evoked_catharsis_spends_only_the_evoke_cost() {
+    let mut s = five_color_setup(&["Catharsis"]);
+    let pool_before = s.game().state.players[0].mana_pool.total();
+    cast_incarnation(&mut s, "Catharsis", true, "RR");
+    assert_eq!(pool_before - s.game().state.players[0].mana_pool.total(), 2);
+}
+
+/// CR 603.4: the white trigger needs {W}{W} among the mana spent; a hybrid
+/// cost paid with red and white produces neither.
+#[test]
+fn catharsis_cast_normally_triggers_only_the_colors_spent() {
+    let mut s = five_color_setup(&["Catharsis"]);
+    cast_incarnation(&mut s, "Catharsis", false, "WWRR");
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Catharsis").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Kithkin Token").len(), 2);
+}
+
+#[test]
+fn catharsis_with_mixed_hybrid_payment_triggers_nothing_and_stays() {
+    let mut s = five_color_setup(&["Catharsis"]);
+    cast_incarnation(&mut s, "Catharsis", false, "WR");
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Catharsis").len(), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Kithkin Token")
+        .is_empty());
+}
+
+/// Vibrance paid with {G}{G} searches and gains life; evoked, it leaves.
+#[test]
+fn vibrance_evoked_with_green_gains_two_life_and_leaves() {
+    let mut s = five_color_setup(&["Vibrance"]);
+    let life = s.game().state.players[0].life;
+    cast_incarnation(&mut s, "Vibrance", true, "GG");
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Vibrance").is_empty());
+    assert_eq!(s.game().state.players[0].life, life + 2);
+}

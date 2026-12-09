@@ -21,6 +21,11 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         appeal_to_eirdu(),
+        catharsis(),
+        deceit(),
+        emptiness(),
+        vibrance(),
+        wistfulness(),
         explosive_prodigy(),
         glister_bairn(),
         kithkeeper(),
@@ -1731,4 +1736,222 @@ fn thoughtweft_lieutenant() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+/// An Elemental Incarnation: two colored ETB triggers that each need two mana
+/// of one color spent to cast it (CR 603.4), plus evoke (CR 702.74a).
+struct Incarnation {
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &'static str,
+    cost: &'static str,
+    evoke: &'static str,
+    power: i32,
+    toughness: i32,
+    first: (managym_state::mana::Color, Vec<Effect>),
+    second: (managym_state::mana::Color, Vec<Effect>),
+    text_box: &'static str,
+}
+
+impl Incarnation {
+    fn build(self) -> CardDefinition {
+        let trigger =
+            |(color, effects): (managym_state::mana::Color, Vec<Effect>)| Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
+                },
+                intervening_if: Some(Condition::at_least(
+                    EffectValue::ManaSpentToCast { color: Some(color) },
+                    2,
+                )),
+                program: effects.into(),
+            };
+        CardDefinition {
+            key: self.key,
+            scryfall_id: self.scryfall_id,
+            printed: PrintedCharacteristics {
+                name: self.name.into(),
+                mana_cost: Some(ManaCost::parse(self.cost)),
+                types: CardTypes::new([CardType::Creature]),
+                subtypes: vec!["Elemental".into(), "Incarnation".into()],
+                power: Some(self.power),
+                toughness: Some(self.toughness),
+                additional_costs: vec![AdditionalCost::Evoke(ManaCost::parse(self.evoke))],
+                abilities: vec![trigger(self.first), trigger(self.second), Ability::evoke()],
+                text_box: self.text_box.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+}
+
+fn targeted(
+    spec: TargetSpec,
+    min: usize,
+    effects: impl FnOnce(ObjectSelector) -> Vec<Effect>,
+) -> Effect {
+    let requirement = if min == 0 {
+        TargetRequirement::up_to(1, spec.clone())
+    } else {
+        TargetRequirement::one(spec.clone())
+    };
+    Effect::TargetClause {
+        requirement,
+        effects: effects(ObjectSelector::Target(spec)),
+    }
+}
+
+fn catharsis() -> CardDefinition {
+    use managym_state::mana::Color;
+    let creatures = ObjectSelector::each_you_control(CardPredicate::creature());
+    Incarnation {
+        key: "ecl.catharsis",
+        scryfall_id: "affb4500-2704-49fc-bbb4-02ed4bfb3b76",
+        name: "Catharsis",
+        cost: "{4}{R/W}{R/W}",
+        evoke: "{R/W}{R/W}",
+        power: 3,
+        toughness: 4,
+        first: (Color::White, vec![Effect::create_tokens("token.kithkin_1_1_gw", 2)]),
+        second: (
+            Color::Red,
+            vec![
+                Effect::until_end_of_turn(creatures.clone(), Modification::pump(1, 1)),
+                Effect::until_end_of_turn(
+                    creatures,
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                ),
+            ],
+        ),
+        text_box: "When this creature enters, if {W}{W} was spent to cast it, create two 1/1 green and white Kithkin creature tokens.\nWhen this creature enters, if {R}{R} was spent to cast it, creatures you control get +1/+1 and gain haste until end of turn.\nEvoke {R/W}{R/W} (You may cast this spell for its evoke cost. If you do, it's sacrificed when it enters.)",
+    }
+    .build()
+}
+
+fn deceit() -> CardDefinition {
+    use managym_state::mana::Color;
+    Incarnation {
+        key: "ecl.deceit",
+        scryfall_id: "bd82c9e4-9871-4e6d-b691-ee00b4b9a3c6",
+        name: "Deceit",
+        cost: "{4}{U/B}{U/B}",
+        evoke: "{U/B}{U/B}",
+        power: 5,
+        toughness: 5,
+        first: (
+            Color::Blue,
+            vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    another: true,
+                    ..TargetRequirement::up_to(
+                        1,
+                        TargetSpec::permanent(CardPredicate::nonland()),
+                    )
+                },
+                effects: vec![Effect::return_to_hand(ObjectSelector::Target(
+                    TargetSpec::permanent(CardPredicate::nonland()),
+                ))],
+            }],
+        ),
+        second: (
+            Color::Black,
+            vec![Effect::RevealHandDiscardChosen {
+                player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
+                predicate: CardPredicate::nonland(),
+                optional: false,
+            }],
+        ),
+        text_box: "When this creature enters, if {U}{U} was spent to cast it, return up to one other target nonland permanent to its owner's hand.\nWhen this creature enters, if {B}{B} was spent to cast it, target opponent reveals their hand. You choose a nonland card from it. That player discards that card.\nEvoke {U/B}{U/B}",
+    }
+    .build()
+}
+
+fn emptiness() -> CardDefinition {
+    use managym_state::mana::Color;
+    let fallen = TargetSpec::graveyard_card_you_own(CardPredicate {
+        max_mana_value: Some(3),
+        ..CardPredicate::creature()
+    });
+    Incarnation {
+        key: "ecl.emptiness",
+        scryfall_id: "c6409eca-bef6-4f3a-8bbb-d69ec5dbfc13",
+        name: "Emptiness",
+        cost: "{4}{W/B}{W/B}",
+        evoke: "{W/B}{W/B}",
+        power: 3,
+        toughness: 5,
+        first: (
+            Color::White,
+            vec![targeted(fallen, 1, |card| vec![Effect::put_onto_battlefield(card, false)])],
+        ),
+        second: (
+            Color::Black,
+            vec![targeted(TargetSpec::creature(), 0, |creature| {
+                vec![Effect::put_counters(creature, CounterKind::MinusOneMinusOne, 3)]
+            })],
+        ),
+        text_box: "When this creature enters, if {W}{W} was spent to cast it, return target creature card with mana value 3 or less from your graveyard to the battlefield.\nWhen this creature enters, if {B}{B} was spent to cast it, put three -1/-1 counters on up to one target creature.\nEvoke {W/B}{W/B}",
+    }
+    .build()
+}
+
+fn vibrance() -> CardDefinition {
+    use managym_state::mana::Color;
+    Incarnation {
+        key: "ecl.vibrance",
+        scryfall_id: "b9f71c3b-0840-475f-9c17-fdacbc7f3213",
+        name: "Vibrance",
+        cost: "{3}{R/G}{R/G}",
+        evoke: "{R/G}{R/G}",
+        power: 4,
+        toughness: 4,
+        first: (
+            Color::Red,
+            vec![targeted(TargetSpec::any_target(), 1, |target| {
+                vec![Effect::deal_damage(3, target)]
+            })],
+        ),
+        second: (
+            Color::Green,
+            vec![
+                Effect::search_library(
+                    CardPredicate::land(),
+                    1.into(),
+                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                ),
+                Effect::gain_life(2),
+            ],
+        ),
+        text_box: "When this creature enters, if {R}{R} was spent to cast it, this creature deals 3 damage to any target.\nWhen this creature enters, if {G}{G} was spent to cast it, search your library for a land card, reveal it, put it into your hand, then shuffle. You gain 2 life.\nEvoke {R/G}{R/G}",
+    }
+    .build()
+}
+
+fn wistfulness() -> CardDefinition {
+    use managym_state::mana::Color;
+    let relic = TargetSpec::permanent_opponent_controls(CardPredicate {
+        card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+        ..CardPredicate::default()
+    });
+    Incarnation {
+        key: "ecl.wistfulness",
+        scryfall_id: "db9aa986-ac2a-44bb-a88b-04c5d0d502b2",
+        name: "Wistfulness",
+        cost: "{3}{G/U}{G/U}",
+        evoke: "{G/U}{G/U}",
+        power: 6,
+        toughness: 5,
+        first: (
+            Color::Green,
+            vec![targeted(relic, 1, |target| vec![Effect::exile(target)])],
+        ),
+        second: (
+            Color::Blue,
+            vec![Effect::draw_cards(2.into()), Effect::discard()],
+        ),
+        text_box: "When this creature enters, if {G}{G} was spent to cast it, exile target artifact or enchantment an opponent controls.\nWhen this creature enters, if {U}{U} was spent to cast it, draw two cards, then discard a card.\nEvoke {G/U}{G/U} (You may cast this spell for its evoke cost. If you do, it's sacrificed when it enters.)",
+    }
+    .build()
 }

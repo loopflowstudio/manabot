@@ -2780,6 +2780,10 @@ pub enum AdditionalCost {
         cost: ManaCost,
         condition: Condition,
     },
+    /// Evoke (CR 702.74a): "You may cast this spell for its evoke cost."
+    /// Chosen like kicker; the spell is not marked kicked and its mana value
+    /// is unchanged. The sacrifice is `Ability::evoke()`.
+    Evoke(ManaCost),
     /// Web-slinging (CR 702.188a): "You may cast this spell by paying
     /// [cost] and returning a tapped creature you control to its owner's
     /// hand rather than paying its mana cost." Chosen like kicker; the spell
@@ -3253,6 +3257,8 @@ pub enum CastOption<'a> {
     FlashSurcharge(&'a ManaCost),
     /// This mana rather than the mana cost, while a condition holds.
     AlternativeMana(&'a ManaCost),
+    /// Evoke (CR 702.74a): this mana rather than the mana cost.
+    Evoke(&'a ManaCost),
     /// Exile a card from hand rather than pay the mana cost.
     ExileFromHand,
     /// This mana and a returned tapped creature rather than the mana cost
@@ -3276,6 +3282,7 @@ impl CastOption<'_> {
             Self::FlashSurcharge(_) => ("cast as though it had flash", "flash surcharge"),
             Self::Bargain => ("bargained", "bargain"),
             Self::Teamwork(_) => ("cast using teamwork", "teamwork"),
+            Self::Evoke(_) => ("evoked", "evoke"),
             Self::Sneak(_) => ("cast using sneak", "sneak"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),
             Self::AlternativeMana(_) | Self::ExileFromHand | Self::WebSlinging(_) => {
@@ -3364,6 +3371,7 @@ impl PrintedCharacteristics {
             | AdditionalCost::Gift(_)
             | AdditionalCost::AlternativeMana { .. }
             | AdditionalCost::WebSlinging(_)
+            | AdditionalCost::Evoke(_)
             | AdditionalCost::Cleave(_)
             | AdditionalCost::ExileFromHandAlternative { .. }
             | AdditionalCost::Pay(_) => None,
@@ -3403,6 +3411,8 @@ impl PrintedCharacteristics {
             Some(CastOption::WebSlinging(cost))
         } else if let Some((cost, _)) = self.alternative_mana() {
             Some(CastOption::AlternativeMana(cost))
+        } else if let Some(cost) = self.evoke_cost() {
+            Some(CastOption::Evoke(cost))
         } else if let Some(cost) = self.flash_surcharge() {
             Some(CastOption::FlashSurcharge(cost))
         } else if let Some(power) = self.teamwork() {
@@ -3458,6 +3468,14 @@ impl PrintedCharacteristics {
     /// Whether the spell has bargain.
     pub fn bargain(&self) -> bool {
         self.additional_costs.contains(&AdditionalCost::Bargain)
+    }
+
+    /// The printed evoke cost (CR 702.74a).
+    pub fn evoke_cost(&self) -> Option<&ManaCost> {
+        self.additional_costs.iter().find_map(|cost| match cost {
+            AdditionalCost::Evoke(cost) => Some(cost),
+            _ => None,
+        })
     }
 
     /// The mana that may be paid rather than the mana cost, and when.

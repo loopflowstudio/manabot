@@ -247,6 +247,7 @@ impl CastChoices {
                 (alternative(self, AlternativeCost::AlternativeMana), None)
             }
             CastOption::Sneak(_) => (alternative(self, AlternativeCost::Sneak), None),
+            CastOption::Evoke(_) => (alternative(self, AlternativeCost::Evoke), None),
             CastOption::Kicker
             | CastOption::OptionalAdditional
             | CastOption::Bargain
@@ -969,6 +970,7 @@ impl Game {
             Some(AlternativeCost::AlternativeMana) => {
                 spell.alternative_mana().map(|(cost, _)| cost.clone())
             }
+            Some(AlternativeCost::Evoke) => spell.evoke_cost().cloned(),
             Some(AlternativeCost::WebSlinging(index)) => {
                 self.web_slinging_costs(object, cast).into_iter().nth(index)
             }
@@ -2256,6 +2258,8 @@ impl Game {
         } else if let Some((cost, condition)) = spell.alternative_mana() {
             self.check_static_condition(condition, player)
                 .then_some(CastOption::AlternativeMana(cost))
+        } else if let Some(cost) = spell.evoke_cost() {
+            Some(CastOption::Evoke(cost))
         } else {
             spell
                 .sneak_cost()
@@ -2888,6 +2892,8 @@ impl Game {
         let warped = cast.alternative == Some(AlternativeCost::Warp);
         let keyword = if warped {
             Some(PlayKeyword::Warp)
+        } else if cast.alternative == Some(AlternativeCost::Evoke) {
+            Some(PlayKeyword::Evoke)
         } else {
             permission.as_ref().and_then(PlayPermission::keyword)
         };
@@ -3648,7 +3654,7 @@ impl Game {
 mod alternative_cost_tests {
     use super::*;
 
-    const ALL: [AlternativeCost; 8] = [
+    const ALL: [AlternativeCost; 9] = [
         AlternativeCost::Free,
         AlternativeCost::Permission,
         AlternativeCost::Cleave,
@@ -3657,6 +3663,7 @@ mod alternative_cost_tests {
         AlternativeCost::AlternativeMana,
         AlternativeCost::ExileFromHand,
         AlternativeCost::Warp,
+        AlternativeCost::Evoke,
     ];
 
     #[test]

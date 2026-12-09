@@ -443,7 +443,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &StaticAbility::HexproofFrom(SourceQuality::Everything));
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
     witnesses!(out, StateBasedAction; ZeroLoyalty, LegendRule);
-    witnesses!(out, AlternativeCost; Free, Permission, Cleave, WebSlinging(0), Sneak, AlternativeMana, ExileFromHand, Warp);
+    witnesses!(out, AlternativeCost; Free, Permission, Cleave, WebSlinging(0), Sneak, AlternativeMana, ExileFromHand, Warp, Evoke);
     witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, Cleaved);
     witnesses!(out, ZoneType; Library, Hand, Battlefield, Graveyard, Stack, Exile, Command);
     witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld, Blighted);

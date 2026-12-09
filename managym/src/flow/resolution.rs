@@ -775,6 +775,28 @@ impl ValueEnv for GameValueEnv<'_> {
             let exiled = self.game.linked_exiled_card_types(linked);
             return Some(spell.types.types.intersection(&exiled.types).count() as i32);
         }
+        if let EffectValue::ManaSpentToCast { .. } | EffectValue::ColorsSpentToCast = value {
+            // CR 603.4, 400.7d: an intervening "if" has no frame yet, so it
+            // reads what was spent on the spell the source permanent came from.
+            let spent = match self.frame {
+                Some(frame) => &frame.spent,
+                None => self
+                    .game
+                    .state
+                    .spell_entry(self.source?)
+                    .and_then(|entry| entry.payment.as_ref())?,
+            };
+            return Some(match value {
+                EffectValue::ManaSpentToCast { color: None } => i32::from(spent.total()),
+                EffectValue::ManaSpentToCast { color: Some(color) } => spent
+                    .mana()
+                    .iter()
+                    .filter(|unit| unit.color == *color as u8)
+                    .count()
+                    as i32,
+                _ => i32::from(spent.colors()),
+            });
+        }
         let frame = self.frame?;
         Some(match value {
             EffectValue::X => frame.x,
@@ -794,14 +816,7 @@ impl ValueEnv for GameValueEnv<'_> {
                 .contributed(How::Tapped, Toward::Station)
                 .next()
                 .map_or(0, |object| self.game.station_amount(object)),
-            EffectValue::ManaSpentToCast { color: None } => i32::from(frame.spent.total()),
-            EffectValue::ManaSpentToCast { color: Some(color) } => frame
-                .spent
-                .mana()
-                .iter()
-                .filter(|unit| unit.color == *color as u8)
-                .count() as i32,
-            EffectValue::ColorsSpentToCast => i32::from(frame.spent.colors()),
+            EffectValue::ManaSpentToCast { .. } | EffectValue::ColorsSpentToCast => 0,
             EffectValue::TargetDivision => self
                 .slot
                 .or_else(|| frame.active_targets().next())
