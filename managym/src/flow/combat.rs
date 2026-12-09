@@ -57,6 +57,13 @@ pub struct CombatState {
     /// Attacking creatures and their current defender (`None` once a
     /// non-player defender has left combat, CR 506.4c).
     pub attack_targets: Vec<(PermanentId, Option<AttackTarget>)>,
+    /// Every object declared as an attacker in this combat, kept after it
+    /// leaves combat (CR 508.4 intervening-if "attacked this combat").
+    #[serde(
+        skip_serializing_if = "Vec::is_empty",
+        serialize_with = "crate::state::game_object::exact"
+    )]
+    pub attacked: Vec<ObjectId>,
     /// CR 508.8 still counts an attacker whose row was removed from combat.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub attacker_removed: bool,

@@ -37,7 +37,7 @@ use crate::{
         permanent::EntryChoice,
         permanent::{Permanent, SpellEntry},
         predicate::{CardPredicate, GraveyardArrival},
-        stack_object::{CopiableSpell, SpellLki, SpellOnStack, StackObject},
+        stack_object::{CopiableSpell, Departed, SpellLki, SpellOnStack, StackObject},
         zone::ZoneType,
     },
 };
@@ -1128,7 +1128,11 @@ impl Game {
 
     pub(crate) fn remove_stack_ability(&mut self, id: PublicId) -> Option<StackObject> {
         let index = self.stack_index_of(Target::StackAbility(id))?;
-        Some(self.state.stack_objects_mut().remove(index))
+        let ability = self.state.stack_objects_mut().remove(index);
+        self.retain_departed(Target::StackAbility(id), |_| {
+            Departed::Ability(ability.clone())
+        });
+        Some(ability)
     }
 
     pub(crate) fn stack_is_empty(&self) -> bool {
@@ -2101,7 +2105,21 @@ impl Game {
 
     /// Capture the final face and choices only when a trigger names the spell.
     fn retain_departed_spell(&mut self, spell: SpellOnStack) {
-        let context = Some(Target::StackSpell(spell.object));
+        let object = spell.object;
+        self.retain_departed(Target::StackSpell(object), |game| {
+            Departed::Spell(CopiableSpell {
+                values: game.copiable_values(object),
+                spell: SpellOnStack {
+                    spent: spell.spent.without_mana(),
+                    extra_entry_counters: None,
+                    ..spell
+                },
+            })
+        });
+    }
+
+    fn retain_departed(&mut self, departing: Target, snapshot: impl FnOnce(&Self) -> Departed) {
+        let context = Some(departing);
         if !self
             .state
             .unplaced_triggers()
@@ -2113,27 +2131,20 @@ impl Game {
         {
             return;
         }
-        let snapshot = Arc::new(CopiableSpell {
-            values: self.copiable_values(spell.object),
-            spell: SpellOnStack {
-                spent: spell.spent.without_mana(),
-                extra_entry_counters: None,
-                ..spell
-            },
-        });
+        let snapshot = Arc::new(snapshot(self));
         for trigger in self
             .state
             .unplaced_triggers_mut()
             .filter(|t| t.context == context)
         {
-            trigger.departed_spell = Some(Arc::clone(&snapshot));
+            trigger.departed = Some(Arc::clone(&snapshot));
         }
         for trigger in self
             .state
             .stacked_triggers_mut()
             .filter(|t| t.context == context)
         {
-            trigger.departed_spell = Some(Arc::clone(&snapshot));
+            trigger.departed = Some(Arc::clone(&snapshot));
         }
     }
 

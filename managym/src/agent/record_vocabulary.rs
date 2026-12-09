@@ -419,6 +419,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Color,
         CreatureType,
         CardName,
+        NonlandCardName,
         NoncreatureCardType,
         BasicLandType,
         Opponent,
@@ -447,7 +448,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, AlternativeCost; Free, Permission, Cleave, WebSlinging(0), Sneak, AlternativeMana, ExileFromHand, Warp, Evoke);
     witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, Cleaved);
     witnesses!(out, ZoneType; Library, Hand, Battlefield, Graveyard, Stack, Exile, Command);
-    witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld, Blighted);
+    witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld, Blighted, Exerted);
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
         Forage, Saddle, Station, GraveyardExile, Teamwork, WebSlinging, LinkedExile,
@@ -691,6 +692,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         All(vec![PaymentCost::Life(1)]),
         AnyOf(vec![PaymentCost::Life(1)]),
         Sacrifice(sacrifice()),
+        SacrificeX(sacrifice()),
+        ExileFromGraveyardX { predicate: creature() },
         ReturnToHand(sacrifice()),
         RemoveCounters { from: this.clone(), kind: Some(counter), count: 1 },
         RemoveCountersX { kind: counter },
@@ -995,6 +998,7 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
                 "Returned",
                 "Beheld",
                 "Blighted",
+                "Exerted",
             ][..],
         ),
         (
