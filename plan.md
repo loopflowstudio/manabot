@@ -70,3 +70,5 @@ Pass 4 root cause (found in built concept review): Etude **does** support shared
 
 - Add `_sample_closed_deck_worlds` to `VectorEnv` in `managym/__init__.pyi` for typing-stub parity with `_active_observation_rows` and `_load_slots_unencoded`.
 - Separate outcome (post-trial if ExIt beats pure RL): attack the solo 14.7% GPU-utilization bottleneck revealed by `throughput-opt@79101` (`prepare` = 21.3% of wall time at 128 streams and > `cuda_model` at 256 streams, tail-drain across generations, and encoding newly terminated rollout branches).
+
+- Pass 4 status (~00:20 UTC): all six `search_exit` arms (seed 79101) reached `running` on rp-pro6000-s8-a2e2e07ee4f1, 1 of 1 attempts, no delivery confirmed yet (1.1 min). RSS/Jetsam still unchecked.
