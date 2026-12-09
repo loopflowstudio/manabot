@@ -1,0 +1,21 @@
+<h1>DFT 3 (Aetherdrift third cohort) — ship review</h1>
+<h2>What changes for the person</h2>
+<p>All 64 DFT third-cohort cards are authored and witnessed in <code>managym/cards/src/dft.rs</code> (PR #968, 72 files, +4953/−199). Try: <code>uv run python -m pytest tests -k dft</code> or <code>cargo test --test d_g dft::</code> under <code>managym/cards</code>. CI on #968 was still pending at review time (Engine Budget included); not verified here.</p>
+<h2>How it works</h2>
+<ul>
+<li>Graveyard-exile mana abilities (Molt Tender): planner counts exile as a cost budget, zeroed when delve or coupled payment is present, so no double-spend.</li>
+<li>Taxed fixed {T} mana abilities (Skyseer's Chariot): activation price applies before reductions (CR 601.2f), witnessed with Training Grounds.</li>
+<li>Exert (Basri), announced-X sacrifice/exile costs (Radiant Lotus, Winter), copied exhaust abilities (Pit Automaton, <code>Departed {Spell, Ability}</code>), AttackedThisCombat and any-counter predicates.</li>
+<li>New <code>dft_third</code> bench_states cohort for Engine Budget.</li>
+</ul>
+<h2>Trade-offs &amp; security</h2>
+<ul>
+<li><code>Effect</code> size ceiling raised 904→912 B (any_counter) instead of changing serialized <code>no_counters</code>.</li>
+<li>Molt Tender + delve cannot jointly pay (sound, incomplete; no real card pair outside Teval).</li>
+<li>No security-relevant surface.</li>
+</ul>
+<h2>Outside findings</h2>
+<lf-component name="decision" id="msh-bug" title="Repulsor Blast LookAndSelect empty action space (test_record_coverage[76])" recommendation="File Task">Pre-existing msh Teamwork bug exposed by pool shift; zero DFT cards involved. One bug Task.</lf-component>
+<lf-component name="decision" id="rename-cleanup" title="Rename life→budget in SearchState/PaymentModel; nonmana_only witnesses" recommendation="Drop">Low-value cosmetic; fold into a future payment touch.</lf-component>
+<lf-component name="decision" id="caradora" title="Caradora ruling 21894eb501f6" recommendation="Drop">Out of scope; needs opposing-counter-replacements.</lf-component>
+<lf-component name="decision" id="delve-tender" title="Molt Tender + delve joint payment" recommendation="Drop">No real card pair exercises it.</lf-component>
