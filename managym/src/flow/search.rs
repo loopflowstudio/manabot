@@ -86,9 +86,7 @@ impl Game {
                 .collect();
             for i in (1..slots.len()).rev() {
                 let j = rng.gen_range(0..=i);
-                self.state
-                    .zones
-                    .swap(ZoneType::Library, owner, slots[i], slots[j]);
+                self.state.swap_library(owner, slots[i], slots[j]);
             }
         }
     }
@@ -230,9 +228,7 @@ impl Game {
             && self.state.suspended_decision.is_none()
             && self.library_facts(owner, viewer).is_empty()
         {
-            self.state
-                .zones
-                .shuffle_canonical(ZoneType::Library, owner, rng);
+            self.state.shuffle_library_canonical(owner, rng);
             return;
         }
 
@@ -530,9 +526,7 @@ impl Game {
             // This is constrained sampling placement, preserving the facts
             // already checked while binding each inspection slot.
             for object in objects.iter().rev() {
-                self.state
-                    .zones
-                    .reposition(ZoneType::Library, owner, *object, usize::MAX);
+                self.state.reposition_library(owner, *object, usize::MAX);
             }
         }
     }

@@ -80,7 +80,7 @@ impl Game {
     pub fn scenario_naming_vocabulary(&mut self) -> Result<Arc<NameVocabulary>, AgentError> {
         let Some(Decision::NameCard { names, scope, .. }) = self
             .state
-            .suspended_decision
+            .suspended_decision_mut()
             .as_mut()
             .map(|pending| &mut pending.decision)
         else {
@@ -104,7 +104,9 @@ impl Game {
     pub fn scenario_set_life(&mut self, player: PlayerId, life: i32) {
         self.policy_history = Default::default();
         self.decision_memory = Default::default();
-        self.state.players[player.0].life = life;
+        if let Some(slot) = self.state.life_mut(player) {
+            *slot = life;
+        }
     }
 
     /// Make it day or night (CR 732.2); daybound and nightbound permanents

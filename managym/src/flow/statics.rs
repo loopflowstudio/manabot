@@ -759,6 +759,7 @@ impl DerivedCache {
             mana: self.revisions.mana_pools != revisions.mana_pools,
             tapped: self.revisions.tapped != revisions.tapped,
             life: self.revisions.life != revisions.life,
+            speed: self.revisions.speed != revisions.speed,
             counters: self.revisions.counters != revisions.counters,
             history,
             graveyard: GraveyardReads::changed(
@@ -3212,6 +3213,74 @@ mod cache_tests {
         );
     }
 
+    mod speed_and_life_reads {
+        use super::*;
+        use crate::flow::layers::ReadSet;
+        use crate::state::ability::{PlayerQuantity, PlayerSelector};
+
+        /// A game with a cached board that reads only `reads`.
+        fn watching(reads: StateReads) -> (Game, Arc<LayerBoard>) {
+            let players =
+                ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
+            let mut game = Game::new(Vec::from(players), 92, true);
+            game.keep_opening_hands();
+            let mut board = game.compute_board(None);
+            board.reads = reads;
+            let board = Arc::new(board);
+            game.derived.borrow_mut().at(&game.state).board = Some(board.clone());
+            (game, board)
+        }
+
+        fn cached(game: &Game) -> Option<Arc<LayerBoard>> {
+            game.derived.borrow_mut().at(&game.state).board.clone()
+        }
+
+        #[test]
+        fn speed_and_life_revisions_are_independent() {
+            let life = StateReads {
+                life: true,
+                ..StateReads::default()
+            };
+            let speed = StateReads {
+                speed: true,
+                ..StateReads::default()
+            };
+
+            let (mut game, board) = watching(speed);
+            *game.state.life_mut(PlayerId(0)).unwrap() -= 1;
+            assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
+            *game.state.speed_mut(PlayerId(0)) = 1;
+            assert!(cached(&game).is_none());
+
+            let (mut game, board) = watching(life);
+            *game.state.speed_mut(PlayerId(0)) = 1;
+            assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
+            *game.state.life_mut(PlayerId(0)).unwrap() -= 1;
+            assert!(cached(&game).is_none());
+        }
+
+        #[test]
+        fn speed_reads_come_from_speed_conditions_and_quantities() {
+            let mut reads = ReadSet::default();
+            reads.condition(&Condition::HasMaxSpeed);
+            assert!(reads.state.speed && !reads.state.life);
+
+            let mut reads = ReadSet::default();
+            reads.value(&EffectValue::Player {
+                who: PlayerSelector::You,
+                quantity: PlayerQuantity::Speed,
+            });
+            assert!(reads.state.speed && !reads.state.life);
+
+            let mut reads = ReadSet::default();
+            reads.value(&EffectValue::Player {
+                who: PlayerSelector::You,
+                quantity: PlayerQuantity::LifeTotal,
+            });
+            assert!(reads.state.life && !reads.state.speed);
+        }
+    }
+
     mod history_writes {
         use super::*;
         use crate::flow::history_reads::HistoryReads;
@@ -3235,6 +3304,90 @@ mod cache_tests {
 
         fn lose_life(game: &mut Game) {
             game.state.record_life_change(PlayerId(0), 20, 19);
+        }
+
+        #[test]
+        fn casting_evicts_only_a_cast_this_turn_reader() {
+            use crate::state::{ability::Condition, predicate::CardPredicate};
+            let condition = Condition::CastThisTurn(CardPredicate::noncreature());
+            let reads = HistoryReads::program(&condition);
+            assert!(!reads.is_empty());
+            let cast = |game: &mut Game| {
+                let object = game
+                    .state
+                    .zones
+                    .top(ZoneType::Library, PlayerId(0))
+                    .unwrap();
+                game.state.record_cast(
+                    PlayerId(0),
+                    crate::flow::turn::RecordedCast {
+                        object,
+                        profile: crate::state::card::SpellProfile::Front,
+                        outside_hand: false,
+                    },
+                );
+            };
+            let (mut game, _) = watching(reads);
+            cast(&mut game);
+            assert!(cached(&game).is_none());
+            let (mut game, board) = watching(HistoryReads::ENTRY);
+            cast(&mut game);
+            assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
+        }
+
+        #[test]
+        fn tracked_state_narrow_writes_preserve_unrelated_caches() {
+            use crate::flow::sba::SbaReads;
+            let players =
+                ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
+            let mut game = Game::new(Vec::from(players), 91, true);
+            game.keep_opening_hands();
+            let board = game.layer_board();
+            let index = game.trigger_index();
+            let player = PlayerId(0);
+            let mut other = game.clone();
+
+            game.state.record_land_play();
+            game.state.cast_permissions_mut();
+            game.state.shuffle_library_excluding(player, &[]);
+            let top = game.state.zones.top(ZoneType::Library, player).unwrap();
+            game.state.reposition_library(player, top, usize::MAX);
+            game.state.swap_library(player, 0, 1);
+            let hand = game
+                .state
+                .zones
+                .zone_objects(ZoneType::Hand, player)
+                .to_vec();
+            let library = game
+                .state
+                .zones
+                .zone_objects(ZoneType::Library, player)
+                .to_vec();
+            game.state
+                .reassign_hidden(player, hand.clone(), library.clone());
+            assert!(Arc::ptr_eq(&board, &game.layer_board()));
+            assert!(Arc::ptr_eq(&index, &game.trigger_index()));
+
+            // A pure reorder keeps the BoardOnly SBA verdict; a resized hand
+            // and exile links drop it.
+            let probe = |game: &mut Game| game.state.stable_sba = Some(SbaReads::BoardOnly);
+            probe(&mut game);
+            game.state
+                .reassign_hidden(player, hand.clone(), library.clone());
+            assert_eq!(game.state.stable_sba, Some(SbaReads::BoardOnly));
+            let mut bigger = hand;
+            let mut smaller = library;
+            bigger.push(smaller.pop().unwrap());
+            game.state.reassign_hidden(player, bigger, smaller);
+            assert_eq!(game.state.stable_sba, None);
+            probe(&mut game);
+            game.state.exile_links_mut();
+            assert_eq!(game.state.stable_sba, None);
+
+            // Drawing from an empty library arms the SBA loss check.
+            probe(&mut other);
+            other.state.set_drew_when_empty(player, true);
+            assert_eq!(other.state.stable_sba, None);
         }
 
         #[test]
@@ -3934,11 +4087,19 @@ mod cache_tests {
         game.keep_opening_hands();
         let player = game.active_player();
         let top = game.state.zones.top(ZoneType::Library, player).unwrap();
+        let baseline = game.state.revisions();
+        let board = game.layer_board();
+        let index = game.trigger_index();
         let mut moved = game.clone();
         let in_hand = moved
             .put_library_top_in_hand(moved.latest_appearance(top).unwrap())
             .unwrap();
         let mut expected = moved.state.revisions();
+        // The zone move alone advances only the hand revision.
+        let mut hand_only = baseline;
+        hand_only.hand = expected.hand;
+        assert!(expected.hand > baseline.hand);
+        assert_eq!(expected, hand_only);
         expected.history += 1;
 
         let batch = game.event_batch(
@@ -3958,6 +4119,8 @@ mod cache_tests {
             Some(ZoneType::Hand)
         );
         assert_eq!(game.state.revisions(), expected);
+        assert!(Arc::ptr_eq(&board, &game.layer_board()));
+        assert!(Arc::ptr_eq(&index, &game.trigger_index()));
     }
 
     #[test]

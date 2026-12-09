@@ -140,7 +140,7 @@ impl Game {
         // CR 704.5b considers draws only since the previous check.
         for seat in 0..2 {
             if self.state.players[seat].drew_when_empty {
-                self.state.players[seat].drew_when_empty = false;
+                self.state.set_drew_when_empty(PlayerId(seat), false);
             }
         }
         if losses.iter().any(|causes| causes.any()) {
@@ -370,9 +370,10 @@ impl Game {
             })
             .collect();
         for &(id, pairs) in &pairs {
-            let permanent = self.state.permanents[id].as_mut().expect("present");
-            permanent.change_counters(CounterKind::PlusOnePlusOne, -pairs);
-            permanent.change_counters(CounterKind::MinusOneMinusOne, -pairs);
+            self.state
+                .change_counters(id, CounterKind::PlusOnePlusOne, -pairs);
+            self.state
+                .change_counters(id, CounterKind::MinusOneMinusOne, -pairs);
         }
         !pairs.is_empty()
     }
