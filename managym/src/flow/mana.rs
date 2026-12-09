@@ -22,6 +22,7 @@ use matcher::{CountedTaps, Demand, SupplyIndex};
 pub use preview::PaymentPreview;
 use profile::ActivationFacts;
 pub(super) use profile::BoardArithmeticProfile;
+use smallvec::SmallVec;
 
 use crate::state::player::{ManaFloats, ManaPayment};
 use std::{
@@ -3749,6 +3750,24 @@ impl PaymentModel<'_> {
     }
 }
 
+/// A pending payment owing only counted taps, and the permanents it already
+/// holds for its other taps.
+struct FreeTapPayment<'a> {
+    cost: &'a TapCost,
+    toward: Toward,
+    held: SmallVec<[PermanentId; 2]>,
+}
+
+impl FreeTapPayment<'_> {
+    fn suffices<A>(&self, game: &Game, player: PlayerId, payment: &Payment<A>) -> bool {
+        game.tap_component_candidate_iter(player, &payment.operation, self.cost, self.toward)
+            .filter(|id| !self.held.contains(id))
+            .take(self.cost.count)
+            .count()
+            == self.cost.count
+    }
+}
+
 /// A pending payment's hold on its own source, from what it still owes.
 fn owed_reservation(payment: &Payment) -> Option<SourceReservation> {
     let Operation::Activation {
@@ -5802,26 +5821,32 @@ impl Game {
         payment: &Payment<impl Borrow<ActivatedAbilityDefinition> + Clone>,
         selected_tap: Option<PermanentId>,
     ) -> bool {
-        if let Some(answer) = self.free_tap_payment_possible(player, payment, selected_tap) {
-            debug_assert_eq!(
-                answer,
-                self.modeled_payment_possible(player, payment, selected_tap),
-                "a {{0}} pending tap payment differs from the matcher"
-            );
-            return answer;
-        }
-        self.modeled_payment_possible(player, payment, selected_tap)
+        let Some(free) = self.free_tap_payment(payment) else {
+            return self.modeled_payment_possible(player, payment, selected_tap);
+        };
+        let answer = selected_tap.is_none_or(|id| {
+            free.cost.count > 0
+                && !free.held.contains(&id)
+                && self.tap_component_accepts(
+                    player,
+                    &payment.operation,
+                    free.cost,
+                    free.toward,
+                    id,
+                )
+        }) && free.suffices(self, player, payment);
+        debug_assert_eq!(
+            answer,
+            self.modeled_payment_possible(player, payment, selected_tap),
+            "a {{0}} pending tap payment differs from the matcher"
+        );
+        answer
     }
 
     /// A pending payment that owes only counted taps competes for sources
     /// only through the taps it holds, so it is payable when enough other
     /// candidates remain untapped.
-    fn free_tap_payment_possible<A>(
-        &self,
-        player: PlayerId,
-        payment: &Payment<A>,
-        selected_tap: Option<PermanentId>,
-    ) -> Option<bool> {
+    fn free_tap_payment<'a, A>(&self, payment: &'a Payment<A>) -> Option<FreeTapPayment<'a>> {
         let (_, pending, _) = self.paying()?;
         if self.state.suspended_decision.is_some() {
             return None;
@@ -5862,43 +5887,27 @@ impl Game {
             } if pending.owes(&CostComponent::Source(How::Tapped)) => Some(permanent),
             _ => None,
         };
-        let held = |id: PermanentId| {
-            Some(id) == source
-                || pending
-                    .owed
-                    .iter()
-                    .filter_map(|component| match component {
-                        CostComponent::TapGrantor(object) => Some(*object),
-                        _ => None,
-                    })
-                    .chain(
-                        pending
-                            .receipt
-                            .contributions()
-                            .iter()
-                            .filter(|paid| {
-                                paid.how == How::Tapped
-                                    && matches!(paid.toward, Toward::Printed | Toward::Station)
-                            })
-                            .map(|paid| paid.object),
-                    )
-                    .any(|object| self.state.permanent_of(object) == Some(id))
-        };
-        if let Some(id) = selected_tap {
-            if cost.count == 0
-                || held(id)
-                || !self.tap_component_accepts(player, &payment.operation, cost, toward, id)
-            {
-                return Some(false);
-            }
-        }
-        Some(
-            self.tap_component_candidate_iter(player, &payment.operation, cost, toward)
-                .filter(|&id| !held(id))
-                .take(cost.count)
-                .count()
-                == cost.count,
-        )
+        let grantors = pending.owed.iter().filter_map(|component| match component {
+            CostComponent::TapGrantor(object) => Some(*object),
+            _ => None,
+        });
+        let chosen = pending
+            .receipt
+            .contributions()
+            .iter()
+            .filter(|paid| {
+                paid.how == How::Tapped && matches!(paid.toward, Toward::Printed | Toward::Station)
+            })
+            .map(|paid| paid.object);
+        let held = source
+            .into_iter()
+            .chain(
+                grantors
+                    .chain(chosen)
+                    .filter_map(|object| self.state.permanent_of(object)),
+            )
+            .collect();
+        Some(FreeTapPayment { cost, toward, held })
     }
 
     fn modeled_payment_possible(
@@ -5976,16 +5985,15 @@ impl Game {
                 .filter(|&id| self.activation_payment_possible(player, payment, Some(id)))
                 .collect();
         }
-        if self
-            .free_tap_payment_possible(player, payment, None)
-            .is_some()
-        {
-            let choices: Vec<_> = candidates
-                .into_iter()
-                .filter(|&id| {
-                    self.free_tap_payment_possible(player, payment, Some(id)) == Some(true)
-                })
-                .collect();
+        if let Some(free) = self.free_tap_payment(payment) {
+            let choices = if free.suffices(self, player, payment) {
+                candidates
+                    .into_iter()
+                    .filter(|id| !free.held.contains(id))
+                    .collect()
+            } else {
+                Vec::new()
+            };
             debug_assert_eq!(
                 choices,
                 self.tap_component_candidates(player, &payment.operation, cost, toward)
