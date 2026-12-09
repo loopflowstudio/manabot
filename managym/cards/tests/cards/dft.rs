@@ -4486,6 +4486,23 @@ mod batch_e_private_zones {
             .is_empty());
     }
 
+    /// Broodheart Engine's upkeep trigger surveils 1 at its controller's upkeep only.
+    #[test]
+    fn broodheart_engine_surveils_one_at_its_controllers_upkeep() {
+        use managym::flow::decision::Decision;
+        let mut s = five_color_unfunded_setup(&["Broodheart Engine"]);
+        s.force_permanent_on_battlefield(0, "Broodheart Engine");
+        s.game_mut().skip_trivial = false;
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+        assert!(s.game().state.suspended_decision.is_none(), "opponent upkeep does not surveil");
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::LookAndSelect);
+        assert!(matches!(
+            &s.game().state.suspended_decision.as_ref().unwrap().decision,
+            Decision::Surveil { looked, .. } if looked.len() == 1
+        ));
+    }
+
     /// Wretched Doll's tap ability reaches a surveil decision.
     #[test]
     fn wretched_doll_surveils_for_b_and_tap() {
@@ -4966,6 +4983,26 @@ mod slice_6b_vehicles {
             .keywords
             .has(managym::state::card::Keyword::Lifelink));
         assert_eq!(s.battlefield_permanents_named(0, "Pilot Token").len(), 1);
+    }
+
+    /// An Aura on an uncrewed Vehicle stays attached through cleanup into the next turn.
+    #[test]
+    fn roadside_assistance_stays_attached_through_cleanup() {
+        let mut s = five_color_setup(&["Roadside Assistance", "Thundering Broodwagon"]);
+        let wagon = s.force_permanent_on_battlefield(0, "Thundering Broodwagon");
+        cast(&mut s, "Roadside Assistance");
+        assert!(s.choose_target(Target::Permanent(wagon)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+        assert_eq!(s.battlefield_permanents_named(0, "Roadside Assistance").len(), 1);
+        assert!(s
+            .game()
+            .characteristics(wagon)
+            .keywords
+            .has(managym::state::card::Keyword::Lifelink));
     }
 }
 
