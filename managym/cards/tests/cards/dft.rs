@@ -6390,6 +6390,46 @@ mod skyseers_chariot {
         assert!(castable(&mut s, spell), "{{2}} pays the tax and the Elves add {{G}}");
     }
 
+    /// CR 601.2f: increases apply before reductions, so a {1} ability named by the
+    /// Chariot costs {3} - {2} = {1}; reducing first would hit the one-mana floor and
+    /// then add the tax for {3}.
+    #[test]
+    fn increases_apply_before_reductions() {
+        use crate::support::{
+            game::clear_summoning_sickness,
+            inspect::{card_of, tapped, top_activation},
+            play::activate,
+        };
+        use managym::state::{
+            ability::{Effect, PaymentCost},
+            card::ActivatedAbilityDefinition,
+            mana::ManaCost,
+            payment::How,
+        };
+        let mut s = five_color_setup(&["Skyseer's Chariot", "Training Grounds", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let source = card_of(&s, ogre);
+        s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::source(How::Tapped)],
+            mana_cost: ManaCost::parse("1"),
+            effects: vec![Effect::gain_life(1)],
+            ..Default::default()
+        }];
+        clear_summoning_sickness(&mut s, ogre);
+        name_with_chariot(&mut s, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Training Grounds");
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        s.set_player_mana_pool(0, "");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!offers_ability(&mut s, ogre, 0), "{{1}} needs mana");
+        s.set_player_mana_pool(0, "1");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(offers_ability(&mut s, ogre, 0), "{{1}} + {{2}} - {{2}} costs {{1}}");
+        activate(&mut s, ogre, 0);
+        assert_eq!(top_activation(&s).paid.total(), 1);
+        assert!(tapped(&s, ogre));
+    }
+
     #[test]
     fn taxes_cycling_from_hand_but_only_the_named_card() {
         let mut s = five_color_setup(&["Skyseer's Chariot", "Skybox Ferry"]);
