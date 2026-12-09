@@ -11101,14 +11101,18 @@ fn suki_counts_a_creature_after_gaining_control_until_it_phases_out() {
 }
 
 /// Before a token created attacking enters, its defender is unchosen (CR
-/// 508.4); the pending creation still says it will attack. Two Doubling
-/// Seasons make the controller order replacements, so the sentence is shown.
+/// 508.4); the pending creation still says it will attack. Doubling
+/// Season and Quina make the controller order replacements, so the sentence is shown.
 #[test]
 fn suki_pending_token_reads_attacking_before_its_defender_is_chosen() {
-    let mut s = five_color_setup(&["Suki, Kyoshi Warrior", "Doubling Season"]);
+    let mut s = five_color_setup(&[
+        "Suki, Kyoshi Warrior",
+        "Doubling Season",
+        "Quina, Qu Gourmet",
+    ]);
     let suki = s.force_permanent_on_battlefield(0, "Suki, Kyoshi Warrior");
     s.force_permanent_on_battlefield(0, "Doubling Season");
-    s.force_permanent_on_battlefield(0, "Doubling Season");
+    s.force_permanent_on_battlefield(0, "Quina, Qu Gourmet");
     clear_summoning_sickness(&mut s, suki);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, suki);
@@ -11140,7 +11144,7 @@ fn suki_pending_token_reads_attacking_before_its_defender_is_chosen() {
         "{lines:?}"
     );
     let allies = s.battlefield_permanents_named(0, "Ally Token");
-    assert_eq!(allies.len(), 4);
+    assert_eq!(allies.len(), 2);
     assert!(allies
         .iter()
         .all(|ally| permanent(&s, *ally).tapped && permanent(&s, *ally).attacking));

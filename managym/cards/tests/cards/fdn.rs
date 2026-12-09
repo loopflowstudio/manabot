@@ -3461,7 +3461,7 @@ fn ambush_wolf_reduces_the_rat_count_before_revenge_resolves() {
     assert!(tapped(&s, rats[0]));
 }
 
-/// With two Doubling Seasons the controller orders the replacements; the
+/// With Doubling Season and Quina the controller orders the replacements; the
 /// pending creation names the entry term the card set (CR 111.2), so it reads
 /// as one tapped Rat token.
 #[test]
@@ -3469,10 +3469,15 @@ fn revenge_of_the_rats_pending_creation_reads_tapped() {
     use crate::support::{game::plant_in_graveyard, play::cast};
     use managym::agent::action::{Action, ActionSpaceKind};
 
-    let mut s = five_color_setup(&["Revenge of the Rats", "Gray Ogre", "Doubling Season"]);
+    let mut s = five_color_setup(&[
+        "Revenge of the Rats",
+        "Gray Ogre",
+        "Doubling Season",
+        "Quina, Qu Gourmet",
+    ]);
     plant_in_graveyard(&mut s, 0, "Gray Ogre");
     s.force_permanent_on_battlefield(0, "Doubling Season");
-    s.force_permanent_on_battlefield(0, "Doubling Season");
+    s.force_permanent_on_battlefield(0, "Quina, Qu Gourmet");
     cast(&mut s, "Revenge of the Rats");
     let mut lines = Vec::new();
     for _ in 0..20 {
