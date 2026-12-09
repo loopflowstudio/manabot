@@ -249,6 +249,31 @@ fn players_selector_without_trigger_resolves_to_no_recipients() {
 }
 
 #[test]
+fn single_player_verbs_do_nothing_unless_the_selector_names_one_player() {
+    for player in [PlayerSelector::TriggeringPlayer, PlayerSelector::EachPlayer] {
+        let mut s = five_color_setup(&["Day of Judgment"]);
+        let spell = move_to_hand(&mut s, "Day of Judgment");
+        resolve_spell_with(
+            &mut s,
+            spell,
+            vec![
+                Effect::NameAndExileFromTargetPlayer {
+                    player: player.clone(),
+                    count: None,
+                    artifact_only: false,
+                },
+                Effect::RevealHandDiscardChosen {
+                    player,
+                    predicate: CardPredicate::nonland(),
+                    optional: false,
+                },
+            ],
+        );
+        assert!(s.game().state.suspended_decision.is_none());
+    }
+}
+
+#[test]
 fn players_selector_discards_bind_this_way_without_exporting_nested_choice_results() {
     let field = |name| (TokenKind::Text as u16, name_value(name));
     let binding = [
