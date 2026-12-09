@@ -3093,18 +3093,17 @@ impl Game {
     pub(super) fn trigger_index(&self) -> Arc<TriggerIndex> {
         #[cfg(debug_assertions)]
         self.validate_derived();
-        let revisions = self.state.revisions();
         let cached = self
             .derived
             .borrow_mut()
-            .at(revisions)
+            .at(&self.state)
             .trigger_index
             .clone();
         if let Some(index) = cached {
             return index;
         }
         let index = Arc::new(self.build_trigger_index());
-        self.derived.borrow_mut().at(revisions).trigger_index = Some(index.clone());
+        self.derived.borrow_mut().at(&self.state).trigger_index = Some(index.clone());
         index
     }
 

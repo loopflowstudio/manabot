@@ -11,7 +11,7 @@ use crate::{
     flow::{
         combat::AttackTarget,
         decision::EffectFrame,
-        game::{Game, Revisions},
+        game::{Game, Revisions, TrackedState},
         history_reads::HistoryReads,
         layers::{
             evaluate_board, matches_view, EnteringPermanent, EntryLayers, EntryMoment,
@@ -626,7 +626,7 @@ impl LayerBoard {
             || !self.final_chapters.is_empty()
             || self.reads.mana
             || self.reads.tapped
-            || self.reads.history
+            || !self.reads.history.is_empty()
             || self
                 .player_modifications
                 .iter()
@@ -730,9 +730,10 @@ impl std::fmt::Debug for DerivedCache {
 }
 impl DerivedCache {
     #[inline]
-    pub(super) fn at(&mut self, revisions: Revisions) -> &mut Self {
+    pub(super) fn at(&mut self, state: &TrackedState) -> &mut Self {
+        let revisions = state.revisions();
         if self.revisions != revisions {
-            self.invalidate(revisions);
+            self.invalidate(state);
         }
         self
     }
@@ -741,14 +742,22 @@ impl DerivedCache {
         Arc::make_mut(self.totals.get_or_insert_default())
     }
 
-    fn invalidate(&mut self, revisions: Revisions) {
+    fn invalidate(&mut self, state: &TrackedState) {
+        let revisions = state.revisions();
+        let history = if self.revisions.history == revisions.history {
+            HistoryReads::EMPTY
+        } else {
+            state
+                .history_writes_since(self.revisions.history)
+                .unwrap_or(HistoryReads::ALL)
+        };
         let state_changed = StateReads {
             hand: self.revisions.hand != revisions.hand,
             mana: self.revisions.mana_pools != revisions.mana_pools,
             tapped: self.revisions.tapped != revisions.tapped,
             life: self.revisions.life != revisions.life,
             counters: self.revisions.counters != revisions.counters,
-            history: self.revisions.history != revisions.history,
+            history,
             graveyard: GraveyardReads::changed(
                 self.revisions.graveyard_and_exile != revisions.graveyard_and_exile,
             ),
@@ -1255,7 +1264,7 @@ impl Game {
         }
         let (board, index) = {
             let mut derived = self.derived.borrow_mut();
-            let derived = derived.at(self.state.revisions());
+            let derived = derived.at(&self.state);
             (derived.board.clone(), derived.trigger_index.clone())
         };
         if let Some(board) = board {
@@ -1314,14 +1323,14 @@ impl Game {
                 }
             }
         }
-        if let Some(board) = self.derived.borrow_mut().at(revisions).board.clone() {
+        if let Some(board) = self.derived.borrow_mut().at(&self.state).board.clone() {
             return board;
         }
         let mut sources = std::mem::take(&mut self.derived.borrow_mut().sources);
         let board = Arc::new(self.compute_board(Some(&mut sources)));
         self.derived.borrow_mut().sources = sources;
         debug_assert_eq!(*board, self.compute_board(None), "stale layer source plan");
-        self.derived.borrow_mut().at(revisions).board = Some(board.clone());
+        self.derived.borrow_mut().at(&self.state).board = Some(board.clone());
         board
     }
     /// Commit layer 2 before subsequent instructions, triggers or choices.
@@ -1336,7 +1345,6 @@ impl Game {
         rule: Option<crate::experience::PresentationRule>,
     ) {
         loop {
-            let revisions = self.state.revisions();
             #[cfg(not(debug_assertions))]
             {
                 let derived = self.derived.borrow();
@@ -1348,7 +1356,7 @@ impl Game {
                     }
                 }
             }
-            let cached = self.derived.borrow_mut().at(revisions).board.clone();
+            let cached = self.derived.borrow_mut().at(&self.state).board.clone();
             // Most games have no layer-2 instruction. When another write
             // invalidated the board, scan permanents directly before rebuilding
             // every layer solely to check control. A phased-out control source
@@ -1403,11 +1411,10 @@ impl Game {
         if *predicate != CardPredicate::default() {
             return scan();
         }
-        let revisions = self.state.revisions();
         let cached = self
             .derived
             .borrow_mut()
-            .at(revisions)
+            .at(&self.state)
             .totals
             .as_ref()
             .and_then(|totals| totals.colors[player.0]);
@@ -1434,11 +1441,10 @@ impl Game {
         if predicate.reads_source() {
             return scan();
         }
-        let revisions = self.state.revisions();
         let cached = self
             .derived
             .borrow_mut()
-            .at(revisions)
+            .at(&self.state)
             .totals
             .as_ref()
             .and_then(|totals| totals.activation_discounts.get(predicate))
@@ -1566,7 +1572,7 @@ impl Game {
             None => self
                 .derived
                 .borrow_mut()
-                .at(revisions)
+                .at(&self.state)
                 .characteristics
                 .get(id.0)
                 .and_then(Clone::clone),
@@ -1584,7 +1590,7 @@ impl Game {
         }
         let view = self.finalize_characteristics(id, raw());
         let mut derived = self.derived.borrow_mut();
-        let cache = &mut derived.at(revisions).characteristics;
+        let cache = &mut derived.at(&self.state).characteristics;
         cache.resize(self.state.permanents.len(), None);
         if let Some(slot) = cache.get_mut(id.0) {
             *slot = Some(view.clone());
@@ -3158,13 +3164,97 @@ mod cache_tests {
         );
     }
 
+    mod history_writes {
+        use super::*;
+        use crate::flow::history_reads::HistoryReads;
+
+        /// A game with a cached board that watches only `reads`.
+        fn watching(reads: HistoryReads) -> (Game, Arc<LayerBoard>) {
+            let players =
+                ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
+            let mut game = Game::new(Vec::from(players), 91, true);
+            game.keep_opening_hands();
+            let mut board = game.compute_board(None);
+            board.reads.history = reads;
+            let board = Arc::new(board);
+            game.derived.borrow_mut().at(&game.state).board = Some(board.clone());
+            (game, board)
+        }
+
+        fn cached(game: &Game) -> Option<Arc<LayerBoard>> {
+            game.derived.borrow_mut().at(&game.state).board.clone()
+        }
+
+        fn lose_life(game: &mut Game) {
+            game.state.record_life_change(PlayerId(0), 20, 19);
+        }
+
+        #[test]
+        fn unwatched_write_keeps_the_board() {
+            let (mut game, board) = watching(HistoryReads::ENTRY);
+            lose_life(&mut game);
+            game.state.record_draw(PlayerId(0));
+            assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
+        }
+
+        #[test]
+        fn watched_write_evicts_the_board() {
+            let (mut game, _) = watching(HistoryReads::ENTRY);
+            let object = game
+                .state
+                .zones
+                .top(ZoneType::Library, PlayerId(0))
+                .unwrap();
+            game.state.record_entered(object, PlayerId(0));
+            assert!(cached(&game).is_none());
+        }
+
+        #[test]
+        fn untyped_write_evicts_a_history_reader() {
+            let (mut game, _) = watching(HistoryReads::ENTRY);
+            game.state.turn.active_drew_this_step = true;
+            assert!(cached(&game).is_none());
+        }
+
+        #[test]
+        fn overflowing_the_log_evicts_the_board() {
+            let (mut game, board) = watching(HistoryReads::ENTRY);
+            for _ in 0..16 {
+                lose_life(&mut game);
+            }
+            assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
+            let (mut game, _) = watching(HistoryReads::ENTRY);
+            for _ in 0..17 {
+                lose_life(&mut game);
+            }
+            assert!(cached(&game).is_none());
+        }
+
+        #[test]
+        fn forks_carry_the_log() {
+            let (mut game, board) = watching(HistoryReads::ENTRY);
+            let mut fork = game.clone();
+            lose_life(&mut fork);
+            assert!(Arc::ptr_eq(&board, &cached(&fork).unwrap()));
+            let object = fork
+                .state
+                .zones
+                .top(ZoneType::Library, PlayerId(0))
+                .unwrap();
+            fork.state.record_entered(object, PlayerId(0));
+            assert!(cached(&fork).is_none());
+            lose_life(&mut game);
+            assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
+        }
+    }
+
     /// A game whose cached board disagrees with its state at the same
     /// revisions, as a write that advanced no revision would leave it.
     #[cfg(debug_assertions)]
     fn with_stale_board(game: &Game) {
         let mut board = game.compute_board(None);
         board.reads.mana = !board.reads.mana;
-        game.derived.borrow_mut().at(game.state.revisions()).board = Some(Arc::new(board));
+        game.derived.borrow_mut().at(&game.state).board = Some(Arc::new(board));
     }
 
     fn scan_fixture() -> Game {

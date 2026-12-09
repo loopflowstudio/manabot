@@ -1,6 +1,8 @@
 // game.rs
 // Core game structs: GameState and Game.
 
+use super::history_reads::{HistoryReads, HistoryWrite, PlayerHistoryFact};
+use crate::state::ability::HistoryTurn;
 use crate::state::card::SpellProfile;
 use crate::state::player::{ManaFloats, ManaPayment};
 use std::{
@@ -852,6 +854,9 @@ pub(crate) struct Revisions {
     pub graveyard_and_exile: u32,
 }
 
+const HISTORY_LOG_LEN: usize = 16;
+const _: () = assert!(HISTORY_LOG_LEN.is_power_of_two());
+
 /// `GameState` with the `Revisions` its derived caches key on. State can
 /// change only through `DerefMut`, which advances every revision (a mutable
 /// borrow that writes nothing still advances them), and the accessors below,
@@ -864,6 +869,9 @@ pub(crate) struct Revisions {
 pub struct TrackedState {
     state: GameState,
     revisions: Revisions,
+    /// Facts written at each of the last `HISTORY_LOG_LEN` history revisions;
+    /// revision `n` lives at slot `n % HISTORY_LOG_LEN`.
+    history_log: [HistoryWrite; HISTORY_LOG_LEN],
     /// Inputs to the last stable SBA check. A rules write clears it by default.
     pub(super) stable_sba: Option<SbaReads>,
     /// Every token and spell copy was in its ordinary zone (or had ceased).
@@ -894,6 +902,7 @@ impl TrackedState {
         Self {
             state: self.state.clone_with_events(keep_observation_events),
             revisions: self.revisions,
+            history_log: self.history_log,
             stable_sba: self.stable_sba.clone(),
             transients_checked: self.transients_checked,
             graveyard_triggers_absent: self.graveyard_triggers_absent.clone(),
@@ -910,6 +919,7 @@ impl TrackedState {
         Self {
             state,
             revisions: Revisions::default(),
+            history_log: [HistoryWrite::ALL; HISTORY_LOG_LEN],
             stable_sba: None,
             transients_checked: false,
             graveyard_triggers_absent: Cell::new(false),
@@ -926,6 +936,27 @@ impl TrackedState {
 
     pub(super) fn mark_graveyard_triggers_absent(&self) {
         self.graveyard_triggers_absent.set(true);
+    }
+
+    /// Advance the history revision, recording the fact it changed.
+    fn log_history(&mut self, write: HistoryWrite) {
+        self.revisions.history += 1;
+        self.history_log[self.revisions.history as usize % HISTORY_LOG_LEN] = write;
+    }
+
+    /// Union of the facts written after history revision `since`, or `None`
+    /// when more than `HISTORY_LOG_LEN` writes (or a revision from another
+    /// state) leave the log unable to say.
+    pub(super) fn history_writes_since(&self, since: u32) -> Option<HistoryReads> {
+        let now = self.revisions.history;
+        let count = now.wrapping_sub(since);
+        if count as usize > HISTORY_LOG_LEN {
+            return None;
+        }
+        Some((0..count).fold(HistoryReads::EMPTY, |reads, back| {
+            let slot = now.wrapping_sub(back) as usize % HISTORY_LOG_LEN;
+            reads.union(self.history_log[slot].reads())
+        }))
     }
 
     pub(crate) fn revisions(&self) -> Revisions {
@@ -1237,13 +1268,18 @@ impl TrackedState {
         if new == old {
             return None;
         }
-        let history = self.turn_history_mut(player);
         if new > old {
+            self.log_history(HistoryWrite::player(
+                PlayerHistoryFact::LifeGained,
+                HistoryTurn::ThisTurn,
+            ));
+            let history = self.record_player(player, PlayerHistoryFact::LifeGains);
             history.life_gained += old.abs_diff(new);
             history.life_gains += 1;
             Some(u32::from(history.life_gains))
         } else {
-            history.life_lost += old.abs_diff(new);
+            self.record_player(player, PlayerHistoryFact::LifeLost)
+                .life_lost += old.abs_diff(new);
             None
         }
     }
@@ -1277,7 +1313,9 @@ impl TrackedState {
             self.stable_sba = None;
             self.revisions.characteristics += 1;
             self.revisions.triggers += 1;
-            self.revisions.history += 1;
+            // Rollover resets every ThisTurn fact and shifts LastTurn, so it
+            // is also the only write that changes the turn number `TurnsTaken` reads.
+            self.log_history(HistoryWrite::ALL);
         }
     }
 
@@ -1356,7 +1394,19 @@ impl TrackedState {
         player: PlayerId,
     ) -> &mut super::turn::PlayerTurnHistory {
         self.note_turn_or_stack_write();
-        self.revisions.history += 1;
+        self.log_history(HistoryWrite::ALL);
+        &mut self.state.turn.history[player.0]
+    }
+
+    /// Write one fact of this turn's `PlayerTurnHistory`; only boards reading
+    /// that fact are evicted.
+    pub(crate) fn record_player(
+        &mut self,
+        player: PlayerId,
+        fact: PlayerHistoryFact,
+    ) -> &mut super::turn::PlayerTurnHistory {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::player(fact, HistoryTurn::ThisTurn));
         &mut self.state.turn.history[player.0]
     }
 
@@ -1366,7 +1416,7 @@ impl TrackedState {
         if player == self.state.turn.active_player {
             self.state.turn.active_drew_this_step = true;
         }
-        let history = self.turn_history_mut(player);
+        let history = self.record_player(player, PlayerHistoryFact::CardsDrawn);
         history.cards_drawn += 1;
         history.cards_drawn
     }
@@ -1374,7 +1424,8 @@ impl TrackedState {
     /// Record a battlefield entry for "entered under your control this turn".
     pub(crate) fn record_entered(&mut self, object: ObjectId, controller: PlayerId) {
         self.note_turn_or_stack_write();
-        self.revisions.history += 1;
+        self.log_history(HistoryWrite::object(HistoryReads::ENTRY));
+        self.log_history(HistoryWrite::object(HistoryReads::ENTERED_PERMANENTS));
         self.state.turn.entered_this_turn.push((object, controller));
     }
 
@@ -1382,7 +1433,7 @@ impl TrackedState {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent) {
             if permanent.damage_history.record_dealt() {
-                self.revisions.history += 1;
+                self.log_history(HistoryWrite::object(HistoryReads::DAMAGE_DEALT));
             }
         }
     }
@@ -1391,7 +1442,7 @@ impl TrackedState {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent) {
             if permanent.damage_history.record_dealt_combat() {
-                self.revisions.history += 1;
+                self.log_history(HistoryWrite::object(HistoryReads::SOURCE_COMBAT_DAMAGE));
             }
         }
     }
@@ -1408,7 +1459,7 @@ impl TrackedState {
     pub(crate) fn record_combat_hit_source(&mut self, hit: super::turn::CombatHitSource) {
         if !self.state.turn.combat_hit_sources.contains(&hit) {
             self.note_turn_or_stack_write();
-            self.revisions.history += 1;
+            self.log_history(HistoryWrite::object(HistoryReads::COMBAT_HITS));
             self.state.turn.combat_hit_sources.push(hit);
         }
     }
@@ -1422,7 +1473,7 @@ impl TrackedState {
                 permanent.deathtouch_damage = true;
             }
             if first {
-                self.revisions.history += 1;
+                self.log_history(HistoryWrite::object(HistoryReads::DAMAGE_TAKEN));
             }
         }
     }
@@ -1437,7 +1488,7 @@ impl TrackedState {
                 permanent.deathtouch_damage = true;
             }
             if first {
-                self.revisions.history += 1;
+                self.log_history(HistoryWrite::object(HistoryReads::DAMAGE_TAKEN));
             }
         }
     }
@@ -1460,7 +1511,7 @@ impl TrackedState {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             if permanent.damage_history.record_taken() {
-                self.revisions.history += 1;
+                self.log_history(HistoryWrite::object(HistoryReads::DAMAGE_TAKEN));
             }
         }
     }
@@ -1648,7 +1699,7 @@ impl DerefMut for TrackedState {
         self.revisions.triggers += 1;
         self.revisions.life += 1;
         self.revisions.counters += 1;
-        self.revisions.history += 1;
+        self.log_history(HistoryWrite::ALL);
         self.revisions.hand += 1;
         self.revisions.graveyard_and_exile += 1;
         self.note_write();

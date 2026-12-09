@@ -8,7 +8,7 @@ use crate::{
     flow::{
         combat::AttackTarget,
         game::Game,
-        history_reads::HistoryReads,
+        history_reads::{HistoryReads, PlayerHistoryFact},
         mana::BoardArithmeticProfile,
         proposed_event::{EntryFace, ZoneEntry},
         statics::{Asker, CharacteristicDetails, Characteristics},
@@ -357,7 +357,8 @@ pub(super) struct StateReads {
     pub tapped: bool,
     pub life: bool,
     pub counters: bool,
-    pub history: bool,
+    /// History facts the board watches, or facts that changed.
+    pub history: HistoryReads,
     pub graveyard: GraveyardReads,
 }
 
@@ -368,7 +369,7 @@ impl StateReads {
         self.tapped |= other.tapped;
         self.life |= other.life;
         self.counters |= other.counters;
-        self.history |= other.history;
+        self.history.include(other.history);
         self.graveyard.merge(other.graveyard);
     }
 
@@ -378,7 +379,7 @@ impl StateReads {
             || self.tapped
             || self.life
             || self.counters
-            || self.history
+            || !self.history.is_empty()
             || self.graveyard.any
     }
 
@@ -388,7 +389,7 @@ impl StateReads {
             || (self.tapped && other.tapped)
             || (self.life && other.life)
             || (self.counters && other.counters)
-            || (self.history && other.history)
+            || self.history.reads(other.history)
             || (self.graveyard.any && other.graveyard.any)
     }
 }
@@ -972,11 +973,20 @@ impl ReadSet {
         self.fields |= fields;
         self.state.tapped |= p.tapped;
         self.state.counters |= p.no_counters || p.with_counter.is_some() || p.modified;
-        self.state.history |= p.entered_this_turn
-            || p.dealt_damage_this_turn
-            || p.has_dealt_damage_this_turn
-            || p.counter_put_by_you_this_turn.is_some()
-            || p.crewed_source_this_turn;
+        for (read, fact) in [
+            (p.entered_this_turn, HistoryReads::ENTRY),
+            (p.dealt_damage_this_turn, HistoryReads::DAMAGE_TAKEN),
+            (p.has_dealt_damage_this_turn, HistoryReads::DAMAGE_DEALT),
+            (
+                p.counter_put_by_you_this_turn.is_some(),
+                HistoryReads::COUNTERS_PUT,
+            ),
+            (p.crewed_source_this_turn, HistoryReads::CREWED),
+        ] {
+            if read {
+                self.state.history.include(fact);
+            }
+        }
         self.state.graveyard.any |= matches!(
             p.source_relation,
             Some(
@@ -1133,11 +1143,19 @@ impl ReadSet {
                     PlayerQuantity::LifeTotal | PlayerQuantity::StartingLife | PlayerQuantity::Speed,
                 ..
             } => self.state.life = true,
-            EffectValue::TurnHistory { .. }
-            | EffectValue::Player {
-                quantity: PlayerQuantity::CreaturesAttackedThisTurn | PlayerQuantity::TurnsTaken,
+            EffectValue::TurnHistory { count, turn, .. } => self
+                .state
+                .history
+                .include(PlayerHistoryFact::turn_count_reads(Some(*count), *turn)),
+            EffectValue::Player {
+                quantity: PlayerQuantity::CreaturesAttackedThisTurn,
                 ..
-            } => self.state.history = true,
+            } => self.state.history.include(HistoryReads::ATTACKS),
+            // The turn number only changes at rollover, which logs every fact.
+            EffectValue::Player {
+                quantity: PlayerQuantity::TurnsTaken,
+                ..
+            } => {}
             _ => {}
         }
     }
@@ -1172,6 +1190,17 @@ impl ReadSet {
         self.fields |= NAME | CONTROL;
     }
 
+    /// Facts a history-reading condition watches; one the scan cannot name
+    /// watches every fact.
+    fn condition_history(&mut self, condition: &Condition) {
+        let facts = HistoryReads::program(condition);
+        self.state.history.include(if facts.is_empty() {
+            HistoryReads::ALL
+        } else {
+            facts
+        });
+    }
+
     pub(super) fn condition(&mut self, condition: &Condition) {
         match condition {
             Condition::Compare { left, right, .. } => {
@@ -1203,7 +1232,7 @@ impl ReadSet {
             Condition::PermanentEnteredThisTurn(predicate)
             | Condition::PermanentsEnteredThisTurnAtLeast { predicate, .. }
             | Condition::AttackedThisTurn(predicate) => {
-                self.state.history = true;
+                self.condition_history(condition);
                 self.predicate(predicate);
             }
             Condition::BentAllFourThisTurn
@@ -1212,10 +1241,10 @@ impl ReadSet {
             | Condition::DealtCombatDamageBy { .. }
             | Condition::PerformedThisTurn { .. }
             | Condition::FirstOfTurn(_)
-            | Condition::SourceDealtCombatDamage => self.state.history = true,
+            | Condition::SourceDealtCombatDamage => self.condition_history(condition),
             Condition::PutCounterOnSourceThisTurn { .. } => {
                 self.state.counters = true;
-                self.state.history = true;
+                self.condition_history(condition);
             }
             Condition::UnspentManaAtLeast { .. } => self.state.mana = true,
             Condition::HasMaxSpeed => self.state.life = true,
