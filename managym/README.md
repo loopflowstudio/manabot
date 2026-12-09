@@ -1261,41 +1261,58 @@ or sneak on spells that offer one (CR 118.9a). `CastChoices` enforces that
 exclusivity with one `alternative: Option<AlternativeCost>` field (`Free`,
 `Permission`, `Cleave`, `WebSlinging(usize)`, `Sneak`, `AlternativeMana`,
 `ExileFromHand`), written only through `CastChoices::choose_alternative`.
-`PendingChoice::CastCostChoice` asks every other optional additional cost and
-alternative cost—printed and granted web-slinging costs first in announcement
-order (keeping its offer cursor on `CastCostChoice.web_slinging_index` rather
-than `CastChoices`), then the spell's remaining option (kicker, optional
-waterbend, bargain via `AdditionalCost::Bargain`, gift, teamwork, sneak,
-conditional alternative mana via `AdditionalCost::AlternativeMana`, or
-exile-from-hand). `CastChoices.kicked` records only optional additional costs;
-`CastChoices::marks_kicked()` combines `kicked` with `Sneak`, `AlternativeMana`,
-and `ExileFromHand` when writing `SpellOnStack.kicked` or checking
-kicked-dependent target and mode rules. The current cast choice supplies its
-instructions and offer labels, and `PrintedCharacteristics::cast_option` names
-the printing's cost choice in catalog metadata. Bargaining adds a `Sacrifice`
-component toward `Bargain` and marks the spell kicked.
+`AdditionalCost` is the single cast-cost model across card definitions,
+`PendingChoice::CastCostChoice`, payment compilation, prompt and offer text,
+scene projection, and catalog metadata. `CastCostChoice` offers printed and
+granted `AdditionalCost::WebSlinging` costs first in announcement order
+(keeping its offer cursor on `CastCostChoice.web_slinging_index` rather than
+`CastChoices`), then the spell's remaining tail choice in
+`AdditionalCost::tail_choice_rank` order (`FlashSurcharge`,
+`ExileFromHandAlternative`, `AlternativeMana`, `Evoke`, `Sneak`, teamwork,
+`Bargain`, `Gift`, `Kicker`, or `Optional`). A new choice is one
+`AdditionalCost` variant: the exhaustive matches in `tail_choice_rank`,
+`marks_kicked`, `kicked_words`, `may_spend_mana`, `is_tail_alternative`, and
+`CastChoices::answer_cast_cost` fail to compile until it is wired. Optional
+additional costs and `Bargain` compile through `Game::spell_cost_branches`
+beside the mandatory `Pay` costs: kicker and optional costs
+(`PrintedCharacteristics::optional_payment`, mana kickers included) and
+`Bargain`'s sacrifice join the selected branch, and a spell with no `AnyOf`
+component keeps its single branch. `CastChoices.kicked` records only optional
+additional costs; `CastChoices::marks_kicked()` combines `kicked` with `Sneak`,
+`AlternativeMana`, and `ExileFromHand` when writing `SpellOnStack.kicked` or
+checking kicked-dependent target and mode rules, and
+`AdditionalCost::marks_kicked` states the same per cost. The chosen
+`AdditionalCost` supplies its instructions and offer labels directly, and
+`PrintedCharacteristics::kicked_cost` with `AdditionalCost::kicked_words`
+populate catalog `public["cast_option"]` (never for web-slinging, flash
+surcharge, or evoke, which do not set `kicked`);
+`PrintedCharacteristics::has_cast_choice` reports any offered choice. Optional
+waterbend labels as `"optional cost"` and still feeds `v11` `kicker_cost` via
+`PrintedCharacteristics::optional_cost`.
 [Casting rules](../docs/engine.md#zone-changes)
 
-A mandatory additional cost is `AdditionalCost::Pay` with the `PaymentCost`
-an activation uses: "sacrifice a creature" is `Sacrifice`, "discard a card"
-is `Discard` (every card in hand but the spell being cast), "waterbend {X}"
-is `Waterbend { x: 1, .. }` with its {X} announced with the spell's, and an
-"or" ("sacrifice a creature or pay {3}", "pay 5 life or pay {2}", "forage or
-pay {B}") is an `AnyOf` whose way of paying is announced before targets
-(CR 601.2b). The forage branch is one `Forage` component whose step offers
-a Food to sacrifice or the graveyard cards to exile (the first commits to
-three). An activated ability lists its costs in `costs` as `PaymentCost`
-entries, which become these components in a fixed order: {T} is
-`PaymentCost::source(How::Tapped)` and a loyalty symbol is
+Mandatory and optional additional costs share the `PaymentCost` vocabulary an
+activation uses via `AdditionalCost::Pay`, `AdditionalCost::Kicker`, and
+`AdditionalCost::Optional`: "sacrifice a creature" is `Sacrifice`, "discard a
+card" is `Discard` (every card in hand but the spell being cast), "waterbend
+{X}" is `Waterbend { x: 1, .. }` with its {X} announced with the spell's,
+optional waterbend is `PaymentCost::waterbend(n)`, teamwork is
+`PaymentCost::teamwork(power)`, and an "or" ("sacrifice a creature or pay {3}",
+"pay 5 life or pay {2}", "forage or pay {B}") is an `AnyOf` whose way of paying
+is announced before targets (CR 601.2b). The forage branch is one `Forage`
+component whose step offers a Food to sacrifice or the graveyard cards to exile
+(the first commits to three). An activated ability lists its costs in `costs`
+as `PaymentCost` entries, which become these components in a fixed order: {T}
+is `PaymentCost::source(How::Tapped)` and a loyalty symbol is
 `PaymentCost::Loyalty`. Its mana cost stays the separate `mana_cost`, as a
-spell's does, because it carries the spending purpose, {X} and the
-reductions and increases statics apply. Crew and saddle
-(`PaymentCost::crew`, `saddle`) are the same `TapPower` component, toward
-`Crew` or `Saddle`. The payer can finish after meeting the power
-threshold, or keep choosing contributors. The selected creatures tap
-together, using their power before any of them tapped. A contributing
-creature can trigger a `Crews` ability above the crew activation.
-A saddled Mount carries a `Modification::Saddled` record until end of turn.
+spell's does, because it carries the spending purpose, {X} and the reductions
+and increases statics apply. Crew, saddle, and teamwork (`PaymentCost::crew`,
+`saddle`, `teamwork`) are the same `TapPower` component, toward `Crew`,
+`Saddle`, or `Teamwork`. The payer can finish after meeting the power
+threshold, or keep choosing contributors. The selected creatures tap together,
+using their power before any of them tapped. A contributing creature can
+trigger a `Crews` ability above the crew activation. A saddled Mount carries a
+`Modification::Saddled` record until end of turn.
 Station
 (`PaymentCost::station()`) is a one-creature `Tap` component
 toward `Station` that never offers the source; an activated ability's

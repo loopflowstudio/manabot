@@ -2643,6 +2643,14 @@ impl PaymentCost {
         }
     }
 
+    /// "Teamwork N" (CR 702.194a): tap creatures with total power N or more.
+    pub const fn teamwork(power: i32) -> Self {
+        Self::TapPower {
+            power,
+            toward: Toward::Teamwork,
+        }
+    }
+
     /// "Saddle N" (CR 702.171a).
     pub const fn saddle(power: i32) -> Self {
         Self::TapPower {
@@ -2747,6 +2755,18 @@ impl PaymentCost {
             symbols.push_str(&format!("{{{generic}}}"));
         }
         Some(symbols)
+    }
+
+    /// The generic mana waterbend taps may pay when `{X}` is announced as
+    /// `x`: every waterbend part of this cost.
+    pub fn waterbend_generic(&self, x: u8) -> u8 {
+        match self {
+            Self::Waterbend { generic, x: each } => generic.saturating_add(each.saturating_mul(x)),
+            Self::All(parts) => parts
+                .iter()
+                .fold(0, |sum, part| sum.saturating_add(part.waterbend_generic(x))),
+            _ => 0,
+        }
     }
 
     /// Whether some way of paying this cost spends mana.
