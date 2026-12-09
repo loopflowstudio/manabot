@@ -16,7 +16,7 @@
 - Inside `ForPlayer`, the resolving spell/ability keeps its controller across nested choices; discard replacements check that controller, including resolution-paid discards.
 - Prefer `decision` / `decision_group` over `offer` in new core engine code. When changing declaration offers, test a recorded object-bound `Command` through cold snapshot restore.
 - Canonical viewer JSON strips `action_space.focus`; never feed a `toJSON`/`from_json` round-trip to native heuristics — replay decisions to preserve live projections.
-- Search clones omit statistics/recording sinks and copy provenance; transactional rollback snapshots must restore them.
+- Search clones omit statistics/recording sinks and copy provenance; transactional rollback snapshots must restore them. Rollouts and rules probes fork with `fork_unobserved`, previews and presentation with `fork_observed`; use exact `Game::clone` only when pending events and viewer history must survive.
 - Install retained vector roots with `reset_each_into_buffers(setups, seeds=seeds)`; an ordinary reset followed by a seed reset logs a spurious interrupted game.
 - Focus convention: resolution payments (ward/"unless pays") and off-battlefield activations focus `object_id`; battlefield activations focus `permanent.id`.
 - Scene reader binds either card-frame layout from checkpoint metadata and fingerprints their shared projection contract; other layouts need their writing revision.
