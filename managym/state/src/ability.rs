@@ -1436,9 +1436,7 @@ impl Condition {
             | Self::SourceSaddled
             | Self::SourceClassLevel(_)
             | Self::SourceClassLevelAtLeast(_)
-            | Self::PutCounterOnSourceThisTurn { .. } => {
-                read == ContextRead::SourceRecordedState
-            }
+            | Self::PutCounterOnSourceThisTurn { .. } => read == ContextRead::SourceRecordedState,
             Self::TargetMatches { another, .. } => *another && read == ContextRead::SourceObject,
             Self::DayNight(_)
             | Self::YourTurn
