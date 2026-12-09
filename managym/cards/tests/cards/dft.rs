@@ -3377,6 +3377,25 @@ mod activation_costs {
         );
     }
 
+    /// Kolodin saddles an entering Mount without anyone saddling it (CR 702.171):
+    /// Canyon Vaulter's "saddles a Mount" trigger must not fire.
+    #[test]
+    fn kolodin_saddling_an_entering_mount_does_not_trigger_saddle_payoffs() {
+        let mut s = crate::support::game::five_color_setup(&[
+            "Kolodin, Triumph Caster",
+            "Canyon Vaulter",
+            "Alacrian Jaguar",
+        ]);
+        put_onto_battlefield(&mut s, 0, "Kolodin, Triumph Caster");
+        put_onto_battlefield(&mut s, 0, "Canyon Vaulter");
+        crate::support::play::enter_and_settle(&mut s, "Alacrian Jaguar");
+        let jaguar = s.battlefield_permanents_named(0, "Alacrian Jaguar")[0];
+        assert!(
+            !keywords(&s, jaguar).has(Keyword::Flying),
+            "Kolodin's saddling is not a creature saddling the Mount"
+        );
+    }
+
     #[test]
     fn alacrian_armory_grants_vigilance_to_creatures() {
         let mut s = five_color_unfunded_setup(&["Alacrian Armory", "Gray Ogre"]);
