@@ -14,3 +14,7 @@
 
 ## Pass 24 notes
 - Molt Tender + Delve: planner zeroes the graveyard-exile budget whenever delve help is present (mana.rs ~4012), so a Tender is never used together with delve. Sound but incomplete: two graveyard cards (one delve, one Tender) can't cast a {1}{G} spell under Teval. Test (d) asserts only the no-double-spend half. Completeness gap = low-value, unfiled (no real card pair outside Teval).
+
+## Pass 35 notes
+- `CardPredicate.any_counter` (Bulwark Ox "with counters on them") grew `Effect` past 904 B; ceiling raised to 912 in flow/game.rs rather than renaming serialized `no_counters` into a tri-state (would change token/program serialization). Revisit if the ceiling is hit again.
+- `CombatState.attacked: Vec<ObjectId>` backs `Condition::AttackedThisCombat` (combat-scoped, survives removal from combat).
