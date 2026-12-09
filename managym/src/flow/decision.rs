@@ -7109,7 +7109,9 @@ mod payment_tests {
             let actions = &game.action_space().unwrap().actions;
             assert!(actions.contains(&Action::Decline { player }));
             assert!(!actions.iter().any(|a| matches!(a, Action::PayCost { .. })));
-            assert!(!actions.iter().any(|a| matches!(a, Action::TapForMana { .. })));
+            assert!(!actions
+                .iter()
+                .any(|a| matches!(a, Action::TapForMana { .. })));
         }
     }
 
