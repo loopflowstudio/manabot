@@ -5356,6 +5356,20 @@ mod molt_tender {
     }
 
     #[test]
+    fn delve_never_double_spends_a_card_the_tender_would_exile() {
+        use crate::support::{game::force_new_card_in_hand, play::castable};
+        let mut s = five_color_unfunded_setup(&["Molt Tender", "Teval, Arbiter of Virtue", "Runeclaw Bear", "Gray Ogre"]);
+        ready_tender(&mut s);
+        s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+        let bear = force_new_card_in_hand(&mut s, 0, "Runeclaw Bear");
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        assert!(
+            !castable(&mut s, bear),
+            "one card cannot both delve {{1}} and pay the Tender's {{G}}"
+        );
+    }
+
+    #[test]
     fn the_mill_ability_uses_the_stack_and_adds_a_graveyard_card() {
         let mut s = five_color_unfunded_setup(&["Molt Tender"]);
         let tender = ready_tender(&mut s);
