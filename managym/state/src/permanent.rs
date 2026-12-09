@@ -970,7 +970,10 @@ mod designation_tests {
         assert!(!designations.set(Designation::Prepared, true));
         assert!(designations.set(Designation::Harnessed, true));
         assert_eq!(
-            designations.iter().map(Designation::name).collect::<Vec<_>>(),
+            designations
+                .iter()
+                .map(Designation::name)
+                .collect::<Vec<_>>(),
             ["harnessed", "prepared"]
         );
         assert_eq!(

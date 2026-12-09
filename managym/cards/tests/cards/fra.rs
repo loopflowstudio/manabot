@@ -1,6 +1,6 @@
-use managym::state::permanent::Designation;
 use crate::{cast_prepared_insets, support::game::Scenario};
 use managym::state::cost_modification::{CostModification, CostSubject};
+use managym::state::permanent::Designation;
 use managym::state::permission::LeaveStack;
 
 use managym::state::{ability::PaymentCost, predicate::CardPredicate};

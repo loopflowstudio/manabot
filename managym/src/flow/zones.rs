@@ -838,10 +838,14 @@ impl Game {
 
     /// CR 701.64a: harnessing an already harnessed permanent does nothing.
     pub(crate) fn harness(&mut self, id: PermanentId) {
-        if self.live_permanent(id).has_designation(Designation::Harnessed) {
+        if self
+            .live_permanent(id)
+            .has_designation(Designation::Harnessed)
+        {
             return;
         }
-        self.state.edit_permanent(id, |p| p.set_designation(Designation::Harnessed, true));
+        self.state
+            .edit_permanent(id, |p| p.set_designation(Designation::Harnessed, true));
     }
 
     /// CR 701.60a, 701.60c: a suspected permanent has menace and can't block,
@@ -853,7 +857,8 @@ impl Game {
             return;
         }
         let (source, controller) = (permanent.object, permanent.controller);
-        self.state.edit_permanent(id, |p| p.set_designation(Designation::Suspected, true));
+        self.state
+            .edit_permanent(id, |p| p.set_designation(Designation::Suspected, true));
         let timestamp = self.state.id_gen_mut().next_id();
         let record = |modification| ContinuousEffect {
             timestamp,
@@ -892,8 +897,12 @@ impl Game {
 
     pub(super) fn unprepare(&mut self, source: ObjectId) {
         if let Some(id) = self.state.permanent_of(source) {
-            if self.live_permanent(id).has_designation(Designation::Prepared) {
-                self.state.edit_permanent(id, |p| p.set_designation(Designation::Prepared, false));
+            if self
+                .live_permanent(id)
+                .has_designation(Designation::Prepared)
+            {
+                self.state
+                    .edit_permanent(id, |p| p.set_designation(Designation::Prepared, false));
             }
         }
         self.remove_prepared_copy(source);
@@ -911,7 +920,8 @@ impl Game {
         {
             return;
         }
-        self.state.edit_permanent(id, |p| p.set_designation(Designation::Prepared, true));
+        self.state
+            .edit_permanent(id, |p| p.set_designation(Designation::Prepared, true));
         self.create_prepared_copy(source);
     }
 
@@ -1997,7 +2007,7 @@ impl Game {
         let meld_partner = self.state.zones.separate_melded_card(lki.object);
         lki.meld_partner = meld_partner;
         self.state.object_to_permanent[lki.object.slot()] = None;
-        self.state.permanents[lki.permanent] = None;
+        self.state.clear_permanent_slot(lki.permanent);
         self.record_object_lki(lki);
         meld_partner.and_then(|partner| self.latest_appearance(partner))
     }

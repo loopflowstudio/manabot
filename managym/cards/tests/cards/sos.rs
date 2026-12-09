@@ -1,6 +1,5 @@
 //! Every entered source creates a separately castable copy of its own inset.
 use crate::cast_prepared_insets;
-use managym::state::permanent::Designation;
 use crate::support::{
     game::{
         enter_battlefield, five_color_setup, inject_ability, move_from_library,
@@ -9,6 +8,7 @@ use crate::support::{
     inspect::{card_of, permanent, zone_of},
     play::{cast_card, castable, settle},
 };
+use managym::state::permanent::Designation;
 use managym::{
     agent::action::Action,
     flow::turn::StepKind,

@@ -881,6 +881,9 @@ pub struct TrackedState {
     /// Neither graveyard holds a card with an ability that functions there
     /// (CR 113.6k). A full scan sets it; a write that could break it clears it.
     graveyard_triggers_absent: Cell<bool>,
+    /// Live permanents currently phased out (CR 702.26b); zero lets
+    /// `is_phased_out` and `phase_in` short-circuit without indexing `permanents`.
+    phased_out_count: u16,
     // Exact forks share immutable payment data. Replacing the state also
     // replaces its cached answers, even when two forks have equal revisions.
     pub(super) payment_sources: [std::sync::OnceLock<Arc<super::mana::ScannedSources>>; 2],
@@ -908,6 +911,7 @@ impl TrackedState {
             stable_sba: self.stable_sba.clone(),
             transients_checked: self.transients_checked,
             graveyard_triggers_absent: self.graveyard_triggers_absent.clone(),
+            phased_out_count: self.phased_out_count,
             payment_sources: self.payment_sources.clone(),
             help_taps: self.help_taps.clone(),
             #[cfg(debug_assertions)]
@@ -918,6 +922,12 @@ impl TrackedState {
 
 impl TrackedState {
     pub(crate) fn new(state: GameState) -> Self {
+        let phased_out_count = state
+            .permanents
+            .iter()
+            .flatten()
+            .filter(|p| p.phased_out)
+            .count() as u16;
         Self {
             state,
             revisions: Revisions::default(),
@@ -925,6 +935,7 @@ impl TrackedState {
             stable_sba: None,
             transients_checked: false,
             graveyard_triggers_absent: Cell::new(false),
+            phased_out_count,
             help_taps: Default::default(),
             payment_sources: Default::default(),
             #[cfg(debug_assertions)]
@@ -1441,16 +1452,47 @@ impl TrackedState {
             .tapped = tapped;
     }
 
+    #[inline(always)]
+    pub(super) fn any_phased_out(&self) -> bool {
+        self.phased_out_count > 0
+    }
+
+    /// Clear a retired permanent slot, updating the phased-out count if needed.
+    pub(super) fn clear_permanent_slot(&mut self, id: PermanentId) {
+        self.invalidate_all();
+        if self.state.permanents[id]
+            .take()
+            .is_some_and(|p| p.phased_out)
+        {
+            self.phased_out_count = self.phased_out_count.saturating_sub(1);
+        }
+    }
+
+    /// Flip a permanent's CR 702.26b phased-out status, maintaining the O(1)
+    /// fast-path counter and evicting derived caches.
+    pub(super) fn set_phased_out(&mut self, permanent: PermanentId, phased_out: bool) {
+        self.invalidate_all();
+        if let Some(p) = self.permanent_untracked(permanent) {
+            if p.set_phased_out(phased_out) {
+                if phased_out {
+                    self.phased_out_count = self.phased_out_count.saturating_add(1);
+                } else {
+                    self.phased_out_count = self.phased_out_count.saturating_sub(1);
+                }
+            }
+        }
+    }
+
     /// Edit status or designation fields that layers, statics and triggers
-    /// read (phasing, designations, Class level); evicts every derived cache.
+    /// read (designations, Class level); evicts every derived cache explicitly.
     /// Callers test for a no-op before borrowing mutably.
     pub(super) fn edit_permanent<R>(
         &mut self,
         permanent: PermanentId,
         edit: impl FnOnce(&mut Permanent) -> R,
     ) -> Option<R> {
-        // `get_mut` goes through `DerefMut`, which is what evicts the caches.
-        let permanent = self.permanents.get_mut(permanent.0)?.as_mut()?;
+        self.invalidate_all();
+        let permanent = self.permanent_untracked(permanent)?;
         Some(edit(permanent))
     }
 
@@ -1994,8 +2036,8 @@ impl Deref for TrackedState {
     }
 }
 
-impl DerefMut for TrackedState {
-    fn deref_mut(&mut self) -> &mut GameState {
+impl TrackedState {
+    fn invalidate_all(&mut self) {
         self.transients_checked = false;
         self.graveyard_triggers_absent.set(false);
         self.revisions.characteristics += 1;
@@ -2009,6 +2051,12 @@ impl DerefMut for TrackedState {
         self.revisions.hand += 1;
         self.revisions.graveyard_and_exile += 1;
         self.note_write();
+    }
+}
+
+impl DerefMut for TrackedState {
+    fn deref_mut(&mut self) -> &mut GameState {
+        self.invalidate_all();
         &mut self.state
     }
 }

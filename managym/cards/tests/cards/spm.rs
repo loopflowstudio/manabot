@@ -1,11 +1,11 @@
 //! Supportive Parents consumes shared taps without summoning-sickness or
 //! mana-tap semantics.
-use managym::state::permanent::Designation;
 use crate::support::inspect::{top_spell, zone_of};
 use crate::support::{
     game::{five_color_unfunded_setup, move_to_hand, Scenario},
     play::command,
 };
+use managym::state::permanent::Designation;
 use managym::{
     agent::{
         action::Action, observation::Observation, observation_encoder::ObservationEncoderConfig,
@@ -6335,7 +6335,8 @@ fn j_jonah_jameson_suspects_stack_across_creatures_and_survive_losing_abilities(
 
     let designations = |s: &crate::support::game::Scenario, id: PermanentId| {
         let public_id = s.game().state.permanents[id].as_ref().unwrap().id.0 as i32;
-        let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+        let observation =
+            managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
         observation
             .agent_permanents
             .iter()

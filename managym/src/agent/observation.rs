@@ -1922,7 +1922,11 @@ impl Observation {
             exhausted_abilities,
             power_up_activations,
             phased_out: permanent.phased_out,
-            designations: permanent.designations.iter().map(|d| d.name().to_string()).collect(),
+            designations: permanent
+                .designations
+                .iter()
+                .map(|d| d.name().to_string())
+                .collect(),
             class_level: permanent.class_level,
             chosen_modes: permanent.chosen_mode_indices().collect(),
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,

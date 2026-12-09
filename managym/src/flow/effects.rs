@@ -501,12 +501,13 @@ impl Game {
     /// Whether the permanent is phased out (CR 702.26b): the one authority
     /// battlefield readers consult. `iter_battlefield_permanents`, the layer
     /// board's sources, the trigger index, targeting and combat skip it; the
-    /// observation keeps its row, marked by the record.
+    /// observation keeps its row with `phased_out: true`.
     #[inline]
     pub fn is_phased_out(&self, permanent_id: PermanentId) -> bool {
-        self.state.permanents[permanent_id]
-            .as_ref()
-            .is_some_and(Permanent::is_phased_out)
+        self.state.any_phased_out()
+            && self.state.permanents[permanent_id]
+                .as_ref()
+                .is_some_and(Permanent::is_phased_out)
     }
 
     /// Phases `permanents` out until their controllers' next untap steps
@@ -517,7 +518,7 @@ impl Game {
             return;
         }
         for &id in &set {
-            self.state.edit_permanent(id, |p| p.set_phased_out(true));
+            self.state.set_phased_out(id, true);
         }
         self.remove_invalid_defenders();
         let objects: Vec<ObjectId> = set
@@ -583,13 +584,7 @@ impl Game {
     /// whatever phased out attached to it. Phasing in is no zone change: no
     /// trigger sees it, and counters and attachments stay (CR 702.26d).
     pub(crate) fn phase_in(&mut self, player: PlayerId) {
-        if !self
-            .state
-            .permanents
-            .iter()
-            .flatten()
-            .any(Permanent::is_phased_out)
-        {
+        if !self.state.any_phased_out() {
             return;
         }
         let phased: Vec<(PermanentId, ObjectId, PlayerId, Option<ObjectId>)> = self
@@ -631,7 +626,7 @@ impl Game {
             return;
         }
         for &(id, _) in &phasing_in {
-            self.state.edit_permanent(id, |p| p.set_phased_out(false));
+            self.state.set_phased_out(id, false);
         }
         self.refresh_control();
         for (_, object) in phasing_in {
