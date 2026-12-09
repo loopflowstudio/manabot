@@ -228,7 +228,7 @@ impl<'a> ReferenceCensus<'a> {
     #[inline]
     fn mark_ability_set(&mut self, set: AbilitySet) {
         match set {
-            AbilitySet::Printed(_) => {}
+            AbilitySet::Printed(_) | AbilitySet::Activated(_) => {}
             AbilitySet::Acquired(key) => self.mark_opt_grant_key(Some(key)),
         }
     }
@@ -1311,7 +1311,8 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::Exile { .. }
-            | CostComponent::Behold(_) => {}
+            | CostComponent::Behold(_)
+            | CostComponent::Blight(_) => {}
             CostComponent::AnyOf(choices) => {
                 for component in choices.iter().flatten() {
                     self.walk_cost_component(component);

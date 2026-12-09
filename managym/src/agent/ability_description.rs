@@ -1746,6 +1746,7 @@ fn bounded_return_description(
         exact_mana_value: None,
         together: None,
         max_x: false,
+        max_value: None,
         up_to_if_kicked: None,
         total_mana_value_at_most: None,
         opponent_chooses: false,
@@ -2754,6 +2755,7 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
         PaymentCost::Behold(predicate) => {
             format!("behold {}", predicate_description(predicate, "a card"))
         }
+        PaymentCost::Blight(count) => format!("blight {count}"),
         PaymentCost::Tap(cost, _) => format!("{} tapped permanents", cost.count),
         PaymentCost::TapPower { power, .. } => format!("tapped creatures with power {power}"),
         PaymentCost::AddCounters { kind, count } => {
@@ -2775,6 +2777,7 @@ pub(crate) fn paid_object_verb(how: How) -> &'static str {
         How::Discarded => "Discard",
         How::Returned => "Return to hand",
         How::Beheld => "Behold",
+        How::Blighted => "Blight",
     }
 }
 
@@ -3123,6 +3126,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         TargetClause { requirement, effects } => bounded_return_description(triggering, requirement, effects).unwrap_or_else(|| {
             let count = if requirement.max_x {
                 format!("{}–X", requirement.min)
+            } else if let Some(bound) = &requirement.max_value {
+                format!("{}–{}", requirement.min, value_description(triggering, bound))
             } else if requirement.max == TargetRequirement::ANY_NUMBER {
                 if requirement.min == 0 {
                     "any number of".to_string()
@@ -4754,6 +4759,25 @@ mod tests {
             "{text}"
         );
         assert!(!text.contains("that spell to its owner's hand"), "{text}");
+    }
+
+    #[test]
+    fn dynamic_target_bound_reads_as_the_value() {
+        let text = effects_description(&[Effect::TargetClause {
+            requirement: TargetRequirement {
+                min: 0,
+                max: 5,
+                max_value: Some(Box::new(EffectValue::Fixed(2))),
+                ..TargetRequirement::one(TargetSpec::creature())
+            },
+            effects: vec![Effect::untap(ObjectSelector::Targets(
+                TargetSpec::creature(),
+            ))],
+        }]);
+        assert!(
+            text.starts_with("Choose 0–2 target creature for this clause:"),
+            "{text}"
+        );
     }
 
     #[test]

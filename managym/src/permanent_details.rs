@@ -74,6 +74,7 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
             "Behold {}",
             crate::agent::ability_description::predicate_description(predicate, "a card")
         ),
+        PaymentCost::Blight(count) => format!("Blight {count}"),
         PaymentCost::Tap(cost, _) => format!(
             "Tap {} untapped {}",
             cost.count,

@@ -44,6 +44,8 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         elf(),
         food(),
         goblin(),
+        goblin_1_1_br(),
+        faerie_1_1_ub_flying(),
         human(),
         human_soldier(),
         human_soldier_training(),
@@ -226,6 +228,53 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
                 1,
                 [Color::Blue],
             ),
+        ),
+        token(
+            "token.merfolk_1_1_wu",
+            "4c5ad4e1-b489-4023-88ab-1200c5f26ffc",
+            creature(
+                face([CardType::Creature], &["Merfolk"], ""),
+                1,
+                1,
+                [Color::White, Color::Blue],
+            ),
+        ),
+        token(
+            "token.kithkin_1_1_gw",
+            "2ed11e1b-2289-48d2-8d96-ee7e590ecfd4",
+            creature(
+                face([CardType::Creature], &["Kithkin"], ""),
+                1,
+                1,
+                [Color::Green, Color::White],
+            ),
+        ),
+        token(
+            "token.elf_2_2_bg",
+            "39b36f22-21f9-44fe-8a49-bdc859503342",
+            creature(
+                face([CardType::Creature], &["Elf"], ""),
+                2,
+                2,
+                [Color::Black, Color::Green],
+            ),
+        ),
+        token(
+            "token.shapeshifter_1_1_changeling",
+            "1a7d89ca-8611-4bda-b5c8-0350ce091102",
+            PrintedCharacteristics {
+                keywords: Keywords::of(&[Keyword::Changeling]),
+                ..creature(
+                    face(
+                        [CardType::Creature],
+                        &["Shapeshifter"],
+                        "Changeling (This token is every creature type.)",
+                    ),
+                    1,
+                    1,
+                    [],
+                )
+            },
         ),
         token(
             "token.ninja_2_1_u",
@@ -426,6 +475,35 @@ fn goblin() -> TokenDefinition {
             1,
             [Color::Red],
         ),
+    )
+}
+
+fn goblin_1_1_br() -> TokenDefinition {
+    token(
+        "token.goblin_1_1_br",
+        "6139a45d-ebc7-4bca-8c13-73c85ea5fe0d",
+        creature(
+            face([CardType::Creature], &["Goblin"], ""),
+            1,
+            1,
+            [Color::Black, Color::Red],
+        ),
+    )
+}
+
+fn faerie_1_1_ub_flying() -> TokenDefinition {
+    token(
+        "token.faerie_1_1_ub_flying",
+        "01524db2-c96f-4902-8394-bc7a7128e573",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            ..creature(
+                face([CardType::Creature], &["Faerie"], "Flying"),
+                1,
+                1,
+                [Color::Blue, Color::Black],
+            )
+        },
     )
 }
 

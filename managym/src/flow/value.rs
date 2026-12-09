@@ -53,6 +53,19 @@ impl Game {
     }
 }
 
+/// Recognize a color count over the controller's entire battlefield.
+pub(super) fn color_count_predicate(
+    of: &ObjectSelector,
+    property: ObjectProperty,
+    aggregate: Aggregate,
+) -> Option<&CardPredicate> {
+    if property != ObjectProperty::Colors || aggregate != Aggregate::Distinct {
+        return None;
+    }
+    of.as_each_you_control()
+        .filter(|predicate| **predicate == CardPredicate::default())
+}
+
 pub(super) fn evaluate_value(env: &impl ValueEnv, value: &EffectValue) -> i32 {
     let result = read_value(env, value);
     debug_assert!(result.is_some(), "unavailable value read: {value:?}");

@@ -724,6 +724,7 @@ impl Game {
                 Some(CastOption::Teamwork(power)) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
                 Some(CastOption::Sneak(cost)) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
                 Some(CastOption::Kicker) => "Choose whether to pay the kicker cost.".into(),
+                Some(CastOption::OptionalAdditional) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
                 None => String::new(),
             }),
             _ => String::new(),
@@ -743,6 +744,14 @@ impl Game {
                 CostComponent::Behold(_) => (
                     "additional_cost",
                     "Choose a permanent you control or reveal an eligible card from your hand.",
+                ),
+                CostComponent::Blight(count) => (
+                    "additional_cost",
+                    if *count == 1 {
+                        "Choose a creature you control to put a -1/-1 counter on as a cost."
+                    } else {
+                        "Choose a creature you control to put all the -1/-1 counters on as a cost."
+                    },
                 ),
                 CostComponent::Exile { .. } => {
                     ("additional_cost", "Choose a card to exile as a cost.")

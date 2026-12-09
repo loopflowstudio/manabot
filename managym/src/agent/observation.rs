@@ -1853,8 +1853,21 @@ impl Observation {
         let face_down = game.state[permanent.object].is_face_down();
         let (object, copy_timestamp) = game.copiable_object_with_timestamp(permanent.object);
         let face = object.definition_id;
+        let resolution_counts = |abilities| {
+            let counts = &game.state.turn.ability_resolutions_this_turn;
+            if counts.is_empty() {
+                Vec::new()
+            } else {
+                counts
+                    .range(abilities)
+                    .map(|(key, count)| (key.index, *count))
+                    .collect()
+            }
+        };
         let printed_abilities = AbilityKey::printed(permanent.object, face, 0)
             ..=AbilityKey::printed(permanent.object, face, usize::MAX);
+        let activated_abilities = AbilityKey::activated(permanent.object, face, 0)
+            ..=AbilityKey::activated(permanent.object, face, usize::MAX);
         let (exhausted_abilities, power_up_activations) =
             characteristics.spent_activation_counts(permanent);
         permanent::PermanentData {
@@ -1922,6 +1935,7 @@ impl Observation {
                     .filter(|(key, _)| match key.set {
                         AbilitySet::Printed(printed) => printed == face,
                         AbilitySet::Acquired(_) => true,
+                        AbilitySet::Activated(_) => false,
                     })
                     .count()) as i32,
             granted_firebending: i32::from(characteristics.firebending),
@@ -2064,16 +2078,8 @@ impl Observation {
                 chosen.sort_unstable();
                 chosen
             },
-            ability_resolutions: if game.state.turn.ability_resolutions_this_turn.is_empty() {
-                Vec::new()
-            } else {
-                game.state
-                    .turn
-                    .ability_resolutions_this_turn
-                    .range(printed_abilities)
-                    .map(|(key, count)| (key.index, *count))
-                    .collect()
-            },
+            ability_resolutions: resolution_counts(printed_abilities),
+            activation_resolutions: resolution_counts(activated_abilities),
             used_abilities: characteristics
                 .activated_abilities
                 .iter()
@@ -2207,13 +2213,13 @@ impl Observation {
             },
             source_power,
             ability_resolutions: match stack_object {
-                StackObject::TriggeredAbility(a) => a
-                    .ability_key()
-                    .and_then(|key| game.state.turn.ability_resolutions_this_turn.get(&key))
-                    .copied()
-                    .unwrap_or(0),
-                _ => 0,
-            },
+                StackObject::TriggeredAbility(a) => a.ability_key(),
+                StackObject::ActivatedAbility(a) => a.ability_key(),
+                StackObject::Spell(_) => None,
+            }
+            .and_then(|key| game.state.turn.ability_resolutions_this_turn.get(&key))
+            .copied()
+            .unwrap_or(0),
             description: viewer
                 .and_then(|viewer| match stack_object {
                     StackObject::Spell(spell) => {
