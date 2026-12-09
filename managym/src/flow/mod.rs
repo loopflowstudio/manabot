@@ -40,6 +40,7 @@ pub mod scenario;
 pub mod search;
 pub(crate) mod selection_sampling;
 pub mod setup;
+mod speed;
 pub mod stabilization;
 pub mod state_edit;
 pub mod statics;

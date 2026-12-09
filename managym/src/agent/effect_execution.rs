@@ -865,11 +865,15 @@ impl<'a> Projection<'a> {
                 ability,
                 source_after_cost,
                 cycling,
+                exhaust,
             } => {
                 self.paid_summary();
                 self.field("return", &"paid activation");
                 if *cycling {
                     self.field("cycling", cycling);
+                }
+                if *exhaust {
+                    self.field("exhaust", exhaust);
                 }
                 self.object("activation source", ability.source_object());
                 self.field("controller", &ability.controller);
@@ -1851,7 +1855,7 @@ impl Game {
 
     pub(crate) fn stack_source_power(&self, object: &StackObject) -> Option<i32> {
         self.stack_object_reads(object, ContextRead::SourcePower)
-            .then(|| self.permanent_power_or_lki(object.source_object()))
+            .then(|| self.permanent_power_or_lki(object.source_object()?))
             .flatten()
     }
 
@@ -1905,7 +1909,9 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
     // "The number of soul counters on this artifact" after it was sacrificed
     // to pay the cost: the source's last known information (CR 608.2h).
     if game.stack_object_reads(object, ContextRead::SourceLki) {
-        out.retained_object(object.source_object());
+        if let Some(source) = object.source_object() {
+            out.retained_object(source);
+        }
     }
     if let StackObject::TriggeredAbility(ability) = object {
         if let Some(target) = ability
@@ -1927,7 +1933,7 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
         }
     }
     if let Some(spent) = super::continuation::stack_receipt(object) {
-        out.receipt(spent, Some(object.source_object()), || {
+        out.receipt(spent, object.source_object(), || {
             game.stack_object_reads(object, ContextRead::PaidCost)
         });
     }
@@ -2767,6 +2773,7 @@ mod tests {
                 },
                 source_after_cost: None,
                 cycling: true,
+                exhaust: false,
             })
             .unwrap();
         });
@@ -3333,7 +3340,7 @@ mod tests {
                 inherited_from: None,
                 id,
                 controller: viewer,
-                source_identity: AbilitySource::exact(object),
+                source_identity: Some(AbilitySource::exact(object)),
                 source_lki: None,
                 source_face: Some(Arc::new(PrintedCharacteristics {
                     abilities: vec![Ability::Triggered {
@@ -3347,7 +3354,7 @@ mod tests {
                     }],
                     ..Default::default()
                 })),
-                source_definition_id: definition,
+                source_definition_id: Some(definition),
                 ability_index: 0,
                 program: false,
                 triggering_amount: 3,

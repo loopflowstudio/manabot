@@ -1688,8 +1688,9 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 } => {
                     needs.push(Need::Exploit);
                 }
-                TriggerCondition::Crews {
+                TriggerCondition::CrewsOrSaddles {
                     subject: TriggerSubject::This,
+                    ..
                 } => needs.extend(crew_with_source(front, None)),
                 TriggerCondition::Attacks {
                     subject: TriggerSubject::CrewedByThis { predicate },

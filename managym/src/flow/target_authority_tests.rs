@@ -1252,7 +1252,7 @@ fn ward_triggers_on_announcement_and_retarget_only() {
         let [ward] = branch.state.pending_triggers.as_slice() else {
             panic!("ward should trigger once");
         };
-        assert_eq!(ward.source_identity.object(), warded_object);
+        assert_eq!(ward.source_identity.unwrap().object(), warded_object);
     }
 }
 
@@ -1518,10 +1518,10 @@ fn trigger_order_same_source_joins_preserve_ability_and_causal_context() {
     use crate::scene::{project, tests::check_trigger_causes};
     let (mut game, source, other, ..) = fixture();
     let mut first = trigger(source, vec![Effect::gain_life(1)], 900);
-    first.source_identity = AbilitySource::new(
-        first.source_object(),
+    first.source_identity = Some(AbilitySource::new(
+        first.source_object().unwrap(),
         game.state.live(game.state.now(source)),
-    );
+    ));
     first.context = Some(Target::StackSpell(source));
     let mut second = first.clone();
     second.id = TriggerId(901);
@@ -1615,8 +1615,10 @@ fn trigger_order_target_resume_and_nested_fork_preserve_round() {
         trigger(source, vec![Effect::gain_life(2)], 1),
         trigger(source, vec![Effect::gain_life(3)], 2),
     ];
-    game.state.pending_triggers[0].source_identity =
-        AbilitySource::new(source, game.state.live(game.state.now(source)));
+    game.state.pending_triggers[0].source_identity = Some(AbilitySource::new(
+        source,
+        game.state.live(game.state.now(source)),
+    ));
     let space = game.flush_triggers();
     game.set_unfolded_action_space(space);
     let root = witness(&game);
@@ -1872,7 +1874,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
     }];
     let mut pending = trigger(object, vec![], 200);
     pending.inline = None;
-    pending.source_identity = AbilitySource::new(object, Some(object));
+    pending.source_identity = Some(AbilitySource::new(object, Some(object)));
     pending.source_lki = game.snapshot_current_permanent(object).map(Arc::new);
     let graveyard = game.move_object(object, ZoneType::Graveyard);
     let current = game.move_object(graveyard, ZoneType::Battlefield);
@@ -1931,7 +1933,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         waiting.source_lki.as_ref().unwrap(),
         stacked.source_lki.as_ref().unwrap(),
     ));
-    assert_eq!(stacked.source_object(), object);
+    assert_eq!(stacked.source_object(), Some(object));
     assert_eq!(stacked.source_ref(), Some(object));
     let id = stacked.id.0 as i32;
     let description = Observation::for_player(&game, PlayerId(0))
@@ -1969,7 +1971,7 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
     game.move_object(bolt, ZoneType::Graveyard);
     game.fire_delayed_trigger(&delayed, None, None);
     let pending = game.state.pending_triggers.last().unwrap();
-    assert_eq!(pending.source_identity, source);
+    assert_eq!(pending.source_identity, Some(source));
     game.place_triggered_ability_on_stack(pending.clone());
     let life = game.state.players[1].life;
     game.resolve_top_of_stack();
@@ -1988,7 +1990,7 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
     game.run_frame(frame);
     assert_eq!(
         game.state.pending_triggers.last().unwrap().source_identity,
-        source
+        Some(source)
     );
 }
 
@@ -1997,7 +1999,7 @@ fn pending_source_keeps_v16_field_order_and_nullable_reference() {
     let (mut game, source, _, _, _) = fixture();
     let mut pending = trigger(source, vec![], 42);
     for captured in [false, true] {
-        pending.source_identity = AbilitySource::new(source, captured.then_some(source));
+        pending.source_identity = Some(AbilitySource::new(source, captured.then_some(source)));
         let reference = if captured {
             format!(
                 "{{\"entity\":{},\"incarnation\":{}}}",
@@ -2010,7 +2012,7 @@ fn pending_source_keeps_v16_field_order_and_nullable_reference() {
         let expected = format!("{{\"source_card\":{},\"targets\":[],\"target_req_indices\":[],\"requirement_index\":0,\"source_ref\":{},\"source_lki\":null,\"ability_index\":0,\"controller\":0,\"id\":42,\"ordering_class\":\"Ordinary\",\"context\":null,\"inline_effects\":{{\"event\":\"Delayed\",\"body\":[]}}}}", source.slot(), reference);
         assert_eq!(serde_json::to_string(&pending).unwrap(), expected);
     }
-    pending.source_identity = AbilitySource::new(source, None);
+    pending.source_identity = Some(AbilitySource::new(source, None));
     pending.targets = crate::flow::targeting::TargetAnnouncement {
         clause: 2,
         chosen: vec![Target::Player(PlayerId(1)), Target::Player(PlayerId(0))],
@@ -2239,7 +2241,7 @@ fn graveyard_target_rechecks_live_source_power_for_retarget_and_resolution() {
         }],
         0,
     );
-    pending.source_identity = AbilitySource::new(source, Some(source));
+    pending.source_identity = Some(AbilitySource::new(source, Some(source)));
     game.state.pending_triggers.push(pending);
     assert_eq!(game.flush_triggers().unwrap().actions.len(), 2);
     game.trigger_target_action(player, Some(Target::GraveyardCard(first)))

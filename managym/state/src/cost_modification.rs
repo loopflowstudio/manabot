@@ -169,6 +169,8 @@ pub enum ActivatedKind {
     Equip,
     /// Power-up (CR 702.193a).
     PowerUp,
+    /// Exhaust (CR 702.177a), mana abilities included.
+    Exhaust,
 }
 
 impl CostSubject {

@@ -74,7 +74,7 @@ fn pyromancers_goggles_copies_a_red_instant_its_mana_paid_for() {
         assert!(matches!(unit.effect, Some(SpendEffect::CopySpell { .. })));
         assert_eq!(trigger.controller, PlayerId(0));
         assert_eq!(
-            trigger.source_identity.object(),
+            trigger.source_identity.unwrap().object(),
             card_of(&s, goggles),
             "{case}"
         );

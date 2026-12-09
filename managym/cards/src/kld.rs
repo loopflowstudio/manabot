@@ -265,7 +265,7 @@ fn veteran_motorist() -> CardDefinition {
             abilities: vec![
                 Ability::when_enters(TriggerSubject::This, vec![Effect::Scry { count: 2 }]),
                 Ability::Triggered {
-                    condition: TriggerCondition::Crews { subject: TriggerSubject::This },
+                    condition: TriggerCondition::crews(TriggerSubject::This),
                     intervening_if: None,
                     program: vec![Effect::until_end_of_turn(
                         ObjectSelector::Triggering,

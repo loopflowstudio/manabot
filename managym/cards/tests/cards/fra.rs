@@ -7845,7 +7845,7 @@ fn bloodline_recollector_prepares_after_three_creature_deaths() {
         s.advance_to_active_step(active, StepKind::End);
         assert!(matches!(
             s.game().state.stack_objects.as_slice(),
-            [ability @ StackObject::TriggeredAbility(_)] if ability.source_object() == source
+            [ability @ StackObject::TriggeredAbility(_)] if ability.source_object() == Some(source)
         ));
         settle(s);
     };
@@ -14369,7 +14369,7 @@ fn fra_life_gain_triggers_once_per_simultaneous_lifelink_source() {
         assert_eq!(
             stack
                 .iter()
-                .filter(|item| item.source_object() == source)
+                .filter(|item| item.source_object() == Some(source))
                 .count(),
             2,
             "{} must trigger for each source of life gain",
@@ -14452,7 +14452,7 @@ fn fra_life_gain_counters_resolve_after_lethal_combat_damage() {
                 .state
                 .stack_objects
                 .iter()
-                .any(|item| { item.source_object() == source_object }));
+                .any(|item| { item.source_object() == Some(source_object) }));
             if lethal {
                 assert!(branch
                     .battlefield_permanents_named(0, victim_name)

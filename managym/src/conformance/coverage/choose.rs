@@ -694,9 +694,9 @@ impl Walker {
             },
             spending_loyalty: ctx.player
                 && ctx.followup == Some(ZoneType::Battlefield)
-                && matches!(&ctx.game.pending_choice, Some(PendingChoice::ActivationX { ability, permanent, .. })
+                && matches!(&ctx.game.pending_choice, Some(PendingChoice::ActivationX { ability, source, .. })
                     if ability.loyalty_cost() == Some(LoyaltyCost::MinusX)
-                        && ctx.game.permanent_object(*permanent).is_some_and(|object| ctx.is_card(object))),
+                        && ctx.game.activation_object(*source).is_some_and(|object| ctx.is_card(object))),
         }
     }
 

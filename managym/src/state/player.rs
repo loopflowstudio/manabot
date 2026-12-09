@@ -94,6 +94,13 @@ impl PlayerConfig {
 /// The starting life total of a two-player game (CR 103.4).
 pub const DEFAULT_STARTING_LIFE: i32 = 20;
 
+/// The highest speed (CR 702.179b).
+pub const MAX_SPEED: u8 = 4;
+
+pub(crate) fn is_zero_speed(speed: &u8) -> bool {
+    *speed == 0
+}
+
 fn is_default_starting_life(life: &i32) -> bool {
     *life == DEFAULT_STARTING_LIFE
 }
@@ -123,6 +130,9 @@ pub struct Player {
     /// and/or Sagas, they have it for the rest of the game.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub enduring_story: bool,
+    /// Speed (CR 702.179): `0` is no speed, otherwise `1..=4`.
+    #[serde(skip_serializing_if = "is_zero_speed")]
+    pub speed: u8,
     pub mana_pool: ManaPool,
 }
 
@@ -143,6 +153,7 @@ impl Player {
             counters: Default::default(),
             drew_when_empty: false,
             enduring_story: false,
+            speed: 0,
             mana_pool: ManaPool::default(),
         }
     }

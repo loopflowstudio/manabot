@@ -251,6 +251,8 @@ export interface PlayerTurnHistory {
   warped_this_turn?: boolean;
   loyalty_abilities_activated?: number;
   exhaust_abilities_activated?: number;
+  /** The inherent speed trigger already fired this turn (CR 702.179d). */
+  speed_trigger_fired?: boolean;
   mana_spent_casting?: number;
   cards_discarded?: number;
   cards_from_library_to_graveyard?: number;
@@ -285,6 +287,8 @@ export interface PlayerState {
   hexproof?: boolean;
   no_maximum_hand_size?: boolean;
   enduring_story?: boolean;
+  /** Speed (CR 702.179); absent means no speed. */
+  speed?: number;
   counters?: Record<string, number>;
   combat_mana?: number;
   inspected?: CardState[];

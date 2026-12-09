@@ -57,7 +57,7 @@ fn this_selects_only_a_live_unphased_source_for_an_activation() {
         vec![],
         vec![],
     );
-    let source = game.state.stack_objects[0].source_object();
+    let source = game.state.stack_objects[0].source_object().unwrap();
     let mut phased = game.clone();
     phased.phase_out(
         None,
@@ -375,7 +375,7 @@ fn departed_spell_is_shared_through_placement_copy_and_reflexive_resolution() {
     let (mut game, ogre, _) = fixture(player);
     let source = AbilitySource::exact(game.permanent_object(ogre).unwrap());
     stack(&mut game, Entry::Spell, player, vec![], vec![], vec![]);
-    let spell = game.state.stack_objects[0].source_object();
+    let spell = game.state.stack_objects[0].source_object().unwrap();
     let context = Some(Target::StackSpell(spell));
     let copy_program =
         || InlineTrigger::new(TriggerEvent::Delayed, vec![Effect::CopyTriggeringObject]);
@@ -555,12 +555,12 @@ fn stack(
             source_transforms: 0,
             id,
             controller,
-            source_identity: crate::state::game_object::AbilitySource::new(
+            source_identity: Some(crate::state::game_object::AbilitySource::new(
                 source_object,
                 Some(source_ref),
-            ),
+            )),
             source_lki: None,
-            source_definition_id,
+            source_definition_id: Some(source_definition_id),
             ability_index: 0,
             targets,
             target_req_indices: indices,
@@ -1143,12 +1143,12 @@ fn counter_spell_cannot_affect_an_ability() {
         source_transforms: 0,
         id,
         controller: PlayerId(0),
-        source_identity: crate::state::game_object::AbilitySource::new(
+        source_identity: Some(crate::state::game_object::AbilitySource::new(
             source_object,
             game.permanent_object(source),
-        ),
+        )),
         source_lki: None,
-        source_definition_id: game.state[source_object].definition_id,
+        source_definition_id: Some(game.state[source_object].definition_id),
         ability_index: 0,
         targets: Vec::new(),
         target_req_indices: Vec::new(),
@@ -3598,6 +3598,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
                 ..Default::default()
             },
             &Default::default(),
+            0,
         )
         .unwrap();
     let deck = Deck::new(
@@ -3649,6 +3650,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
                 ability: activated,
                 source_after_cost: Some(spell),
                 cycling: false,
+                exhaust: false,
             },
             None,
             casting_or_activating,
@@ -4294,7 +4296,7 @@ fn keyword_completion_captures_triggers_before_the_callers_suffix_removes_source
         vec![],
     );
     let source = match game.state.stack_objects.last().unwrap() {
-        StackObject::TriggeredAbility(ability) => ability.source_object(),
+        StackObject::TriggeredAbility(ability) => ability.source_object().unwrap(),
         _ => unreachable!(),
     };
     game.state[source].abilities = vec![Ability::Triggered {
@@ -4317,7 +4319,7 @@ fn keyword_completion_captures_triggers_before_the_callers_suffix_removes_source
         .state
         .pending_triggers
         .iter()
-        .filter(|t| t.source_object() == source)
+        .filter(|t| t.source_object() == Some(source))
         .count()
         + game
             .state
@@ -4325,7 +4327,7 @@ fn keyword_completion_captures_triggers_before_the_callers_suffix_removes_source
             .iter()
             .filter(|object| {
                 matches!(object,
-            StackObject::TriggeredAbility(ability) if ability.source_object() == source)
+            StackObject::TriggeredAbility(ability) if ability.source_object() == Some(source))
             })
             .count();
     assert_eq!(occurrences, 1, "completion matched before source departure");
@@ -9735,7 +9737,10 @@ fn effect_value_delayed_counter_binds_only_departed_source_properties() {
             let StackObject::TriggeredAbility(trigger) = &game.state.stack_objects[0] else {
                 unreachable!()
             };
-            game.move_object(trigger.source_identity.object(), ZoneType::Graveyard);
+            game.move_object(
+                trigger.source_identity.unwrap().object(),
+                ZoneType::Graveyard,
+            );
         }
         game.resolve_top_of_stack();
 
@@ -10309,4 +10314,72 @@ fn cr_701_24b_shuffle_and_place_without_a_selection_shuffles_everything() {
         game.library_from_top(owner).collect::<Vec<_>>(),
         direct.library_from_top(owner).collect::<Vec<_>>()
     );
+}
+
+/// CR 702.179d: the speed trigger belongs to the player, triggers once per
+/// turn, and its intervening "if" rechecks on resolution.
+#[test]
+fn speed_trigger_has_no_source_and_fires_once_per_turn() {
+    let active = PlayerId(0);
+    let (mut game, _, _) = fixture(active);
+    assert_eq!(game.active_player(), active);
+    game.set_player_speed(active, 1);
+    game.change_life(PlayerId(1), -1);
+    game.process_game_events();
+    assert_eq!(game.state.pending_triggers.len(), 1);
+    let pending = &game.state.pending_triggers[0];
+    assert_eq!(
+        (pending.source_identity, pending.controller),
+        (None, active)
+    );
+    assert!(game.state.turn.history[active.0].speed_trigger_fired);
+    // A second loss the same turn does not trigger again.
+    game.change_life(PlayerId(1), -1);
+    game.process_game_events();
+    assert_eq!(game.state.pending_triggers.len(), 1);
+    // The active player's own life loss never triggers it.
+    game.change_life(active, -1);
+    game.process_game_events();
+    assert_eq!(game.state.pending_triggers.len(), 1);
+    let _ = game.flush_triggers();
+    assert_eq!(game.state.stack_objects.len(), 1);
+    let json = serde_json::to_value(&game.state.stack_objects[0]).unwrap();
+    assert!(json.get("source_card").is_none());
+    game.resolve_top_of_stack();
+    assert_eq!(game.state.players[active.0].speed, 2);
+}
+
+#[test]
+fn speed_trigger_needs_speed_below_four() {
+    let active = PlayerId(0);
+    for speed in [0, 4] {
+        let (mut game, _, _) = fixture(active);
+        game.set_player_speed(active, speed);
+        game.change_life(PlayerId(1), -1);
+        game.process_game_events();
+        assert!(game.state.pending_triggers.is_empty(), "speed {speed}");
+    }
+}
+
+/// CR 702.179d + 114: "target triggered ability" can target the source-less
+/// speed trigger unless the spec restricts the ability's source.
+#[test]
+fn unrestricted_ability_target_admits_the_source_less_speed_trigger() {
+    use crate::flow::resolution::TargetingSource;
+    use crate::state::ability::{AbilityTarget, TargetSpec};
+    use crate::state::target::Target;
+    let active = PlayerId(0);
+    let (mut game, _, _) = fixture(active);
+    game.set_player_speed(active, 1);
+    game.change_life(PlayerId(1), -1);
+    game.process_game_events();
+    let _ = game.flush_triggers();
+    let id = game.state.stack_objects[0].id();
+    assert!(game.state.stack_objects[0].source_object().is_none());
+    let spec = TargetSpec {
+        abilities: Some(AbilityTarget::default()),
+        ..Default::default()
+    };
+    let opponent = TargetingSource::printed(PlayerId(1), &Default::default());
+    assert!(game.target_is_legal(Target::StackAbility(id), &spec, &opponent, Asker::Rules));
 }
