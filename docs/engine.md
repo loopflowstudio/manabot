@@ -1908,7 +1908,7 @@ object. `Repeat` and `OnNthResolutionThisTurn` write their nested effect as
 
 ```rust
 let creature = ObjectClause::creature_opponent_controls();
-let target = ObjectSelector::Target(creature.clone().into());
+let target = ObjectSelector::Target(Some(Box::new(creature.clone().into())));
 let chosen = ObjectSelector::chosen_matching(creature.clone());
 let each = ObjectSelector::each(creature.clone());
 let copy_model = EntryCopyScope::This(creature);
@@ -1953,7 +1953,7 @@ counters on the player dealt combat damage by a deathtouch creature. An empty
 selection affects nobody. Object-only verbs ignore player recipients.
 [Lightning definition](../managym/cards/data/fin.json) · [Fynn definition](../managym/cards/data/khm.json)
 
-Use `ObjectSelector::Target(spec)` or `ObjectSelector::ClauseTarget(i)` for
+Use `ObjectSelector::Target` or `ObjectSelector::ClauseTarget(i)` for
 targeted players so divided damage and counters read each chosen slot.
 A union includes each recipient once. `Condition::CountersPut` records whether
 `PutCounters` placed any counters on a permanent or player.
@@ -1978,13 +1978,13 @@ rather than `ObjectSelector` or a bare `TargetSpec` — including `ControlPlayer
 `DrawCards`, `EachPlayerChooses`, `ExileLinked`, `LoseLife`, `MillCards`,
 `NameAndExileFromTargetPlayer`, and `RevealHandDiscardChosen`. Targeted
 selectors infer their `TargetRequirement` automatically, so cards need no
-separate `targeting` entry or `Effect::TargetClause` wrapper.
+`Effect::TargetClause` wrapper for a single plain player target.
 
 ```rust
 // Dispossess: infers one opponent target from `player`; if that target is
 // absent on resolution, no card-naming prompt opens and nothing happens.
 Effect::NameAndExileFromTargetPlayer {
-    player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
+    player: PlayerSelector::Target(Some(Box::new(TargetSpec::opponent()))),
     count: None,
     artifact_only: true,
 }
@@ -2016,7 +2016,7 @@ checks reject `PlayerSelector::You` inside `ZoneOf` and `LibraryTopOf`.
 // exiles every card in that player's graveyard, or selects nothing if the
 // target is absent.
 Effect::exile(ObjectSelector::ZoneOf {
-    player: PlayerSelector::Target(Box::new(TargetSpec::player())),
+    player: PlayerSelector::Target(Some(Box::new(TargetSpec::player()))),
     zone: ZoneType::Graveyard,
 })
 ```
@@ -2074,7 +2074,65 @@ still use last known information after departure (CR 608.2h).
 
 ### Targets
 
-A [`TargetSpec`](../managym/state/src/ability.rs) can admit players, card
+Every targeting clause declares its [`TargetSpec`](../managym/state/src/ability.rs)
+in one place — there is no face-level `targeting` field on
+`PrintedCharacteristics`. A spell or ability with one plain target (`min: 1`,
+`max: 1`, no extra fields) declares its `TargetSpec` inline on its first
+target-reading selector in program order and writes bare spec-less
+back-references (`"Target"`) on every later read in the same placement scope.
+Any other clause — multiple clauses, optional or multi-target counts,
+`another: true`, `division`, dynamic bounds, clause relations, or programs that
+read the target in a `Condition`, `EffectValue`, `Except::Target`, or
+`TargetController`/`TargetOwner` before a declaring verb — uses
+`Effect::TargetClause` as the sole declaration, and selectors inside its scope
+write spec-less back-references (`"Target"`, `"Targets"`, `"TargetAndSameName"`,
+`{"ClauseTarget": i}`, `"AllTargets"`, or `OwnerPutsIntoLibrary` without
+`"target"`).
+
+```jsonc
+// Sure Strike (implicit single target): the first selector declares the
+// TargetSpec, and the second writes bare "Target". `target_requirements()`
+// infers one mandatory creature target; both effects act on that target.
+"spell_effects": [
+  {
+    "effect": "ApplyContinuous",
+    "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+    "modification": {"ModifyPt": {"power": 3, "toughness": 0}},
+    "duration": "EndOfTurn"
+  },
+  {
+    "effect": "ApplyContinuous",
+    "affected": "Target",
+    "modification": {"AddKeywords": ["first_strike"]},
+    "duration": "EndOfTurn"
+  }
+]
+
+// Biogenic Upgrade (explicit TargetClause): the clause holds the sole
+// TargetSpec; its body reads the chosen slots with bare "Targets" and "Target".
+"spell_effects": [
+  {
+    "effect": "TargetClause",
+    "requirement": {
+      "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+      "min": 1,
+      "max": 3,
+      "division": 3
+    },
+    "effects": [
+      {"effect": "PutCounters", "on": "Targets", "kind": "plus_one_plus_one", "amount": "TargetDivision"},
+      {
+        "effect": "PutCounters",
+        "on": "Targets",
+        "kind": "plus_one_plus_one",
+        "amount": {"value": "Property", "of": "Target", "property": {"Counters": "plus_one_plus_one"}}
+      }
+    ]
+  }
+]
+```
+
+A `TargetSpec` can admit players, card
 objects, and stack abilities. An `AbilityTarget` specifies a controller and
 optional ability kind. `single_target` admits only spells or abilities with
 exactly one target. For example, Consign to Memory can counter either a
@@ -2110,16 +2168,17 @@ to the battlefield, the ability description includes the bound in the move
 instruction.
 
 ```rust
-let spec = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
 let clause = Effect::TargetClause {
     requirement: TargetRequirement {
         max_mana_value: Some(Box::new(
             ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
         )),
-        ..TargetRequirement::one(spec.clone())
+        ..TargetRequirement::one(TargetSpec::graveyard_card_you_own(
+            CardPredicate::creature(),
+        ))
     },
     effects: vec![Effect::put_onto_battlefield(
-        ObjectSelector::Target(spec),
+        ObjectSelector::Target(None),
         false,
     )],
 };
@@ -2142,12 +2201,13 @@ let target = TargetSpec::permanent_you_control(CardPredicate {
     max_power: Some(2),
     ..Default::default()
 });
-let clause = Effect::another_target(target, |spec| {
+let clause = Effect::another_target(
+    target,
     vec![Effect::until_end_of_turn(
-        ObjectSelector::Target(spec),
+        ObjectSelector::Target(None),
         Modification::Restriction(Restriction::CantBeBlocked),
-    )]
-});
+    )],
+);
 ```
 
 Set `TargetRequirement.division` to the amount a player divides among the
@@ -2163,13 +2223,17 @@ targets, the split is forced. After placing the counters, the spell doubles
 the +1/+1 counters on each legal target.
 [Biogenic Upgrade definition](../managym/cards/data/rna.json)
 
-| Object selector | Legal announced slots it reads |
-| --- | --- |
-| `Target` | First in the active clause |
-| `Targets` | All in the active clause |
-| `ClauseTarget(i)` | All in clause `i` |
-| `AllTargets` | All across clauses |
+| Object selector | Authoring JSON | Legal announced slots it reads |
+| --- | --- | --- |
+| `Target(Some(spec))` / `Target(None)` | `{"select": "Target", ...}` / `"Target"` | First in the active clause (`Some` declares an implicit clause; `None` reads the active clause) |
+| `Targets` | `"Targets"` | All in the active clause (unit variant; always inside an explicit `TargetClause`) |
+| `TargetAndSameName(Some(spec))` / `TargetAndSameName(None)` | `{"select": "TargetAndSameName", ...}` / `"TargetAndSameName"` | Active target permanent and every other permanent with the same name |
+| `ClauseTarget(i)` | `{"ClauseTarget": i}` | All in clause `i` |
+| `AllTargets` | `"AllTargets"` | All across clauses |
 
+`PlayerSelector::Target(Option<Box<TargetSpec>>)` (`{"Target": {...}}` / `"Target"`)
+and `Effect::OwnerPutsIntoLibrary { target: Option<Box<TargetSpec>>, .. }`
+(omitting `"target"` when `None`) follow the same single-declaration contract.
 A declined or wholly illegal clause selects nothing. `Except::Target`
 excludes every present target of the active clause. Damage and counter
 instructions evaluate their amounts per recipient. In those amounts, a
@@ -2185,17 +2249,17 @@ spell or ability (CR 115.7d).
 
 Stack-object verbs select their spell or ability through an explicit
 `what: ObjectSelector` field, inferring their target requirement from
-`ObjectSelector::Target` so cards need no separate `targeting` entry or
-single-mode `Effect::TargetClause` wrapper.
+`ObjectSelector::Target` so cards need no single-mode `Effect::TargetClause`
+wrapper.
 
 ```rust
 // Spell Pierce: infers one noncreature spell target from `what`; on resolution,
 // prompts its controller to pay {2} or counters the spell, and does nothing if
 // the target is absent or has left the stack.
 Effect::CounterUnlessPays {
-    what: ObjectSelector::Target(TargetSpec::spell_matching(
+    what: ObjectSelector::Target(Some(Box::new(TargetSpec::spell_matching(
         CardPredicate::noncreature(),
-    )),
+    )))),
     cost: PaymentCost::Mana(ManaCost::parse("{2}")),
     x: None,
     exile_if: None,
@@ -2216,13 +2280,36 @@ optional spell target never falls back to trigger context.
 
 The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests/cards/definitions.rs)
 
-- Place `Effect::TargetClause` at the top level of a spell, ability or selected
-  mode. Use explicit clauses for independent targets across selected modes.
-- Use target reads only in programs with target requirements. Keep indexed
-  reads within the placed clauses and outside `ForEachTarget`.
+- Place `Effect::TargetClause` at the top level of a spell, ability, or selected
+  mode. Use explicit clauses for multiple targets (such as
+  [`fdn.felling_blow`](../managym/cards/data/fdn.json)), non-default
+  requirements, or programs whose first target reader cannot declare inline
+  (such as condition-first [`aer.fatal_push`](../managym/cards/data/aer.json),
+  `EffectValue`-first programs, `Except::Target`, or
+  `TargetController`/`TargetOwner`).
+- Declare each clause's `TargetSpec` once per placement scope: no selector
+  inside `Effect::TargetClause` may carry `Some(spec)`; an implicit scope
+  carries at most one non-empty `TargetSpec` on its first target reader in
+  program order (including readers inside `Condition` or `EffectValue`), and an
+  Aura's `Attach { attachment: This, what }` carries the declaration. Nested
+  `WhenYouDo`, `CreateDelayedTrigger`, `GrantTriggered`, `GrantActivated`,
+  `GrantStatic`, and `TakeExtraTurn` start fresh placement scopes.
+- `BoundController::TargetPlayer` implicitly declares `TargetSpec::player()`
+  only when it is the scope's sole target reader; beside an inline declaration,
+  that declaration must be a player spec and come first.
+- Use target reads — including spec-less `"Target"`, `"Targets"`,
+  `"TargetAndSameName"`, `PlayerSelector::Target(None)`, and
+  `OwnerPutsIntoLibrary` without `target` — only in programs with a targeting
+  clause in scope. Keep indexed reads within the placed clauses and outside
+  `ForEachTarget`.
 - At most one mandatory later clause may depend on an earlier one.
   A mandatory `DistinctFromEarlier` clause requires every earlier clause
   to have a minimum of at most one.
+
+In learning tokens, retired `"/ObjectSelector::Targets"` (unit
+`ObjectSelector::Targets` emits no nested structure) and `SpellProgram.targeting`
+are classified in [`token_renames.rs`](../managym/src/cards/token_renames.rs)
+for saved checkpoints.
 
 ### Static and entry scopes
 
@@ -3046,7 +3133,7 @@ StaticAbility::restriction(StaticScope::This, Restriction::CantBlock)
 
 // Blood Hypnotist's trigger: "Target creature can't block this turn."
 Effect::until_end_of_turn(
-    ObjectSelector::Target(TargetSpec::creature()),
+    ObjectSelector::Target(Some(Box::new(TargetSpec::creature()))),
     Modification::Restriction(Restriction::CantBlock),
 )
 
