@@ -1,0 +1,212 @@
+[
+  {
+    "key": "thb.nessian_hornbeetle",
+    "scryfall_id": "8200fcda-e30c-460f-9964-47e657b7c758",
+    "name": "Nessian Hornbeetle",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Insect"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "min_power": 4,
+                  "card_type": "Creature"
+                },
+                "except": "This"
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, if you control another creature with power 4 or greater, put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "thb.nyxbloom_ancient",
+    "scryfall_id": "a391da36-0b40-46ea-b771-50d2b920207e",
+    "name": "Nyxbloom Ancient",
+    "mana_cost": "{4}{G}{G}{G}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Elemental"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["trample"],
+    "replacement_effects": [{"replace": "MultiplyTappedMana", "who": "You", "multiplier": 3}],
+    "text_box": "Trample\nIf you tap a permanent for mana, it produces three times as much of that mana instead."
+  },
+  {
+    "key": "thb.shadowspear",
+    "scryfall_id": "939c6e19-4b27-4023-bb9c-ae440f91e21c",
+    "name": "Shadowspear",
+    "mana_cost": "{1}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "Opponent"}}
+            },
+            "modification": {"LoseKeywords": ["hexproof", "indestructible"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {"AddKeywords": ["trample", "lifelink"]}
+        ]
+      }
+    ],
+    "text_box": "Equipped creature gets +1/+1 and has trample and lifelink.\n{1}: Permanents your opponents control lose hexproof and indestructible until end of turn.\nEquip {2}"
+  },
+  {
+    "key": "thb.soul_guide_lantern",
+    "scryfall_id": "7c850b94-75c9-4457-8b5e-1193352d6fcb",
+    "name": "Soul-Guide Lantern",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Move", "what": {"select": "Target", "zones": ["Graveyard"]}, "to": "Exile"}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ForPlayer",
+            "player": "EachOpponent",
+            "effects": [{"effect": "Move", "what": {"Zone": "Graveyard"}, "to": "Exile"}]
+          }
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{1}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "When this artifact enters, exile target card from a graveyard.\n{T}, Sacrifice this artifact: Exile each opponent's graveyard.\n{1}, {T}, Sacrifice this artifact: Draw a card."
+  },
+  {
+    "key": "thb.terror_of_mount_velus",
+    "scryfall_id": "332dc6c3-7802-4bde-aa4e-0feab70c216f",
+    "name": "Terror of Mount Velus",
+    "mana_cost": "{5}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flying", "double_strike"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["double_strike"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nDouble strike (This creature deals both first-strike and regular combat damage.)\nWhen this creature enters, creatures you control gain double strike until end of turn."
+  },
+  {
+    "key": "thb.underworld_breach",
+    "scryfall_id": "0e51d796-7279-4c06-87f0-37adbdaa41df",
+    "name": "Underworld Breach",
+    "mana_cost": "{1}{R}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End"},
+          "program": [{"effect": "Sacrifice", "what": "This"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+        "who": "You",
+        "keyword": "Escape",
+        "terms": {
+          "predicate": {"none_of": [{"card_type": "Land"}]},
+          "cost": "OwnManaCost",
+          "additional_costs": [{"cost": "ExileFromGraveyard", "count": 3}]
+        }
+      }
+    ],
+    "text_box": "Each nonland card in your graveyard has escape. The escape cost is equal to the card's mana cost plus exile three other cards from your graveyard. (You may cast cards from your graveyard for their escape cost.)\nAt the beginning of the end step, sacrifice this enchantment."
+  }
+]

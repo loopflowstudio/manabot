@@ -1,0 +1,135 @@
+[
+  {
+    "key": "ody.entomb",
+    "scryfall_id": "f60a2091-fb97-4f04-911b-fce9b6351044",
+    "name": "Entomb",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Graveyard"}, "ShuffleLibrary"],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for a card, put that card into your graveyard, then shuffle."
+  },
+  {
+    "key": "ody.recoup",
+    "scryfall_id": "431145f8-64e9-4e7d-998a-21fe55f49e01",
+    "name": "Recoup",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "GrantPlay",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_type": "Sorcery"
+        },
+        "until": "ThisTurn",
+        "terms": {"face": "FrontOnly", "cost": "OwnManaCost", "leave_stack": "Exile"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{3}{R}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Target sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost. (Mana cost includes color.)\nFlashback {3}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
+    "key": "ody.standstill",
+    "scryfall_id": "3ede3f6f-e642-4fe4-aa37-0f01cdf4d149",
+    "name": "Standstill",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts"},
+          "program": [
+            {"effect": "Sacrifice", "what": "This"},
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "then": [{"effect": "DrawCards", "who": "TriggeringPlayersOpponents", "count": 3}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When a player casts a spell, sacrifice this enchantment. If you do, each of that player's opponents draws three cards."
+  },
+  {
+    "key": "ody.syncopate",
+    "scryfall_id": "b7850794-4c85-4844-a461-650cd4eaec93",
+    "name": "Syncopate",
+    "mana_cost": "{X}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "CounterUnlessPays",
+        "what": {"select": "Target", "zones": ["Stack"]},
+        "cost": {"Mana": "{X}"},
+        "exile_if": {}
+      }
+    ],
+    "text_box": "Counter target spell unless its controller pays {X}. If that spell is countered this way, exile it instead of putting it into its owner's graveyard."
+  },
+  {
+    "key": "ody.tarnished_citadel",
+    "scryfall_id": "30375d24-ccfe-47a2-babd-1bda0a6298fe",
+    "name": "Tarnished Citadel",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 3, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add one mana of any color. This land deals 3 damage to you."
+  },
+  {
+    "key": "ody.zombify",
+    "scryfall_id": "513a2a6f-9ae6-42cb-b75f-6b45fc35f36e",
+    "name": "Zombify",
+    "mana_cost": "{3}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_type": "Creature"
+        },
+        "to": "Battlefield"
+      }
+    ],
+    "text_box": "Return target creature card from your graveyard to the battlefield."
+  }
+]

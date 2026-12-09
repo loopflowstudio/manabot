@@ -1,0 +1,57 @@
+[
+  {
+    "key": "mmq.bribery",
+    "scryfall_id": "dfc0ea8a-62f6-49e8-8eec-9748870bc596",
+    "name": "Bribery",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {
+          "select": "ZoneOf",
+          "player": {"Target": {"players": "Opponent"}},
+          "zone": "Library"
+        },
+        "predicate": {"card_type": "Creature"},
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield", "under": "You"},
+          {
+            "effect": "ForPlayer",
+            "player": {"Target": {"players": "Opponent"}},
+            "effects": ["ShuffleLibrary"]
+          }
+        ],
+        "if_declined": [
+          {
+            "effect": "ForPlayer",
+            "player": {"Target": {"players": "Opponent"}},
+            "effects": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "Search target opponent's library for a creature card and put that card onto the battlefield under your control. Then that player shuffles."
+  },
+  {
+    "key": "mmq.rishadan_port",
+    "scryfall_id": "477a1f53-5cdf-4b45-b584-2e36b31a3fdb",
+    "name": "Rishadan Port",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "Tap",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Land"}
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{1}, {T}: Tap target land."
+  }
+]

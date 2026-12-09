@@ -1,0 +1,145 @@
+[
+  {
+    "key": "ice.brainstorm",
+    "scryfall_id": "8d42d7aa-7f53-4cfc-842a-086aab2448d1",
+    "name": "Brainstorm",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 3},
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Hand"},
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "Move", "library_end": "Top", "what": "Selected", "to": "Library"}]
+      },
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Hand"},
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "Move", "library_end": "Top", "what": "Selected", "to": "Library"}]
+      }
+    ],
+    "text_box": "Draw three cards, then put two cards from your hand on top of your library in any order."
+  },
+  {
+    "key": "ice.lost_order_of_jarkeld",
+    "scryfall_id": "0f8fe1e5-69d2-401f-97cb-3cc01064bad3",
+    "name": "Lost Order of Jarkeld",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 1,
+    "toughness": 1,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Arithmetic",
+                "op": "Add",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "controller": "ChosenPlayer"
+                  }
+                },
+                "right": 1
+              },
+              "toughness": {
+                "value": "Arithmetic",
+                "op": "Add",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "controller": "ChosenPlayer"
+                  }
+                },
+                "right": 1
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "Opponent"}],
+    "text_box": "As this creature enters, choose an opponent.\nLost Order of Jarkeld's power and toughness are each equal to 1 plus the number of creatures the chosen player controls."
+  },
+  {
+    "key": "ice.mystic_remora",
+    "scryfall_id": "58e93dff-b774-4765-b7bd-d3957e42ff4a",
+    "notes": [
+      "The caster decides whether to pay; unpaid, the caster's\nopponent (this ability's controller, 1v1) may draw."
+    ],
+    "name": "Mystic Remora",
+    "mana_cost": "{U}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "age", "amount": 1},
+            {"effect": "CumulativeUpkeep", "each": "{1}"}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "Opponent",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringPlayer",
+              "effects": [
+                {
+                  "effect": "OptionalPayment",
+                  "cost": {"Mana": "{4}"},
+                  "if_declined": [
+                    {
+                      "effect": "ForPlayer",
+                      "player": "TriggeringPlayersOpponents",
+                      "effects": [
+                        {"effect": "Modal", "modes": [[{"effect": "DrawCards", "count": 1}], []]}
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Cumulative upkeep {1} (At the beginning of your upkeep, put an age counter on this permanent, then sacrifice it unless you pay its upkeep cost for each age counter on it.)\nWhenever an opponent casts a noncreature spell, you may draw a card unless that player pays {4}."
+  },
+  {
+    "key": "ice.pyroclasm",
+    "scryfall_id": "88040748-ad76-4b9a-bd4e-87e5980e9816",
+    "name": "Pyroclasm",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 2,
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}}
+      }
+    ],
+    "text_box": "Pyroclasm deals 2 damage to each creature."
+  }
+]

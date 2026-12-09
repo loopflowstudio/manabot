@@ -1,0 +1,77 @@
+[
+  {
+    "key": "dst.arcbound_ravager",
+    "scryfall_id": "72c1a731-7854-42b1-8719-ac3c2a269c1f",
+    "name": "Arcbound Ravager",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Beast"],
+    "power": 0,
+    "toughness": 0,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "card_type": "Artifact",
+                  "card_types_any": ["Creature"]
+                },
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "card_type": "Artifact",
+                    "card_types_any": ["Creature"]
+                  },
+                  "kind": "plus_one_plus_one",
+                  "amount": {
+                    "value": "Property",
+                    "of": "Triggering",
+                    "property": {"Counters": "plus_one_plus_one"}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Artifact"}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": 1}
+    ],
+    "text_box": "Sacrifice an artifact: Put a +1/+1 counter on this creature.\nModular 1 (This creature enters with a +1/+1 counter on it. When it dies, you may put its +1/+1 counters on target artifact creature.)"
+  },
+  {
+    "key": "dst.darksteel_colossus",
+    "scryfall_id": "cbc27b24-f085-48b0-8757-cd11fbf25b91",
+    "name": "Darksteel Colossus",
+    "mana_cost": "{11}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Golem"],
+    "power": 11,
+    "toughness": 11,
+    "keywords": ["trample", "indestructible"],
+    "replacement_effects": [
+      {"replace": "GraveyardInstead", "what": "This", "to": {"OwnerLibrary": {"reveal": true}}}
+    ],
+    "text_box": "Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)\nIndestructible (Damage and effects that say \"destroy\" don't destroy this creature.)\nIf Darksteel Colossus would be put into a graveyard from anywhere, reveal Darksteel Colossus and shuffle it into its owner's library instead."
+  }
+]

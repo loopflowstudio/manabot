@@ -1,0 +1,218 @@
+[
+  {
+    "key": "dtk.clone_legion",
+    "scryfall_id": "45c6a201-1d4d-4ae5-a84e-098e094eaf61",
+    "name": "Clone Legion",
+    "mana_cost": "{7}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "CreateTokenCopy",
+        "of": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "controller": "TargetPlayer"
+        }
+      }
+    ],
+    "text_box": "For each creature target player controls, create a token that's a copy of that creature."
+  },
+  {
+    "key": "dtk.dragonlords_servant",
+    "scryfall_id": "0ffcdd54-b6be-4d42-82c0-ae927037e859",
+    "name": "Dragonlord's Servant",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Shaman"],
+    "power": 1,
+    "toughness": 3,
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {"subject": "Spells", "predicate": {"subtype": "Dragon"}, "origin": "Any"},
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "Dragon spells you cast cost {1} less to cast."
+  },
+  {
+    "key": "dtk.impact_tremors",
+    "scryfall_id": "56fb4035-197b-4d28-9bf7-bb62c304067e",
+    "name": "Impact Tremors",
+    "mana_cost": "{1}{R}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          },
+          "program": [{"effect": "DealDamage", "amount": 1, "what": {"Players": "EachOpponent"}}]
+        }
+      }
+    ],
+    "text_box": "Whenever a creature you control enters, this enchantment deals 1 damage to each opponent."
+  },
+  {
+    "key": "dtk.inspiring_call",
+    "scryfall_id": "c565b991-7021-4b81-b9c0-f7231daae360",
+    "name": "Inspiring Call",
+    "mana_cost": "{2}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DrawCards",
+        "count": {
+          "value": "Objects",
+          "of": {
+            "select": "Each",
+            "clause": {
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "with_counter": "plus_one_plus_one",
+              "card_type": "Creature"
+            }
+          }
+        }
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "with_counter": "plus_one_plus_one",
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"AddKeywords": ["indestructible"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Draw a card for each creature you control with a +1/+1 counter on it. Those creatures gain indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy them.)"
+  },
+  {
+    "key": "dtk.rending_volley",
+    "scryfall_id": "8234090e-9df1-4915-90ef-8a4bc6212655",
+    "name": "Rending Volley",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 4,
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "colors_any": ["White", "Blue"],
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "statics": ["CantBeCountered"],
+    "text_box": "This spell can't be countered.\nRending Volley deals 4 damage to target white or blue creature."
+  },
+  {
+    "key": "dtk.savage_ventmaw",
+    "scryfall_id": "690008d1-d1fe-49ad-810c-84be57cecc6c",
+    "name": "Savage Ventmaw",
+    "mana_cost": "{4}{R}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "AddMana",
+              "mana": {"mana": "", "classes": [[{"expiry": "EndOfTurn"}, "{R}{R}{R}{G}{G}{G}"]]}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever this creature attacks, add {R}{R}{R}{G}{G}{G}. Until end of turn, you don't lose this mana as steps and phases end."
+  },
+  {
+    "key": "dtk.seismic_rupture",
+    "scryfall_id": "9b952e4e-c1ed-4455-90d5-46b56478e6b0",
+    "name": "Seismic Rupture",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 2,
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "none_of": [{"keyword": "flying"}],
+            "card_type": "Creature"
+          }
+        }
+      }
+    ],
+    "text_box": "Seismic Rupture deals 2 damage to each creature without flying."
+  },
+  {
+    "key": "dtk.surrak_the_hunt_caller",
+    "scryfall_id": "b374446d-44bc-4ac5-9829-8c49f0cca173",
+    "name": "Surrak, the Hunt Caller",
+    "mana_cost": "{2}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior"],
+    "power": 5,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Property",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "property": "Power"
+            },
+            "op": "Ge",
+            "right": 8
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "modification": {"AddKeywords": ["haste"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Formidable — At the beginning of combat on your turn, if creatures you control have total power 8 or greater, target creature you control gains haste until end of turn. (It can attack and {T} no matter when it came under your control.)"
+  }
+]

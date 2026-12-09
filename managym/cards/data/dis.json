@@ -1,0 +1,247 @@
+[
+  {
+    "key": "dis.condemn",
+    "scryfall_id": "58d4f5a0-b2d0-4a60-b1e1-bb2140abfd6d",
+    "name": "Condemn",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "targeting": [
+      {
+        "spec": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"},
+        "min": 1,
+        "max": 1
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "library_end": "Bottom",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "attacking": true,
+          "card_type": "Creature"
+        },
+        "to": "Library"
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "TargetController",
+        "effects": [
+          {
+            "effect": "GainLife",
+            "amount": {
+              "value": "Property",
+              "of": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "attacking": true,
+                "card_type": "Creature"
+              },
+              "property": "Toughness"
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Put target attacking creature on the bottom of its owner's library. Its controller gains life equal to its toughness."
+  },
+  {
+    "key": "dis.cytoplast_manipulator",
+    "scryfall_id": "cfb6b06d-b132-44e9-a743-61187afb6152",
+    "notes": ["\"You may\": the catalog's zero-cost optional payment."],
+    "name": "Cytoplast Manipulator",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard", "Mutant"],
+    "power": 0,
+    "toughness": 0,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {"Matching": {"predicate": {"card_type": "Creature"}, "another": true}}
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{0}"},
+              "if_paid": [
+                {
+                  "effect": "MoveCounters",
+                  "from": "This",
+                  "to": "Triggering",
+                  "kind": "plus_one_plus_one",
+                  "count": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{U}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "with_counter": "plus_one_plus_one",
+              "card_type": "Creature"
+            },
+            "modification": "Control",
+            "duration": "WhileSourceOnBattlefield"
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": 2}
+    ],
+    "text_box": "Graft 2 (This creature enters with two +1/+1 counters on it. Whenever another creature enters, you may move a +1/+1 counter from this creature onto it.)\n{U}, {T}: Gain control of target creature with a +1/+1 counter on it for as long as this creature remains on the battlefield."
+  },
+  {
+    "key": "dis.loaming_shaman",
+    "scryfall_id": "e34b3f97-1c00-4ad2-a28d-6f064f499761",
+    "name": "Loaming Shaman",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Centaur", "Shaman"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1}
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Graveyard"]},
+                "max": 2147483647,
+                "relation": {"OwnedByEarlier": 0}
+              },
+              "effects": [
+                {
+                  "effect": "ShuffleIntoLibrary",
+                  "player": {"TargetClause": 0},
+                  "what": {"ClauseTarget": 1}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, target player shuffles any number of target cards from their graveyard into their library."
+  },
+  {
+    "key": "dis.macabre_waltz",
+    "scryfall_id": "d9cd7bc3-73ba-4364-84b2-9954648cd8a9",
+    "name": "Macabre Waltz",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "targeting": [
+      {
+        "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Creature"},
+        "max": 2
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Targets",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_type": "Creature"
+        },
+        "to": "Hand"
+      },
+      {"effect": "Discard", "what": {"Players": "You"}}
+    ],
+    "text_box": "Return up to two target creature cards from your graveyard to your hand, then discard a card."
+  },
+  {
+    "key": "dis.spell_snare",
+    "scryfall_id": "35554fdf-c70a-4baa-a35a-414caa9978be",
+    "name": "Spell Snare",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Counter",
+        "what": {"select": "Target", "zones": ["Stack"], "min_mana_value": 2, "max_mana_value": 2}
+      }
+    ],
+    "text_box": "Counter target spell with mana value 2."
+  },
+  {
+    "key": "dis.trygon_predator",
+    "scryfall_id": "f31f54bf-7bf0-48f0-853d-1468713784eb",
+    "notes": [
+      "Combat damage reaches only the defending player, so in a two-player\ngame \"that player\" is the opponent.",
+      "\"You may\": the catalog's zero-cost optional payment."
+    ],
+    "name": "Trygon Predator",
+    "mana_cost": "{1}{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_types_any": ["Artifact", "Enchantment"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "OptionalPayment",
+                  "cost": {"Mana": "{0}"},
+                  "if_paid": [
+                    {
+                      "effect": "Destroy",
+                      "what": {
+                        "select": "Target",
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "Opponent"},
+                        "card_types_any": ["Artifact", "Enchantment"]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever this creature deals combat damage to a player, you may destroy target artifact or enchantment that player controls."
+  }
+]

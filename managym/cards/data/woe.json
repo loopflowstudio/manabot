@@ -1,0 +1,181 @@
+[
+  {
+    "key": "woe.archons_glory",
+    "scryfall_id": "e71768e7-4ef7-4fb2-838b-eb3a7f662d38",
+    "name": "Archon's Glory",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "additional_costs": ["Bargain"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "If",
+        "condition": "Kicked",
+        "then": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "modification": {"AddKeywords": ["flying", "lifelink"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nTarget creature gets +2/+2 until end of turn. If this spell was bargained, that creature also gains flying and lifelink until end of turn."
+  },
+  {
+    "key": "woe.mocking_sprite",
+    "scryfall_id": "e595014d-4ff4-4561-b7f2-a9bd56300b01",
+    "name": "Mocking Sprite",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Rogue"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+          "origin": "Any"
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "Flying\nInstant and sorcery spells you cast cost {1} less to cast."
+  },
+  {
+    "key": "woe.quick_study",
+    "scryfall_id": "b78e2bca-bc93-464a-8911-8361abff2ac6",
+    "name": "Quick Study",
+    "mana_cost": "{2}{U}",
+    "types": ["Instant"],
+    "spell_effects": [{"effect": "DrawCards", "count": 2}],
+    "text_box": "Draw two cards."
+  },
+  {
+    "key": "woe.ruby_daring_tracker",
+    "scryfall_id": "ffb5786b-6825-4ebf-a1e1-80011340adbb",
+    "name": "Ruby, Daring Tracker",
+    "mana_cost": "{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scout"],
+    "power": 1,
+    "toughness": 2,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "ActiveIf",
+            "active_if": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "min_power": 4,
+                    "card_type": "Creature"
+                  }
+                }
+              },
+              "op": "Ge",
+              "right": 1
+            },
+            "condition": {
+              "when": "Attacks",
+              "subject": "This",
+              "per": "Object",
+              "attackers": "Any"
+            }
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Haste (This creature can attack and {T} as soon as it comes under your control.)\nWhenever Ruby attacks while you control a creature with power 4 or greater, Ruby gets +2/+2 until end of turn.\n{T}: Add {R} or {G}."
+  },
+  {
+    "key": "woe.scarecrow_guide",
+    "scryfall_id": "3dc08461-bec6-4a18-b782-da4c92abb789",
+    "name": "Scarecrow Guide",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Scarecrow"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["reach"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "restrictions": {"once_each_turn": true},
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Reach\n{1}: Add one mana of any color. Activate only once each turn."
+  },
+  {
+    "key": "woe.stroke_of_midnight",
+    "scryfall_id": "289ba7ec-e30e-436f-b8d4-c88b65ecd137",
+    "notes": ["Its controller as it last existed, destroyed or not."],
+    "name": "Stroke of Midnight",
+    "mana_cost": "{2}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]}
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "TargetController",
+        "effects": [{"effect": "CreateToken", "token": "token.human", "count": 1}]
+      }
+    ],
+    "text_box": "Destroy target nonland permanent. Its controller creates a 1/1 white Human creature token."
+  }
+]

@@ -1,0 +1,34 @@
+[
+  {
+    "key": "sok.hidetsugus_second_rite",
+    "scryfall_id": "2e48eb77-3bd7-444a-9262-799cc706c05a",
+    "notes": ["The life total is asked as the spell resolves (CR 608.2c)."],
+    "name": "Hidetsugu's Second Rite",
+    "mana_cost": "{3}{R}",
+    "types": ["Instant"],
+    "targeting": [{"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1}],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Player",
+            "who": {"Target": {"players": "AnyPlayer"}},
+            "quantity": "LifeTotal"
+          },
+          "op": "Eq",
+          "right": 10
+        },
+        "then": [
+          {
+            "effect": "DealDamage",
+            "amount": 10,
+            "what": {"select": "Target", "players": "AnyPlayer"}
+          }
+        ]
+      }
+    ],
+    "text_box": "If target player has exactly 10 life, Hidetsugu's Second Rite deals 10 damage to that player."
+  }
+]

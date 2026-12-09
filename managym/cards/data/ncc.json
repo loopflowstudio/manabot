@@ -1,0 +1,43 @@
+[
+  {
+    "key": "ncc.extravagant_replication",
+    "scryfall_id": "6a6f55d7-d689-43eb-a59a-b8be88269ee6",
+    "name": "Extravagant Replication",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "none_of": [{"card_type": "Land"}]
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "CreateTokenCopy",
+                  "of": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "none_of": [{"card_type": "Land"}]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, create a token that's a copy of another target nonland permanent you control."
+  }
+]

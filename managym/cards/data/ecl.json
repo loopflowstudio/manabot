@@ -1,0 +1,5022 @@
+[
+  {
+    "key": "ecl.abigale_eloquent_first_year",
+    "scryfall_id": "bf708169-a307-494b-b8d8-baae53b2e2f2",
+    "name": "Abigale, Eloquent First-Year",
+    "mana_cost": "{W/B}{W/B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Bird", "Bard"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying", "first_strike", "lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {
+                    "select": "Targets",
+                    "zones": ["Battlefield"],
+                    "card_type": "Creature"
+                  },
+                  "modification": "LoseAllAbilities",
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "PutCounters",
+                  "on": {"select": "Targets", "zones": ["Battlefield"], "card_type": "Creature"},
+                  "kind": "flying",
+                  "amount": 1
+                },
+                {
+                  "effect": "PutCounters",
+                  "on": {"select": "Targets", "zones": ["Battlefield"], "card_type": "Creature"},
+                  "kind": "first_strike",
+                  "amount": 1
+                },
+                {
+                  "effect": "PutCounters",
+                  "on": {"select": "Targets", "zones": ["Battlefield"], "card_type": "Creature"},
+                  "kind": "lifelink",
+                  "amount": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, first strike, lifelink\nWhen Abigale enters, up to one other target creature loses all abilities. Put a flying counter, a first strike counter, and a lifelink counter on that creature."
+  },
+  {
+    "key": "ecl.adept_watershaper",
+    "scryfall_id": "6e53f246-8347-4632-9d5b-4aeb12f7b762",
+    "name": "Adept Watershaper",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Cleric"],
+    "power": 3,
+    "toughness": 4,
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"tapped": true, "card_type": "Creature"},
+            "another": true
+          }
+        },
+        "keywords": ["indestructible"]
+      }
+    ],
+    "text_box": "Other tapped creatures you control have indestructible."
+  },
+  {
+    "key": "ecl.appeal_to_eirdu",
+    "scryfall_id": "68ce9752-21f9-48e9-bf48-7f76f1cecbc5",
+    "name": "Appeal to Eirdu",
+    "mana_cost": "{3}{W}",
+    "types": ["Instant"],
+    "mana_assists": ["Convoke"],
+    "targeting": [
+      {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 1, "max": 2}
+    ],
+    "spell_effects": [
+      {
+        "effect": "ForEachTarget",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "modification": {"ModifyPt": {"power": 2, "toughness": 1}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nOne or two target creatures each get +2/+1 until end of turn."
+  },
+  {
+    "key": "ecl.barbed_bloodletter",
+    "scryfall_id": "8ff1a13c-e338-42e9-8eb3-b303fabd67de",
+    "name": "Barbed Bloodletter",
+    "mana_cost": "{1}{B}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Attach",
+              "attachment": "This",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "modification": {"AddKeywords": ["wither"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 2}}]
+      }
+    ],
+    "text_box": "Flash\nWhen this Equipment enters, attach it to target creature you control. That creature gains wither until end of turn. (It deals damage to creatures in the form of -1/-1 counters.)\nEquipped creature gets +1/+2.\nEquip {2}"
+  },
+  {
+    "key": "ecl.bile_vial_boggart",
+    "scryfall_id": "2c0fcf98-1f3c-4cff-9234-7f3d0c8b22e9",
+    "name": "Bile-Vial Boggart",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Assassin"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+                  "kind": "minus_one_minus_one",
+                  "amount": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, put a -1/-1 counter on up to one target creature."
+  },
+  {
+    "key": "ecl.bitterbloom_bearer",
+    "scryfall_id": "7127164d-f2a3-4d79-b6db-93507ff5ab47",
+    "name": "Bitterbloom Bearer",
+    "mana_cost": "{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Rogue"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying", "flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {"effect": "LoseLife", "player": "You", "amount": 1},
+            {"effect": "CreateToken", "token": "token.faerie_1_1_ub_flying", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nFlying\nAt the beginning of your upkeep, you lose 1 life and create a 1/1 blue and black Faerie creature token with flying."
+  },
+  {
+    "key": "ecl.blight_rot",
+    "scryfall_id": "5201bdeb-ba47-459b-ac0d-603367914578",
+    "name": "Blight Rot",
+    "mana_cost": "{2}{B}",
+    "types": ["Instant"],
+    "targeting": [
+      {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 1, "max": 1}
+    ],
+    "spell_effects": [
+      {
+        "effect": "PutCounters",
+        "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "kind": "minus_one_minus_one",
+        "amount": 4
+      }
+    ],
+    "text_box": "Put four -1/-1 counters on target creature."
+  },
+  {
+    "key": "ecl.blighted_blackthorn",
+    "scryfall_id": "3515531a-45d6-4fe0-96a3-7ca1ce545068",
+    "name": "Blighted Blackthorn",
+    "mana_cost": "{4}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Treefolk", "Warlock"],
+    "power": 3,
+    "toughness": 7,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Blight": 2},
+              "if_paid": [
+                {"effect": "DrawCards", "count": 1},
+                {"effect": "LoseLife", "player": "You", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature enters or attacks, you may blight 2. If you do, you draw a card and lose 1 life. (To blight 2, put two -1/-1 counters on a creature you control.)"
+  },
+  {
+    "key": "ecl.bloodline_bidding",
+    "scryfall_id": "877d9b75-ad2f-45a6-94d8-68e80d7db789",
+    "name": "Bloodline Bidding",
+    "mana_cost": "{6}{B}{B}",
+    "types": ["Sorcery"],
+    "mana_assists": ["Convoke"],
+    "spell_effects": [
+      {
+        "effect": "ChooseValue",
+        "kind": "CreatureType",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "source_relation": "ChosenSubtype",
+                "card_type": "Creature"
+              }
+            },
+            "to": "Battlefield"
+          }
+        ]
+      }
+    ],
+    "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nChoose a creature type. Return all creature cards of the chosen type from your graveyard to the battlefield."
+  },
+  {
+    "key": "ecl.boggart_mischief",
+    "scryfall_id": "aaeb9c9c-0f15-49dc-ae6d-2a958680f327",
+    "name": "Boggart Mischief",
+    "mana_cost": "{2}{B}",
+    "types": ["Enchantment", "Kindred"],
+    "subtypes": ["Goblin"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Blight": 1},
+              "if_paid": [{"effect": "CreateToken", "token": "token.goblin_1_1_br", "count": 2}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature", "subtype": "Goblin"}
+              }
+            }
+          },
+          "program": [
+            {"effect": "LoseLife", "player": "EachOpponent", "amount": 1},
+            {"effect": "GainLife", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, you may blight 1. If you do, create two 1/1 black and red Goblin creature tokens. (To blight 1, put a -1/-1 counter on a creature you control.)\nWhenever a Goblin creature you control dies, each opponent loses 1 life and you gain 1 life."
+  },
+  {
+    "key": "ecl.bogslithers_embrace",
+    "scryfall_id": "4beca2e7-9c6d-493b-b15f-69e483a8dfff",
+    "name": "Bogslither's Embrace",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Pay": {"AnyOf": [{"Blight": 1}, {"Mana": "{3}"}]}}],
+    "targeting": [
+      {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 1, "max": 1}
+    ],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "to": "Exile"
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, blight 1 or pay {3}. (To blight 1, put a -1/-1 counter on a creature you control.)\nExile target creature."
+  },
+  {
+    "key": "ecl.boldwyr_aggressor",
+    "scryfall_id": "76bbccd2-8a90-49a7-921a-6565b495efdf",
+    "name": "Boldwyr Aggressor",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Giant", "Warrior"],
+    "power": 2,
+    "toughness": 5,
+    "keywords": ["double_strike"],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"subtype": "Giant"},
+            "another": true
+          }
+        },
+        "keywords": ["double_strike"]
+      }
+    ],
+    "text_box": "Double strike\nOther Giants you control have double strike."
+  },
+  {
+    "key": "ecl.boneclub_berserker",
+    "scryfall_id": "b3dbbe30-3d6e-46f8-92c1-caee995cba1a",
+    "name": "Boneclub Berserker",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Berserker"],
+    "power": 2,
+    "toughness": 4,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Arithmetic",
+                "op": "Mul",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "subtype": "Goblin"
+                    },
+                    "except": "This"
+                  }
+                },
+                "right": 2
+              },
+              "toughness": 0
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "This creature gets +2/+0 for each other Goblin you control."
+  },
+  {
+    "key": "ecl.brambleback_brute",
+    "scryfall_id": "5ebb8365-c6e1-46e8-a242-6aa27b21e68a",
+    "name": "Brambleback Brute",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Giant", "Warrior"],
+    "power": 4,
+    "toughness": 5,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "RemoveCounters", "from": "This", "count": 1}],
+        "mana_cost": "{1}{R}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "modification": {"Restriction": "CantBlock"},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "minus_one_minus_one", "count": 2}
+    ],
+    "text_box": "This creature enters with two -1/-1 counters on it.\n{1}{R}, Remove a counter from this creature: Target creature can't block this turn. Activate only as a sorcery."
+  },
+  {
+    "key": "ecl.bristlebane_battler",
+    "scryfall_id": "c857fa32-1b5d-4139-8809-b4d0df44b472",
+    "name": "Bristlebane Battler",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Kithkin", "Soldier"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Property",
+              "of": "This",
+              "property": {"Counters": "minus_one_minus_one"}
+            },
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {
+              "effect": "RemoveCounters",
+              "from": "This",
+              "count": 1,
+              "chosen": "minus_one_minus_one"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{2}"}}],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "minus_one_minus_one", "count": 5}
+    ],
+    "text_box": "Trample, ward {2}\nThis creature enters with five -1/-1 counters on it.\nWhenever another creature you control enters while this creature has a -1/-1 counter on it, remove a -1/-1 counter from this creature."
+  },
+  {
+    "key": "ecl.burdened_stoneback",
+    "scryfall_id": "3278b8d0-3d2b-4d3d-bbf1-fd9b714b53ed",
+    "name": "Burdened Stoneback",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Giant", "Warrior"],
+    "power": 4,
+    "toughness": 4,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "RemoveCounters", "from": "This", "count": 1}],
+        "mana_cost": "{1}{W}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "modification": {"AddKeywords": ["indestructible"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "minus_one_minus_one", "count": 2}
+    ],
+    "text_box": "This creature enters with two -1/-1 counters on it.\n{1}{W}, Remove a counter from this creature: Target creature gains indestructible until end of turn. Activate only as a sorcery. (Damage and effects that say \"destroy\" don't destroy it. If its toughness is 0 or less, it still dies.)"
+  },
+  {
+    "key": "ecl.burning_curiosity",
+    "scryfall_id": "689ed288-6228-4d7e-b198-56a12b8be299",
+    "name": "Burning Curiosity",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Optional": {"Blight": 1}}],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": "Kicked",
+        "then": [
+          {"effect": "Move", "what": {"LibraryTop": 3}, "to": "Exile"},
+          {
+            "effect": "GrantPlay",
+            "what": "Moved",
+            "until": "ThroughYourNextTurn",
+            "terms": {"play_lands": true}
+          }
+        ],
+        "otherwise": [
+          {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
+          {
+            "effect": "GrantPlay",
+            "what": "Moved",
+            "until": "ThroughYourNextTurn",
+            "terms": {"play_lands": true}
+          }
+        ]
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, you may blight 1. (You may put a -1/-1 counter on a creature you control.)\nExile the top two cards of your library. If this spell's additional cost was paid, exile the top three cards instead. Until the end of your next turn, you may play those cards."
+  },
+  {
+    "key": "ecl.catharsis",
+    "scryfall_id": "affb4500-2704-49fc-bbb4-02ed4bfb3b76",
+    "name": "Catharsis",
+    "mana_cost": "{4}{R/W}{R/W}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Incarnation"],
+    "power": 3,
+    "toughness": 4,
+    "alternative_costs": [{"Evoke": "{R/W}{R/W}"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "ManaSpentToCast", "color": "White"},
+            "op": "Ge",
+            "right": 2
+          },
+          "program": [{"effect": "CreateToken", "token": "token.kithkin_1_1_gw", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "ManaSpentToCast", "color": "Red"},
+            "op": "Ge",
+            "right": 2
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["haste"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {"CastWithKeyword": "Evoke"},
+          "program": [{"effect": "Sacrifice", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, if {W}{W} was spent to cast it, create two 1/1 green and white Kithkin creature tokens.\nWhen this creature enters, if {R}{R} was spent to cast it, creatures you control get +1/+1 and gain haste until end of turn.\nEvoke {R/W}{R/W} (You may cast this spell for its evoke cost. If you do, it's sacrificed when it enters.)"
+  },
+  {
+    "key": "ecl.champion_of_the_clachan",
+    "scryfall_id": "46ce3474-381c-433b-acd8-4e628d0048d2",
+    "name": "Champion of the Clachan",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Kithkin", "Knight"],
+    "power": 4,
+    "toughness": 5,
+    "keywords": ["flash"],
+    "additional_costs": [
+      {"Pay": {"cost": "Behold", "predicate": {"subtype": "Kithkin"}, "count": 1, "exile": true}}
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Move", "what": "ExiledWithSource", "to": "Hand"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"subtype": "Kithkin"},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Flash\nAs an additional cost to cast this spell, behold a Kithkin and exile it. (Exile a Kithkin you control or a Kithkin card from your hand.)\nOther Kithkin you control get +1/+1.\nWhen this creature leaves the battlefield, return the exiled card to its owner's hand."
+  },
+  {
+    "key": "ecl.champion_of_the_path",
+    "scryfall_id": "e369cd31-3e22-47eb-bf6a-00d823651710",
+    "notes": ["The entering Elemental, not Champion of the Path, is the source."],
+    "name": "Champion of the Path",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Sorcerer"],
+    "power": 7,
+    "toughness": 3,
+    "additional_costs": [
+      {"Pay": {"cost": "Behold", "predicate": {"subtype": "Elemental"}, "count": 1, "exile": true}}
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"subtype": "Elemental"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {"value": "Property", "of": "Triggering", "property": "Power"},
+              "what": {"Players": "EachOpponent"},
+              "by": "Triggering"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Move", "what": "ExiledWithSource", "to": "Hand"}]
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, behold an Elemental and exile it. (Exile an Elemental you control or an Elemental card from your hand.)\nWhenever another Elemental you control enters, it deals damage equal to its power to each opponent.\nWhen this creature leaves the battlefield, return the exiled card to its owner's hand."
+  },
+  {
+    "key": "ecl.champion_of_the_weird",
+    "scryfall_id": "e600dd01-65ac-489c-a52a-decbc3a9a4f3",
+    "name": "Champion of the Weird",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Berserker"],
+    "power": 5,
+    "toughness": 5,
+    "additional_costs": [
+      {"Pay": {"cost": "Behold", "predicate": {"subtype": "Goblin"}, "count": 1, "exile": true}}
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Move", "what": "ExiledWithSource", "to": "Hand"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Life": 1}, {"Blight": 2}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ForPlayer",
+            "player": {"Target": {"players": "Opponent"}},
+            "effects": [
+              {
+                "effect": "PutCounters",
+                "on": {
+                  "select": "Chosen",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                },
+                "kind": "minus_one_minus_one",
+                "amount": 2
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, behold a Goblin and exile it. (Exile a Goblin you control or a Goblin card from your hand.)\nPay 1 life, Blight 2: Target opponent blights 2. Activate only as a sorcery.\nWhen this creature leaves the battlefield, return the exiled card to its owner's hand."
+  },
+  {
+    "key": "ecl.champions_of_the_perfect",
+    "scryfall_id": "4f359211-8be5-4818-b73c-14f24b7ddb21",
+    "name": "Champions of the Perfect",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Warrior"],
+    "power": 6,
+    "toughness": 6,
+    "additional_costs": [
+      {"Pay": {"cost": "Behold", "predicate": {"subtype": "Elf"}, "count": 1, "exile": true}}
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"card_type": "Creature"}},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Move", "what": "ExiledWithSource", "to": "Hand"}]
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, behold an Elf and exile it. (Exile an Elf you control or an Elf card from your hand.)\nWhenever you cast a creature spell, draw a card.\nWhen this creature leaves the battlefield, return the exiled card to its owner's hand."
+  },
+  {
+    "key": "ecl.champions_of_the_shoal",
+    "scryfall_id": "e1acdd9c-4a6d-4373-950c-f5539b54679f",
+    "name": "Champions of the Shoal",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Soldier"],
+    "power": 4,
+    "toughness": 6,
+    "additional_costs": [
+      {"Pay": {"cost": "Behold", "predicate": {"subtype": "Merfolk"}, "count": 1, "exile": true}}
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "BecomesTapped", "subject": "This"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Tap",
+                  "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+                },
+                {
+                  "effect": "PutCounters",
+                  "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+                  "kind": "stun",
+                  "amount": 1
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Move", "what": "ExiledWithSource", "to": "Hand"}]
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, behold a Merfolk and exile it. (Exile a Merfolk you control or a Merfolk card from your hand.)\nWhenever this creature enters or becomes tapped, tap up to one target creature and put a stun counter on it.\nWhen this creature leaves the battlefield, return the exiled card to its owner's hand."
+  },
+  {
+    "key": "ecl.changeling_wayfinder",
+    "scryfall_id": "6c6061aa-a4da-4115-85b6-d0aa22f2386c",
+    "name": "Changeling Wayfinder",
+    "mana_cost": "{3}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 1,
+    "toughness": 2,
+    "keywords": ["changeling"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{0}"},
+              "if_paid": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"supertype": "basic", "card_type": "Land"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Changeling (This card is every creature type.)\nWhen this creature enters, you may search your library for a basic land card, reveal it, put it into your hand, then shuffle."
+  },
+  {
+    "key": "ecl.chaos_spewer",
+    "scryfall_id": "b5918fa5-1d13-447b-8838-633b6b61e791",
+    "name": "Chaos Spewer",
+    "mana_cost": "{2}{B/R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Warlock"],
+    "power": 5,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{2}"},
+              "if_declined": [
+                {
+                  "effect": "PutCounters",
+                  "on": {
+                    "select": "Chosen",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  },
+                  "kind": "minus_one_minus_one",
+                  "amount": 2
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may pay {2}. If you don't, blight 2. (To blight 2, put two -1/-1 counters on a creature you control.)"
+  },
+  {
+    "key": "ecl.chitinous_graspling",
+    "scryfall_id": "a9767360-d536-4902-9d2d-1f3474ce89d6",
+    "name": "Chitinous Graspling",
+    "mana_cost": "{3}{G/U}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["reach", "changeling"],
+    "text_box": "Changeling (This card is every creature type.)\nReach"
+  },
+  {
+    "key": "ecl.chomping_changeling",
+    "scryfall_id": "e187dcc6-19ad-4cf6-94b4-daf07f5144e5",
+    "name": "Chomping Changeling",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 1,
+    "toughness": 2,
+    "keywords": ["changeling"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Enchantment"]},
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Destroy",
+                  "what": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "card_types_any": ["Artifact", "Enchantment"]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Changeling (This card is every creature type.)\nWhen this creature enters, destroy up to one target artifact or enchantment."
+  },
+  {
+    "key": "ecl.chronicle_of_victory",
+    "scryfall_id": "b3c2d68d-690b-41e7-99ed-2d20c7e0a9b4",
+    "name": "Chronicle of Victory",
+    "mana_cost": "{6}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"source_relation": "ChosenSubtype"}
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"source_relation": "ChosenSubtype", "card_type": "Creature"}
+          }
+        },
+        "modifications": [
+          {"ModifyPt": {"power": 2, "toughness": 2}},
+          {"AddKeywords": ["trample", "first_strike"]}
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "CreatureType"}],
+    "text_box": "As Chronicle of Victory enters, choose a creature type.\nCreatures you control of the chosen type get +2/+2 and have first strike and trample.\nWhenever you cast a spell of the chosen type, draw a card."
+  },
+  {
+    "key": "ecl.cinder_strike",
+    "scryfall_id": "6fb6faa4-236c-4cae-9140-0981c44d2392",
+    "name": "Cinder Strike",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Optional": {"Blight": 1}}],
+    "targeting": [
+      {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 1, "max": 1}
+    ],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": "Kicked",
+        "then": [
+          {
+            "effect": "DealDamage",
+            "amount": 4,
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+          }
+        ],
+        "otherwise": [
+          {
+            "effect": "DealDamage",
+            "amount": 2,
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+          }
+        ]
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, you may blight 1. (You may put a -1/-1 counter on a creature you control.)\nCinder Strike deals 2 damage to target creature. It deals 4 damage to that creature instead if this spell's additional cost was paid."
+  },
+  {
+    "key": "ecl.clachan_festival",
+    "scryfall_id": "324b5234-ffbf-4801-a475-8f693679ae2f",
+    "name": "Clachan Festival",
+    "mana_cost": "{2}{W}",
+    "types": ["Enchantment", "Kindred"],
+    "subtypes": ["Kithkin"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.kithkin_1_1_gw", "count": 2}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{4}{W}",
+        "effects": [{"effect": "CreateToken", "token": "token.kithkin_1_1_gw", "count": 1}]
+      }
+    ],
+    "text_box": "When this enchantment enters, create two 1/1 green and white Kithkin creature tokens.\n{4}{W}: Create a 1/1 green and white Kithkin creature token."
+  },
+  {
+    "key": "ecl.collective_inferno",
+    "scryfall_id": "1ec084cc-997d-4079-b445-8f701ec3c277",
+    "name": "Collective Inferno",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Enchantment"],
+    "mana_assists": ["Convoke"],
+    "replacement_effects": [
+      {"replace": "AsEntersChoose", "kind": "CreatureType"},
+      {
+        "replace": "ModifyDamage",
+        "source": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"source_relation": "ChosenSubtype"}
+          }
+        },
+        "recipient": {"Matching": {"players": "AnyPlayer", "permanents": {}}},
+        "transform": "Double"
+      }
+    ],
+    "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nAs this enchantment enters, choose a creature type.\nDouble all damage that sources you control of the chosen type would deal."
+  },
+  {
+    "key": "ecl.creakwood_safewright",
+    "scryfall_id": "3bcc24cf-776a-4182-bf77-a611ad90b28f",
+    "name": "Creakwood Safewright",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Warrior"],
+    "power": 5,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Graveyard"],
+                      "whose": {"owned_by": "You"},
+                      "subtype": "Elf"
+                    }
+                  }
+                },
+                "op": "Ge",
+                "right": 1
+              },
+              {
+                "if": "Compare",
+                "left": {
+                  "value": "Property",
+                  "of": "This",
+                  "property": {"Counters": "minus_one_minus_one"}
+                },
+                "op": "Ge",
+                "right": 1
+              }
+            ]
+          },
+          "program": [
+            {
+              "effect": "RemoveCounters",
+              "from": "This",
+              "count": 1,
+              "chosen": "minus_one_minus_one"
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "minus_one_minus_one", "count": 3}
+    ],
+    "text_box": "This creature enters with three -1/-1 counters on it.\nAt the beginning of your end step, if there is an Elf card in your graveyard and this creature has a -1/-1 counter on it, remove a -1/-1 counter from this creature."
+  },
+  {
+    "key": "ecl.darkness_descends",
+    "scryfall_id": "c8aa3895-df83-4f8e-9e23-1a665614b662",
+    "name": "Darkness Descends",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "PutCounters",
+        "on": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "kind": "minus_one_minus_one",
+        "amount": 2
+      }
+    ],
+    "text_box": "Put two -1/-1 counters on each creature."
+  },
+  {
+    "key": "ecl.dawns_light_archer",
+    "scryfall_id": "76e80656-6bcb-4d99-8bd2-ca5f75f40daf",
+    "name": "Dawn's Light Archer",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Archer"],
+    "power": 4,
+    "toughness": 2,
+    "keywords": ["reach", "flash"],
+    "text_box": "Flash\nReach"
+  },
+  {
+    "key": "ecl.deceit",
+    "scryfall_id": "bd82c9e4-9871-4e6d-b691-ee00b4b9a3c6",
+    "name": "Deceit",
+    "mana_cost": "{4}{U/B}{U/B}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Incarnation"],
+    "power": 5,
+    "toughness": 5,
+    "alternative_costs": [{"Evoke": "{U/B}{U/B}"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "ManaSpentToCast", "color": "Blue"},
+            "op": "Ge",
+            "right": 2
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "none_of": [{"card_type": "Land"}]
+                  },
+                  "to": "Hand"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "ManaSpentToCast", "color": "Black"},
+            "op": "Ge",
+            "right": 2
+          },
+          "program": [
+            {
+              "effect": "RevealHandDiscardChosen",
+              "player": {"Target": {"players": "Opponent"}},
+              "predicate": {"none_of": [{"card_type": "Land"}]}
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {"CastWithKeyword": "Evoke"},
+          "program": [{"effect": "Sacrifice", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, if {U}{U} was spent to cast it, return up to one other target nonland permanent to its owner's hand.\nWhen this creature enters, if {B}{B} was spent to cast it, target opponent reveals their hand. You choose a nonland card from it. That player discards that card.\nEvoke {U/B}{U/B}"
+  },
+  {
+    "key": "ecl.deepchannel_duelist",
+    "scryfall_id": "1b742172-7118-45e7-9945-62bd77d94e85",
+    "name": "Deepchannel Duelist",
+    "mana_cost": "{W}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Soldier"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Merfolk"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Untap",
+                  "what": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Merfolk"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"subtype": "Merfolk"},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "At the beginning of your end step, untap target Merfolk you control.\nOther Merfolk you control get +1/+1."
+  },
+  {
+    "key": "ecl.disruptor_of_currents",
+    "scryfall_id": "4c6dbbaa-6844-4d7c-abbb-472a83bb99ab",
+    "name": "Disruptor of Currents",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Wizard"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flash"],
+    "mana_assists": ["Convoke"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "none_of": [{"card_type": "Land"}]
+                  },
+                  "to": "Hand"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nConvoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nWhen this creature enters, return up to one other target nonland permanent to its owner's hand."
+  },
+  {
+    "key": "ecl.dose_of_dawnglow",
+    "scryfall_id": "47414323-ca30-45b7-a0b2-6668312bee04",
+    "name": "Dose of Dawnglow",
+    "mana_cost": "{4}{B}",
+    "types": ["Instant"],
+    "targeting": [
+      {
+        "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Creature"},
+        "min": 1,
+        "max": 1
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_type": "Creature"
+        },
+        "to": "Battlefield"
+      },
+      {
+        "effect": "If",
+        "condition": {"Not": {"AllOf": ["YourTurn", "DuringMainPhase"]}},
+        "then": [
+          {
+            "effect": "PutCounters",
+            "on": {
+              "select": "Chosen",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "kind": "minus_one_minus_one",
+            "amount": 2
+          }
+        ]
+      }
+    ],
+    "text_box": "Return target creature card from your graveyard to the battlefield. Then if it isn't your main phase, blight 2. (Put two -1/-1 counters on a creature you control.)"
+  },
+  {
+    "key": "ecl.dream_seizer",
+    "scryfall_id": "3573f425-9251-4c17-9619-15278ce5d8fb",
+    "name": "Dream Seizer",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Rogue"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Blight": 1},
+              "if_paid": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "EachOpponent",
+                  "effects": [{"effect": "Discard", "what": {"Players": "You"}}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, you may blight 1. If you do, each opponent discards a card. (To blight 1, put a -1/-1 counter on a creature you control.)"
+  },
+  {
+    "key": "ecl.emptiness",
+    "scryfall_id": "c6409eca-bef6-4f3a-8bbb-d69ec5dbfc13",
+    "name": "Emptiness",
+    "mana_cost": "{4}{W/B}{W/B}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Incarnation"],
+    "power": 3,
+    "toughness": 5,
+    "alternative_costs": [{"Evoke": "{W/B}{W/B}"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "ManaSpentToCast", "color": "White"},
+            "op": "Ge",
+            "right": 2
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Creature",
+                  "max_mana_value": 3
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": {
+                    "select": "Target",
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_type": "Creature",
+                    "max_mana_value": 3
+                  },
+                  "to": "Battlefield"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "ManaSpentToCast", "color": "Black"},
+            "op": "Ge",
+            "right": 2
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+                  "kind": "minus_one_minus_one",
+                  "amount": 3
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {"CastWithKeyword": "Evoke"},
+          "program": [{"effect": "Sacrifice", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, if {W}{W} was spent to cast it, return target creature card with mana value 3 or less from your graveyard to the battlefield.\nWhen this creature enters, if {B}{B} was spent to cast it, put three -1/-1 counters on up to one target creature.\nEvoke {W/B}{W/B}"
+  },
+  {
+    "key": "ecl.encumbered_reejerey",
+    "scryfall_id": "15ff6797-f59c-4333-98ea-5711150fd5b8",
+    "name": "Encumbered Reejerey",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Soldier"],
+    "power": 5,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BecomesTapped", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Property",
+              "of": "This",
+              "property": {"Counters": "minus_one_minus_one"}
+            },
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {
+              "effect": "RemoveCounters",
+              "from": "This",
+              "count": 1,
+              "chosen": "minus_one_minus_one"
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "minus_one_minus_one", "count": 3}
+    ],
+    "text_box": "This creature enters with three -1/-1 counters on it.\nWhenever this creature becomes tapped while it has a -1/-1 counter on it, remove a -1/-1 counter from it."
+  },
+  {
+    "key": "ecl.evershrikes_gift",
+    "scryfall_id": "231e46b6-b91a-4582-8894-e7de1c50213f",
+    "name": "Evershrike's Gift",
+    "mana_cost": "{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Blight": 2}],
+        "zone": "Graveyard",
+        "mana_cost": "{1}{W}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [{"effect": "Move", "what": "This", "to": "Hand"}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}]
+      },
+      {"static": "KeywordGrant", "scope": "Attached", "keywords": ["flying"]}
+    ],
+    "text_box": "Enchant creature\nEnchanted creature gets +1/+0 and has flying.\n{1}{W}, Blight 2: Return this card from your graveyard to your hand. Activate only as a sorcery. (To blight 2, put two -1/-1 counters on a creature you control.)"
+  },
+  {
+    "key": "ecl.explosive_prodigy",
+    "scryfall_id": "5515ea5e-ce28-4938-a31e-5e48522a5f93",
+    "name": "Explosive Prodigy",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Sorcerer"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "DealDamage",
+                  "amount": {
+                    "value": "Property",
+                    "of": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                    },
+                    "property": "Colors",
+                    "aggregate": "Distinct"
+                  },
+                  "what": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "Opponent"},
+                    "card_type": "Creature"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Vivid — When this creature enters, it deals X damage to target creature an opponent controls, where X is the number of colors among permanents you control."
+  },
+  {
+    "key": "ecl.feisty_spikeling",
+    "scryfall_id": "f69f3a27-ecda-4d27-82fe-612ed57dbb28",
+    "name": "Feisty Spikeling",
+    "mana_cost": "{1}{R/W}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["changeling"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": "YourTurn",
+        "modifications": [{"AddKeywords": ["first_strike"]}]
+      }
+    ],
+    "text_box": "Changeling (This card is every creature type.)\nDuring your turn, this creature has first strike."
+  },
+  {
+    "key": "ecl.firdoch_core",
+    "scryfall_id": "8e45cd37-bf97-4742-978d-96f96ed653cd",
+    "name": "Firdoch Core",
+    "mana_cost": "{3}",
+    "types": ["Artifact", "Kindred"],
+    "subtypes": ["Shapeshifter"],
+    "keywords": ["changeling"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{4}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddTypes": ["Creature"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 4, "toughness": 4}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Changeling (This card is every creature type.)\n{T}: Add one mana of any color.\n{4}: This artifact becomes a 4/4 artifact creature until end of turn."
+  },
+  {
+    "key": "ecl.flamebraider",
+    "scryfall_id": "b8aa428c-5a77-444f-b75e-a113e46fe4e0",
+    "name": "Flamebraider",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Bard"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Modal",
+            "modes": [
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "restriction": {
+                            "Only": [
+                              {"Spell": {"subtype": "Elemental"}},
+                              {"Activated": {"source": {"subtype": "Elemental"}}}
+                            ]
+                          }
+                        },
+                        "{W}{W}"
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "restriction": {
+                            "Only": [
+                              {"Spell": {"subtype": "Elemental"}},
+                              {"Activated": {"source": {"subtype": "Elemental"}}}
+                            ]
+                          }
+                        },
+                        "{W}{U}"
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "restriction": {
+                            "Only": [
+                              {"Spell": {"subtype": "Elemental"}},
+                              {"Activated": {"source": {"subtype": "Elemental"}}}
+                            ]
+                          }
+                        },
+                        "{W}{B}"
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "restriction": {
+                            "Only": [
+                              {"Spell": {"subtype": "Elemental"}},
+                              {"Activated": {"source": {"subtype": "Elemental"}}}
+                            ]
+                          }
+                        },
+                        "{W}{R}"
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "restriction": {
+                            "Only": [
+                              {"Spell": {"subtype": "Elemental"}},
+                              {"Activated": {"source": {"subtype": "Elemental"}}}
+                            ]
+                          }
+                        },
+                        "{W}{G}"
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "restriction": {
+                            "Only": [
+                              {"Spell": {"subtype": "Elemental"}},
+                              {"Activated": {"source": {"subtype": "Elemental"}}}
+                            ]
+                          }
+                        },
+                        "{U}{U}"
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "restriction": {
+                            "Only": [
+                              {"Spell": {"subtype": "Elemental"}},
+                              {"Activated": {"source": {"subtype": "Elemental"}}}
+                            ]
+                          }
+                        },
+                        "{U}{B}"
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "restriction": {
+                            "Only": [
+                              {"Spell": {"subtype": "Elemental"}},
+                              {"Activated": {"source": {"subtype": "Elemental"}}}
+                            ]
+                          }
+                        },
+                        "{U}{R}"
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "restriction": {
+                            "Only": [
+                              {"Spell": {"subtype": "Elemental"}},
+                              {"Activated": {"source": {"subtype": "Elemental"}}}
+                            ]
+                          }
+                        },
+                        "{U}{G}"
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "restriction": {
+                            "Only": [
+                              {"Spell": {"subtype": "Elemental"}},
+                              {"Activated": {"source": {"subtype": "Elemental"}}}
+                            ]
+                          }
+                        },
+                        "{B}{B}"
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "restriction": {
+                            "Only": [
+                              {"Spell": {"subtype": "Elemental"}},
+                              {"Activated": {"source": {"subtype": "Elemental"}}}
+                            ]
+                          }
+                        },
+                        "{B}{R}"
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "restriction": {
+                            "Only": [
+                              {"Spell": {"subtype": "Elemental"}},
+                              {"Activated": {"source": {"subtype": "Elemental"}}}
+                            ]
+                          }
+                        },
+                        "{B}{G}"
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "restriction": {
+                            "Only": [
+                              {"Spell": {"subtype": "Elemental"}},
+                              {"Activated": {"source": {"subtype": "Elemental"}}}
+                            ]
+                          }
+                        },
+                        "{R}{R}"
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "restriction": {
+                            "Only": [
+                              {"Spell": {"subtype": "Elemental"}},
+                              {"Activated": {"source": {"subtype": "Elemental"}}}
+                            ]
+                          }
+                        },
+                        "{R}{G}"
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "restriction": {
+                            "Only": [
+                              {"Spell": {"subtype": "Elemental"}},
+                              {"Activated": {"source": {"subtype": "Elemental"}}}
+                            ]
+                          }
+                        },
+                        "{G}{G}"
+                      ]
+                    ]
+                  }
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add two mana in any combination of colors. Spend this mana only to cast Elemental spells or activate abilities of Elemental sources."
+  },
+  {
+    "key": "ecl.flitterwing_nuisance",
+    "scryfall_id": "ad0f6536-5295-4835-8883-35d711dfe6de",
+    "notes": [
+      "\"Whenever a creature you control deals combat damage to a player or\nplaneswalker this turn\": one watcher per kind of recipient."
+    ],
+    "name": "Flitterwing Nuisance",
+    "mana_cost": "{U}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Rogue"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "RemoveCounters", "from": "This", "count": 1}],
+        "mana_cost": "{2}{U}",
+        "effects": [
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {
+              "Whenever": {
+                "when": "DealsDamage",
+                "kind": "Combat",
+                "source": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Creature"}
+                  }
+                },
+                "to": {"Player": "AnyPlayer"}
+              }
+            },
+            "frequency": "EachMatch",
+            "expiry": "ThisTurn",
+            "program": [{"effect": "DrawCards", "count": 1}]
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {
+              "Whenever": {
+                "when": "DealsDamage",
+                "kind": "Combat",
+                "source": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Creature"}
+                  }
+                },
+                "to": {"Permanent": {"Matching": {"predicate": {"card_type": "Planeswalker"}}}}
+              }
+            },
+            "frequency": "EachMatch",
+            "expiry": "ThisTurn",
+            "program": [{"effect": "DrawCards", "count": 1}]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "minus_one_minus_one", "count": 1}
+    ],
+    "text_box": "Flying\nThis creature enters with a -1/-1 counter on it.\n{2}{U}, Remove a counter from this creature: Whenever a creature you control deals combat damage to a player or planeswalker this turn, draw a card."
+  },
+  {
+    "key": "ecl.flock_impostor",
+    "scryfall_id": "d32d0336-5140-41f9-bc67-f3d743b9231d",
+    "name": "Flock Impostor",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying", "flash", "changeling"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  },
+                  "to": "Hand"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Changeling (This card is every creature type.)\nFlash\nFlying\nWhen this creature enters, return up to one other target creature you control to its owner's hand."
+  },
+  {
+    "key": "ecl.gallant_fowlknight",
+    "scryfall_id": "fb6096ba-8083-4207-9a3f-c1e4ff095204",
+    "name": "Gallant Fowlknight",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Kithkin", "Knight"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature",
+                  "subtype": "Kithkin"
+                }
+              },
+              "modification": {"AddKeywords": ["first_strike"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, creatures you control get +1/+0 until end of turn. Kithkin creatures you control also gain first strike until end of turn."
+  },
+  {
+    "key": "ecl.gangly_stompling",
+    "scryfall_id": "502000a7-a3c1-4259-aea5-ff01724396a1",
+    "name": "Gangly Stompling",
+    "mana_cost": "{2}{R/G}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 4,
+    "toughness": 2,
+    "keywords": ["trample", "changeling"],
+    "text_box": "Changeling (This card is every creature type.)\nTrample"
+  },
+  {
+    "key": "ecl.glamer_gifter",
+    "scryfall_id": "bd764dd4-2395-4138-ac29-260eac1aeaae",
+    "name": "Glamer Gifter",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Wizard"],
+    "power": 1,
+    "toughness": 2,
+    "keywords": ["flying", "flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "card_type": "Creature"
+                  },
+                  "modification": {"SetBasePt": {"power": 4, "toughness": 4}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "card_type": "Creature"
+                  },
+                  "modification": "AllCreatureTypes",
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nFlying\nWhen this creature enters, choose up to one other target creature. Until end of turn, that creature has base power and toughness 4/4 and gains all creature types."
+  },
+  {
+    "key": "ecl.glen_elendra_guardian",
+    "scryfall_id": "388d2e4a-0aa5-4b82-a86c-4777ca60161c",
+    "name": "Glen Elendra Guardian",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Wizard"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying", "flash"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "RemoveCounters", "from": "This", "count": 1}],
+        "mana_cost": "{1}{U}",
+        "effects": [
+          {
+            "effect": "Counter",
+            "what": {
+              "select": "Target",
+              "zones": ["Stack"],
+              "none_of": [{"card_type": "Creature"}]
+            }
+          },
+          {
+            "effect": "ForPlayer",
+            "player": "TargetController",
+            "effects": [{"effect": "DrawCards", "count": 1}]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "minus_one_minus_one", "count": 1}
+    ],
+    "text_box": "Flash\nFlying\nThis creature enters with a -1/-1 counter on it.\n{1}{U}, Remove a counter from this creature: Counter target noncreature spell. Its controller draws a card."
+  },
+  {
+    "key": "ecl.glister_bairn",
+    "scryfall_id": "dcccdd98-a1ba-41f4-a9ae-84d263da0af9",
+    "name": "Glister Bairn",
+    "mana_cost": "{2}{G/U}{G/U}{G/U}",
+    "types": ["Creature"],
+    "subtypes": ["Ouphe"],
+    "power": 1,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  },
+                  "modification": {
+                    "ModifyPt": {
+                      "power": {
+                        "value": "Property",
+                        "of": {
+                          "select": "Each",
+                          "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                        },
+                        "property": "Colors",
+                        "aggregate": "Distinct"
+                      },
+                      "toughness": {
+                        "value": "Property",
+                        "of": {
+                          "select": "Each",
+                          "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                        },
+                        "property": "Colors",
+                        "aggregate": "Distinct"
+                      }
+                    }
+                  },
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Vivid — At the beginning of combat on your turn, another target creature you control gets +X/+X until end of turn, where X is the number of colors among permanents you control."
+  },
+  {
+    "key": "ecl.gnarlbark_elm",
+    "scryfall_id": "1e9d65b6-22ff-49f2-8b2a-aeaef91088d3",
+    "name": "Gnarlbark Elm",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Treefolk", "Warlock"],
+    "power": 3,
+    "toughness": 4,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "RemoveCounters", "from": "This", "count": 2}],
+        "mana_cost": "{2}{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "modification": {"ModifyPt": {"power": -2, "toughness": -2}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "minus_one_minus_one", "count": 2}
+    ],
+    "text_box": "This creature enters with two -1/-1 counters on it.\n{2}{B}, Remove two counters from this creature: Target creature gets -2/-2 until end of turn. Activate only as a sorcery."
+  },
+  {
+    "key": "ecl.gravelgill_scoundrel",
+    "scryfall_id": "320bc30c-7a8a-411a-9f36-9c69126e131b",
+    "name": "Gravelgill Scoundrel",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Rogue"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {
+                "Tap": [{"predicate": {"card_type": "Creature"}, "another": true}, "Printed"]
+              },
+              "if_paid": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"Restriction": "CantBeBlocked"},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Vigilance\nWhenever this creature attacks, you may tap another untapped creature you control. If you do, this creature can't be blocked this turn."
+  },
+  {
+    "key": "ecl.gristle_glutton",
+    "scryfall_id": "a4164af6-356e-4de2-8377-dbe70434a996",
+    "name": "Gristle Glutton",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Scout"],
+    "power": 1,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"Blight": 1}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "Discard", "what": {"Players": "You"}},
+          {
+            "effect": "If",
+            "condition": {"if": "CardsThisWayMatch"},
+            "then": [{"effect": "DrawCards", "count": 1}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Blight 1: Discard a card. If you do, draw a card. (To blight 1, put a -1/-1 counter on a creature you control.)"
+  },
+  {
+    "key": "ecl.gutsplitter_gang",
+    "scryfall_id": "9ff74349-693d-4373-a194-9796316dd1f1",
+    "name": "Gutsplitter Gang",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Berserker"],
+    "power": 6,
+    "toughness": 6,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Blight": 2},
+              "if_declined": [{"effect": "LoseLife", "player": "You", "amount": 3}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your first main phase, you may blight 2. If you don't, you lose 3 life. (To blight 2, put two -1/-1 counters on a creature you control.)"
+  },
+  {
+    "key": "ecl.harmonized_crescendo",
+    "scryfall_id": "2715e0c0-9913-4bea-9a42-ad1164f6130a",
+    "name": "Harmonized Crescendo",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Instant"],
+    "mana_assists": ["Convoke"],
+    "spell_effects": [
+      {
+        "effect": "ChooseValue",
+        "kind": "CreatureType",
+        "effects": [
+          {
+            "effect": "DrawCards",
+            "count": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "source_relation": "ChosenSubtype"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nChoose a creature type. Draw a card for each permanent you control of that type."
+  },
+  {
+    "key": "ecl.heirloom_auntie",
+    "scryfall_id": "cac251b2-d2cc-45b6-9ca8-678e0eab56ea",
+    "name": "Heirloom Auntie",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Warlock"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {"effect": "Surveil", "count": 1},
+            {
+              "effect": "RemoveCounters",
+              "from": "This",
+              "count": 1,
+              "chosen": "minus_one_minus_one"
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "minus_one_minus_one", "count": 2}
+    ],
+    "text_box": "This creature enters with two -1/-1 counters on it.\nWhenever another creature you control dies, surveil 1, then remove a -1/-1 counter from this creature. (To surveil 1, look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "ecl.hexing_squelcher",
+    "scryfall_id": "674960ce-ff33-4d5e-a24a-a4582b2e9809",
+    "name": "Hexing Squelcher",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Sorcerer"],
+    "power": 2,
+    "toughness": 2,
+    "statics": [
+      "CantBeCountered",
+      {"Ward": {"Life": 2}},
+      {"static": "SpellsCantBeCountered"},
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature"},
+            "another": true
+          }
+        },
+        "modifications": [{"GrantStatic": {"Ward": {"Life": 2}}}]
+      }
+    ],
+    "text_box": "This spell can't be countered.\nWard—Pay 2 life.\nSpells you control can't be countered.\nOther creatures you control have \"Ward—Pay 2 life.\""
+  },
+  {
+    "key": "ecl.high_perfect_morcant",
+    "scryfall_id": "dfe7b8bf-c150-4be0-aef4-e8bb6f09787a",
+    "name": "High Perfect Morcant",
+    "mana_cost": "{2}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Noble"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Elf"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": {
+                    "select": "Chosen",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  },
+                  "kind": "minus_one_minus_one",
+                  "amount": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Tap": [{"predicate": {"subtype": "Elf"}, "count": 3}, "Printed"]}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": ["Proliferate"]
+      }
+    ],
+    "text_box": "Whenever High Perfect Morcant or another Elf you control enters, each opponent blights 1. (They each put a -1/-1 counter on a creature they control.)\nTap three untapped Elves you control: Proliferate. Activate only as a sorcery. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)"
+  },
+  {
+    "key": "ecl.hovel_hurler",
+    "scryfall_id": "adc6a4c5-4e92-43ee-8d0c-204042965eb7",
+    "name": "Hovel Hurler",
+    "mana_cost": "{3}{R/W}{R/W}",
+    "types": ["Creature"],
+    "subtypes": ["Giant", "Warrior"],
+    "power": 6,
+    "toughness": 7,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "RemoveCounters", "from": "This", "count": 1}],
+        "mana_cost": "{R/W}{R/W}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": {
+                  "select": "Target",
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+                "duration": "EndOfTurn"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": {
+                  "select": "Target",
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "modification": {"AddKeywords": ["flying"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "minus_one_minus_one", "count": 2}
+    ],
+    "text_box": "This creature enters with two -1/-1 counters on it.\n{R/W}{R/W}, Remove a counter from this creature: Another target creature you control gets +1/+0 and gains flying until end of turn. Activate only as a sorcery."
+  },
+  {
+    "key": "ecl.illusion_spinners",
+    "scryfall_id": "eb4229a9-8df4-4adc-9d3e-acd2221fa3e9",
+    "name": "Illusion Spinners",
+    "mana_cost": "{4}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Wizard"],
+    "power": 4,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "FlashIf": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtype": "Faerie"
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        }
+      },
+      {
+        "static": "KeywordGrant",
+        "scope": "This",
+        "condition": {"Not": "SourceTapped"},
+        "keywords": ["hexproof"]
+      }
+    ],
+    "text_box": "You may cast this spell as though it had flash if you control a Faerie.\nFlying\nThis creature has hexproof as long as it's untapped. (It can't be the target of spells or abilities your opponents control.)"
+  },
+  {
+    "key": "ecl.kindle_the_inner_flame",
+    "scryfall_id": "9a2adcea-f6b1-4611-b8b8-f19fdee2c571",
+    "name": "Kindle the Inner Flame",
+    "mana_cost": "{3}{R}",
+    "types": ["Sorcery", "Kindred"],
+    "subtypes": ["Elemental"],
+    "spell_effects": [
+      {
+        "effect": "CreateTokenCopy",
+        "of": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature"
+        },
+        "exceptions": [
+          {"AddKeywords": ["haste"]},
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {"when": "BeginningOf", "step": "End"},
+                "program": [{"effect": "Sacrifice", "what": "This"}]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {
+          "face": "FrontOnly",
+          "cost": {"Mana": "{1}{R}"},
+          "additional_costs": [
+            {"cost": "Behold", "predicate": {"subtype": "Elemental"}, "count": 3}
+          ],
+          "leave_stack": "Exile"
+        }
+      }
+    ],
+    "text_box": "Create a token that's a copy of target creature you control, except it has haste and \"At the beginning of the end step, sacrifice this token.\"\nFlashback—{1}{R}, Behold three Elementals. (You may cast this card from your graveyard for its flashback cost. Then exile it. To behold an Elemental, choose an Elemental you control or reveal an Elemental card from your hand.)"
+  },
+  {
+    "key": "ecl.kinsbaile_aspirant",
+    "scryfall_id": "56dfdab1-ea3f-4663-a855-a9e72505f85e",
+    "name": "Kinsbaile Aspirant",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Kithkin", "Citizen"],
+    "power": 2,
+    "toughness": 1,
+    "additional_costs": [
+      {
+        "Pay": {
+          "AnyOf": [
+            {"cost": "Behold", "predicate": {"subtype": "Kithkin"}, "count": 1},
+            {"Mana": "{2}"}
+          ]
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, behold a Kithkin or pay {2}. (To behold a Kithkin, choose a Kithkin you control or reveal a Kithkin card from your hand.)\nWhenever another creature you control enters, this creature gets +1/+1 until end of turn."
+  },
+  {
+    "key": "ecl.kithkeeper",
+    "scryfall_id": "ef29eff7-72be-46e6-9275-0f0a44d29233",
+    "name": "Kithkeeper",
+    "mana_cost": "{6}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.kithkin_1_1_gw",
+              "count": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                },
+                "property": "Colors",
+                "aggregate": "Distinct"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Tap": [{"predicate": {"card_type": "Creature"}, "count": 3}, "Printed"]}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"ModifyPt": {"power": 3, "toughness": 0}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["flying"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Vivid — When this creature enters, create X 1/1 green and white Kithkin creature tokens, where X is the number of colors among permanents you control.\nTap three untapped creatures you control: This creature gets +3/+0 and gains flying until end of turn."
+  },
+  {
+    "key": "ecl.lavaleaper",
+    "scryfall_id": "82902488-d178-4752-bcfb-dd3050654d23",
+    "name": "Lavaleaper",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 4,
+    "toughness": 4,
+    "triggered_mana_abilities": [
+      {"predicate": {"supertype": "basic", "card_type": "Land"}, "output": "OneProducedType"}
+    ],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {"Matching": {"predicate": {"card_type": "Creature"}}},
+        "keywords": ["haste"]
+      }
+    ],
+    "text_box": "All creatures have haste.\nWhenever a player taps a basic land for mana, that player adds one mana of any type that land produced."
+  },
+  {
+    "key": "ecl.loch_mare",
+    "scryfall_id": "ad6c4baf-a803-45e4-81ac-708a41631a28",
+    "name": "Loch Mare",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Horse", "Serpent"],
+    "power": 4,
+    "toughness": 5,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "RemoveCounters", "from": "This", "count": 1}],
+        "mana_cost": "{1}{U}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      },
+      {
+        "costs": [{"cost": "RemoveCounters", "from": "This", "count": 2}],
+        "mana_cost": "{2}{U}",
+        "effects": [
+          {
+            "effect": "Tap",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+          },
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "kind": "stun",
+            "amount": 1
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "minus_one_minus_one", "count": 3}
+    ],
+    "text_box": "This creature enters with three -1/-1 counters on it.\n{1}{U}, Remove a counter from this creature: Draw a card.\n{2}{U}, Remove two counters from this creature: Tap target creature. Put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
+  },
+  {
+    "key": "ecl.lofty_dreams",
+    "scryfall_id": "a2908ed1-517e-4f1a-94e5-b06fb033c1a6",
+    "name": "Lofty Dreams",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "mana_assists": ["Convoke"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}]
+      },
+      {"static": "KeywordGrant", "scope": "Attached", "keywords": ["flying"]}
+    ],
+    "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nEnchant creature\nWhen this Aura enters, draw a card.\nEnchanted creature gets +2/+2 and has flying."
+  },
+  {
+    "key": "ecl.luminollusk",
+    "scryfall_id": "3d591e66-4bf9-47e7-bcef-57769ec3edc6",
+    "name": "Luminollusk",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "GainLife",
+              "amount": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                },
+                "property": "Colors",
+                "aggregate": "Distinct"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nVivid — When this creature enters, you gain life equal to the number of colors among permanents you control."
+  },
+  {
+    "key": "ecl.lys_alana_dignitary",
+    "scryfall_id": "94e8d6a9-7aa3-4e93-8e4d-e50da7ff09d2",
+    "name": "Lys Alana Dignitary",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Advisor"],
+    "power": 2,
+    "toughness": 3,
+    "additional_costs": [
+      {
+        "Pay": {
+          "AnyOf": [
+            {"cost": "Behold", "predicate": {"subtype": "Elf"}, "count": 1},
+            {"Mana": "{2}"}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "subtype": "Elf"}
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        },
+        "effects": [{"effect": "AddMana", "mana": "{G}{G}"}]
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, behold an Elf or pay {2}. (To behold an Elf, choose an Elf you control or reveal an Elf card from your hand.)\n{T}: Add {G}{G}. Activate only if there is an Elf card in your graveyard."
+  },
+  {
+    "key": "ecl.meanders_guide",
+    "scryfall_id": "8c41a0ad-138e-4eef-8f7f-35017e3b086f",
+    "name": "Meanders Guide",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Scout"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Tap": [{"predicate": {"subtype": "Merfolk"}, "another": true}, "Printed"]},
+              "if_paid": [
+                {
+                  "effect": "WhenYouDo",
+                  "program": [
+                    {
+                      "effect": "Move",
+                      "what": {
+                        "select": "Target",
+                        "zones": ["Graveyard"],
+                        "whose": {"owned_by": "You"},
+                        "card_type": "Creature",
+                        "max_mana_value": 3
+                      },
+                      "to": "Battlefield"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature attacks, you may tap another untapped Merfolk you control. When you do, return target creature card with mana value 3 or less from your graveyard to the battlefield."
+  },
+  {
+    "key": "ecl.merrow_skyswimmer",
+    "scryfall_id": "075b419a-fd44-4a9a-8c40-474562b7e11a",
+    "name": "Merrow Skyswimmer",
+    "mana_cost": "{3}{W/U}{W/U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Soldier"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying", "vigilance"],
+    "mana_assists": ["Convoke"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.merfolk_1_1_wu", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nFlying, vigilance\nWhen this creature enters, create a 1/1 white and blue Merfolk creature token."
+  },
+  {
+    "key": "ecl.mischievous_sneakling",
+    "scryfall_id": "3b66fa00-2fa6-4060-9e7f-8e3fde6deb73",
+    "name": "Mischievous Sneakling",
+    "mana_cost": "{1}{U/B}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flash", "changeling"],
+    "text_box": "Changeling (This card is every creature type.)\nFlash"
+  },
+  {
+    "key": "ecl.mistmeadow_council",
+    "scryfall_id": "d4a7c9bc-81c8-4c31-96a9-eb6ba7715e7f",
+    "name": "Mistmeadow Council",
+    "mana_cost": "{4}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Kithkin", "Advisor"],
+    "power": 4,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtype": "Kithkin"
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "This spell costs {1} less to cast if you control a Kithkin.\nWhen this creature enters, draw a card."
+  },
+  {
+    "key": "ecl.moonlit_lamenter",
+    "scryfall_id": "fb8fc509-cff6-470f-abf6-b07f6c3f94e1",
+    "name": "Moonlit Lamenter",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Treefolk", "Cleric"],
+    "power": 2,
+    "toughness": 5,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "RemoveCounters", "from": "This", "count": 1}],
+        "mana_cost": "{1}{W}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "minus_one_minus_one", "count": 1}
+    ],
+    "text_box": "This creature enters with a -1/-1 counter on it.\n{1}{W}, Remove a counter from this creature: Draw a card. Activate only as a sorcery."
+  },
+  {
+    "key": "ecl.morcants_eyes",
+    "scryfall_id": "a730b254-ff7c-4f89-a559-b44ad7fd6c6c",
+    "name": "Morcant's Eyes",
+    "mana_cost": "{1}{G}",
+    "types": ["Enchantment", "Kindred"],
+    "subtypes": ["Elf"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [{"effect": "Surveil", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{4}{G}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "CreateToken",
+            "token": "token.elf_2_2_bg",
+            "count": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "subtype": "Elf"}
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{4}{G}{G}, Sacrifice this enchantment: Create X 2/2 black and green Elf creature tokens, where X is the number of Elf cards in your graveyard. Activate only as a sorcery."
+  },
+  {
+    "key": "ecl.morcants_loyalist",
+    "scryfall_id": "175c6b1c-8790-41a2-ae15-5031206c410f",
+    "name": "Morcant's Loyalist",
+    "mana_cost": "{1}{B}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Warrior"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "subtype": "Elf"},
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": {
+                    "select": "Target",
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "subtype": "Elf"
+                  },
+                  "to": "Hand"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"subtype": "Elf"},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Other Elves you control get +1/+1.\nWhen this creature dies, return another target Elf card from your graveyard to your hand."
+  },
+  {
+    "key": "ecl.mudbutton_cursetosser",
+    "scryfall_id": "35bc841a-9a21-4c17-a60a-a3ee01472fcb",
+    "name": "Mudbutton Cursetosser",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Warlock"],
+    "power": 2,
+    "toughness": 1,
+    "additional_costs": [
+      {
+        "Pay": {
+          "AnyOf": [
+            {"cost": "Behold", "predicate": {"subtype": "Goblin"}, "count": 1},
+            {"Mana": "{2}"}
+          ]
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature",
+                  "max_power": 2
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Destroy",
+                  "what": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "Opponent"},
+                    "card_type": "Creature",
+                    "max_power": 2
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBlock"}],
+    "text_box": "As an additional cost to cast this spell, behold a Goblin or pay {2}. (To behold a Goblin, choose a Goblin you control or reveal a Goblin card from your hand.)\nThis creature can't block.\nWhen this creature dies, destroy target creature an opponent controls with power 2 or less."
+  },
+  {
+    "key": "ecl.nightmare_sower",
+    "scryfall_id": "35dfa0f9-faf3-4a85-b02d-0c5830783511",
+    "name": "Nightmare Sower",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Assassin"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["flying", "lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "ActiveIf",
+            "active_if": {"Not": "YourTurn"},
+            "condition": {"when": "Casts", "who": "You"}
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": {"select": "Targets", "zones": ["Battlefield"], "card_type": "Creature"},
+                  "kind": "minus_one_minus_one",
+                  "amount": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, lifelink\nWhenever you cast a spell during an opponent's turn, put a -1/-1 counter on up to one target creature."
+  },
+  {
+    "key": "ecl.omni_changeling",
+    "scryfall_id": "f29ce8f9-42a3-43fa-8197-666cc26e2c76",
+    "name": "Omni-Changeling",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 0,
+    "toughness": 0,
+    "keywords": ["changeling"],
+    "mana_assists": ["Convoke"],
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {"This": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "exceptions": [{"AddKeywords": ["changeling"]}]
+      }
+    ],
+    "text_box": "Changeling (This card is every creature type.)\nConvoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nYou may have this creature enter as a copy of any creature on the battlefield, except it has changeling."
+  },
+  {
+    "key": "ecl.prideful_feastling",
+    "scryfall_id": "7578cb61-f606-4559-a10a-343a583228ab",
+    "name": "Prideful Feastling",
+    "mana_cost": "{2}{W/B}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["lifelink", "changeling"],
+    "text_box": "Changeling (This card is every creature type.)\nLifelink"
+  },
+  {
+    "key": "ecl.prismabasher",
+    "scryfall_id": "65c057a7-70af-4464-bd8d-1e7e158d1ae7",
+    "name": "Prismabasher",
+    "mana_cost": "{4}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "max": 5,
+                "max_value": {
+                  "value": "Property",
+                  "of": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                  },
+                  "property": "Colors",
+                  "aggregate": "Distinct"
+                }
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {
+                    "select": "Targets",
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  },
+                  "modification": {
+                    "ModifyPt": {
+                      "power": {
+                        "value": "Property",
+                        "of": {
+                          "select": "Each",
+                          "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                        },
+                        "property": "Colors",
+                        "aggregate": "Distinct"
+                      },
+                      "toughness": {
+                        "value": "Property",
+                        "of": {
+                          "select": "Each",
+                          "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                        },
+                        "property": "Colors",
+                        "aggregate": "Distinct"
+                      }
+                    }
+                  },
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample\nVivid — When this creature enters, up to X target creatures you control get +X/+X until end of turn, where X is the number of colors among permanents you control."
+  },
+  {
+    "key": "ecl.prismatic_undercurrents",
+    "scryfall_id": "bb7490f2-1425-495f-b7d4-2f1e0df7490e",
+    "name": "Prismatic Undercurrents",
+    "mana_cost": "{3}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"supertype": "basic", "card_type": "Land"},
+              "max": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                },
+                "property": "Colors",
+                "aggregate": "Distinct"
+              },
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "PlayerHas", "modification": "AdditionalLandPlay"}],
+    "text_box": "Vivid — When this enchantment enters, search your library for up to X basic land cards, where X is the number of colors among permanents you control. Reveal those cards, put them into your hand, then shuffle.\nYou may play an additional land on each of your turns."
+  },
+  {
+    "key": "ecl.protective_response",
+    "scryfall_id": "113975e1-7712-4760-96ad-405f8b4e41e3",
+    "name": "Protective Response",
+    "mana_cost": "{2}{W}",
+    "types": ["Instant"],
+    "mana_assists": ["Convoke"],
+    "targeting": [
+      {
+        "spec": {"zones": ["Battlefield"], "in_combat": true, "card_type": "Creature"},
+        "min": 1,
+        "max": 1
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "in_combat": true,
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nDestroy target attacking or blocking creature."
+  },
+  {
+    "key": "ecl.pucas_eye",
+    "scryfall_id": "c3a5ca02-3829-4c42-b0dc-98b660f8a8f0",
+    "name": "Puca's Eye",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {
+              "effect": "ChooseValue",
+              "kind": "Color",
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": "SetChosenColor",
+                  "duration": "Indefinite"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{3}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Property",
+              "of": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+              },
+              "property": "Colors",
+              "aggregate": "Distinct"
+            },
+            "op": "Ge",
+            "right": 5
+          }
+        },
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "When this artifact enters, draw a card, then choose a color. This artifact becomes the chosen color.\n{3}, {T}: Draw a card. Activate only if there are five colors among permanents you control."
+  },
+  {
+    "key": "ecl.pyrrhic_strike",
+    "scryfall_id": "cce5b16d-07fb-4e64-8ec9-b8b29ba86cff",
+    "name": "Pyrrhic Strike",
+    "mana_cost": "{2}{W}",
+    "types": ["Instant"],
+    "additional_costs": [{"Optional": {"Blight": 2}}],
+    "spell_effects": [
+      {
+        "effect": "Modal",
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Enchantment"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Destroy",
+                  "what": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "card_types_any": ["Artifact", "Enchantment"]
+                  }
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature", "min_mana_value": 3},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Destroy",
+                  "what": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "card_type": "Creature",
+                    "min_mana_value": 3
+                  }
+                }
+              ]
+            }
+          ]
+        ],
+        "when_kicked": "ChooseAll"
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, you may blight 2. (You may put two -1/-1 counters on a creature you control.)\nChoose one. If this spell's additional cost was paid, choose both instead.\n• Destroy target artifact or enchantment.\n• Destroy target creature with mana value 3 or greater."
+  },
+  {
+    "key": "ecl.reaping_willow",
+    "scryfall_id": "97c33cc2-3573-410a-908b-c0392fff524b",
+    "name": "Reaping Willow",
+    "mana_cost": "{1}{W/B}{W/B}{W/B}",
+    "types": ["Creature"],
+    "subtypes": ["Treefolk", "Cleric"],
+    "power": 3,
+    "toughness": 6,
+    "keywords": ["lifelink"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "RemoveCounters", "from": "This", "count": 2}],
+        "mana_cost": "{1}{W/B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Graveyard"],
+              "whose": {"owned_by": "You"},
+              "card_type": "Creature",
+              "max_mana_value": 3
+            },
+            "to": "Battlefield",
+            "under": "Owner"
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "minus_one_minus_one", "count": 2}
+    ],
+    "text_box": "Lifelink\nThis creature enters with two -1/-1 counters on it.\n{1}{W/B}, Remove two counters from this creature: Return target creature card with mana value 3 or less from your graveyard to the battlefield. Activate only as a sorcery."
+  },
+  {
+    "key": "ecl.reluctant_dounguard",
+    "scryfall_id": "dbce93c0-5efc-4b60-9cef-9d9b374d397b",
+    "name": "Reluctant Dounguard",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Kithkin", "Soldier"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Property",
+              "of": "This",
+              "property": {"Counters": "minus_one_minus_one"}
+            },
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {
+              "effect": "RemoveCounters",
+              "from": "This",
+              "count": 1,
+              "chosen": "minus_one_minus_one"
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "minus_one_minus_one", "count": 2}
+    ],
+    "text_box": "This creature enters with two -1/-1 counters on it.\nWhenever another creature you control enters while this creature has a -1/-1 counter on it, remove a -1/-1 counter from this creature."
+  },
+  {
+    "key": "ecl.requiting_hex",
+    "scryfall_id": "f21b0fb7-91b6-403f-a81a-562665961276",
+    "name": "Requiting Hex",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "additional_costs": [{"Optional": {"Blight": 1}}],
+    "targeting": [
+      {
+        "spec": {"zones": ["Battlefield"], "card_type": "Creature", "max_mana_value": 2},
+        "min": 1,
+        "max": 1
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_type": "Creature",
+          "max_mana_value": 2
+        }
+      },
+      {"effect": "If", "condition": "Kicked", "then": [{"effect": "GainLife", "amount": 2}]}
+    ],
+    "text_box": "As an additional cost to cast this spell, you may blight 1. (You may put a -1/-1 counter on a creature you control.)\nDestroy target creature with mana value 2 or less. If this spell's additional cost was paid, you gain 2 life."
+  },
+  {
+    "key": "ecl.retched_wretch",
+    "scryfall_id": "c7a4d7f1-976a-4a28-97a9-ff089a241c9d",
+    "name": "Retched Wretch",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin"],
+    "power": 4,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Property",
+              "of": "This",
+              "property": {"Counters": "minus_one_minus_one"}
+            },
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {"effect": "Move", "what": "This", "to": "Battlefield", "under": "Owner"},
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Moved",
+              "modification": "LoseAllAbilities",
+              "duration": "Indefinite"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, if it had a -1/-1 counter on it, return it to the battlefield under its owner's control and it loses all abilities."
+  },
+  {
+    "key": "ecl.rhys_the_evermore",
+    "scryfall_id": "a7072412-4aa2-40ef-a267-bd717551a42b",
+    "name": "Rhys, the Evermore",
+    "mana_cost": "{1}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Warrior"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  },
+                  "modification": {
+                    "GrantTriggered": {
+                      "Triggered": {
+                        "condition": {"when": "Dies", "subject": "This"},
+                        "intervening_if": {
+                          "if": "Compare",
+                          "left": {
+                            "value": "Property",
+                            "of": "This",
+                            "property": {"Counters": "minus_one_minus_one"}
+                          },
+                          "op": "Eq",
+                          "right": 0
+                        },
+                        "program": [
+                          {
+                            "effect": "Move",
+                            "what": "This",
+                            "to": "Battlefield",
+                            "under": "Owner",
+                            "with_counter": {"kind": "minus_one_minus_one"}
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{W}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "RemoveCounters",
+                "from": {
+                  "select": "Target",
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "count": {
+                  "value": "Property",
+                  "of": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  },
+                  "property": "TotalCounters"
+                },
+                "optional": true
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Flash\nWhen Rhys enters, another target creature you control gains persist until end of turn. (When it dies, if it had no -1/-1 counters on it, return it to the battlefield under its owner's control with a -1/-1 counter on it.)\n{W}, {T}: Remove any number of counters from target creature you control. Activate only as a sorcery."
+  },
+  {
+    "key": "ecl.rime_chill",
+    "scryfall_id": "a9a425f4-2103-4f96-88a0-91fe554037d7",
+    "name": "Rime Chill",
+    "mana_cost": "{6}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 2},
+        "effects": [
+          {
+            "effect": "Tap",
+            "what": {"select": "Targets", "zones": ["Battlefield"], "card_type": "Creature"}
+          },
+          {
+            "effect": "PutCounters",
+            "on": {"select": "Targets", "zones": ["Battlefield"], "card_type": "Creature"},
+            "kind": "stun",
+            "amount": 1
+          }
+        ]
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                },
+                "property": "Colors",
+                "aggregate": "Distinct"
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Vivid — This spell costs {1} less to cast for each color among permanents you control.\nTap up to two target creatures. Put a stun counter on each of them. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nDraw a card."
+  },
+  {
+    "key": "ecl.rooftop_percher",
+    "scryfall_id": "2d89595c-1542-41fe-8d23-997522922698",
+    "name": "Rooftop Percher",
+    "mana_cost": "{5}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying", "changeling"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Graveyard"]}, "max": 2},
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": {"select": "Targets", "zones": ["Graveyard"]},
+                  "to": "Exile"
+                }
+              ]
+            },
+            {"effect": "GainLife", "amount": 3}
+          ]
+        }
+      }
+    ],
+    "text_box": "Changeling (This card is every creature type.)\nFlying\nWhen this creature enters, exile up to two target cards from graveyards. You gain 3 life."
+  },
+  {
+    "key": "ecl.sapling_nursery",
+    "scryfall_id": "3199bea9-fef7-45fe-8777-2103d84a9347",
+    "name": "Sapling Nursery",
+    "mana_cost": "{6}{G}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [{"effect": "CreateToken", "token": "token.treefolk_3_4_g_reach", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "mana_cost": "{1}{G}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtypes_any": ["Treefolk", "Forest"]
+              }
+            },
+            "modification": {"AddKeywords": ["indestructible"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Forest"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Affinity for Forests (This spell costs {1} less to cast for each Forest you control.)\nLandfall — Whenever a land you control enters, create a 3/4 green Treefolk creature token with reach.\n{1}{G}, Exile this enchantment: Treefolk and Forests you control gain indestructible until end of turn."
+  },
+  {
+    "key": "ecl.scuzzback_scrounger",
+    "scryfall_id": "0ea4a895-19c0-47af-ad9c-5db88ea9ae05",
+    "name": "Scuzzback Scrounger",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Warrior"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Blight": 1},
+              "if_paid": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your first main phase, you may blight 1. If you do, create a Treasure token. (To blight 1, put a -1/-1 counter on a creature you control. A Treasure token is an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "ecl.selfless_safewright",
+    "scryfall_id": "ac95b1c3-9eb2-4f80-bb32-72b36817d622",
+    "name": "Selfless Safewright",
+    "mana_cost": "{3}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Warrior"],
+    "power": 4,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "mana_assists": ["Convoke"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ChooseValue",
+              "kind": "CreatureType",
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "source_relation": "ChosenSubtype"
+                    },
+                    "except": "This"
+                  },
+                  "modification": {"AddKeywords": ["hexproof", "indestructible"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nConvoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nWhen this creature enters, choose a creature type. Other permanents you control of that type gain hexproof and indestructible until end of turn."
+  },
+  {
+    "key": "ecl.shadow_urchin",
+    "scryfall_id": "4e54c39b-6149-467b-a9a8-7ad09ca0cbd4",
+    "name": "Shadow Urchin",
+    "mana_cost": "{2}{B/R}",
+    "types": ["Creature"],
+    "subtypes": ["Ouphe"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "kind": "minus_one_minus_one",
+              "amount": 1
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"none_of": [{"counters": "Absent"}], "card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "LibraryTop": {
+                  "value": "Property",
+                  "of": "Triggering",
+                  "property": "TotalCounters"
+                }
+              },
+              "to": "Exile"
+            },
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "UntilYourNextEndStep",
+              "terms": {"play_lands": true}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature attacks, blight 1. (Put a -1/-1 counter on a creature you control.)\nWhenever a creature you control with one or more counters on it dies, exile that many cards from the top of your library. Until your next end step, you may play those cards."
+  },
+  {
+    "key": "ecl.shimmercreep",
+    "scryfall_id": "f7c02899-5f0f-4b38-bbbc-fbc8c46419a6",
+    "name": "Shimmercreep",
+    "mana_cost": "{4}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 3,
+    "toughness": 5,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "LoseLife",
+              "player": "EachOpponent",
+              "amount": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                },
+                "property": "Colors",
+                "aggregate": "Distinct"
+              }
+            },
+            {
+              "effect": "GainLife",
+              "amount": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                },
+                "property": "Colors",
+                "aggregate": "Distinct"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nVivid — When this creature enters, each opponent loses X life and you gain X life, where X is the number of colors among permanents you control."
+  },
+  {
+    "key": "ecl.shimmerwilds_growth",
+    "scryfall_id": "c122719c-f0d1-4170-a0d1-d62172df1d21",
+    "name": "Shimmerwilds Growth",
+    "mana_cost": "{1}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Land"}
+      }
+    ],
+    "triggered_mana_abilities": [{"enchanted": true, "output": "ChosenColor"}],
+    "statics": [{"static": "Continuous", "scope": "Attached", "modifications": ["SetChosenColor"]}],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "Color"}],
+    "text_box": "Enchant land\nAs this Aura enters, choose a color.\nEnchanted land is the chosen color.\nWhenever enchanted land is tapped for mana, its controller adds an additional one mana of the chosen color."
+  },
+  {
+    "key": "ecl.shinestriker",
+    "scryfall_id": "214e78f9-5364-49ab-b17e-0c76549c583e",
+    "name": "Shinestriker",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "DrawCards",
+              "count": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                },
+                "property": "Colors",
+                "aggregate": "Distinct"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nVivid — When this creature enters, draw cards equal to the number of colors among permanents you control."
+  },
+  {
+    "key": "ecl.silvergill_mentor",
+    "scryfall_id": "3841d32f-4e41-409a-b1ec-3db9390d61a1",
+    "name": "Silvergill Mentor",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Wizard"],
+    "power": 2,
+    "toughness": 1,
+    "additional_costs": [
+      {
+        "Pay": {
+          "AnyOf": [
+            {"cost": "Behold", "predicate": {"subtype": "Merfolk"}, "count": 1},
+            {"Mana": "{2}"}
+          ]
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.merfolk_1_1_wu", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, behold a Merfolk or pay {2}. (To behold a Merfolk, choose a Merfolk you control or reveal a Merfolk card from your hand.)\nWhen this creature enters, create a 1/1 white and blue Merfolk creature token."
+  },
+  {
+    "key": "ecl.sizzling_changeling",
+    "scryfall_id": "e58f0722-9ad1-4952-9aee-ea8137c58911",
+    "name": "Sizzling Changeling",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["changeling"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThroughYourNextTurn",
+              "terms": {"play_lands": true}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Changeling (This card is every creature type.)\nWhen this creature dies, exile the top card of your library. Until the end of your next turn, you may play that card."
+  },
+  {
+    "key": "ecl.slumbering_walker",
+    "scryfall_id": "81e82915-e734-4754-829f-f5da6a7c550d",
+    "name": "Slumbering Walker",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Giant", "Warrior"],
+    "power": 4,
+    "toughness": 7,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"cost": "RemoveCounters", "from": "This", "count": 1},
+              "if_paid": [
+                {
+                  "effect": "WhenYouDo",
+                  "program": [
+                    {
+                      "effect": "Move",
+                      "what": {
+                        "select": "Target",
+                        "zones": ["Graveyard"],
+                        "whose": {"owned_by": "You"},
+                        "card_type": "Creature",
+                        "max_power": 2
+                      },
+                      "to": "Battlefield",
+                      "under": "Owner"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "minus_one_minus_one", "count": 2}
+    ],
+    "text_box": "This creature enters with two -1/-1 counters on it.\nAt the beginning of your end step, you may remove a counter from this creature. When you do, return target creature card with power 2 or less from your graveyard to the battlefield."
+  },
+  {
+    "key": "ecl.soulbright_seeker",
+    "scryfall_id": "895ac890-608a-47de-8bc8-9337fd2064e8",
+    "name": "Soulbright Seeker",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Sorcerer"],
+    "power": 2,
+    "toughness": 1,
+    "additional_costs": [
+      {
+        "Pay": {
+          "AnyOf": [
+            {"cost": "Behold", "predicate": {"subtype": "Elemental"}, "count": 1},
+            {"Mana": "{2}"}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{R}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": {
+                  "select": "Target",
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "modification": {"AddKeywords": ["trample"]},
+                "duration": "EndOfTurn"
+              },
+              {
+                "effect": "OnNthResolutionThisTurn",
+                "n": 3,
+                "then": {"effect": "AddMana", "mana": "{R}", "amount": 4}
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, behold an Elemental or pay {2}. (To behold an Elemental, choose an Elemental you control or reveal an Elemental card from your hand.)\n{R}: Target creature you control gains trample until end of turn. If this is the third time this ability has resolved this turn, add {R}{R}{R}{R}."
+  },
+  {
+    "key": "ecl.sourbread_auntie",
+    "scryfall_id": "32fd226f-d1c6-432c-b846-9482f1944363",
+    "name": "Sourbread Auntie",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Warrior"],
+    "power": 4,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Blight": 2},
+              "if_paid": [{"effect": "CreateToken", "token": "token.goblin_1_1_br", "count": 2}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may blight 2. If you do, create two 1/1 black and red Goblin creature tokens. (To blight 2, put two -1/-1 counters on a creature you control.)"
+  },
+  {
+    "key": "ecl.spiral_into_solitude",
+    "scryfall_id": "e7a12664-a930-4159-8311-19862488fb05",
+    "name": "Spiral into Solitude",
+    "mana_cost": "{1}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Blight": 1}, {"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}{W}",
+        "effects": [{"effect": "Move", "what": "Attached", "to": "Exile"}]
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "Attached", "kind": "CantAttackOrBlock"}],
+    "text_box": "Enchant creature\nEnchanted creature can't attack or block.\n{1}{W}, Blight 1, Sacrifice this Aura: Exile enchanted creature. (To blight 1, put a -1/-1 counter on a creature you control.)"
+  },
+  {
+    "key": "ecl.squawkroaster",
+    "scryfall_id": "4112f960-70af-4e2d-bcd4-9e9cf7aac4fb",
+    "name": "Squawkroaster",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "toughness": 4,
+    "keywords": ["double_strike"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                },
+                "property": "Colors",
+                "aggregate": "Distinct"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Double strike\nVivid — Squawkroaster's power is equal to the number of colors among permanents you control."
+  },
+  {
+    "key": "ecl.stalactite_dagger",
+    "scryfall_id": "6954df09-95f3-46cf-9ba8-2a1aea653d8f",
+    "name": "Stalactite Dagger",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.shapeshifter_1_1_changeling", "count": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}, "AllCreatureTypes"]
+      }
+    ],
+    "text_box": "When this Equipment enters, create a 1/1 colorless Shapeshifter creature token with changeling. (It's every creature type.)\nEquipped creature gets +1/+1 and is all creature types.\nEquip {2}"
+  },
+  {
+    "key": "ecl.sting_slinger",
+    "scryfall_id": "386c5f73-fb8f-46c8-ad45-56e2c19b7d1f",
+    "name": "Sting-Slinger",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Warrior"],
+    "power": 3,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"Blight": 1}],
+        "mana_cost": "{1}{R}",
+        "effects": [{"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}}]
+      }
+    ],
+    "text_box": "{1}{R}, {T}, Blight 1: This creature deals 2 damage to each opponent. (To blight 1, put a -1/-1 counter on a creature you control.)"
+  },
+  {
+    "key": "ecl.sun_dappled_celebrant",
+    "scryfall_id": "91c715a5-6643-4064-a8a8-3e05dce15979",
+    "name": "Sun-Dappled Celebrant",
+    "mana_cost": "{4}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Treefolk", "Cleric"],
+    "power": 5,
+    "toughness": 6,
+    "keywords": ["vigilance"],
+    "mana_assists": ["Convoke"],
+    "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nVigilance"
+  },
+  {
+    "key": "ecl.sunderflock",
+    "scryfall_id": "e5b6221e-cb22-45e4-bb98-2b960afc614c",
+    "name": "Sunderflock",
+    "mana_cost": "{7}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "WasCast",
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"}
+          },
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"subtype": "Elemental"}],
+                  "card_type": "Creature"
+                }
+              },
+              "to": "Hand"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Elemental"
+                  }
+                },
+                "property": "ManaValue",
+                "aggregate": "Max"
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "This spell costs {X} less to cast, where X is the greatest mana value among Elementals you control.\nFlying\nWhen this creature enters, if you cast it, return all non-Elemental creatures to their owners' hands."
+  },
+  {
+    "key": "ecl.thoughtweft_lieutenant",
+    "scryfall_id": "2c54ec67-9317-455e-a045-fa4ed9cb676f",
+    "name": "Thoughtweft Lieutenant",
+    "mana_cost": "{W}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Kithkin", "Soldier"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Kithkin"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  },
+                  "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  },
+                  "modification": {"AddKeywords": ["trample"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature or another Kithkin you control enters, target creature you control gets +1/+1 and gains trample until end of turn."
+  },
+  {
+    "key": "ecl.unexpected_assistance",
+    "scryfall_id": "7b540a5f-7f1b-421a-864f-5af469556fc6",
+    "name": "Unexpected Assistance",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Instant"],
+    "mana_assists": ["Convoke"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 3},
+      {"effect": "Discard", "what": {"Players": "You"}}
+    ],
+    "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nDraw three cards, then discard a card."
+  },
+  {
+    "key": "ecl.vibrance",
+    "scryfall_id": "b9f71c3b-0840-475f-9c17-fdacbc7f3213",
+    "name": "Vibrance",
+    "mana_cost": "{3}{R/G}{R/G}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Incarnation"],
+    "power": 4,
+    "toughness": 4,
+    "alternative_costs": [{"Evoke": "{R/G}{R/G}"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "ManaSpentToCast", "color": "Red"},
+            "op": "Ge",
+            "right": 2
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "players": "AnyPlayer",
+                  "zones": ["Battlefield"],
+                  "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "DealDamage",
+                  "amount": 3,
+                  "what": {
+                    "select": "Target",
+                    "players": "AnyPlayer",
+                    "zones": ["Battlefield"],
+                    "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "ManaSpentToCast", "color": "Green"},
+            "op": "Ge",
+            "right": 2
+          },
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"card_type": "Land"},
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+              "if_declined": ["ShuffleLibrary"]
+            },
+            {"effect": "GainLife", "amount": 2}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {"CastWithKeyword": "Evoke"},
+          "program": [{"effect": "Sacrifice", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, if {R}{R} was spent to cast it, this creature deals 3 damage to any target.\nWhen this creature enters, if {G}{G} was spent to cast it, search your library for a land card, reveal it, put it into your hand, then shuffle. You gain 2 life.\nEvoke {R/G}{R/G}"
+  },
+  {
+    "key": "ecl.wanderbrine_trapper",
+    "scryfall_id": "f4c134ed-adbf-4e88-80e0-75c176ce94c3",
+    "name": "Wanderbrine Trapper",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Scout"],
+    "power": 2,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"Tap": [{"predicate": {"card_type": "Creature"}, "another": true}, "Printed"]}
+        ],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "Tap",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "Opponent"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}, {T}, Tap another untapped creature you control: Tap target creature an opponent controls."
+  },
+  {
+    "key": "ecl.warren_torchmaster",
+    "scryfall_id": "8f067a14-6667-4acf-b33d-e1149188a84d",
+    "name": "Warren Torchmaster",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Warrior"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Blight": 1},
+              "if_paid": [
+                {
+                  "effect": "WhenYouDo",
+                  "program": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": {
+                        "select": "Target",
+                        "zones": ["Battlefield"],
+                        "card_type": "Creature"
+                      },
+                      "modification": {"AddKeywords": ["haste"]},
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, you may blight 1. When you do, target creature gains haste until end of turn. (To blight 1, put a -1/-1 counter on a creature you control.)"
+  },
+  {
+    "key": "ecl.wild_unraveling",
+    "scryfall_id": "01522fec-9136-4fa6-91a3-370a8bb08b42",
+    "name": "Wild Unraveling",
+    "mana_cost": "{U}{U}",
+    "types": ["Instant"],
+    "additional_costs": [{"Pay": {"AnyOf": [{"Blight": 2}, {"Mana": "{1}"}]}}],
+    "targeting": [{"spec": {"zones": ["Stack"]}, "min": 1, "max": 1}],
+    "spell_effects": [{"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}}],
+    "text_box": "As an additional cost to cast this spell, blight 2 or pay {1}. (To blight 2, put two -1/-1 counters on a creature you control.)\nCounter target spell."
+  },
+  {
+    "key": "ecl.wildvine_pummeler",
+    "scryfall_id": "11bad5c7-fe9a-4d89-a531-8d4f03d5a0e4",
+    "name": "Wildvine Pummeler",
+    "mana_cost": "{6}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Giant", "Berserker"],
+    "power": 6,
+    "toughness": 5,
+    "keywords": ["reach", "trample"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                },
+                "property": "Colors",
+                "aggregate": "Distinct"
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Vivid — This spell costs {1} less to cast for each color among permanents you control.\nReach, trample"
+  },
+  {
+    "key": "ecl.wistfulness",
+    "scryfall_id": "db9aa986-ac2a-44bb-a88b-04c5d0d502b2",
+    "name": "Wistfulness",
+    "mana_cost": "{3}{G/U}{G/U}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Incarnation"],
+    "power": 6,
+    "toughness": 5,
+    "alternative_costs": [{"Evoke": "{G/U}{G/U}"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "ManaSpentToCast", "color": "Green"},
+            "op": "Ge",
+            "right": 2
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_types_any": ["Artifact", "Enchantment"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "Opponent"},
+                    "card_types_any": ["Artifact", "Enchantment"]
+                  },
+                  "to": "Exile"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "ManaSpentToCast", "color": "Blue"},
+            "op": "Ge",
+            "right": 2
+          },
+          "program": [
+            {"effect": "DrawCards", "count": 2},
+            {"effect": "Discard", "what": {"Players": "You"}}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {"CastWithKeyword": "Evoke"},
+          "program": [{"effect": "Sacrifice", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, if {G}{G} was spent to cast it, exile target artifact or enchantment an opponent controls.\nWhen this creature enters, if {U}{U} was spent to cast it, draw two cards, then discard a card.\nEvoke {G/U}{G/U} (You may cast this spell for its evoke cost. If you do, it's sacrificed when it enters.)"
+  }
+]

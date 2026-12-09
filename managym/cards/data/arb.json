@@ -1,0 +1,20 @@
+[
+  {
+    "key": "arb.maelstrom_pulse",
+    "scryfall_id": "eb651c3a-cb27-4b73-8eb6-b87d65211097",
+    "name": "Maelstrom Pulse",
+    "mana_cost": "{1}{B}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "TargetAndSameName",
+          "zones": ["Battlefield"],
+          "none_of": [{"card_type": "Land"}]
+        }
+      }
+    ],
+    "text_box": "Destroy target nonland permanent and all other permanents with the same name as that permanent."
+  }
+]

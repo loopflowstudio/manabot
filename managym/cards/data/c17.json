@@ -1,0 +1,73 @@
+[
+  {
+    "key": "c17.ramos_dragon_engine",
+    "scryfall_id": "2e747ef1-a1ad-4859-a70c-3f935f017310",
+    "notes": [
+      "The spell's colors as it is or last existed on the stack\n(CR 608.2h), so a countered spell still counts."
+    ],
+    "name": "Ramos, Dragon Engine",
+    "mana_cost": "{6}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Dragon"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": "This",
+              "kind": "plus_one_plus_one",
+              "amount": {"value": "Property", "of": "Triggering", "property": "Colors"}
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "RemoveCounters", "from": "This", "kind": "plus_one_plus_one", "count": 5}
+        ],
+        "mana_cost": "{0}",
+        "restrictions": {"once_each_turn": true},
+        "effects": [{"effect": "AddMana", "mana": "{W}{W}{U}{U}{B}{B}{R}{R}{G}{G}"}]
+      }
+    ],
+    "text_box": "Flying\nWhenever you cast a spell, put a +1/+1 counter on Ramos for each of that spell's colors.\nRemove five +1/+1 counters from Ramos: Add {W}{W}{U}{U}{B}{B}{R}{R}{G}{G}. Activate only once each turn."
+  },
+  {
+    "key": "c17.teferis_protection",
+    "scryfall_id": "77f130c7-0138-4a1a-9f67-62d2c302dc48",
+    "name": "Teferi's Protection",
+    "mana_cost": "{2}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": "LifeTotalCantChange",
+        "duration": "UntilYourNextTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": "ProtectionFromEverything",
+        "duration": "UntilYourNextTurn"
+      },
+      {
+        "effect": "PhaseOut",
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+        }
+      },
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "text_box": "Until your next turn, your life total can't change and you gain protection from everything. All permanents you control phase out. (While they're phased out, they're treated as though they don't exist. They phase in before you untap during your untap step.)\nExile Teferi's Protection."
+  }
+]

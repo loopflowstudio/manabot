@@ -1,0 +1,162 @@
+[
+  {
+    "key": "m10.act_of_treason",
+    "scryfall_id": "8b63bee5-d8e5-4c2f-8514-8c86d025f7c9",
+    "name": "Act of Treason",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "GainControl",
+        "player": "You",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "Untap",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"AddKeywords": ["haste"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. (It can attack and {T} this turn.)"
+  },
+  {
+    "key": "m10.divination",
+    "scryfall_id": "3102cec9-1cdc-4946-a2dd-caf04eaa8b97",
+    "name": "Divination",
+    "mana_cost": "{2}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "DrawCards", "count": 2}],
+    "text_box": "Draw two cards."
+  },
+  {
+    "key": "m10.elvish_archdruid",
+    "scryfall_id": "544bc214-e32d-4370-a15f-62812a0420be",
+    "notes": [
+      "A mana ability whose amount is read as it is activated (CR\n605.1a, 605.3a): characteristics finalize it to concrete mana."
+    ],
+    "name": "Elvish Archdruid",
+    "mana_cost": "{1}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": "{G}",
+            "amount": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Elf"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature", "subtype": "Elf"},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Other Elf creatures you control get +1/+1.\n{T}: Add {G} for each Elf you control."
+  },
+  {
+    "key": "m10.essence_scatter",
+    "scryfall_id": "c231101e-6620-46fc-a0ad-a53291d12dc2",
+    "name": "Essence Scatter",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Counter",
+        "what": {"select": "Target", "zones": ["Stack"], "card_type": "Creature"}
+      }
+    ],
+    "text_box": "Counter target creature spell."
+  },
+  {
+    "key": "m10.honor_of_the_pure",
+    "scryfall_id": "35a40f09-d16a-43c7-b4fd-244f45883a47",
+    "name": "Honor of the Pure",
+    "mana_cost": "{1}{W}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"colors_any": ["White"], "card_type": "Creature"}
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "White creatures you control get +1/+1."
+  },
+  {
+    "key": "m10.mold_adder",
+    "scryfall_id": "a216a729-6283-4c2b-90fe-ec8f3b9c570f",
+    "name": "Mold Adder",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Fungus", "Snake"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "Opponent",
+            "predicate": {"colors_any": ["Blue", "Black"]}
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{0}"},
+              "if_paid": [
+                {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever an opponent casts a blue or black spell, you may put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "m10.runeclaw_bear",
+    "scryfall_id": "268bd9d5-4da1-4cbf-83f9-47f7aac1cfc3",
+    "name": "Runeclaw Bear",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Bear"],
+    "power": 2,
+    "toughness": 2
+  }
+]

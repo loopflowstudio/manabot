@@ -1,0 +1,59 @@
+[
+  {
+    "key": "uds.emperor_crocodile",
+    "scryfall_id": "9ccba208-1e24-45bb-a556-a3eb936efb10",
+    "name": "Emperor Crocodile",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Crocodile"],
+    "power": 5,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "State": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  },
+                  "except": "This"
+                }
+              },
+              "op": "Eq",
+              "right": 0
+            }
+          },
+          "program": [{"effect": "Sacrifice", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "When you control no other creatures, sacrifice this creature."
+  },
+  {
+    "key": "uds.splinter",
+    "scryfall_id": "eb32175c-f2e6-460b-b4bf-dd85cac3eb4f",
+    "name": "Splinter",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"},
+        "to": "Exile"
+      },
+      {
+        "effect": "SearchAndExileNamed",
+        "player": "TargetController",
+        "named": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"}
+      }
+    ],
+    "text_box": "Exile target artifact. Search its controller's graveyard, hand, and library for all cards with the same name as that artifact and exile them. Then that player shuffles."
+  }
+]

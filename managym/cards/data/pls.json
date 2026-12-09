@@ -1,0 +1,79 @@
+[
+  {
+    "key": "pls.diabolic_intent",
+    "scryfall_id": "76d1b5c5-cc47-465f-8549-4fd1ca4280df",
+    "name": "Diabolic Intent",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Pay": {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}}],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "min": 1,
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice a creature.\nSearch your library for a card, put that card into your hand, then shuffle."
+  },
+  {
+    "key": "pls.eladamri_s_call",
+    "scryfall_id": "dcb79f39-5ef3-4ad6-9a43-04beb27d8480",
+    "name": "Eladamri's Call",
+    "mana_cost": "{W}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_type": "Creature"},
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for a creature card, reveal that card, put it into your hand, then shuffle."
+  },
+  {
+    "key": "pls.thunderscape_familiar",
+    "scryfall_id": "26c9c0aa-9412-4320-aaee-e05369b8bc7b",
+    "name": "Thunderscape Familiar",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Kavu"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["first_strike"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"colors_any": ["Black", "Green"]},
+          "origin": "Any"
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "First strike\nBlack spells and green spells you cast cost {1} less to cast."
+  },
+  {
+    "key": "pls.voice_of_all",
+    "scryfall_id": "75f37536-db3d-4726-9e45-b9108247d0e6",
+    "name": "Voice of All",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "statics": [{"Protection": "ChosenColor"}],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "Color"}],
+    "text_box": "Flying\nAs this creature enters, choose a color.\nThis creature has protection from the chosen color."
+  }
+]
