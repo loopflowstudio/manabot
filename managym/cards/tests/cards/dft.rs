@@ -3732,6 +3732,35 @@ mod lands_speed_and_pricing {
     }
 
     #[test]
+    fn night_market_taps_for_the_color_chosen_as_it_enters() {
+        use crate::support::play::choose_entry_value;
+        let mut s = five_color_unfunded_setup(&["Night Market"]);
+        move_to_hand(&mut s, "Night Market");
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, managym::agent::action::Action::PlayLand { .. }))
+            .expect("land play offered");
+        s.step_action(index);
+        choose_entry_value(&mut s, "Red");
+        settle(&mut s);
+        let land = s.battlefield_permanents_named(0, "Night Market")[0];
+        s.game_mut().state.permanents[land].as_mut().unwrap().tapped = false;
+        s.allow_priority_floats();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::activate(&mut s, land, 0);
+        settle(&mut s);
+        let pool = &s.game().state.players[0].mana_pool;
+        assert_eq!(pool.total(), 1);
+        assert_eq!(
+            pool.unrestricted_colors()[managym::state::mana::Color::Red as usize],
+            1,
+            "chosen color"
+        );
+    }
+
+    #[test]
     fn voyage_home_costs_one_less_per_artifact_and_draws_three() {
         use crate::support::play::castable;
         let mut s = five_color_unfunded_setup(&["Voyage Home", "Rangers' Refueler"]);
