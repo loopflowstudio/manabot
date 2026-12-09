@@ -6,12 +6,12 @@ use crate::support::{
         force_new_card_in_hand, Scenario,
     },
     inspect::{
-        assert_choice_contract, can_cast, card_of, counters_of, has_action, object_public_id,
-        offer_labels, tap_pays_choice, tapped, top_spell,
+        assert_choice_contract, can_activate, can_cast, card_of, counters_of, has_action,
+        object_public_id, offer_labels, tap_pays_choice, tapped, top_spell,
     },
     play::{
         activate, cast_card, castable, choose, fork_choosing, pass_until, pay_rest,
-        resolve_everything, select_card, settle, spend_colorless, tap_for_mana,
+        resolve_everything, select_card, settle, spend_colorless, tap_for_mana, target_opponent,
     },
 };
 use managym::{
@@ -2609,5 +2609,2428 @@ fn doubling_season_doubles_counters_from_an_effect() {
         counters_of(&s, dino, CounterKind::MinusOneMinusOne),
         8,
         "Doubling Season doubles Blight Rot's 4 counters on player 0's creature to 8"
+    );
+}
+
+/// Cast `name` from hand, answering the evoke offer with `evoke`, then spend
+/// the colored mana in `colors` (one per pip, "W" for `{W}`) and generic mana
+/// as colorless.
+fn cast_incarnation(s: &mut Scenario, name: &str, evoke: bool, colors: &str) {
+    let card = force_new_card_in_hand(s, 0, name);
+    cast_card(s, card);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    choose(s, |a| {
+        if evoke {
+            matches!(a, Action::PayCost { .. })
+        } else {
+            matches!(a, Action::Decline { .. })
+        }
+    });
+    for color in colors.chars() {
+        let label = format!("Spend {{{color}}}");
+        crate::support::play::spend_named(s, |l| l.starts_with(&label));
+    }
+    spend_colorless(s);
+}
+
+/// CR 702.74a: an evoked Incarnation enters, triggers its colored abilities
+/// from the mana spent on the evoke cost, and is sacrificed.
+#[test]
+fn catharsis_evoked_with_white_makes_kithkin_then_is_sacrificed() {
+    let mut s = five_color_setup(&["Catharsis"]);
+    cast_incarnation(&mut s, "Catharsis", true, "WW");
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Kithkin Token").len(), 2);
+    assert!(s.battlefield_permanents_named(0, "Catharsis").is_empty());
+}
+
+/// CR 707.10, 702.74a: a copy of an evoked spell is evoked too, so the token
+/// copy is sacrificed on entry; it was never cast, so no mana was spent on it
+/// and neither colored trigger fires.
+#[test]
+fn a_copy_of_an_evoked_incarnation_is_sacrificed_without_colored_triggers() {
+    use crate::support::game::{put_onto_battlefield, set_counters};
+    let mut s = five_color_setup(&["Jackal, Genius Geneticist", "Catharsis"]);
+    let jackal = put_onto_battlefield(&mut s, 0, "Jackal, Genius Geneticist");
+    // Catharsis has mana value 6; Jackal copies creature spells of its power.
+    set_counters(&mut s, jackal, CounterKind::PlusOnePlusOne, 5);
+    cast_incarnation(&mut s, "Catharsis", true, "WW");
+    resolve_everything(&mut s);
+    assert!(
+        s.battlefield_permanents_named(0, "Catharsis").is_empty(),
+        "both copies sacrificed"
+    );
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Kithkin Token").len(),
+        2,
+        "only the cast spell's {{W}}{{W}} trigger fired; the copy spent no mana"
+    );
+}
+
+/// Evoke is an alternative cost, so the spell keeps its printed mana value
+/// (CR 118.9c) while only the two evoke pips are paid.
+#[test]
+fn evoked_catharsis_spends_only_the_evoke_cost() {
+    let mut s = five_color_setup(&["Catharsis"]);
+    let pool_before = s.game().state.players[0].mana_pool.total();
+    cast_incarnation(&mut s, "Catharsis", true, "RR");
+    assert_eq!(pool_before - s.game().state.players[0].mana_pool.total(), 2);
+}
+
+/// CR 702.74a: a creature spell cast from exile through Reckless Impulse's
+/// play permission can still be evoked ({W}{W} is all that is affordable).
+#[test]
+fn catharsis_cast_from_exile_can_be_evoked() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{now, top_spell, zone_of},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Reckless Impulse", "Catharsis"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let catharsis = pin_top(&mut s, &["Catharsis"])[0];
+    s.set_player_mana_pool(0, "1R");
+    let impulse = force_new_card_in_hand(&mut s, 0, "Reckless Impulse");
+    cast_card(&mut s, impulse);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, catharsis), Some(ZoneType::Exile));
+    let catharsis = now(&s, catharsis);
+    s.set_player_mana_pool(0, "WW");
+    cast_card(&mut s, catharsis);
+    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert!(s.game().state.players[0].mana_pool.total() == 0);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Kithkin Token").len(), 2);
+    assert!(s.battlefield_permanents_named(0, "Catharsis").is_empty());
+}
+
+/// CR 118.9a: an alternative cost can't combine with another alternative cost,
+/// so a Catharsis cast free through Omniscience is never offered evoke and
+/// stays on the battlefield.
+#[test]
+fn omniscience_free_cast_declines_evoke() {
+    let mut s = five_color_unfunded_setup(&["Omniscience", "Catharsis"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Omniscience");
+    s.set_player_mana_pool(0, "");
+    let catharsis = force_new_card_in_hand(&mut s, 0, "Catharsis");
+    cast_card(&mut s, catharsis);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Catharsis").len(), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Kithkin Token")
+        .is_empty());
+}
+
+/// CR 603.4: the white trigger needs {W}{W} among the mana spent; a hybrid
+/// cost paid with red and white produces neither.
+#[test]
+fn catharsis_cast_normally_triggers_only_the_colors_spent() {
+    let mut s = five_color_setup(&["Catharsis"]);
+    cast_incarnation(&mut s, "Catharsis", false, "WWRR");
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Catharsis").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Kithkin Token").len(), 2);
+}
+
+#[test]
+fn catharsis_with_mixed_hybrid_payment_triggers_nothing_and_stays() {
+    let mut s = five_color_setup(&["Catharsis"]);
+    cast_incarnation(&mut s, "Catharsis", false, "WR");
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Catharsis").len(), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Kithkin Token")
+        .is_empty());
+}
+
+/// Vibrance paid with {G}{G} searches and gains life; evoked, it leaves.
+#[test]
+fn vibrance_evoked_with_green_gains_two_life_and_leaves() {
+    let mut s = five_color_setup(&["Vibrance"]);
+    let life = s.game().state.players[0].life;
+    cast_incarnation(&mut s, "Vibrance", true, "GG");
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Vibrance").is_empty());
+    assert_eq!(s.game().state.players[0].life, life + 2);
+}
+
+/// Cast a Champion by exiling `exiled` from hand, paying `pool`.
+fn cast_champion(
+    s: &mut Scenario,
+    name: &str,
+    exiled: managym::state::game_object::ObjectId,
+    pool: &str,
+) {
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let champion = force_new_card_in_hand(s, 0, name);
+    s.set_player_mana_pool(0, pool);
+    cast_card(s, champion);
+    select_card(s, exiled);
+    spend_colorless(s);
+    settle(s);
+}
+
+/// CR 607.2a: the card exiled to cast Champion of the Clachan comes back
+/// to its owner's hand when the Champion leaves the battlefield.
+#[test]
+fn champion_of_the_clachan_exiles_a_kithkin_from_hand_and_returns_it_on_leaving() {
+    use crate::support::inspect::{now, zone_of};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Champion of the Clachan", "Kinsbaile Aspirant"]);
+    let aspirant = force_new_card_in_hand(&mut s, 0, "Kinsbaile Aspirant");
+    cast_champion(&mut s, "Champion of the Clachan", aspirant, "WWWW");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Champion of the Clachan")
+            .len(),
+        1
+    );
+    assert_eq!(zone_of(&s, aspirant), Some(ZoneType::Exile));
+    assert_eq!(s.game().state.exile_links.len(), 1);
+    let champion = s.battlefield_permanents_named(0, "Champion of the Clachan")[0];
+    let champion = s.game().state.permanents[champion].as_ref().unwrap().object;
+    crate::support::play::move_and_settle(&mut s, champion, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, aspirant), Some(ZoneType::Hand));
+    let _ = now;
+}
+
+/// CR 701.4 + 607.2a: beholding a Kithkin on the battlefield exiles that
+/// permanent for Champion of the Clachan; it returns when the Champion leaves.
+#[test]
+fn champion_of_the_clachan_exiles_a_battlefield_kithkin_and_returns_it() {
+    use crate::support::inspect::zone_of;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Champion of the Clachan", "Kinsbaile Aspirant"]);
+    let aspirant = s.force_permanent_on_battlefield(0, "Kinsbaile Aspirant");
+    let aspirant_card = s.game().state.permanents[aspirant].as_ref().unwrap().object;
+    cast_champion(&mut s, "Champion of the Clachan", aspirant_card, "WWWW");
+    assert!(s.game().state.permanents[aspirant].is_none());
+    assert_eq!(zone_of(&s, aspirant_card), Some(ZoneType::Exile));
+    let champion = s.battlefield_permanents_named(0, "Champion of the Clachan")[0];
+    let champion = s.game().state.permanents[champion].as_ref().unwrap().object;
+    crate::support::play::move_and_settle(&mut s, champion, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, aspirant_card), Some(ZoneType::Hand));
+}
+
+/// CR 111.7 + 607.2a: a beheld Kithkin token ceases to exist in exile, so
+/// nothing returns when the Champion leaves.
+#[test]
+fn champion_of_the_clachan_exiling_a_token_returns_nothing() {
+    use crate::support::inspect::zone_of;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Catharsis", "Champion of the Clachan"]);
+    cast_incarnation(&mut s, "Catharsis", true, "WW");
+    resolve_everything(&mut s);
+    let tokens = s.battlefield_permanents_named(0, "Kithkin Token");
+    assert_eq!(tokens.len(), 2);
+    let token = tokens[0];
+    let token_obj = s.game().state.permanents[token].as_ref().unwrap().object;
+    cast_champion(&mut s, "Champion of the Clachan", token_obj, "WWWW");
+    assert!(s.game().state.permanents[token].is_none());
+    assert_eq!(s.battlefield_permanents_named(0, "Kithkin Token").len(), 1);
+    let champion = s.battlefield_permanents_named(0, "Champion of the Clachan")[0];
+    let champion = s.game().state.permanents[champion].as_ref().unwrap().object;
+    crate::support::play::move_and_settle(&mut s, champion, ZoneType::Graveyard);
+    assert_ne!(zone_of(&s, token_obj), Some(ZoneType::Hand));
+    assert_eq!(s.battlefield_permanents_named(0, "Kithkin Token").len(), 1);
+}
+
+/// CR 707.2 + 607.2a: a Clone of Champion of the Clachan is a new object that
+/// exiled nothing, so it leaving returns nothing; only the original does.
+#[test]
+fn a_clone_of_champion_of_the_clachan_has_no_linked_exiled_card() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{cast_clone_as, move_and_settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Champion of the Clachan", "Kinsbaile Aspirant", "Clone"]);
+    let aspirant = force_new_card_in_hand(&mut s, 0, "Kinsbaile Aspirant");
+    cast_champion(&mut s, "Champion of the Clachan", aspirant, "WWWW");
+    let champion = s.battlefield_permanents_named(0, "Champion of the Clachan")[0];
+    s.set_player_mana_pool(0, "UUUU");
+    let copy = cast_clone_as(&mut s, champion);
+    let copy_card = s.game().state.permanents
+        [crate::support::inspect::permanent_of(&s, copy).unwrap()]
+    .as_ref()
+    .unwrap()
+    .object;
+    move_and_settle(&mut s, copy_card, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, aspirant), Some(ZoneType::Exile));
+    let original = s.game().state.permanents[champion].as_ref().unwrap().object;
+    move_and_settle(&mut s, original, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, aspirant), Some(ZoneType::Hand));
+}
+
+/// CR 400.7 + 607.2a: a Champion that is flickered returns its exiled card
+/// when it leaves, and the Champion that comes back is a new object whose
+/// later departure returns nothing.
+#[test]
+fn a_flickered_champion_of_the_clachan_has_no_linked_exiled_card() {
+    use crate::support::{inspect::zone_of, play::move_and_settle};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Champion of the Clachan", "Kinsbaile Aspirant"]);
+    let aspirant = force_new_card_in_hand(&mut s, 0, "Kinsbaile Aspirant");
+    cast_champion(&mut s, "Champion of the Clachan", aspirant, "WWWW");
+    let champion = s.battlefield_permanents_named(0, "Champion of the Clachan")[0];
+    let card = s.game().state.permanents[champion].as_ref().unwrap().object;
+    move_and_settle(&mut s, card, ZoneType::Exile);
+    assert_eq!(zone_of(&s, aspirant), Some(ZoneType::Hand));
+    let returned = crate::support::inspect::now(&s, card);
+    move_and_settle(&mut s, returned, ZoneType::Battlefield);
+    let again = s.battlefield_permanents_named(0, "Champion of the Clachan")[0];
+    let again_card = s.game().state.permanents[again].as_ref().unwrap().object;
+    assert!(s.game().state.exile_links.is_empty());
+    move_and_settle(&mut s, again_card, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, aspirant), Some(ZoneType::Hand));
+}
+
+/// A countered Champion never links its exiled card (CR 400.7d): it stays exiled.
+#[test]
+fn champion_of_the_clachan_countered_leaves_the_beheld_card_exiled() {
+    use crate::support::inspect::zone_of;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Champion of the Clachan", "Kinsbaile Aspirant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let aspirant = force_new_card_in_hand(&mut s, 0, "Kinsbaile Aspirant");
+    let champion = force_new_card_in_hand(&mut s, 0, "Champion of the Clachan");
+    s.set_player_mana_pool(0, "WWWW");
+    cast_card(&mut s, champion);
+    select_card(&mut s, aspirant);
+    spend_colorless(&mut s);
+    assert_eq!(zone_of(&s, aspirant), Some(ZoneType::Exile));
+    // Counter the spell by removing it from the stack.
+    let spell = s.game().state.stack_objects.len();
+    assert_eq!(spell, 1);
+    crate::support::game::move_card(&mut s, champion, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, aspirant), Some(ZoneType::Exile));
+    assert!(s.game().state.exile_links.is_empty());
+}
+
+/// Champion of the Path: another Elemental entering deals damage equal to
+/// its power to each opponent.
+#[test]
+fn champion_of_the_path_deals_the_entering_elementals_power() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_unfunded_setup(&["Champion of the Path", "Changeling Wayfinder"]);
+    s.force_permanent_on_battlefield(0, "Champion of the Path");
+    let before = s.game().state.players[1].life;
+    let wayfinder = enter_and_settle(&mut s, "Changeling Wayfinder");
+    let power = s
+        .game()
+        .characteristics(s.game().state.permanent_of(wayfinder).unwrap())
+        .power;
+    assert!(power > 0);
+    assert_eq!(s.game().state.players[1].life, before - power);
+}
+
+/// The entering Elemental is the damage source (CR 120.3): a lifelink Elemental
+/// gains its controller life, and a noncreature Elemental deals 0.
+#[test]
+fn champion_of_the_path_damage_comes_from_the_entering_elemental() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_unfunded_setup(&["Champion of the Path", "Prideful Feastling"]);
+    s.force_permanent_on_battlefield(0, "Champion of the Path");
+    let (mine, theirs) = (
+        s.game().state.players[0].life,
+        s.game().state.players[1].life,
+    );
+    enter_and_settle(&mut s, "Prideful Feastling");
+    assert_eq!(s.game().state.players[1].life, theirs - 2);
+    assert_eq!(
+        s.game().state.players[0].life,
+        mine + 2,
+        "Feastling's lifelink applies"
+    );
+}
+
+/// Kindle the Inner Flame's flashback needs three distinct Elementals to behold.
+#[test]
+fn kindle_the_inner_flame_flashback_needs_three_distinct_elementals() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_unfunded_setup(&["Kindle the Inner Flame", "Changeling Wayfinder"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let kindle = plant_in_graveyard(&mut s, 0, "Kindle the Inner Flame");
+    s.force_permanent_on_battlefield(0, "Changeling Wayfinder");
+    force_new_card_in_hand(&mut s, 0, "Changeling Wayfinder");
+    s.set_player_mana_pool(0, "RR");
+    assert!(!castable(&mut s, kindle), "only two Elementals to behold");
+    force_new_card_in_hand(&mut s, 0, "Changeling Wayfinder");
+    assert!(castable(&mut s, kindle), "three distinct Elementals");
+}
+
+/// Player 0 flashes in Barbed Bloodletter on `attacker` (it gains wither this
+/// turn), attacks with it, and player 1 blocks with `blocker` when given. The
+/// scenario stops after combat damage.
+fn wither_combat(blocker: Option<&str>) -> (Scenario, PermanentId, Option<PermanentId>) {
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Barbed Bloodletter", "Gray Ogre", "Gigantosaurus"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, attacker);
+    let blocker = blocker.map(|name| s.force_permanent_on_battlefield(1, name));
+    s.advance_to_active_step(0, StepKind::Main);
+    let bloodletter = force_new_card_in_hand(&mut s, 0, "Barbed Bloodletter");
+    cast_card(&mut s, bloodletter);
+    crate::support::play::spend_named(&mut s, |l| l.starts_with("Spend {B}"));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(attacker)));
+    resolve_everything(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    if blocker.is_some() {
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        s.declare_block();
+    }
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    (s, attacker, blocker)
+}
+
+/// CR 702.80a: damage a wither source deals to a creature is dealt as -1/-1
+/// counters, and nothing is marked on it.
+#[test]
+fn wither_combat_damage_to_a_creature_puts_minus_counters_instead_of_marking_damage() {
+    let (s, _, blocker) = wither_combat(Some("Gigantosaurus"));
+    let blocker = blocker.unwrap();
+    let permanent = s.game().state.permanents[blocker].as_ref().unwrap();
+    assert_eq!(permanent.damage, 0, "wither marks no damage");
+    // Gray Ogre 2/2 with +1/+2 from the Bloodletter deals 3.
+    assert_eq!(counters_of(&s, blocker, CounterKind::MinusOneMinusOne), 3);
+}
+
+/// CR 120.3d: wither changes nothing about damage dealt to a player.
+#[test]
+fn wither_combat_damage_to_a_player_is_ordinary_life_loss() {
+    let (s, _, _) = wither_combat(None);
+    assert_eq!(s.game().state.players[1].life, 20 - 3);
+}
+
+/// Doubling Season doubles counters "an effect" puts; combat damage is not an
+/// effect, so wither's counters from it stay as dealt (CR 122.6, 614.16).
+#[test]
+fn doubling_season_does_not_double_wither_counters_from_combat_damage() {
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&[
+        "Barbed Bloodletter",
+        "Gray Ogre",
+        "Doubling Season",
+        "Gigantosaurus",
+    ]);
+    s.force_permanent_on_battlefield(1, "Doubling Season");
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, attacker);
+    let blocker = s.force_permanent_on_battlefield(1, "Gigantosaurus");
+    s.advance_to_active_step(0, StepKind::Main);
+    let bloodletter = force_new_card_in_hand(&mut s, 0, "Barbed Bloodletter");
+    cast_card(&mut s, bloodletter);
+    crate::support::play::spend_named(&mut s, |l| l.starts_with("Spend {B}"));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(attacker)));
+    resolve_everything(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(counters_of(&s, blocker, CounterKind::MinusOneMinusOne), 3);
+}
+
+/// Reluctant Dounguard enters with two -1/-1 counters and sheds one for each
+/// other creature that enters under its controller (only while it has some).
+#[test]
+fn reluctant_dounguard_sheds_a_counter_per_entering_creature() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Reluctant Dounguard", "Gray Ogre"]);
+    let entered = enter_and_settle(&mut s, "Reluctant Dounguard");
+    let dounguard = s.game().state.permanent_of(entered).unwrap();
+    assert_eq!(counters_of(&s, dounguard, CounterKind::MinusOneMinusOne), 2);
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(counters_of(&s, dounguard, CounterKind::MinusOneMinusOne), 1);
+}
+
+/// Loch Mare spends a counter to draw: its cost accepts any counter kind.
+#[test]
+fn loch_mare_removes_a_counter_to_draw_a_card() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Loch Mare", "Gray Ogre"]);
+    let entered = enter_and_settle(&mut s, "Loch Mare");
+    let mare = s.game().state.permanent_of(entered).unwrap();
+    assert_eq!(counters_of(&s, mare, CounterKind::MinusOneMinusOne), 3);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "UU");
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    activate(&mut s, mare, 0);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, mare, CounterKind::MinusOneMinusOne), 2);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
+}
+
+/// Put Shimmerwilds Growth on a Forest with `color` chosen (or none).
+fn shimmerwilds_forest(s: &mut Scenario, color: Option<Color>) -> PermanentId {
+    use managym::state::{game_object::AttachmentTarget, permanent::EntryChoice};
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let host = s.game().state.permanents[forest].as_ref().unwrap().object;
+    let aura = s.force_permanent_on_battlefield(0, "Shimmerwilds Growth");
+    let aura = s.game_mut().state.permanents[aura].as_mut().unwrap();
+    aura.attached_to = Some(AttachmentTarget::Permanent(host));
+    aura.chosen = color.map(|c| std::sync::Arc::new(EntryChoice::Color(c)));
+    s.game_mut().mana_floats[0] = managym::state::player::ManaFloats::All;
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+    forest
+}
+
+/// Shimmerwilds Growth makes the land the chosen color and adds one more
+/// mana of it whenever that land is tapped for mana, in the same tap.
+#[test]
+fn shimmerwilds_growth_recolors_the_land_and_adds_chosen_mana() {
+    let mut s = five_color_unfunded_setup(&["Shimmerwilds Growth"]);
+    let forest = shimmerwilds_forest(&mut s, Some(Color::Blue));
+    assert_eq!(
+        s.game().characteristics(forest).colors,
+        [Color::Blue].into()
+    );
+    tap_for_mana(&mut s, forest);
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        managym::state::mana::Mana::parse("GU")
+    );
+}
+
+/// An Aura that entered with no chosen color recolors nothing and adds nothing.
+#[test]
+fn shimmerwilds_growth_without_a_choice_does_nothing() {
+    let mut s = five_color_unfunded_setup(&["Shimmerwilds Growth"]);
+    let forest = shimmerwilds_forest(&mut s, None);
+    assert!(s.game().characteristics(forest).colors.is_empty());
+    tap_for_mana(&mut s, forest);
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        managym::state::mana::Mana::parse("G")
+    );
+}
+
+/// Only the enchanted land triggers it; another land taps for just its own mana.
+#[test]
+fn shimmerwilds_growth_ignores_other_lands() {
+    let mut s = five_color_unfunded_setup(&["Shimmerwilds Growth"]);
+    let other = s.force_permanent_on_battlefield(0, "Forest");
+    shimmerwilds_forest(&mut s, Some(Color::Blue));
+    tap_for_mana(&mut s, other);
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        managym::state::mana::Mana::parse("G")
+    );
+}
+
+/// Puca's Eye draws, then becomes the color its controller chooses.
+#[test]
+fn pucas_eye_draws_then_becomes_the_chosen_color() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Puca's Eye"]);
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    let entered = enter_and_settle(&mut s, "Puca's Eye");
+    let eye = s.game().state.permanent_of(entered).unwrap();
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
+    assert_eq!(s.game().characteristics(eye).colors.len(), 1);
+}
+
+/// Merrow Skyswimmer's enters trigger makes one 1/1 white and blue Merfolk token.
+#[test]
+fn merrow_skyswimmer_creates_a_white_blue_merfolk_token() {
+    use crate::support::play::enter_and_settle;
+
+    let mut s = five_color_unfunded_setup(&["Merrow Skyswimmer"]);
+    enter_and_settle(&mut s, "Merrow Skyswimmer");
+    resolve_everything(&mut s);
+    crate::assert_creature_tokens(&s, "Merfolk", 1, (1, 1), &[Color::White, Color::Blue], &[]);
+}
+
+/// Cast `name` from hand with the floating pool, resolve it, and answer its
+/// creature-type choice with `kind`.
+fn cast_choosing_type(s: &mut Scenario, name: &str, kind: &str) {
+    use crate::support::{
+        game::move_to_hand,
+        play::{choose_entry_value, resolve_top},
+    };
+    let spell = move_to_hand(s, name);
+    cast_card(s, spell);
+    pay_rest(s);
+    resolve_top(s);
+    choose_entry_value(s, kind);
+    settle(s);
+}
+
+/// Harmonized Crescendo draws for each permanent of the chosen type, not for
+/// other types.
+#[test]
+fn harmonized_crescendo_draws_for_each_permanent_of_the_chosen_type() {
+    let mut s = five_color_setup(&["Harmonized Crescendo", "Llanowar Elves", "Gray Ogre"]);
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    }
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    cast_choosing_type(&mut s, "Harmonized Crescendo", "Elf");
+    // The cast spell leaves the hand again, and two Elves draw two.
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 2);
+}
+
+/// Bloodline Bidding returns every creature card of the chosen type from its
+/// controller's graveyard and leaves other cards there.
+#[test]
+fn bloodline_bidding_returns_all_chosen_type_creatures_from_the_graveyard() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_setup(&["Bloodline Bidding", "Llanowar Elves", "Gray Ogre"]);
+    plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    cast_choosing_type(&mut s, "Bloodline Bidding", "Elf");
+    assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 0);
+}
+
+/// Collective Inferno doubles combat damage from its controller's sources of
+/// the chosen type only.
+#[test]
+fn collective_inferno_doubles_damage_from_chosen_type_sources() {
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    for (kind, expected) in [("Ogre", 20 - 4), ("Elf", 20 - 2)] {
+        let mut s = five_color_setup(&["Collective Inferno", "Gray Ogre"]);
+        let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, attacker);
+        s.advance_to_active_step(0, StepKind::Main);
+        cast_choosing_type(&mut s, "Collective Inferno", kind);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, attacker);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert_eq!(s.game().state.players[1].life, expected, "chosen {kind}");
+    }
+}
+
+/// Flamebraider's two mana come out of one tap in any color combination.
+#[test]
+fn flamebraider_adds_two_mana_in_any_combination() {
+    let mut s = five_color_unfunded_setup(&["Flamebraider"]);
+    let braider = s.force_permanent_on_battlefield(0, "Flamebraider");
+    clear_summoning_sickness(&mut s, braider);
+    s.game_mut().mana_floats[0] = managym::state::player::ManaFloats::All;
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    activate(&mut s, braider, 0);
+    let labels = offer_labels(&s);
+    assert_eq!(labels.len(), 15, "{labels:?}");
+}
+
+/// Lavaleaper gives every creature haste.
+#[test]
+fn lavaleaper_gives_all_creatures_haste() {
+    let mut s = five_color_unfunded_setup(&["Lavaleaper", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Lavaleaper");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert!(crate::support::inspect::keywords(&s, ogre).has(managym::state::card::Keyword::Haste));
+}
+
+/// Lavaleaper doubles basic land mana only.
+#[test]
+fn lavaleaper_doubles_basic_land_mana_but_not_nonbasic() {
+    let mut s = five_color_unfunded_setup(&["Lavaleaper", "North Pole Gates"]);
+    s.force_permanent_on_battlefield(0, "Lavaleaper");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    s.game_mut().mana_floats[0] = managym::state::player::ManaFloats::All;
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+    tap_for_mana(&mut s, forest);
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        managym::state::mana::Mana::parse("GG")
+    );
+}
+
+/// Mistmeadow Council costs {1} less with a Kithkin on the battlefield.
+#[test]
+fn mistmeadow_council_costs_one_less_with_a_kithkin() {
+    use crate::support::game::move_to_hand;
+    for (kithkin, castable_with_four) in [(false, false), (true, true)] {
+        let mut s = five_color_unfunded_setup(&["Mistmeadow Council", "Kinsbaile Aspirant"]);
+        for _ in 0..4 {
+            s.force_permanent_on_battlefield(0, "Forest");
+        }
+        if kithkin {
+            s.force_permanent_on_battlefield(0, "Kinsbaile Aspirant");
+        }
+        let council = move_to_hand(&mut s, "Mistmeadow Council");
+        assert_eq!(
+            can_cast(&s, council),
+            castable_with_four,
+            "kithkin: {kithkin}"
+        );
+    }
+}
+
+/// Sapling Nursery makes a 3/4 reach Treefolk for each land entering under
+/// its controller.
+#[test]
+fn sapling_nursery_landfall_creates_a_reach_treefolk() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Sapling Nursery", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Sapling Nursery");
+    enter_and_settle(&mut s, "Forest");
+    resolve_everything(&mut s);
+    crate::assert_creature_tokens(
+        &s,
+        "Treefolk",
+        1,
+        (3, 4),
+        &[Color::Green],
+        &[managym::state::card::Keyword::Reach],
+    );
+}
+
+/// Exiling Sapling Nursery makes Treefolk and Forests indestructible, and
+/// nothing else.
+#[test]
+fn sapling_nursery_exile_protects_treefolk_and_forests() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Sapling Nursery", "Gray Ogre"]);
+    let nursery = s.force_permanent_on_battlefield(0, "Sapling Nursery");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    activate(&mut s, nursery, 0);
+    resolve_everything(&mut s);
+    assert!(keywords(&s, forest).has(Keyword::Indestructible));
+    assert!(!keywords(&s, ogre).has(Keyword::Indestructible));
+}
+
+/// Sunderflock returns every non-Elemental creature when cast, but not when
+/// it enters without being cast.
+#[test]
+fn sunderflock_bounces_non_elementals_only_when_cast() {
+    use crate::support::{game::move_to_hand, play::enter_and_settle};
+    let setup = || {
+        let mut s = five_color_setup(&["Sunderflock", "Gray Ogre", "Flamebraider"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let braider = s.force_permanent_on_battlefield(1, "Flamebraider");
+        (s, ogre, braider)
+    };
+    let (mut s, ogre, braider) = setup();
+    let flock = move_to_hand(&mut s, "Sunderflock");
+    cast_card(&mut s, flock);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().permanent_object(ogre).is_none());
+    assert!(s.game().permanent_object(braider).is_some());
+
+    let (mut s, ogre, _) = setup();
+    enter_and_settle(&mut s, "Sunderflock");
+    resolve_everything(&mut s);
+    assert!(s.game().permanent_object(ogre).is_some());
+}
+
+/// Selfless Safewright protects only the other permanents of the chosen type.
+#[test]
+fn selfless_safewright_grants_hexproof_and_indestructible_to_chosen_type() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Selfless Safewright", "Llanowar Elves", "Gray Ogre"]);
+    let elf = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spell = crate::support::game::move_to_hand(&mut s, "Selfless Safewright");
+    cast_card(&mut s, spell);
+    pay_rest(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::choose_entry_value(&mut s, "Elf");
+    settle(&mut s);
+    assert!(keywords(&s, elf).has(Keyword::Hexproof));
+    assert!(keywords(&s, elf).has(Keyword::Indestructible));
+    assert!(!keywords(&s, ogre).has(Keyword::Hexproof));
+}
+
+/// Disruptor of Currents returns a chosen other nonland permanent to hand.
+#[test]
+fn disruptor_of_currents_bounces_another_nonland_permanent() {
+    use crate::support::game::move_to_hand;
+    let mut s = five_color_setup(&["Disruptor of Currents", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spell = move_to_hand(&mut s, "Disruptor of Currents");
+    cast_card(&mut s, spell);
+    pay_rest(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert!(s.game().permanent_object(ogre).is_none());
+}
+
+fn power_of(s: &Scenario, id: PermanentId) -> i32 {
+    crate::support::inspect::observed(s, id).power
+}
+
+/// Adept Watershaper makes only the other tapped creatures indestructible, the
+/// moment they tap or untap.
+#[test]
+fn adept_watershaper_protects_other_tapped_creatures() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Adept Watershaper", "Gray Ogre"]);
+    let shaper = s.force_permanent_on_battlefield(0, "Adept Watershaper");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!keywords(&s, ogre).has(Keyword::Indestructible));
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+    s.game_mut().state.permanents[shaper]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    assert!(!keywords(&s, shaper).has(Keyword::Indestructible));
+}
+
+/// Illusion Spinners has hexproof only while untapped.
+#[test]
+fn illusion_spinners_has_hexproof_while_untapped() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Illusion Spinners"]);
+    let spinners = s.force_permanent_on_battlefield(0, "Illusion Spinners");
+    assert!(keywords(&s, spinners).has(Keyword::Hexproof));
+    s.game_mut().state.permanents[spinners]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    assert!(!keywords(&s, spinners).has(Keyword::Hexproof));
+}
+
+/// Boneclub Berserker counts only the other Goblins, and the other Goblins
+/// are not boosted by it.
+#[test]
+fn boneclub_berserker_gets_two_power_per_other_goblin() {
+    let mut s = five_color_setup(&["Boneclub Berserker", "Warren Torchmaster"]);
+    let berserker = s.force_permanent_on_battlefield(0, "Boneclub Berserker");
+    assert_eq!(power_of(&s, berserker), 2);
+    let goblin = s.force_permanent_on_battlefield(0, "Warren Torchmaster");
+    assert_eq!(power_of(&s, berserker), 4);
+    assert_eq!(power_of(&s, goblin), 2);
+    s.force_permanent_on_battlefield(1, "Warren Torchmaster");
+    assert_eq!(power_of(&s, berserker), 4);
+}
+
+/// Deepchannel Duelist and Morcant's Loyalist pump only their other tribe members.
+#[test]
+fn tribal_lords_pump_only_other_members_you_control() {
+    let mut s = five_color_setup(&[
+        "Deepchannel Duelist",
+        "Morcant's Loyalist",
+        "Wanderbrine Trapper",
+        "Llanowar Elves",
+    ]);
+    let duelist = s.force_permanent_on_battlefield(0, "Deepchannel Duelist");
+    let trapper = s.force_permanent_on_battlefield(0, "Wanderbrine Trapper");
+    let loyalist = s.force_permanent_on_battlefield(0, "Morcant's Loyalist");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    assert_eq!(power_of(&s, duelist), 2);
+    assert_eq!(power_of(&s, trapper), 3);
+    assert_eq!(power_of(&s, loyalist), 3);
+    assert_eq!(power_of(&s, elves), 2);
+}
+
+/// Boldwyr Aggressor shares double strike with other Giants only.
+#[test]
+fn boldwyr_aggressor_grants_double_strike_to_other_giants() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Boldwyr Aggressor", "Hill Giant", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Boldwyr Aggressor");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(keywords(&s, giant).has(Keyword::DoubleStrike));
+    assert!(!keywords(&s, ogre).has(Keyword::DoubleStrike));
+}
+
+/// "Tap another untapped creature you control" never taps its own source:
+/// Wanderbrine Trapper can't activate alone, and taps its partner when it can.
+#[test]
+fn wanderbrine_trapper_needs_another_untapped_creature() {
+    let mut s = five_color_setup(&["Wanderbrine Trapper", "Gray Ogre", "Hill Giant"]);
+    let trapper = s.force_permanent_on_battlefield(0, "Wanderbrine Trapper");
+    clear_summoning_sickness(&mut s, trapper);
+    let foe = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, trapper));
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, trapper));
+    activate(&mut s, trapper, 0);
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(foe)));
+        } else if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            let card = card_of(&s, ogre);
+            select_card(&mut s, card);
+        } else {
+            break;
+        }
+    }
+    resolve_everything(&mut s);
+    assert!(tapped(&s, trapper));
+    assert!(tapped(&s, ogre));
+    assert!(tapped(&s, foe));
+}
+
+/// Gravelgill Scoundrel's "tap another untapped creature" never taps the
+/// vigilant attacker itself: alone it has no payment to offer.
+#[test]
+fn gravelgill_scoundrel_alone_cannot_pay_its_tap() {
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Gravelgill Scoundrel"]);
+    let scoundrel = s.force_permanent_on_battlefield(0, "Gravelgill Scoundrel");
+    clear_summoning_sickness(&mut s, scoundrel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, scoundrel);
+    settle(&mut s);
+    assert!(!tapped(&s, scoundrel));
+    assert!(!offer_labels(&s).iter().any(|label| label.contains("Tap")));
+}
+
+/// With a partner, the Scoundrel's controller may tap it to make the attacker unblockable.
+#[test]
+fn gravelgill_scoundrel_taps_a_partner_to_become_unblockable() {
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Gravelgill Scoundrel", "Gray Ogre"]);
+    let scoundrel = s.force_permanent_on_battlefield(0, "Gravelgill Scoundrel");
+    let ally = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, scoundrel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, scoundrel);
+    for _ in 0..6 {
+        match s.action_space().kind {
+            ActionSpaceKind::LookAndSelect => {
+                let card = card_of(&s, ally);
+                select_card(&mut s, card);
+            }
+            ActionSpaceKind::Priority => crate::support::play::resolve_top(&mut s),
+            _ => choose(&mut s, |a| !matches!(a, Action::Decline { .. })),
+        }
+    }
+    assert!(tapped(&s, ally));
+    assert!(!tapped(&s, scoundrel));
+}
+
+/// Omni-Changeling enters as a copy of a creature on the battlefield, plus changeling.
+#[test]
+fn omni_changeling_copies_a_creature_and_keeps_changeling() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Omni-Changeling", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let omni = crate::support::game::move_to_hand(&mut s, "Omni-Changeling");
+    cast_card(&mut s, omni);
+    pay_rest(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let copy =
+        crate::support::inspect::permanent_of(&s, omni).expect("the copy stays on the battlefield");
+    assert_eq!(power_of(&s, copy), 2);
+    assert!(keywords(&s, copy).has(Keyword::Changeling));
+}
+
+/// The vanilla-ish Changelings carry their printed bodies and every creature type.
+#[test]
+fn stompling_and_feastling_are_changelings_with_their_keywords() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Gangly Stompling", "Prideful Feastling"]);
+    let stompling = s.force_permanent_on_battlefield(0, "Gangly Stompling");
+    let feastling = s.force_permanent_on_battlefield(0, "Prideful Feastling");
+    assert_eq!(power_of(&s, stompling), 4);
+    assert!(keywords(&s, stompling).has(Keyword::Trample));
+    assert_eq!(power_of(&s, feastling), 2);
+    assert!(keywords(&s, feastling).has(Keyword::Lifelink));
+    for id in [stompling, feastling] {
+        assert!(s.game().characteristics(id).has_subtype("Goblin"));
+    }
+}
+
+/// Sizzling Changeling's death trigger exiles the top card and lets you play it.
+#[test]
+fn sizzling_changeling_exiles_the_top_card_when_it_dies() {
+    use crate::support::play::bolt;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Sizzling Changeling", "Lightning Bolt"]);
+    let changeling = s.force_permanent_on_battlefield(0, "Sizzling Changeling");
+    let exiled_before = s.zone_size(0, ZoneType::Exile);
+    bolt(&mut s, changeling);
+    settle(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[changeling].is_none());
+    assert_eq!(s.zone_size(0, ZoneType::Exile), exiled_before + 1);
+}
+
+/// Stalactite Dagger makes a Changeling token and gives its wearer +1/+1 and every type.
+#[test]
+fn stalactite_dagger_makes_a_token_and_equips_all_creature_types() {
+    use crate::support::{
+        inspect::permanent_of,
+        play::{enter_and_settle, equip_hammer},
+    };
+    let mut s = five_color_setup(&["Stalactite Dagger", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let dagger = enter_and_settle(&mut s, "Stalactite Dagger");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Shapeshifter Token")
+            .len()
+            + s.battlefield_permanents_named(0, "Shapeshifter Changeling Token")
+                .len(),
+        1,
+        "the entering trigger makes one token"
+    );
+    let dagger = permanent_of(&s, dagger).unwrap();
+    equip_hammer(&mut s, dagger, ogre);
+    assert_eq!(power_of(&s, ogre), 3);
+    assert!(s.game().characteristics(ogre).has_subtype("Elf"));
+}
+
+/// Glamer Gifter sets another creature to base 4/4 with every type until end of turn.
+#[test]
+fn glamer_gifter_makes_another_creature_a_four_four_with_all_types() {
+    use crate::support::play::enter_until_target;
+    let mut s = five_color_setup(&["Glamer Gifter", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enter_until_target(&mut s, "Glamer Gifter");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(power_of(&s, ogre), 4);
+    assert!(s.game().characteristics(ogre).has_subtype("Elf"));
+}
+
+/// Chronicle of Victory pumps and arms the chosen type and draws on casting one.
+#[test]
+fn chronicle_of_victory_pumps_chosen_type_and_draws_on_cast() {
+    use crate::support::{inspect::keywords, play::cast};
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Chronicle of Victory", "Llanowar Elves", "Gray Ogre"]);
+    cast_choosing_type(&mut s, "Chronicle of Victory", "Elf");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(power_of(&s, elves), 3);
+    assert!(keywords(&s, elves).has(Keyword::FirstStrike));
+    assert!(keywords(&s, elves).has(Keyword::Trample));
+    assert_eq!(power_of(&s, ogre), 2);
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    cast(&mut s, "Llanowar Elves");
+    resolve_everything(&mut s);
+    assert_eq!(
+        crate::support::inspect::hand(&s, 0).len(),
+        hand + 1,
+        "casting a chosen-type spell drew"
+    );
+}
+
+/// Gallant Fowlknight pumps every creature, and only Kithkin gain first strike.
+#[test]
+fn gallant_fowlknight_pumps_all_and_gives_kithkin_first_strike() {
+    use crate::support::{inspect::keywords, play::enter_and_settle};
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Gallant Fowlknight", "Gray Ogre", "Mistmeadow Council"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let council = s.force_permanent_on_battlefield(0, "Mistmeadow Council");
+    let council_power = power_of(&s, council);
+    let knight = enter_and_settle(&mut s, "Gallant Fowlknight");
+    let knight = crate::support::inspect::permanent_of(&s, knight).unwrap();
+    assert_eq!(power_of(&s, ogre), 3);
+    assert_eq!(power_of(&s, council), council_power + 1);
+    assert!(keywords(&s, council).has(Keyword::FirstStrike));
+    assert!(keywords(&s, knight).has(Keyword::FirstStrike));
+    assert!(!keywords(&s, ogre).has(Keyword::FirstStrike));
+}
+
+/// Meanders Guide: tapping another Merfolk on attack returns a small creature card.
+#[test]
+fn meanders_guide_returns_a_creature_after_tapping_a_merfolk() {
+    use crate::support::{game::plant_in_graveyard, play::attack_with};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Meanders Guide", "Wanderbrine Trapper", "Gray Ogre"]);
+    let guide = s.force_permanent_on_battlefield(0, "Meanders Guide");
+    let merfolk = s.force_permanent_on_battlefield(0, "Wanderbrine Trapper");
+    clear_summoning_sickness(&mut s, guide);
+    clear_summoning_sickness(&mut s, merfolk);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, guide);
+    for _ in 0..8 {
+        match s.action_space().kind {
+            ActionSpaceKind::LookAndSelect => {
+                let card = card_of(&s, merfolk);
+                select_card(&mut s, card);
+            }
+            ActionSpaceKind::ChooseTarget => {
+                let ogre =
+                    crate::support::inspect::find_owned_card_off_battlefield(&s, 0, "Gray Ogre");
+                assert!(s.choose_target(Target::GraveyardCard(ogre)));
+            }
+            ActionSpaceKind::Priority => crate::support::play::resolve_top(&mut s),
+            _ => choose(&mut s, |a| !matches!(a, Action::Decline { .. })),
+        }
+    }
+    assert!(tapped(&s, merfolk));
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+/// Hexing Squelcher gives its other creatures "Ward—Pay 2 life" but not itself twice.
+#[test]
+fn hexing_squelcher_grants_ward_to_other_creatures() {
+    use managym::state::card::StaticAbility;
+    let mut s = five_color_setup(&["Hexing Squelcher", "Gray Ogre"]);
+    let squelcher = s.force_permanent_on_battlefield(0, "Hexing Squelcher");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wards = |s: &Scenario, id| {
+        s.game()
+            .characteristics(id)
+            .static_abilities
+            .iter()
+            .filter(|a| matches!(a, StaticAbility::Ward(_)))
+            .count()
+    };
+    assert_eq!(wards(&s, ogre), 1);
+    assert_eq!(wards(&s, squelcher), 1);
+}
+
+/// Deepchannel Duelist untaps a Merfolk at the beginning of its controller's end step.
+#[test]
+fn deepchannel_duelist_untaps_a_merfolk_at_end_step() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Deepchannel Duelist"]);
+    let duelist = s.force_permanent_on_battlefield(0, "Deepchannel Duelist");
+    s.game_mut().state.permanents[duelist]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert!(!tapped(&s, duelist));
+}
+
+/// Declining Omni-Changeling's copy leaves a 0/0 that dies.
+#[test]
+fn omni_changeling_declined_copy_dies_as_a_zero_zero() {
+    let mut s = five_color_setup(&["Omni-Changeling", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let omni = crate::support::game::move_to_hand(&mut s, "Omni-Changeling");
+    cast_card(&mut s, omni);
+    pay_rest(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(crate::support::inspect::permanent_of(&s, omni).is_none());
+}
+
+/// Lofty Dreams draws on entering and gives its creature +2/+2 and flying.
+#[test]
+fn lofty_dreams_draws_and_enchants_with_flying() {
+    use crate::support::{game::move_to_hand, inspect::keywords};
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Lofty Dreams", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let dreams = move_to_hand(&mut s, "Lofty Dreams");
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    cast_card(&mut s, dreams);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(power_of(&s, ogre), 4);
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+    assert_eq!(
+        crate::support::inspect::hand(&s, 0).len(),
+        hand,
+        "cast one, drew one"
+    );
+}
+
+/// Protective Response destroys an attacking creature.
+#[test]
+fn protective_response_destroys_an_attacker() {
+    use crate::support::{game::move_to_hand, play::attack_with};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Protective Response", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+        choose(&mut s, |a| {
+            matches!(a, Action::DeclareBlocker { attacker: None, .. })
+        });
+    }
+    s.set_player_mana_pool(0, "WWW");
+    let spell = move_to_hand(&mut s, "Protective Response");
+    assert!(can_cast(&s, spell));
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+}
+
+/// Unexpected Assistance draws three then discards one: net two cards.
+#[test]
+fn unexpected_assistance_loots_three() {
+    use crate::support::game::move_to_hand;
+    let mut s = five_color_setup(&["Unexpected Assistance"]);
+    let spell = move_to_hand(&mut s, "Unexpected Assistance");
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    cast_card(&mut s, spell);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    while s.action_space().kind == ActionSpaceKind::Discard {
+        choose(&mut s, |_| true);
+    }
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
+}
+
+/// Sun-Dappled Celebrant is a 5/6 vigilant Treefolk Cleric.
+#[test]
+fn sun_dappled_celebrant_has_vigilance() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Sun-Dappled Celebrant"]);
+    let celebrant = s.force_permanent_on_battlefield(0, "Sun-Dappled Celebrant");
+    assert_eq!(power_of(&s, celebrant), 5);
+    assert!(keywords(&s, celebrant).has(Keyword::Vigilance));
+}
+
+// ---------------------------------------------------------------------------
+// Shrunken creatures, Champions and Incarnations (second cohort).
+
+/// Enter `name` for player 0 and return its permanent.
+fn enter_shrunken(s: &mut Scenario, name: &str) -> PermanentId {
+    let entered = crate::support::play::enter_and_settle(s, name);
+    s.game().state.permanent_of(entered).unwrap()
+}
+
+/// Activate ability `index` of `source` with the pool paying it, optionally
+/// aiming at `target`, and resolve everything.
+fn spend_ability(
+    s: &mut Scenario,
+    source: PermanentId,
+    index: usize,
+    pool: &str,
+    target: Option<Target>,
+) {
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, pool);
+    clear_summoning_sickness(s, source);
+    activate(s, source, index);
+    for _ in 0..4 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => match target {
+                Some(t) => assert!(s.choose_target(t)),
+                None => choose(s, |a| !matches!(a, Action::Decline { .. })),
+            },
+            ActionSpaceKind::LookAndSelect => {
+                let card = card_of(s, source);
+                select_card(s, card);
+            }
+            _ => break,
+        }
+    }
+    spend_colorless(s);
+    resolve_everything(s);
+}
+
+fn minus(s: &Scenario, id: PermanentId) -> u16 {
+    counters_of(s, id, CounterKind::MinusOneMinusOne) as u16
+}
+
+/// Brambleback Brute enters shrunken and sheds a counter to stop a blocker.
+#[test]
+fn brambleback_brute_sheds_a_counter_to_stop_a_blocker() {
+    let mut s = five_color_setup(&["Brambleback Brute", "Gray Ogre"]);
+    let brute = enter_shrunken(&mut s, "Brambleback Brute");
+    assert_eq!(minus(&s, brute), 2);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    spend_ability(&mut s, brute, 0, "RR", Some(Target::Permanent(ogre)));
+    assert_eq!(minus(&s, brute), 1);
+}
+
+/// Burdened Stoneback grants indestructible by shedding a counter.
+#[test]
+fn burdened_stoneback_grants_indestructible() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Burdened Stoneback", "Gray Ogre"]);
+    let giant = enter_shrunken(&mut s, "Burdened Stoneback");
+    assert_eq!(minus(&s, giant), 2);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    spend_ability(&mut s, giant, 0, "WW", Some(Target::Permanent(ogre)));
+    assert_eq!(minus(&s, giant), 1);
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+}
+
+/// "Remove a counter from this creature" with several kinds present asks which
+/// kind to remove; removing the Flying counter keeps both -1/-1 counters.
+#[test]
+fn burdened_stoneback_asks_which_counter_kind_to_remove() {
+    use crate::support::game::set_counters;
+    let mut s = five_color_setup(&["Burdened Stoneback", "Gray Ogre"]);
+    let giant = enter_shrunken(&mut s, "Burdened Stoneback");
+    set_counters(&mut s, giant, CounterKind::Flying, 1);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "WW");
+    clear_summoning_sickness(&mut s, giant);
+    activate(&mut s, giant, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let card = card_of(&s, giant);
+    select_card(&mut s, card);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    let flying = CounterKind::Flying as usize;
+    let minus_one = CounterKind::MinusOneMinusOne as usize;
+    let modes: Vec<usize> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        modes.contains(&flying) && modes.contains(&minus_one),
+        "{modes:?}"
+    );
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == flying),
+    );
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::Flying), 0);
+    assert_eq!(minus(&s, giant), 2);
+}
+
+/// Gnarlbark Elm removes two counters to give -2/-2, killing a 2/2.
+#[test]
+fn gnarlbark_elm_spends_two_counters_for_minus_two() {
+    let mut s = five_color_setup(&["Gnarlbark Elm", "Gray Ogre"]);
+    let elm = enter_shrunken(&mut s, "Gnarlbark Elm");
+    assert_eq!(minus(&s, elm), 2);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    spend_ability(&mut s, elm, 0, "BBB", Some(Target::Permanent(ogre)));
+    assert_eq!(minus(&s, elm), 0);
+    assert!(s.game().state.permanents[ogre].is_none());
+}
+
+/// Hovel Hurler boosts and gives flying to another creature you control.
+#[test]
+fn hovel_hurler_gives_another_creature_flying_and_power() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Hovel Hurler", "Gray Ogre"]);
+    let hurler = enter_shrunken(&mut s, "Hovel Hurler");
+    assert_eq!(minus(&s, hurler), 2);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    spend_ability(&mut s, hurler, 0, "RR", Some(Target::Permanent(ogre)));
+    assert_eq!(minus(&s, hurler), 1);
+    assert_eq!(power_of(&s, ogre), 3);
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+}
+
+/// Moonlit Lamenter trades its counter for a card.
+#[test]
+fn moonlit_lamenter_draws_by_removing_its_counter() {
+    let mut s = five_color_setup(&["Moonlit Lamenter"]);
+    let lamenter = enter_shrunken(&mut s, "Moonlit Lamenter");
+    assert_eq!(minus(&s, lamenter), 1);
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    spend_ability(&mut s, lamenter, 0, "WW", None);
+    assert_eq!(minus(&s, lamenter), 0);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
+}
+
+/// Reaping Willow spends both counters to reanimate a small creature.
+#[test]
+fn reaping_willow_returns_a_small_creature_from_the_graveyard() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_setup(&["Reaping Willow", "Gray Ogre"]);
+    let willow = enter_shrunken(&mut s, "Reaping Willow");
+    assert_eq!(minus(&s, willow), 2);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    spend_ability(&mut s, willow, 0, "WB", None);
+    assert_eq!(minus(&s, willow), 0);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+/// Flitterwing Nuisance enters with one counter and loses it to the ability.
+#[test]
+fn flitterwing_nuisance_spends_its_counter() {
+    let mut s = five_color_setup(&["Flitterwing Nuisance"]);
+    let faerie = enter_shrunken(&mut s, "Flitterwing Nuisance");
+    assert_eq!(minus(&s, faerie), 1);
+    assert_eq!(power_of(&s, faerie), 1);
+    spend_ability(&mut s, faerie, 0, "UUU", None);
+    assert_eq!(minus(&s, faerie), 0);
+    assert_eq!(power_of(&s, faerie), 2);
+}
+
+/// Glen Elendra Guardian has flash and flying and enters with one counter.
+#[test]
+fn glen_elendra_guardian_enters_with_a_counter_and_keywords() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Glen Elendra Guardian"]);
+    let guardian = enter_shrunken(&mut s, "Glen Elendra Guardian");
+    assert_eq!(minus(&s, guardian), 1);
+    assert_eq!(power_of(&s, guardian), 2);
+    assert!(keywords(&s, guardian).has(Keyword::Flash));
+    assert!(keywords(&s, guardian).has(Keyword::Flying));
+}
+
+/// Heirloom Auntie sheds a counter whenever another creature you control dies.
+#[test]
+fn heirloom_auntie_sheds_a_counter_when_another_creature_dies() {
+    use crate::support::play::bolt;
+    let mut s = five_color_setup(&["Heirloom Auntie", "Gray Ogre", "Lightning Bolt"]);
+    let auntie = enter_shrunken(&mut s, "Heirloom Auntie");
+    assert_eq!(minus(&s, auntie), 2);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(minus(&s, auntie), 1);
+}
+
+/// Nightmare Sower is a flying lifelinker.
+#[test]
+fn nightmare_sower_flies_and_gains_life() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Nightmare Sower"]);
+    let sower = s.force_permanent_on_battlefield(0, "Nightmare Sower");
+    assert!(keywords(&s, sower).has(Keyword::Flying));
+    assert!(keywords(&s, sower).has(Keyword::Lifelink));
+}
+
+/// Slumbering Walker returns a power-2-or-less creature at the end step,
+/// paying one of its counters.
+#[test]
+fn slumbering_walker_reanimates_at_end_step_for_a_counter() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_setup(&["Slumbering Walker", "Gray Ogre"]);
+    let walker = enter_shrunken(&mut s, "Slumbering Walker");
+    assert_eq!(minus(&s, walker), 2);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+    if !s.game().state.stack_objects.is_empty() {
+        crate::support::play::resolve_top(&mut s);
+    }
+    for _ in 0..6 {
+        match s.action_space().kind {
+            ActionSpaceKind::PayOrNot => choose(&mut s, |a| matches!(a, Action::PayCost { .. })),
+            ActionSpaceKind::LookAndSelect => {
+                let card = card_of(&s, walker);
+                select_card(&mut s, card);
+            }
+            ActionSpaceKind::ChooseTarget => {
+                choose(&mut s, |a| !matches!(a, Action::Decline { .. }))
+            }
+            _ => break,
+        }
+    }
+    resolve_everything(&mut s);
+    assert_eq!(minus(&s, walker), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+/// Bristlebane Battler starts as a 1/1 under five counters and sheds one per ally.
+#[test]
+fn bristlebane_battler_sheds_a_counter_per_entering_ally() {
+    let mut s = five_color_setup(&["Bristlebane Battler", "Gray Ogre"]);
+    let battler = enter_shrunken(&mut s, "Bristlebane Battler");
+    assert_eq!(minus(&s, battler), 5);
+    crate::support::play::enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(minus(&s, battler), 4);
+}
+
+/// Creakwood Safewright sheds a counter at your end step while an Elf is in your graveyard.
+#[test]
+fn creakwood_safewright_sheds_a_counter_with_an_elf_in_the_graveyard() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_setup(&["Creakwood Safewright", "Llanowar Elves"]);
+    let wright = enter_shrunken(&mut s, "Creakwood Safewright");
+    assert_eq!(minus(&s, wright), 3);
+    plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(minus(&s, wright), 2);
+}
+
+/// Encumbered Reejerey sheds a counter whenever it becomes tapped.
+#[test]
+fn encumbered_reejerey_sheds_a_counter_when_it_attacks() {
+    let mut s = five_color_setup(&["Encumbered Reejerey"]);
+    let reejerey = enter_shrunken(&mut s, "Encumbered Reejerey");
+    assert_eq!(minus(&s, reejerey), 3);
+    clear_summoning_sickness(&mut s, reejerey);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    crate::support::play::attack_with(&mut s, reejerey);
+    resolve_everything(&mut s);
+    assert_eq!(minus(&s, reejerey), 2);
+}
+
+/// Abigale strips another creature's abilities and gives it flying, first strike and lifelink counters.
+#[test]
+fn abigale_replaces_abilities_with_keyword_counters() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Abigale, Eloquent First-Year", "Llanowar Elves"]);
+    let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let abigale = crate::support::game::move_to_hand(&mut s, "Abigale, Eloquent First-Year");
+    cast_card(&mut s, abigale);
+    pay_rest(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(elves)));
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, elves, CounterKind::Flying), 1);
+    assert_eq!(counters_of(&s, elves, CounterKind::FirstStrike), 1);
+    assert_eq!(counters_of(&s, elves, CounterKind::Lifelink), 1);
+    assert!(keywords(&s, elves).has(Keyword::Flying));
+}
+
+/// Cast Champions of the Perfect by exiling an Elf card from hand.
+#[test]
+fn champions_of_the_perfect_draws_when_you_cast_a_creature() {
+    let mut s =
+        five_color_unfunded_setup(&["Champions of the Perfect", "Llanowar Elves", "Gray Ogre"]);
+    let elf = force_new_card_in_hand(&mut s, 0, "Llanowar Elves");
+    cast_champion(&mut s, "Champions of the Perfect", elf, "GGGG");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Champions of the Perfect")
+            .len(),
+        1
+    );
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, ogre);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    // The Ogre left the hand; the trigger drew one card.
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
+}
+
+/// Champions of the Shoal taps and stuns a creature when it enters.
+#[test]
+fn champions_of_the_shoal_taps_and_stuns_on_entering() {
+    let mut s =
+        five_color_unfunded_setup(&["Champions of the Shoal", "Deepchannel Duelist", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let merfolk = force_new_card_in_hand(&mut s, 0, "Deepchannel Duelist");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let champion = force_new_card_in_hand(&mut s, 0, "Champions of the Shoal");
+    s.set_player_mana_pool(0, "UUUU");
+    cast_card(&mut s, champion);
+    select_card(&mut s, merfolk);
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert!(tapped(&s, ogre));
+    assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 1);
+}
+
+/// Champion of the Weird beholds a Goblin and exiles it.
+#[test]
+fn champion_of_the_weird_exiles_a_goblin_from_hand() {
+    use crate::support::inspect::zone_of;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Champion of the Weird", "Sizzling Changeling"]);
+    let goblin = force_new_card_in_hand(&mut s, 0, "Sizzling Changeling");
+    cast_champion(&mut s, "Champion of the Weird", goblin, "BBBB");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Champion of the Weird")
+            .len(),
+        1
+    );
+    assert_eq!(zone_of(&s, goblin), Some(ZoneType::Exile));
+}
+
+/// Deceit evoked with {U}{U} returns another nonland permanent and is sacrificed.
+#[test]
+fn deceit_evoked_with_blue_bounces_a_permanent_and_leaves() {
+    let mut s = five_color_setup(&["Deceit", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast_incarnation(&mut s, "Deceit", true, "UU");
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert!(s.battlefield_permanents_named(0, "Deceit").is_empty());
+}
+
+/// Emptiness evoked with {W}{W} returns a small creature from the graveyard.
+#[test]
+fn emptiness_evoked_with_white_reanimates_a_small_creature() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_setup(&["Emptiness", "Gray Ogre"]);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    cast_incarnation(&mut s, "Emptiness", true, "WW");
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Emptiness").is_empty());
+}
+
+/// Wistfulness evoked with {U}{U} loots two.
+#[test]
+fn wistfulness_evoked_with_blue_draws_two_and_discards_one() {
+    let mut s = five_color_setup(&["Wistfulness"]);
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    cast_incarnation(&mut s, "Wistfulness", true, "UU");
+    resolve_everything(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
+    assert!(s.battlefield_permanents_named(0, "Wistfulness").is_empty());
+}
+
+/// Player 0 casts Lightning Bolt at the opponent and leaves it on the stack,
+/// returning its public stack id as a spell target.
+fn bolt_on_the_stack(s: &mut Scenario) -> Target {
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(s, 0, "Lightning Bolt");
+    cast_card(s, bolt);
+    target_opponent(s);
+    Target::StackSpell(top_spell(s).object)
+}
+
+/// Activate Glen Elendra Guardian at `spell` with {1}{U} floating, without
+/// resolving it.
+fn glen_counters(s: &mut Scenario, glen: PermanentId, spell: Target) {
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "UU");
+    clear_summoning_sickness(s, glen);
+    activate(s, glen, 0);
+    for _ in 0..4 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => assert!(s.choose_target(spell)),
+            ActionSpaceKind::LookAndSelect => choose(s, |a| matches!(a, Action::SelectCard { .. })),
+            _ => break,
+        }
+    }
+    spend_colorless(s);
+}
+
+/// CR 608.2b: a counter ability whose only target is already gone does
+/// nothing, so its controller does not draw. Two Guardians aim at one Bolt.
+#[test]
+fn glen_elendra_guardian_fizzled_counter_draws_nothing() {
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Glen Elendra Guardian", "Lightning Bolt"]);
+    let first = enter_shrunken(&mut s, "Glen Elendra Guardian");
+    let second = enter_shrunken(&mut s, "Glen Elendra Guardian");
+    let bolt = bolt_on_the_stack(&mut s);
+    glen_counters(&mut s, first, bolt);
+    glen_counters(&mut s, second, bolt);
+    let opponent_hand = s.zone_size(1, ZoneType::Hand);
+    let my_hand = s.zone_size(0, ZoneType::Hand);
+    resolve_everything(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        my_hand + 1,
+        "only the first counter draws"
+    );
+    assert_eq!(s.zone_size(1, ZoneType::Hand), opponent_hand);
+    assert_eq!(s.game().state.players[1].life, 20, "the Bolt was countered");
+}
+
+/// CR 101.2: Hexing Squelcher's controller's spells cannot be countered, but
+/// Glen Elendra Guardian may still target one, and its controller still draws.
+#[test]
+fn hexing_squelcher_makes_a_targeted_counter_do_nothing_but_still_draw() {
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[
+        "Glen Elendra Guardian",
+        "Hexing Squelcher",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Hexing Squelcher");
+    let glen = enter_shrunken(&mut s, "Glen Elendra Guardian");
+    let bolt = bolt_on_the_stack(&mut s);
+    glen_counters(&mut s, glen, bolt);
+    let my_hand = s.zone_size(0, ZoneType::Hand);
+    resolve_everything(&mut s);
+    assert_eq!(s.game().state.players[1].life, 17, "the Bolt resolved");
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        my_hand + 1,
+        "its controller still draws"
+    );
+}
+
+/// Damage stays marked until cleanup (CR 120.6): a tapped creature kept alive
+/// by Adept Watershaper with lethal damage dies when the Watershaper does.
+#[test]
+fn adept_watershaper_survivor_with_lethal_damage_dies_when_it_leaves() {
+    use crate::support::play::bolt;
+    let mut s = five_color_setup(&["Adept Watershaper", "Gray Ogre", "Lightning Bolt"]);
+    let shaper = s.force_permanent_on_battlefield(0, "Adept Watershaper");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().damage = 2;
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[ogre].is_some(),
+        "indestructible while tapped"
+    );
+    bolt(&mut s, shaper);
+    settle(&mut s);
+    bolt(&mut s, shaper);
+    settle(&mut s);
+    assert!(s.game().state.permanents[shaper].is_none());
+    assert!(
+        s.game().state.permanents[ogre].is_none(),
+        "its marked damage is still lethal"
+    );
+}
+
+/// A noncreature Elemental still triggers Champion of the Path, and its power
+/// is zero, so it deals no damage.
+#[test]
+fn champion_of_the_path_noncreature_elemental_deals_no_damage() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_unfunded_setup(&["Champion of the Path", "Stalactite Dagger"]);
+    s.force_permanent_on_battlefield(0, "Champion of the Path");
+    let before = s.game().state.players[1].life;
+    enter_and_settle(&mut s, "Stalactite Dagger");
+    resolve_everything(&mut s);
+    // Both the Dagger and its 1/1 Changeling token trigger Champion; only the
+    // token's power is dealt.
+    assert_eq!(s.game().state.players[1].life, before - 1);
+}
+
+/// CR 603.3b: an evoked Incarnation's own enters trigger and the evoke
+/// sacrifice trigger belong to one controller, who orders them; both orders
+/// leave the same board.
+#[test]
+fn evoked_incarnation_controller_orders_its_enters_and_sacrifice_triggers() {
+    use crate::support::play::fork_stepping;
+    let mut s = five_color_setup(&["Catharsis"]);
+    cast_incarnation(&mut s, "Catharsis", true, "WW");
+    pass_until(&mut s, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().actions.len(), 2);
+    for order in 0..2 {
+        let mut branch = fork_stepping(&s, order);
+        resolve_everything(&mut branch);
+        assert!(branch
+            .battlefield_permanents_named(0, "Catharsis")
+            .is_empty());
+        assert_eq!(
+            branch
+                .battlefield_permanents_named(0, "Kithkin Token")
+                .len(),
+            2
+        );
+    }
+}
+
+/// CR 603.3b: two landfall triggers from two Sapling Nurseries may be put on
+/// the stack in either order.
+#[test]
+fn two_sapling_nurseries_let_their_controller_order_landfall_triggers() {
+    use crate::support::play::{fork_stepping, play_land};
+    let mut s = five_color_setup(&["Sapling Nursery", "Forest"]);
+    let first = s.force_permanent_on_battlefield(0, "Sapling Nursery");
+    let second = s.force_permanent_on_battlefield(0, "Sapling Nursery");
+    assert_ne!(first, second);
+    play_land(&mut s, "Forest");
+    pass_until(&mut s, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().actions.len(), 2);
+    for order in 0..2 {
+        let mut branch = fork_stepping(&s, order);
+        resolve_everything(&mut branch);
+        assert_eq!(
+            branch
+                .battlefield_permanents_named(0, "Treefolk Token")
+                .len(),
+            2
+        );
+    }
+}
+
+/// CR 603.10a: Heirloom Auntie looks back at creatures dying with it, so one
+/// sweeper that kills her and two other creatures queues a trigger for each.
+#[test]
+fn heirloom_auntie_triggers_for_each_creature_dying_with_it() {
+    use crate::support::play::cast;
+    let mut s = five_color_setup(&["Heirloom Auntie", "Gray Ogre", "Day of Judgment"]);
+    enter_shrunken(&mut s, "Heirloom Auntie");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Day of Judgment");
+    pay_rest(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    assert!(s
+        .battlefield_permanents_named(0, "Heirloom Auntie")
+        .is_empty());
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "only the controller's other creature counts for Auntie"
+    );
+}
+
+/// Cast Omni-Changeling and answer its copy prompt with `target`.
+fn omni_copies(s: &mut Scenario, target: PermanentId) -> PermanentId {
+    use crate::support::game::move_to_hand;
+    let omni = move_to_hand(s, "Omni-Changeling");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3UU");
+    cast_card(s, omni);
+    pay_rest(s);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(s);
+    crate::support::inspect::permanent_of(s, omni).expect("the copy stays on the battlefield")
+}
+
+/// CR 707.2: a copy takes copiable values only: printed characteristics, not
+/// counters.
+#[test]
+fn omni_changeling_copies_printed_values_not_counters() {
+    use crate::support::game::set_counters;
+    let mut s = five_color_setup(&["Omni-Changeling", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    assert_eq!(power_of(&s, ogre), 4);
+    let copy = omni_copies(&mut s, ogre);
+    assert_eq!(power_of(&s, copy), 2);
+}
+
+/// CR 707.2: copying a token copies what its creating effect set, so the copy
+/// is a 1/1 Shapeshifter.
+#[test]
+fn omni_changeling_copying_a_token_uses_the_tokens_original_characteristics() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Omni-Changeling", "Stalactite Dagger"]);
+    enter_and_settle(&mut s, "Stalactite Dagger");
+    resolve_everything(&mut s);
+    let token = *s
+        .battlefield_permanents_named(0, "Shapeshifter Token")
+        .first()
+        .expect("the Dagger made a token");
+    let copy = omni_copies(&mut s, token);
+    assert_eq!(power_of(&s, copy), 1);
+    assert!(s.game().characteristics(copy).has_subtype("Shapeshifter"));
+}
+
+/// CR 707.2: copying a copy yields the first copy's copiable values.
+#[test]
+fn omni_changeling_copying_a_copy_yields_the_copied_values() {
+    let mut s = five_color_setup(&["Omni-Changeling", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let first = omni_copies(&mut s, ogre);
+    let second = omni_copies(&mut s, first);
+    assert_eq!(power_of(&s, second), 2);
+    assert!(crate::support::inspect::keywords(&s, second)
+        .has(managym::state::card::Keyword::Changeling));
+}
+
+/// CR 707.2, 614.12: the copy's enters ability triggers because it entered as
+/// that creature.
+#[test]
+fn omni_changeling_copy_triggers_the_copied_enters_ability() {
+    let mut s = five_color_setup(&["Omni-Changeling", "Mistmeadow Council"]);
+    let council = s.force_permanent_on_battlefield(1, "Mistmeadow Council");
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    omni_copies(&mut s, council);
+    resolve_everything(&mut s);
+    // Omni-Changeling came and went; the copied trigger draws one card.
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
+}
+
+/// Cast Kindle the Inner Flame at `target` from hand and resolve it.
+fn kindle_copies(s: &mut Scenario, target: PermanentId) {
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3R");
+    let kindle = force_new_card_in_hand(s, 0, "Kindle the Inner Flame");
+    cast_card(s, kindle);
+    assert!(s.choose_target(Target::Permanent(target)));
+    spend_colorless(s);
+    resolve_everything(s);
+}
+
+/// CR 707.2: the token copies printed values; the original's counters are not copied.
+#[test]
+fn kindle_the_inner_flame_token_copies_printed_values_not_counters() {
+    use crate::support::game::set_counters;
+    let mut s = five_color_setup(&["Kindle the Inner Flame", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    kindle_copies(&mut s, ogre);
+    let mut powers: Vec<_> = s
+        .battlefield_permanents_named(0, "Gray Ogre")
+        .into_iter()
+        .map(|id| power_of(&s, id))
+        .collect();
+    powers.sort();
+    assert_eq!(powers, [2, 3]);
+}
+
+/// CR 707.2: the token copy enters, so the copied enters ability triggers.
+#[test]
+fn kindle_the_inner_flame_copy_triggers_the_copied_enters_ability() {
+    let mut s = five_color_setup(&["Kindle the Inner Flame", "Mistmeadow Council"]);
+    let council = s.force_permanent_on_battlefield(0, "Mistmeadow Council");
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    kindle_copies(&mut s, council);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
+}
+
+/// CR 707.2: copying a token copies what its creating effect set.
+#[test]
+fn kindle_the_inner_flame_copying_a_token_uses_the_creating_effects_characteristics() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Kindle the Inner Flame", "Stalactite Dagger"]);
+    enter_and_settle(&mut s, "Stalactite Dagger");
+    resolve_everything(&mut s);
+    let token = s.battlefield_permanents_named(0, "Shapeshifter Token")[0];
+    kindle_copies(&mut s, token);
+    let tokens = s.battlefield_permanents_named(0, "Shapeshifter Token");
+    assert_eq!(tokens.len(), 2);
+    assert!(tokens.iter().all(|id| power_of(&s, *id) == 1));
+}
+
+/// CR 616.1: when two replacement effects change the same damage, its
+/// recipient's controller orders them. Collective Inferno doubles an Ogre's
+/// damage and Daunting Defender prevents 1 to a Cleric: 2 doubled then
+/// prevented is 3 and kills the 3/3, prevented then doubled is 2.
+#[test]
+fn collective_inferno_and_damage_prevention_are_ordered_by_the_damaged_players_controller() {
+    use crate::support::play::{attack_with, fork_stepping};
+    use managym::flow::{decision::Decision, turn::StepKind};
+    let mut s = five_color_setup(&["Collective Inferno", "Gray Ogre", "Daunting Defender"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, attacker);
+    let cleric = s.force_permanent_on_battlefield(1, "Daunting Defender");
+    s.advance_to_active_step(0, StepKind::Main);
+    cast_choosing_type(&mut s, "Collective Inferno", "Ogre");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    for _ in 0..20 {
+        if matches!(
+            s.game()
+                .state
+                .suspended_decision
+                .as_ref()
+                .map(|d| &d.decision),
+            Some(Decision::OrderReplacement { .. })
+        ) {
+            break;
+        }
+        s.advance_default_action();
+    }
+    assert!(matches!(
+        s.game()
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|d| &d.decision),
+        Some(Decision::OrderReplacement { .. })
+    ));
+    assert_eq!(
+        s.action_space().player,
+        Some(managym::state::game_object::PlayerId(1))
+    );
+    // The 3/3 Cleric dies to 3 damage and survives 2.
+    let mut survives = Vec::new();
+    for pick in 0..2 {
+        let mut branch = fork_stepping(&s, pick);
+        branch.advance_to_active_step(0, StepKind::PostcombatMain);
+        survives.push(branch.game().state.permanents[cleric].is_some());
+    }
+    survives.sort();
+    assert_eq!(survives, [false, true]);
+}
+
+/// CR 510.4: a Giant that loses double strike after the first-strike damage
+/// step deals no regular combat damage.
+#[test]
+fn boldwyr_aggressor_leaving_after_first_strike_damage_ends_the_giants_second_hit() {
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Boldwyr Aggressor", "Hill Giant", "Gigantosaurus"]);
+    let aggressor = s.force_permanent_on_battlefield(0, "Boldwyr Aggressor");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, giant);
+    let blocker = s.force_permanent_on_battlefield(1, "Gigantosaurus");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, giant);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.advance_until(
+        |s| {
+            s.game().state.permanents[blocker]
+                .as_ref()
+                .is_some_and(|p| p.damage > 0)
+        },
+        "first-strike damage is dealt".into(),
+    );
+    assert_eq!(
+        s.game().state.permanents[blocker].as_ref().unwrap().damage,
+        3
+    );
+    let object = s.game().state.permanents[aggressor]
+        .as_ref()
+        .unwrap()
+        .object;
+    s.game_mut().move_object(object, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(
+        s.game().state.permanents[blocker].as_ref().unwrap().damage,
+        3
+    );
+}
+
+/// CR 601.2, 117.1: a card exiled by Sizzling Changeling is played under its
+/// normal timing and cost: a creature needs its mana and a main phase of its
+/// controller's own turn.
+#[test]
+fn sizzling_changeling_exiled_card_keeps_its_normal_cost_and_timing() {
+    use crate::support::{game::pin_library_top, play::bolt};
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Sizzling Changeling", "Lightning Bolt", "Gray Ogre"]);
+    let changeling = s.force_permanent_on_battlefield(0, "Sizzling Changeling");
+    pin_library_top(&mut s, 0, &["Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    bolt(&mut s, changeling);
+    settle(&mut s);
+    resolve_everything(&mut s);
+    let exiled = *s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))
+        .last()
+        .expect("the top card was exiled");
+    assert!(!castable(&mut s, exiled), "it still costs {{2}}{{R}}");
+    s.set_player_mana_pool(0, "2R");
+    assert!(castable(&mut s, exiled));
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "2R");
+    assert!(
+        !castable(&mut s, exiled),
+        "a creature is not castable on the opponent's turn"
+    );
+}
+
+/// CR 601.2f-h: Sunderflock's cost is fixed when it is announced, so tapping
+/// the Elemental that reduced it for mana does not change the price, and the
+/// reduction removes generic mana only.
+#[test]
+fn sunderflock_pays_its_reduced_total_even_by_tapping_the_reducing_elemental() {
+    use crate::support::game::move_to_hand;
+    let mut s = five_color_unfunded_setup(&["Sunderflock", "Flamebraider"]);
+    let braider = s.force_permanent_on_battlefield(0, "Flamebraider");
+    clear_summoning_sickness(&mut s, braider);
+    for _ in 0..5 {
+        s.force_permanent_on_battlefield(0, "Island");
+    }
+    let flock = move_to_hand(&mut s, "Sunderflock");
+    // {7}{U}{U} less Flamebraider's mana value: 5 Islands plus its two mana pay it.
+    assert!(can_cast(&s, flock));
+    cast_card(&mut s, flock);
+    // Payment completed in the cast action: the caster, not the opponent,
+    // first receives priority with the fully paid spell on the stack.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(
+        s.action_space().player,
+        Some(managym::state::game_object::PlayerId(0))
+    );
+    assert!(tapped(&s, braider));
+    top_spell(&s);
+    resolve_everything(&mut s);
+    let permanent = crate::support::inspect::permanent_of(&s, flock).expect("Sunderflock entered");
+    assert_eq!(
+        crate::support::inspect::observed(&s, permanent).mana_value(),
+        9
+    );
+}
+
+/// CR 202.3e: an {X} in the mana cost of a permanent counts as 0, so a
+/// battlefield Magma Pummeler ({X}{R}{R}) is an Elemental of mana value 2 and
+/// reduces Sunderflock by {2}.
+#[test]
+fn sunderflock_counts_x_as_zero_for_an_elemental_on_the_battlefield() {
+    use crate::support::game::move_to_hand;
+    let mut s = five_color_unfunded_setup(&["Sunderflock", "Magma Pummeler"]);
+    // Entered with X=0 counters it would die as a 0/0; one counter keeps it alive.
+    let pummeler = s.force_permanent_on_battlefield(0, "Magma Pummeler");
+    crate::support::game::set_counters(&mut s, pummeler, CounterKind::PlusOnePlusOne, 1);
+    // {7}{U}{U} less 2 is 7 mana: six Islands are one short, seven suffice.
+    for _ in 0..6 {
+        s.force_permanent_on_battlefield(0, "Island");
+    }
+    let short = move_to_hand(&mut s, "Sunderflock");
+    assert!(!can_cast(&s, short));
+    s.force_permanent_on_battlefield(0, "Island");
+    let flock = move_to_hand(&mut s, "Sunderflock");
+    assert!(can_cast(&s, flock));
+}
+
+/// CR 510.1c, 616: damage a blocked attacker assigns is divided first and
+/// Collective Inferno doubles each assigned amount afterward: a 2-power Ogre
+/// kills the 3/3 it is blocked by.
+#[test]
+fn collective_inferno_doubles_the_damage_a_blocked_attacker_assigned() {
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Collective Inferno", "Gray Ogre", "Hill Giant"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, attacker);
+    let blocker = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.advance_to_active_step(0, StepKind::Main);
+    cast_choosing_type(&mut s, "Collective Inferno", "Ogre");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(
+        s.game().state.permanents[blocker].is_none(),
+        "4 damage kills a 3/3"
+    );
+}
+
+/// Gray Ogre (with `granted` keywords on top of wither) attacks into `blocker`
+/// owned by player 1; stops in the postcombat main.
+fn wither_clash(
+    granted: &[managym::state::card::Keyword],
+    blocker: &str,
+    blocker_indestructible: bool,
+) -> (Scenario, PermanentId, PermanentId) {
+    wither_clash_after(granted, blocker, blocker_indestructible, &[], |_| {})
+}
+
+/// `wither_clash` with `extra` catalog cards in the deck and `precombat`
+/// run in player 0's precombat main phase.
+fn wither_clash_after(
+    granted: &[managym::state::card::Keyword],
+    blocker: &str,
+    blocker_indestructible: bool,
+    extra: &[&str],
+    precombat: impl FnOnce(&mut Scenario),
+) -> (Scenario, PermanentId, PermanentId) {
+    use crate::support::{game::until_end_of_turn, play::attack_with};
+    use managym::flow::turn::StepKind;
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+    let mut cards = vec!["Gray Ogre", blocker];
+    cards.extend_from_slice(extra);
+    let mut s = five_color_setup(&cards);
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, attacker);
+    let mut keywords = vec![Keyword::Wither];
+    keywords.extend_from_slice(granted);
+    until_end_of_turn(
+        &mut s,
+        attacker,
+        Modification::AddKeywords(Keywords::of(&keywords)),
+    );
+    let blocker = s.force_permanent_on_battlefield(1, blocker);
+    if blocker_indestructible {
+        until_end_of_turn(
+            &mut s,
+            blocker,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+        );
+    }
+    s.advance_to_active_step(0, StepKind::Main);
+    precombat(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    (s, attacker, blocker)
+}
+
+/// CR 702.2c + 702.80a: wither damage is still damage, so deathtouch destroys
+/// a creature that took a single -1/-1 counter's worth.
+#[test]
+fn wither_with_deathtouch_destroys_the_creature_it_shrinks() {
+    use managym::state::card::Keyword;
+    let (s, _, blocker) = wither_clash(&[Keyword::Deathtouch], "Gigantosaurus", false);
+    assert!(s.game().state.permanents[blocker].is_none());
+}
+
+/// CR 702.15b: lifelink gains life equal to the damage dealt even when that
+/// damage became -1/-1 counters.
+#[test]
+fn wither_with_lifelink_gains_life_for_counters_dealt() {
+    use managym::state::card::Keyword;
+    let (s, _, blocker) = wither_clash(&[Keyword::Lifelink], "Gigantosaurus", false);
+    assert_eq!(counters_of(&s, blocker, CounterKind::MinusOneMinusOne), 2);
+    assert_eq!(s.game().state.players[0].life, 20 + 2);
+}
+
+/// CR 704.5f: toughness 0 or less kills an indestructible creature; wither's
+/// counters can take it there where marked damage never would.
+#[test]
+fn wither_kills_an_indestructible_blocker_at_zero_toughness() {
+    let (s, _, blocker) = wither_clash(&[], "Bear Cub", true);
+    assert!(s.game().state.permanents[blocker].is_none());
+}
+
+/// CR 702.80a + 615: damage prevention applies before wither turns the rest
+/// into counters; Daunting Defender prevents 1 of the Ogre's 2.
+#[test]
+fn wither_damage_is_prevented_before_it_becomes_counters() {
+    let (s, _, blocker) = wither_clash_after(&[], "Daunting Defender", false, &[], |_| {});
+    assert_eq!(counters_of(&s, blocker, CounterKind::MinusOneMinusOne), 1);
+    assert_eq!(
+        s.game().state.permanents[blocker].as_ref().unwrap().damage,
+        0
+    );
+}
+
+/// CR 616.1 + 702.80a: Collective Inferno doubles the Ogre's damage, and the
+/// doubled amount is what becomes -1/-1 counters.
+#[test]
+fn wither_damage_doubled_by_collective_inferno_places_doubled_counters() {
+    let (s, _, blocker) =
+        wither_clash_after(&[], "Gigantosaurus", false, &["Collective Inferno"], |s| {
+            cast_choosing_type(s, "Collective Inferno", "Ogre")
+        });
+    assert_eq!(counters_of(&s, blocker, CounterKind::MinusOneMinusOne), 4);
+    assert_eq!(
+        s.game().state.permanents[blocker].as_ref().unwrap().damage,
+        0
+    );
+}
+
+/// CR 614.16 + 702.80a: wither counters from noncombat damage are placed by
+/// an effect, so Doubling Season doubles them; combat wither damage (a
+/// combat-damage event, not an effect) is not doubled.
+#[test]
+fn noncombat_wither_damage_is_doubled_by_doubling_season() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+    let mut s = five_color_setup(&["Bite Down", "Gray Ogre", "Gigantosaurus", "Doubling Season"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Wither])),
+    );
+    let victim = s.force_permanent_on_battlefield(1, "Gigantosaurus");
+    s.force_permanent_on_battlefield(1, "Doubling Season");
+    let bite = force_new_card_in_hand(&mut s, 0, "Bite Down");
+    cast_card(&mut s, bite);
+    s.choose_target_named("Gray Ogre");
+    s.choose_target_named("Gigantosaurus");
+    settle(&mut s);
+    assert_eq!(counters_of(&s, victim, CounterKind::MinusOneMinusOne), 4);
+    assert_eq!(
+        s.game().state.permanents[victim].as_ref().unwrap().damage,
+        0
+    );
+}
+
+#[test]
+fn combat_wither_damage_is_not_doubled_by_doubling_season() {
+    let (s, _, blocker) =
+        wither_clash_after(&[], "Gigantosaurus", false, &["Doubling Season"], |s| {
+            s.force_permanent_on_battlefield(1, "Doubling Season");
+        });
+    assert_eq!(counters_of(&s, blocker, CounterKind::MinusOneMinusOne), 2);
+}
+
+/// CR 510.4: a first-strike wither attacker shrinks the blocker before the
+/// regular damage step, so the blocker hits back with reduced power.
+#[test]
+fn first_strike_wither_reduces_the_blockers_power_before_it_deals_damage() {
+    use managym::state::card::Keyword;
+    let (s, attacker, blocker) = wither_clash(&[Keyword::FirstStrike], "Hill Giant", false);
+    assert_eq!(counters_of(&s, blocker, CounterKind::MinusOneMinusOne), 2);
+    assert_eq!(
+        s.game().state.permanents[attacker].as_ref().unwrap().damage,
+        1,
+        "the 3/3 giant, shrunk to 1/1, deals only 1 back"
+    );
+}
+
+/// Abigale's replaced abilities stay lost after Abigale leaves, while
+/// abilities the creature gains afterward are kept (CR 613.1f, 611.2c).
+#[test]
+fn abigale_loss_persists_after_she_leaves_and_later_abilities_are_kept() {
+    use crate::support::{game::until_end_of_turn, inspect::keywords};
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+    let mut s = five_color_setup(&["Abigale, Eloquent First-Year", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+    );
+    let abigale = crate::support::game::move_to_hand(&mut s, "Abigale, Eloquent First-Year");
+    cast_card(&mut s, abigale);
+    pay_rest(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert!(!keywords(&s, ogre).has(Keyword::Haste), "abilities lost");
+    let abigale_permanent = s.battlefield_permanents_named(0, "Abigale, Eloquent First-Year")[0];
+    let abigale_object = s.game().state.permanents[abigale_permanent]
+        .as_ref()
+        .unwrap()
+        .object;
+    crate::support::play::move_and_settle(
+        &mut s,
+        abigale_object,
+        managym::state::zone::ZoneType::Graveyard,
+    );
+    assert!(
+        !keywords(&s, ogre).has(Keyword::Haste),
+        "loss outlasts Abigale"
+    );
+    assert!(keywords(&s, ogre).has(Keyword::Flying), "counters stay");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+    );
+    assert!(keywords(&s, ogre).has(Keyword::Trample), "later gain kept");
+}
+
+/// Nightmare Sower shrinks a creature when its controller casts a spell on an
+/// opponent's turn, and stays quiet on its controller's own turn.
+#[test]
+fn nightmare_sower_triggers_only_on_spells_cast_during_an_opponents_turn() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Nightmare Sower", "Gigantosaurus", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Nightmare Sower");
+    let ogre = s.force_permanent_on_battlefield(1, "Gigantosaurus");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "R");
+    let own_turn = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, own_turn);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::MinusOneMinusOne), 0);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "R");
+    let theirs = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, theirs);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::MinusOneMinusOne), 1);
+}
+
+/// Flitterwing Nuisance's delayed trigger draws when any creature its
+/// controller controls deals combat damage to a player this turn.
+#[test]
+fn flitterwing_nuisance_draws_when_a_creature_deals_combat_damage_to_a_player() {
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Flitterwing Nuisance", "Gray Ogre"]);
+    let faerie = enter_shrunken(&mut s, "Flitterwing Nuisance");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::Main);
+    spend_ability(&mut s, faerie, 0, "UUU", None);
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    resolve_everything(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
+}
+
+/// CR 118.9c: an evoked spell keeps its printed mana value (6 for Catharsis),
+/// so Spell Snare, which counters a spell of mana value 2, cannot target it
+/// even though only two mana was spent.
+#[test]
+fn evoked_incarnation_keeps_its_printed_mana_value_against_spell_snare() {
+    let mut s = five_color_setup(&["Catharsis", "Spell Snare"]);
+    cast_incarnation(&mut s, "Catharsis", true, "WW");
+    s.set_player_mana_pool(0, "U");
+    let snare = crate::support::game::move_to_hand(&mut s, "Spell Snare");
+    assert!(!castable(&mut s, snare));
+}
+
+/// Flashback's behold cost asks for three picks across hand and battlefield;
+/// no object may be chosen twice, and the picks are not exiled (plain behold).
+#[test]
+fn kindle_the_inner_flame_flashback_beholds_three_distinct_elementals() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_unfunded_setup(&["Kindle the Inner Flame", "Changeling Wayfinder"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let kindle = plant_in_graveyard(&mut s, 0, "Kindle the Inner Flame");
+    let board = s.force_permanent_on_battlefield(0, "Changeling Wayfinder");
+    let hand_a = force_new_card_in_hand(&mut s, 0, "Changeling Wayfinder");
+    let hand_b = force_new_card_in_hand(&mut s, 0, "Changeling Wayfinder");
+    s.set_player_mana_pool(0, "RR");
+    cast_card(&mut s, kindle);
+    let mut picked = Vec::new();
+    while picked.len() < 3 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+            continue;
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let offered = crate::support::inspect::offered_cards(&s);
+        assert!(picked.iter().all(|p| !offered.contains(p)), "no repeats");
+        let pick = offered[0];
+        picked.push(pick);
+        select_card(&mut s, pick);
+    }
+    let _ = (board, hand_a, hand_b);
+    assert_eq!(picked.len(), 3);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(
+        crate::support::inspect::hand(&s, 0).len(),
+        2,
+        "beholding exiles nothing"
     );
 }

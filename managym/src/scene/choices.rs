@@ -591,7 +591,7 @@ impl<'game> Projection<'game> {
             component @ (CostComponent::AnyOf(_)
             | CostComponent::Exile { .. }
             | CostComponent::RemoveCounters { .. }
-            | CostComponent::Behold(_)
+            | CostComponent::Behold { .. }
             | CostComponent::Blight(_)
             | CostComponent::Sacrifice(..)
             | CostComponent::ReturnToHand(..)),
@@ -1965,17 +1965,28 @@ impl<'game> Projection<'game> {
                         self.payment_subject(*player, payment)?;
                         return self.select_cards(actions, Program::new(), None);
                     }
-                    CostComponent::Behold(predicate) => {
+                    CostComponent::Behold {
+                        predicate,
+                        remaining,
+                        exile,
+                    } => {
                         self.ask_term = Some(AskTerm::Behold);
                         self.ask_text = program(predicate)?;
+                        // Distinct picks still owed (CR 701.4a), when several.
+                        if *remaining > 1 {
+                            self.ask_text.extend(program(&u64::from(*remaining))?);
+                        }
                         self.ask_text.extend(pips(payment.mana().0)?);
                         self.payment_subject(*player, payment)?;
                         return self.offers(actions, |view, action| {
                             let Action::SelectCard { object, .. } = action else {
                                 return Err(unsupported(action));
                             };
-                            let role = if game.state.zones.zone_of(*object) == Some(ZoneType::Hand)
-                            {
+                            // An exiled pick is linked to the permanent, not
+                            // revealed (CR 607.2a).
+                            let role = if *exile {
+                                Some(AskTerm::ExileLinked.word())
+                            } else if game.state.zones.zone_of(*object) == Some(ZoneType::Hand) {
                                 Some(TextTerm::Revealed.word())
                             } else {
                                 None

@@ -775,6 +775,12 @@ impl ValueEnv for GameValueEnv<'_> {
             let exiled = self.game.linked_exiled_card_types(linked);
             return Some(spell.types.types.intersection(&exiled.types).count() as i32);
         }
+        if let EffectValue::ManaSpentToCast { .. } | EffectValue::ColorsSpentToCast = value {
+            return Some(match self.frame {
+                Some(frame) => spent_to_cast(&frame.spent, value),
+                None => self.game.source_spent_to_cast(self.source?, value),
+            });
+        }
         let frame = self.frame?;
         Some(match value {
             EffectValue::X => frame.x,
@@ -794,14 +800,7 @@ impl ValueEnv for GameValueEnv<'_> {
                 .contributed(How::Tapped, Toward::Station)
                 .next()
                 .map_or(0, |object| self.game.station_amount(object)),
-            EffectValue::ManaSpentToCast { color: None } => i32::from(frame.spent.total()),
-            EffectValue::ManaSpentToCast { color: Some(color) } => frame
-                .spent
-                .mana()
-                .iter()
-                .filter(|unit| unit.color == *color as u8)
-                .count() as i32,
-            EffectValue::ColorsSpentToCast => i32::from(frame.spent.colors()),
+            EffectValue::ManaSpentToCast { .. } | EffectValue::ColorsSpentToCast => 0,
             EffectValue::TargetDivision => self
                 .slot
                 .or_else(|| frame.active_targets().next())
@@ -2318,7 +2317,16 @@ impl Game {
                 if affected.is_empty() {
                     return None;
                 }
-                let modification = modification.resolve(|value| self.effect_value(value, frame));
+                let modification = match (modification, frame.chosen_value.as_deref()) {
+                    (
+                        Modification::SetChosenColor,
+                        Some(crate::state::permanent::EntryChoice::Color(color)),
+                    ) => Modification::SetColors([*color].into_iter().collect()),
+                    (Modification::SetChosenColor, _) => return None,
+                    (modification, _) => {
+                        modification.resolve(|value| self.effect_value(value, frame))
+                    }
+                };
                 self.apply_continuous_in_frame(frame, affected, modification, *duration);
                 None
             }
@@ -6302,3 +6310,33 @@ impl Game {
 #[cfg(test)]
 #[path = "resolution_tests.rs"]
 mod resolution_tests;
+
+/// Read `ManaSpentToCast`/`ColorsSpentToCast` from a spell's payment.
+pub(super) fn spent_to_cast(
+    spent: &crate::state::payment::PaymentReceipt,
+    value: &EffectValue,
+) -> i32 {
+    match value {
+        EffectValue::ManaSpentToCast { color: None } => i32::from(spent.total()),
+        EffectValue::ManaSpentToCast { color: Some(color) } => spent
+            .mana()
+            .iter()
+            .filter(|unit| unit.color == *color as u8)
+            .count() as i32,
+        _ => i32::from(spent.colors()),
+    }
+}
+
+impl Game {
+    /// CR 603.4, 400.7d: without a frame (an intervening "if" or a static),
+    /// read what was spent on the spell the source permanent came from. A
+    /// copy of a spell was never paid for (CR 707.10), so it spent nothing.
+    pub(super) fn source_spent_to_cast(&self, source: ObjectId, value: &EffectValue) -> i32 {
+        let none = crate::state::payment::PaymentReceipt::default();
+        let spent = self
+            .state
+            .spell_entry(source)
+            .map_or(&none, |entry| entry.payment.as_ref().unwrap_or(&none));
+        spent_to_cast(spent, value)
+    }
+}

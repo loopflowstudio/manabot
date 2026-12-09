@@ -3437,7 +3437,7 @@ fn face_yourself() -> CardDefinition {
 }
 
 fn behold_jace() -> PaymentCost {
-    PaymentCost::Behold(CardPredicate::subtype("Jace"))
+    PaymentCost::behold(CardPredicate::subtype("Jace"))
 }
 
 fn countersculpt() -> CardDefinition {

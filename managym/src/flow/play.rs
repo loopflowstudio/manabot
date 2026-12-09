@@ -247,6 +247,7 @@ impl CastChoices {
                 (alternative(self, AlternativeCost::AlternativeMana), None)
             }
             CastOption::Sneak(_) => (alternative(self, AlternativeCost::Sneak), None),
+            CastOption::Evoke(_) => (alternative(self, AlternativeCost::Evoke), None),
             CastOption::Kicker
             | CastOption::OptionalAdditional
             | CastOption::Bargain
@@ -969,6 +970,7 @@ impl Game {
             Some(AlternativeCost::AlternativeMana) => {
                 spell.alternative_mana().map(|(cost, _)| cost.clone())
             }
+            Some(AlternativeCost::Evoke) => spell.evoke_cost().cloned(),
             Some(AlternativeCost::WebSlinging(index)) => {
                 self.web_slinging_costs(object, cast).into_iter().nth(index)
             }
@@ -2256,6 +2258,8 @@ impl Game {
         } else if let Some((cost, condition)) = spell.alternative_mana() {
             self.check_static_condition(condition, player)
                 .then_some(CastOption::AlternativeMana(cost))
+        } else if let Some(cost) = spell.evoke_cost() {
+            Some(CastOption::Evoke(cost))
         } else {
             spell
                 .sneak_cost()
@@ -2888,6 +2892,8 @@ impl Game {
         let warped = cast.alternative == Some(AlternativeCost::Warp);
         let keyword = if warped {
             Some(PlayKeyword::Warp)
+        } else if cast.alternative == Some(AlternativeCost::Evoke) {
+            Some(PlayKeyword::Evoke)
         } else {
             permission.as_ref().and_then(PlayPermission::keyword)
         };
@@ -3517,15 +3523,31 @@ impl Game {
         x: i32,
         tap: bool,
     ) -> Result<ActivatedAbilityOnStack, AgentError> {
-        let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
-            return Err(AgentError("source permanent does not exist".to_string()));
-        };
-        let source_object = self
-            .permanent_object(permanent_id)
-            .ok_or_else(|| AgentError("missing activation source identity".into()))?;
-        let source_transforms = permanent.transforms;
-        let source_definition_id = self.state[source_object].definition_id;
-        let inherited_from = self.inherited_definition_id(permanent_id);
+        // CR 602.2a, 113.7a: the ability exists apart from its source, so a
+        // source that left the battlefield while mana was paid (sacrificed to
+        // another mana ability) still stacks the ability from its last known
+        // information. A tap cost cannot be paid by a source that is gone.
+        let (source_object, source_transforms, source_definition_id, inherited_from) =
+            match self.permanent_object(permanent_id) {
+                Some(source_object) => (
+                    source_object,
+                    self.live_permanent(permanent_id).transforms,
+                    self.state[source_object].definition_id,
+                    self.inherited_definition_id(permanent_id),
+                ),
+                None => {
+                    let lki = self
+                        .departed_permanent_lki(permanent_id)
+                        .filter(|_| !tap)
+                        .ok_or_else(|| AgentError("source permanent does not exist".into()))?;
+                    (
+                        lki.object,
+                        lki.transforms,
+                        lki.definition_id,
+                        lki.inherited_from,
+                    )
+                }
+            };
         let program = !self.activation_catalog_program(
             source_object,
             source_definition_id,
@@ -3648,7 +3670,7 @@ impl Game {
 mod alternative_cost_tests {
     use super::*;
 
-    const ALL: [AlternativeCost; 8] = [
+    const ALL: [AlternativeCost; 9] = [
         AlternativeCost::Free,
         AlternativeCost::Permission,
         AlternativeCost::Cleave,
@@ -3657,6 +3679,7 @@ mod alternative_cost_tests {
         AlternativeCost::AlternativeMana,
         AlternativeCost::ExileFromHand,
         AlternativeCost::Warp,
+        AlternativeCost::Evoke,
     ];
 
     #[test]
