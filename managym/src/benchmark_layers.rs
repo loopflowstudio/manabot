@@ -146,6 +146,6 @@ pub fn characteristics(game: &crate::Game) -> usize {
 /// One controlled event, using the ordinary indexed matcher. The caller forks
 /// first: this intentionally leaves the resulting triggers pending.
 pub fn triggers(game: &mut crate::Game, event: crate::flow::event::GameEvent) {
-    game.state.pending_events.push(event);
+    game.state.pending_events_mut().push(event);
     game.process_game_events();
 }

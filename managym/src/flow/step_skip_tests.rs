@@ -116,3 +116,22 @@ fn passing_after_declaration_predicts_the_next_combat_step() {
         assert_passes_to(&mut game, expected);
     }
 }
+
+#[test]
+fn an_attackerless_declaration_keeps_derived_caches() {
+    let mut game = necrodominance_game();
+    pass_until(&mut game, |game| at(game, 0, StepKind::BeginningOfCombat));
+    let board = game.layer_board();
+    let index = game.trigger_index();
+
+    pass_until(&mut game, |game| at(game, 0, StepKind::DeclareAttackers));
+    assert!(game
+        .state
+        .combat
+        .as_ref()
+        .unwrap()
+        .attack_targets
+        .is_empty());
+    assert!(std::sync::Arc::ptr_eq(&board, &game.layer_board()));
+    assert!(std::sync::Arc::ptr_eq(&index, &game.trigger_index()));
+}

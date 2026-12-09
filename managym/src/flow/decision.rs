@@ -1846,7 +1846,7 @@ impl Game {
 
     /// Record that the exact source took its ability's once-each-turn option.
     pub(crate) fn spend_once_each_turn(&mut self, key: crate::state::ability::AbilityKey) {
-        self.state.turn.ability_triggers_this_turn.increment(key);
+        self.state.record_ability_trigger(key);
     }
 
     pub(crate) fn remaining_selection_mana_value(&self, limit: u8, selected: &[ObjectId]) -> i32 {
@@ -2403,7 +2403,7 @@ impl Game {
                                     // CR 702.122d, 702.171c: paying the cost crews or
                                     // saddles the permanent.
                                     if toward == Toward::Crew {
-                                        self.state.turn.record_crew(object, ability.source_object);
+                                        self.state.record_crew(object, ability.source_object);
                                     }
                                     if let Some(creature) = self.state.permanent_of(object) {
                                         self.emit_trigger_event(GameEvent::CrewsOrSaddles {
@@ -5664,9 +5664,7 @@ impl Game {
         }
         self.forget_public_library_prefix(player, objects.len());
         for object in objects.iter().rev() {
-            self.state
-                .zones
-                .reposition(ZoneType::Library, player, *object, usize::MAX);
+            self.state.reposition_library(player, *object, usize::MAX);
         }
         self.remember_library_objects(player, objects);
         self.assert_library_knowledge();
@@ -5776,9 +5774,7 @@ impl Game {
             order.reverse();
         }
         for object in order {
-            self.state
-                .zones
-                .reposition(ZoneType::Library, player, object, 0);
+            self.state.reposition_library(player, object, 0);
         }
         for (object, before) in placed.iter_mut().zip(before) {
             if self.was_revealed_in_library(player, *object)
