@@ -7349,19 +7349,27 @@ impl Game {
     /// mana ability predicate on the board.
     fn tapped_for_mana(&self, producer: PlayerId, permanent: PermanentId) -> TappedForMana {
         let mut matched = Vec::new();
+        let mut attached = false;
         let board = self.layer_board();
         for trigger in self.mana_triggers(&board) {
+            if trigger.only_for.is_some_and(|host| host != permanent) {
+                continue;
+            }
             let predicate = trigger.predicate;
             // Production reuses one result per predicate across all trigger sources.
-            if !matched.contains(predicate)
-                && self.permanent_matches_predicate(permanent, predicate, Asker::SourceNotKept)
+            let already_matched = matched.contains(predicate);
+            if already_matched
+                || self.permanent_matches_predicate(permanent, predicate, Asker::SourceNotKept)
             {
-                matched.push(predicate.clone());
+                if !already_matched {
+                    matched.push(predicate.clone());
+                }
+                attached |= trigger.only_for == Some(permanent);
             }
         }
         TappedForMana {
             matched,
-            permanent: Some(permanent),
+            permanent: attached.then_some(permanent),
             multiplier: self.tap_multiplier(producer, permanent),
         }
     }
