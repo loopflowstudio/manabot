@@ -84,3 +84,15 @@ one process at a time (about 64 MiB RSS per state; no GPU, no load generators).
   them is done regardless of engine changes.
 - If pass 1 shows counted-tap repeats are not dedupable exactly, the deliverable is the ceiling
   tightening plus a note in the `counted-tap` description; no speculative pruning.
+
+## Review targets (concept-review, plan pass)
+- Commit 1 deletes `known_heavy` entries `fin_kicker_land_sacrifice` and `mixed-pools`; `scripts/stress_states.py` still passes on both.
+- Pass 1 probe starts from the existing "counted tap scans stop once a single use is funded" behavior (bench_states description); only repeats beyond it count. Repeats <~2x => ceilings-only deliverable.
+- Any pruning keeps every bench_states `digest` byte-identical, with a `mana/tests.rs` exactness test.
+- Remaining `known_heavy` ceilings = measured peak +25%; `counted-tap`/`diverse-mana` descriptions match the new measurements.
+
+## Docs (write-docs pass, 2026-12-09)
+No user-facing docs change: this is solver perf plus config. `docs/development.md` L1185-1188 already
+states the ceiling rule (override only when a state exceeds half a default; value = smallest 1/2/5×10^n
+at least 2× measured peak; absent entry = default). Open question for implement: pass 3 says "peak +25%",
+which conflicts with that documented rule. Assumption: follow the documented rule (2× peak, 1/2/5 steps).

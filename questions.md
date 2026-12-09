@@ -1,0 +1,2 @@
+- concept-review 2026-12-09: no irreversible choices; plan is sound after targets added.
+- write-docs 2026-12-09: no doc edits needed; plan's +25% ceiling headroom conflicts with docs/development.md 2x-peak 1/2/5 rule; follow the doc rule.

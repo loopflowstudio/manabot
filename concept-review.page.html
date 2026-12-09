@@ -1,0 +1,29 @@
+<h1>Concept review: mana-solver heavy-state ceilings</h1>
+<p>Area: the mana solver's work counters and the <code>known_heavy</code> override table in <code>managym/perf/stress_states.json</code>, as served by one dev machine running <code>scripts/stress_states.py</code> and CI Engine Budget. Plan review: no code exists yet (tree clean at 229871abdf).</p>
+
+<h2>Domain vs code concepts</h2>
+<p>Domain: a ceiling states "this shape of state should cost at most N solver calls/states". <code>known_heavy</code> should name only states whose measured work still exceeds the default. In code that holds for 3 of 5 entries. The other two (<code>fin_kicker_land_sacrifice</code>, <code>mixed-pools</code>) are stale overrides. The Task title ("deduplicate CoupledPayment board probes") names a mechanism that no longer applies: fin_kicker's peak is <code>coupled_forks 0</code>, <code>boards 168</code>.</p>
+<lf-file path="managym/perf/stress_states.json"></lf-file>
+
+<h2>Review targets</h2>
+<p>No <code>## Review targets</code> section in <code>plan.md</code>. Suggested checkable targets are recorded there (see below).</p>
+
+<h2>Biggest mismatch &amp; recommendation</h2>
+<p>The plan's pass 2(b) says "stop expanding states after a single use is funded". That already exists: the <code>bench_states</code> description for counted-tap says "counted tap scans stop once a single use is funded". Pass 1's probe must start from that, not re-add it, or it will find "repeats" that are the same shape the scan already prunes.</p>
+<lf-component name="before-after">
+<div slot="before"><p>Task framing: dedupe CoupledPayment probes, prune counted-tap; five heavy entries shrink.</p></div>
+<div slot="after"><p>Two entries are deleted now (config only). One real target: counted-tap (48.9k calls vs 20k default). float-origins and diverse-mana tighten to measured peak, or drop if they reach defaults. Dedupe only if the probe shows exact repeats.</p></div>
+</lf-component>
+<lf-file path="managym/src/flow/mana/matcher.rs" lines="405-440"></lf-file>
+
+<h2>Findings and open questions</h2>
+<lf-component name="decision" id="f1" title="Delete fin_kicker_land_sacrifice and mixed-pools overrides first" recommendation="Fix here">
+<p>Measured peaks (boards 168; calls 12518) are under defaults. Do it as the first commit, independent of engine work. This work.</p>
+</lf-component>
+<lf-component name="decision" id="f2" title="Plan pass 2(b) overlaps existing single-use-funded stop" recommendation="Fix here">
+<p>Reword so the probe measures repeats beyond the existing stop. If repeats under ~2x, ship ceilings only (already the plan's fallback). This work.</p>
+</lf-component>
+<lf-component name="decision" id="f3" title="Stale 'Residual ...' prose in bench_states descriptions" recommendation="Fix here">
+<p>Descriptions for counted-tap and diverse-mana carry the open-problem notes; ceilings and prose are two sources for "why heavy". Keep the prose only as the reason string, and update it with the new measurements. This work, cheap.</p>
+</lf-component>
+<p><em>Note (speculative):</em> a cross-step answer cache would address counted-tap's rollout replanning, but needs an invalidation design. Separate outcome, large; correctly excluded.</p>
