@@ -852,6 +852,37 @@ impl CoupledSearch<'_, '_> {
         result
     }
 
+    /// After mana abilities close (CR 601.2g-h), waterbend taps are the only
+    /// supply left: each eligible permanent pays at most {1}, no more than
+    /// the announced waterbend part. Short of the generic cost, no tap order
+    /// can pay it, so the search need not try subsets of helpers.
+    fn closed_waterbend_shortfall(
+        &self,
+        model: &PaymentModel<'_>,
+        pool: &Mana,
+        obligations: &[Obligation],
+    ) -> bool {
+        let [Obligation::Helped(helped)] = obligations else {
+            return false;
+        };
+        let cost = &helped.cost;
+        if helped.permissions.stage.mana_abilities_open()
+            || helped.permissions.waterbend == 0
+            || helped.permissions.help.keyworded()
+            || cost.generic() != cost.mana_value
+            || helped.life.amount > 0
+            || model
+                .sources
+                .iter()
+                .any(|source| source.fixed.is_some() || !source.abilities.is_empty())
+        {
+            return false;
+        }
+        let eligible = model.sources.iter().filter(|source| source.waterbend).count();
+        let taps = eligible.min(usize::from(helped.permissions.waterbend));
+        u64::from(pool.usable_total(cost)) + (taps as u64) < u64::from(cost.generic())
+    }
+
     fn reserved_model<'a>(
         &self,
         game: &'a Game,
@@ -1010,6 +1041,9 @@ impl CoupledSearch<'_, '_> {
                 || awaiting_return
                     && !self.tapped_return_reachable(&game, &model, profile, obligations))
         {
+            return None;
+        }
+        if !funding && self.closed_waterbend_shortfall(&model, &pool, obligations) {
             return None;
         }
         let loses_rules = model
