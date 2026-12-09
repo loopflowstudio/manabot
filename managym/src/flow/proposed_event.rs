@@ -3230,7 +3230,9 @@ impl Game {
             }
             // CR 701.17b, 614.7: a player cannot mill an empty library.
             ProposedEvent::Mill { player, count } => {
-                *count > 0 && self.library_from_top(*player).next().is_some()
+                *count > 0
+                    && self.state.players.get(player.0).is_some()
+                    && self.library_from_top(*player).next().is_some()
             }
         }
     }
@@ -3507,7 +3509,7 @@ impl Game {
                 })
                 .collect()
             }
-            ProposedEvent::Mill { player, .. } => self
+            ProposedEvent::Mill { player, count } if *count > 0 => self
                 .matching_replacements(None, |_, controller, effect| {
                     matches!(effect, ReplacementEffect::ModifyMill { who, .. }
                         if who.includes(controller, *player))
@@ -4285,7 +4287,8 @@ impl Game {
             ) => {
                 *count = count
                     .saturating_mul(*multiplier)
-                    .saturating_add(*additional);
+                    .saturating_add(*additional)
+                    .max(0);
             }
             (
                 ProposedEvent::ZoneMove {
@@ -6182,6 +6185,22 @@ mod tests {
             )
             .events
             .is_empty());
+    }
+
+    #[test]
+    fn mill_reduced_to_zero_stays_zero() {
+        let read = |_: &Game, event: &ProposedEvent| match event {
+            ProposedEvent::Mill { count, .. } => *count,
+            _ => panic!("expected mill"),
+        };
+        // CR 614.7: a mill replaced down to nothing cannot be revived by +4.
+        let (game, batch) = mill_fixture(&[(0, 0), (1, 4)], &[PlayerId(0)], 2);
+        let (found, _) = explored_outcomes(&game, &batch, &read);
+        assert!(found.iter().all(|&count| count <= 4));
+        assert!(found.contains(&0), "{found:?}");
+        let (game, batch) = mill_fixture(&[(1, -5)], &[PlayerId(0)], 2);
+        let (found, _) = explored_outcomes(&game, &batch, &read);
+        assert_eq!(found, BTreeSet::from([0]));
     }
 
     fn token_fixture(effects: Vec<ReplacementEffect>) -> (Game, EventBatch) {
