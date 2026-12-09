@@ -2574,13 +2574,7 @@ fn howlsquad_heavy() -> CardDefinition {
                     Effect::create_tokens("token.goblin_1_1_r", 1),
                     Effect::ApplyContinuous {
                         affected: ObjectSelector::CreatedThisWay,
-                        modification: Modification::GrantStatic(Box::new(
-                            StaticAbility::Restriction(StaticRestriction {
-                                scope: StaticScope::This,
-                                kind: Restriction::AttacksEachCombat,
-                                unless: None,
-                            }),
-                        )),
+                        modification: Modification::Restriction(Restriction::AttacksEachCombat),
                         duration: EffectDuration::EndOfCombat,
                     },
                 ]

@@ -2640,6 +2640,94 @@ fn howlsquad_heavy_token_has_haste_and_must_attack() {
     assert!(!offered_decline_for_token, "the token attacks if able");
 }
 
+/// Declare attackers, attacking with the token whenever it may; whether a
+/// "does not attack" offer for the token was ever shown.
+fn declare_token_offering_decline(
+    s: &mut crate::support::game::Scenario,
+    token: managym::state::game_object::PermanentId,
+) -> bool {
+    use managym::agent::action::Action;
+    let mut offered_decline = false;
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        offered_decline |= s.action_space().actions.iter().any(|a| {
+            matches!(a, Action::DeclareAttacker { permanent, attack: None, .. } if *permanent == token)
+        });
+        let attack = s.action_space().actions.iter().position(|a| {
+            matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == token)
+        });
+        match attack {
+            Some(i) => s.step_action(i),
+            None => {
+                let any = s
+                    .action_space()
+                    .actions
+                    .iter()
+                    .position(|a| matches!(a, Action::DeclareAttacker { attack: None, .. }));
+                s.step_action(any.unwrap_or(0));
+            }
+        }
+    }
+    offered_decline
+}
+
+/// The requirement is a continuous effect (CR 611.2a, Layer 6 rule
+/// modification), so losing all abilities does not remove it.
+#[test]
+fn howlsquad_heavy_forced_attack_survives_ability_loss() {
+    use crate::support::game::{five_color_unfunded_setup, until_end_of_turn};
+    use managym::{flow::turn::StepKind, state::effect::Modification};
+    let mut s = five_color_unfunded_setup(&["Howlsquad Heavy"]);
+    put_onto_battlefield(&mut s, 0, "Howlsquad Heavy");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Goblin Token")[0];
+    until_end_of_turn(&mut s, token, Modification::LoseAllAbilities);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(!declare_token_offering_decline(&mut s, token));
+}
+
+/// "That token attacks this combat if able": the requirement ends with the
+/// combat, so an additional combat phase lets the token stay home.
+#[test]
+fn howlsquad_heavy_forced_attack_expires_after_that_combat() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::flow::turn::{AdditionalCombat, StepKind};
+    let mut s = five_color_unfunded_setup(&["Howlsquad Heavy"]);
+    put_onto_battlefield(&mut s, 0, "Howlsquad Heavy");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Goblin Token")[0];
+    // Vigilance keeps the token untapped for the second combat.
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        token,
+        managym::state::effect::Modification::AddKeywords(managym::state::card::Keywords::of(&[
+            managym::state::card::Keyword::Vigilance,
+        ])),
+    );
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(!declare_token_offering_decline(&mut s, token));
+    s.game_mut()
+        .state
+        .turn
+        .additional_combats
+        .push(AdditionalCombat {
+            attackers: None,
+            followed_by_main: false,
+        });
+    for _ in 0..40 {
+        if s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
+    assert!(
+        declare_token_offering_decline(&mut s, token),
+        "the second combat does not force the token"
+    );
+}
+
 /// Zahur's sacrifice ability works once each turn, and at max speed a nontoken
 /// creature dying leaves a tapped 2/2 Zombie.
 #[test]
