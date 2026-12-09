@@ -1,0 +1,1 @@
+- Pass 3: serde_json stays in managym/src/Cargo.toml (used by decision/bindings). Python release checks (test_release, public_api --check, prepare.py dry-run), Engine Budget measurement and wide flow nextest deferred to CI: venv has no deps here.
