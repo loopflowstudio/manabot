@@ -1008,9 +1008,7 @@ impl ReadSet {
                 self.selector_predicate(predicate, changes_on_delve);
                 changes_on_delve
             }
-            ObjectSelector::Zone(zone) | ObjectSelector::TargetPlayersZone { zone, .. } => {
-                self.zone(*zone)
-            }
+            ObjectSelector::Zone(zone) | ObjectSelector::ZoneOf { zone, .. } => self.zone(*zone),
             ObjectSelector::ExiledWithSource => {
                 self.zone(ZoneType::Exile);
                 false

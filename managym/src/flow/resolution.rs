@@ -2115,7 +2115,7 @@ impl Game {
     }
 
     /// The owner and zone a zone selector reads: the resolving player's,
-    /// or the clause's target player's.
+    /// or the one selected player's.
     fn selection_zone(
         &self,
         selector: &ObjectSelector,
@@ -2123,17 +2123,8 @@ impl Game {
     ) -> Option<(PlayerId, ZoneType)> {
         match selector {
             ObjectSelector::Zone(zone) => Some((frame.controller, *zone)),
-            ObjectSelector::TargetPlayersZone { zone, .. } => {
-                match self.present_primary_target(frame)? {
-                    Target::Player(player) => Some((player, *zone)),
-                    _ => None,
-                }
-            }
-            ObjectSelector::ClausePlayersZone { clause, zone } => {
-                match frame.legal_slots(Some(*clause)).next()?.target {
-                    Target::Player(player) => Some((player, *zone)),
-                    _ => None,
-                }
+            ObjectSelector::ZoneOf { player, zone } => {
+                Some((self.selected_player(player, frame)?, *zone))
             }
             _ => None,
         }
@@ -2166,9 +2157,7 @@ impl Game {
         };
         let searches_zone = matches!(
             from,
-            ObjectSelector::Zone(_)
-                | ObjectSelector::TargetPlayersZone { .. }
-                | ObjectSelector::ClausePlayersZone { .. }
+            ObjectSelector::Zone(_) | ObjectSelector::ZoneOf { .. }
         );
         if searches_zone || pool.is_empty() || !pool.iter().all(in_library) {
             return None;
@@ -2997,8 +2986,7 @@ impl Game {
                 let cards_only = matches!(
                     from,
                     ObjectSelector::Zone(_)
-                        | ObjectSelector::TargetPlayersZone { .. }
-                        | ObjectSelector::ClausePlayersZone { .. }
+                        | ObjectSelector::ZoneOf { .. }
                         | ObjectSelector::CardsThisWay
                         | ObjectSelector::LibraryTop(_)
                         | ObjectSelector::LibraryTopOf { .. }
@@ -3108,7 +3096,9 @@ impl Game {
                 let min = (*min).min(max);
                 let can_select = max > 0 && available > 0 && (!*may || available >= min);
                 let min = min.min(available);
-                if *from == ObjectSelector::Zone(ZoneType::Library) || searches_both {
+                if self.selection_zone(from, frame) == Some((frame.controller, ZoneType::Library))
+                    || searches_both
+                {
                     frame.complete_with_event(GameEvent::LibrarySearched {
                         player: frame.controller,
                     });
@@ -3148,7 +3138,7 @@ impl Game {
                                 super::decision::SelectionOrigin::Milled
                             }
                             ObjectSelector::Zone(ZoneType::Library)
-                            | ObjectSelector::TargetPlayersZone {
+                            | ObjectSelector::ZoneOf {
                                 zone: ZoneType::Library,
                                 ..
                             }
@@ -5586,9 +5576,7 @@ impl Game {
             ObjectSelector::Union(members) => {
                 select_union(members, |member| self.select(member, frame))
             }
-            ObjectSelector::Zone(_)
-            | ObjectSelector::TargetPlayersZone { .. }
-            | ObjectSelector::ClausePlayersZone { .. } => {
+            ObjectSelector::Zone(_) | ObjectSelector::ZoneOf { .. } => {
                 let Some((owner, zone)) = self.selection_zone(what, frame) else {
                     return Vec::new();
                 };

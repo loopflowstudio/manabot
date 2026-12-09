@@ -1,6 +1,6 @@
 //! Commander 2013.
 use managym_state::{
-    ability::{Ability, Effect, ObjectSelector, TargetSpec, TriggerSubject},
+    ability::{Ability, Effect, ObjectSelector, PlayerSelector, TargetSpec, TriggerSubject},
     card::{CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics},
     mana::ManaCost,
     zone::ZoneType,
@@ -24,8 +24,8 @@ fn angel_of_finality() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
-                vec![Effect::exile(ObjectSelector::TargetPlayersZone {
-                    spec: Box::new(TargetSpec::player()),
+                vec![Effect::exile(ObjectSelector::ZoneOf {
+                    player: PlayerSelector::Target(Box::new(TargetSpec::player())),
                     zone: ZoneType::Graveyard,
                 })],
             )],
