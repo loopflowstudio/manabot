@@ -1,0 +1,4 @@
+at: 335d2fc6c5e564d93f4e5970875a8afb0fbb8483
+first:
+  - path: managym/perf/stress_states.json
+    why: Drops the fin_kicker_land_sacrifice override
