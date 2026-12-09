@@ -1014,10 +1014,8 @@ fn damage_from_the_resolving_source_omits_the_source_selector() {
 
 #[test]
 fn untargeted_exile_linked_owner_passes_the_target_audit() {
-    use managym::state::ability::{
-        CardPredicate, LinkedChooser, PlayDuration, PlayTerms, PlayerSelector,
-    };
-    use managym::state::types::ZoneType;
+    use managym::state::ability::{LinkedChooser, PlayerSelector};
+    use managym::state::permission::{PlayDuration, PlayTerms};
 
     let mut audit = TargetAudit::default();
     audit.program(
