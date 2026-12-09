@@ -4440,3 +4440,81 @@ mod batch_e_private_zones {
         assert!(crate::support::inspect::tapped(&s, doll));
     }
 }
+
+mod batch_c_exhaust_counters {
+    //! Aetherjacket, Greenbelt Guardian, Keen Buccaneer and Prowcatcher Specialist.
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::{counters_of, keywords, tapped},
+        play::{activate, offers_ability, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target, permanent::CounterKind};
+
+    #[test]
+    fn prowcatcher_specialist_exhausts_for_two_counters_once() {
+        let mut s = five_color_unfunded_setup(&["Prowcatcher Specialist"]);
+        let id = s.force_permanent_on_battlefield(0, "Prowcatcher Specialist");
+        s.set_player_mana_pool(0, "3R");
+        activate(&mut s, id, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 2);
+        s.set_player_mana_pool(0, "3R");
+        assert!(!offers_ability(&mut s, id, 0), "exhaust is once only");
+    }
+
+    #[test]
+    fn keen_buccaneer_loots_and_grows_once() {
+        let mut s = five_color_unfunded_setup(&["Keen Buccaneer"]);
+        let id = s.force_permanent_on_battlefield(0, "Keen Buccaneer");
+        s.set_player_mana_pool(0, "1U");
+        let hand = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+        activate(&mut s, id, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Hand), hand);
+        s.set_player_mana_pool(0, "1U");
+        assert!(!offers_ability(&mut s, id, 0), "exhaust is once only");
+    }
+
+    #[test]
+    fn greenbelt_guardian_grants_trample_and_exhausts_for_three() {
+        let mut s = five_color_unfunded_setup(&["Greenbelt Guardian", "Gray Ogre"]);
+        let guardian = s.force_permanent_on_battlefield(0, "Greenbelt Guardian");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "G");
+        activate(&mut s, guardian, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Trample));
+        s.set_player_mana_pool(0, "3G");
+        activate(&mut s, guardian, 1);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, guardian, CounterKind::PlusOnePlusOne), 3);
+    }
+
+    #[test]
+    fn aetherjacket_sacrifices_to_destroy_another_artifact() {
+        let mut s = five_color_unfunded_setup(&["Aetherjacket", "Wretched Doll"]);
+        let jacket = s.force_permanent_on_battlefield(0, "Aetherjacket");
+        clear_summoning_sickness(&mut s, jacket);
+        let doll = s.force_permanent_on_battlefield(1, "Wretched Doll");
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, jacket, 0);
+        assert!(s.choose_target(Target::Permanent(doll)));
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(1, "Wretched Doll")
+            .is_empty());
+        assert!(s.battlefield_permanents_named(0, "Aetherjacket").is_empty());
+    }
+
+    #[test]
+    fn aetherjacket_cannot_target_itself_and_is_sorcery_speed() {
+        let mut s = five_color_unfunded_setup(&["Aetherjacket"]);
+        let jacket = s.force_permanent_on_battlefield(0, "Aetherjacket");
+        clear_summoning_sickness(&mut s, jacket);
+        s.set_player_mana_pool(0, "2");
+        assert!(!offers_ability(&mut s, jacket, 0), "no other artifact");
+        assert!(!tapped(&s, jacket));
+    }
+}

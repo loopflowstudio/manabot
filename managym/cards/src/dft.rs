@@ -159,6 +159,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         broadside_barrage(),
         broodheart_engine(),
         wretched_doll(),
+        aetherjacket(),
+        greenbelt_guardian(),
+        keen_buccaneer(),
+        prowcatcher_specialist(),
     ]
 }
 
@@ -4144,6 +4148,105 @@ fn wretched_doll() -> CardDefinition {
                 effects: vec![Effect::surveil(1)],
                 ..Default::default()
             }];
+        },
+    )
+}
+
+fn put_counters_on_this(count: i32) -> Vec<Effect> {
+    vec![Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, count)]
+}
+
+fn aetherjacket() -> CardDefinition {
+    card(
+        "dft.aetherjacket",
+        "0a29c8a5-fd98-422c-9518-2db0993495e5",
+        "Aetherjacket",
+        "{3}",
+        &[CardType::Artifact, CardType::Creature],
+        &["Thopter"],
+        Some((2, 1)),
+        "Flying, vigilance\n{2}, {T}, Sacrifice this creature: Destroy another target artifact. Activate only as a sorcery.",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Flying, Keyword::Vigilance]);
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}"),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![Effect::another_target(
+                    TargetSpec::permanent(artifact()),
+                    |spec| vec![Effect::destroy(ObjectSelector::Target(spec))],
+                )],
+                ..Default::default()
+            }];
+        },
+    )
+}
+
+fn greenbelt_guardian() -> CardDefinition {
+    card(
+        "dft.greenbelt_guardian",
+        "2f6b0000-5fd3-483b-bac5-f9b888d8755b",
+        "Greenbelt Guardian",
+        "{1}{G}",
+        &[CardType::Creature],
+        &["Elf", "Ranger"],
+        Some((2, 2)),
+        "{G}: Target creature gains trample until end of turn.\nExhaust — {3}{G}: Put three +1/+1 counters on this creature. (Activate each exhaust ability only once.)",
+        |p| {
+            let creature = TargetSpec::creature();
+            p.activated_abilities = vec![
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{G}"),
+                    effects: vec![target_clause(
+                        creature.clone(),
+                        vec![keywords_until_end_of_turn(
+                            ObjectSelector::Target(creature),
+                            &[Keyword::Trample],
+                        )],
+                    )],
+                    ..Default::default()
+                },
+                exhaust_ability("{3}{G}", put_counters_on_this(3)),
+            ];
+        },
+    )
+}
+
+fn keen_buccaneer() -> CardDefinition {
+    card(
+        "dft.keen_buccaneer",
+        "0ed90a63-5aca-470a-8e1e-518d8aeb6d91",
+        "Keen Buccaneer",
+        "{2}{U}",
+        &[CardType::Creature],
+        &["Octopus", "Pirate"],
+        Some((2, 3)),
+        "Vigilance\nExhaust — {1}{U}: Draw a card, then discard a card. Put a +1/+1 counter on this creature. (Activate each exhaust ability only once.)",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Vigilance]);
+            let mut effects = vec![Effect::draw_cards(1.into()), Effect::discard()];
+            effects.extend(put_counters_on_this(1));
+            p.activated_abilities = vec![exhaust_ability("{1}{U}", effects)];
+        },
+    )
+}
+
+fn prowcatcher_specialist() -> CardDefinition {
+    card(
+        "dft.prowcatcher_specialist",
+        "affbc8db-4ff7-4a86-954a-910493e5a2ef",
+        "Prowcatcher Specialist",
+        "{1}{R}",
+        &[CardType::Creature],
+        &["Goblin", "Warrior"],
+        Some((2, 1)),
+        "Haste\nExhaust — {3}{R}: Put two +1/+1 counters on this creature. (Activate each exhaust ability only once.)",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Haste]);
+            p.activated_abilities = vec![exhaust_ability("{3}{R}", put_counters_on_this(2))];
         },
     )
 }
