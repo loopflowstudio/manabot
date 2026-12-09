@@ -146,19 +146,17 @@ impl Game {
                         predicate,
                         whose,
                         per_counter,
-                    } => ({
+                    } => {
                         let permanent = self.live_permanent(id);
-                        whose.matches(you, permanent.controller, || {
+                        (whose.matches(you, permanent.controller, || {
                             Some(self.state[permanent.object].owner)
-                        })
-                    } && self.permanent_matches_predicate(
-                        id,
-                        predicate,
-                        Asker::Source(source),
-                    ))
-                    .then(|| {
-                        per_counter.map_or(1, |kind| self.live_permanent(id).counters.get(kind))
-                    }),
+                        }) && self.permanent_matches_predicate(
+                            id,
+                            predicate,
+                            Asker::Source(source),
+                        ))
+                        .then(|| per_counter.map_or(1, |kind| permanent.counters.get(kind)))
+                    }
                 }
             })
             .max()

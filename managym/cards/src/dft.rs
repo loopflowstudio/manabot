@@ -2816,7 +2816,11 @@ fn outpace_oblivion() -> CardDefinition {
             hurt(PlayerSelector::EachPlayer),
             hurt(PlayerSelector::You),
         ),
-        without_max_speed(PlayerSelector::EachOpponent, hurt(PlayerSelector::EachOpponent), vec![]),
+        without_max_speed(
+            PlayerSelector::EachOpponent,
+            hurt(PlayerSelector::EachOpponent),
+            vec![],
+        ),
     );
     with(
         engine_card(

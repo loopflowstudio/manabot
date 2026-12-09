@@ -2558,12 +2558,8 @@ impl Game {
                         },
                         training_attackers,
                         &mut |leaf, member| {
-                            if !Self::concerns_remembered(
-                                leaf,
-                                event,
-                                &member,
-                                &trigger.remembered,
-                            ) {
+                            if !Self::concerns_remembered(leaf, event, &member, &trigger.remembered)
+                            {
                                 return;
                             }
                             fired.push(FiredDelayedTrigger {
