@@ -1,0 +1,11 @@
+at: 7be2f9631cf68e1f74969ffd739cd81e8b7775a4
+first:
+  - path: managym/state/src/effect.rs
+    why: new Modification variants
+  - path: managym/state/src/card.rs
+    why: retired StaticAbility variants
+  - path: managym/src/flow/statics.rs
+    why: readers moved onto player rules
+hide:
+  - path: managym/cards/src/
+    why: mechanical card constructor conversions
