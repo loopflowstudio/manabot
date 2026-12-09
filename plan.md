@@ -458,3 +458,8 @@ For `card-perf` (`managym/examples/bench_states/dft_third.rs`, measuring `action
 ## Pass 36 result
 - Built slice 4: `How::Exerted` + `EffectDuration::YourNextUntapStep` (code 11; binds only on record controller's untap step) + Basri + 3 exert witnesses + Basri cycling untested. Added witnesses for Dracosaur, Lynx (+Diver saddle bonus), Sunmare, Back on Track, Defend the Rider. dft:: 239/239.
 - Remaining: Slice 2 Skyseer's Chariot (NameFilter::Nonland, cost increases), Slice 3 Radiant Lotus + Winter (one_or_more sacrifice, ExileFromGraveyardX), then item 8 handoff.
+
+## Pass 37 result
+- Slice 3 built with announced-X costs, not `one_or_more`/finish-paying: `PaymentCost::SacrificeX` and `ExileFromGraveyardX` become fixed `Sacrifice`/`ExileFromGraveyard` counts in `ActivatedAbilityDefinition::with_announced_x`, applied in `legal_activation_announcements` (play.rs). X feeds `EffectValue::X`, so no `Paid(how)` fast path is needed. `AddOneColorManaValue` reads `frame.chosen_value`. Radiant Lotus + Winter authored; `slice_3_witnesses` has 4 tests; dft:: 243/243, catalog/observability/engine filters green.
+- Not tested: Winter's artifact-ward grant (ruling 6e6281d45489, two wards when Winter is an artifact); Winter's own ward; Lotus countered/hexproof target.
+- Remaining: Slice 2 Skyseer's Chariot (NameFilter::Nonland, CostChange::Increase, hand/graveyard activation, mana.rs ~4298 tax), then item 8 handoff.
