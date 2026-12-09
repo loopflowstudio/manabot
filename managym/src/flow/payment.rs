@@ -2378,18 +2378,38 @@ impl Game {
         toward: Toward,
     ) -> impl Iterator<Item = PermanentId> + 'a {
         let asker = Asker::if_present(self.payment_source_object(operation));
-        let station_source = match (toward, operation) {
-            (
-                Toward::Station,
-                Operation::Activation {
-                    source: ActivationSource::Permanent(source),
-                    ..
-                },
-            ) => Some(*source),
-            _ => None,
-        };
+        let station_source = station_source(operation, toward);
         self.tap_candidates(player, &cost.predicate, asker)
             .filter(move |id| Some(*id) != station_source)
+    }
+
+    /// Whether `id` is one of `tap_component_candidate_iter`'s candidates,
+    /// read from its own record.
+    pub(crate) fn tap_component_accepts<A>(
+        &self,
+        player: PlayerId,
+        operation: &Operation<A>,
+        cost: &TapCost,
+        toward: Toward,
+        id: PermanentId,
+    ) -> bool {
+        let accepts = Some(id) != station_source(operation, toward)
+            && self.state.permanents[id]
+                .as_ref()
+                .is_some_and(|permanent| permanent.controller == player && !permanent.tapped)
+            && !self.is_phased_out(id)
+            && self.permanent_matches_predicate(
+                id,
+                &cost.predicate,
+                Asker::if_present(self.payment_source_object(operation)),
+            );
+        debug_assert_eq!(
+            accepts,
+            self.tap_component_candidate_iter(player, operation, cost, toward)
+                .any(|candidate| candidate == id),
+            "a chosen tap differs from the candidate scan"
+        );
+        accepts
     }
 
     /// Discard `object` for a resolving payment, then return to `caller`.
@@ -2442,9 +2462,8 @@ impl Game {
             }
             CostComponent::Tap(cost, toward) => {
                 let tapped = permanent
-                    .filter(|id| {
-                        self.tap_component_candidate_iter(player, &payment.operation, &cost, toward)
-                            .any(|candidate| candidate == *id)
+                    .filter(|&id| {
+                        self.tap_component_accepts(player, &payment.operation, &cost, toward, id)
                     })
                     .ok_or_else(|| {
                         AgentError("tap cost must be an untapped permanent you control".into())
@@ -3564,5 +3583,19 @@ pub(super) fn bargain_cost() -> SacrificeCost {
         },
         another: false,
         attached_to_source: false,
+    }
+}
+
+/// Station taps another creature than its source.
+fn station_source<A>(operation: &Operation<A>, toward: Toward) -> Option<PermanentId> {
+    match (toward, operation) {
+        (
+            Toward::Station,
+            Operation::Activation {
+                source: ActivationSource::Permanent(source),
+                ..
+            },
+        ) => Some(*source),
+        _ => None,
     }
 }
