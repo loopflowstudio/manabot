@@ -292,7 +292,9 @@ impl PlayerTurnHistory {
             TurnCount::LoyaltyActivations => u32::from(self.loyalty_abilities_activated),
             TurnCount::EquipActivations => u32::from(self.equip_abilities_activated),
             TurnCount::CardsDiscarded => u32::from(self.cards_discarded),
-            TurnCount::CardsFromLibraryToGraveyard => u32::from(self.cards_from_library_to_graveyard),
+            TurnCount::CardsFromLibraryToGraveyard => {
+                u32::from(self.cards_from_library_to_graveyard)
+            }
             TurnCount::CreaturesDied => u32::from(self.creatures_died),
             TurnCount::CardsDrawn => self.cards_drawn,
             TurnCount::PermanentsSacrificed => u32::from(self.permanents_sacrificed),

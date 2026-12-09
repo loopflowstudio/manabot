@@ -218,7 +218,10 @@ impl HistoryReads {
     /// Whether any fact in `facts` is read.
     #[inline]
     pub(crate) fn reads(self, facts: Self) -> bool {
-        self.0.iter().zip(facts.0).any(|(own, fact)| own & fact != 0)
+        self.0
+            .iter()
+            .zip(facts.0)
+            .any(|(own, fact)| own & fact != 0)
     }
 
     /// Roster-readable facts for an appearance: arrived, from battlefield, discarded.
@@ -299,17 +302,21 @@ impl HistoryReads {
         }
         if possible.reads(Self::SOURCE_FACTS) {
             for trigger in &view.triggered_abilities {
-                facts = facts.union(Self::program(&trigger.ability).restrict(Self::SOURCE_FACTS));
+                facts =
+                    facts.union(Self::program(&trigger.ability).intersection(Self::SOURCE_FACTS));
             }
             for ability in &view.activated_abilities {
-                facts = facts.union(Self::program(ability).restrict(Self::SOURCE_FACTS));
+                facts = facts.union(Self::program(ability).intersection(Self::SOURCE_FACTS));
             }
         }
         facts
     }
 
-    fn restrict(self, facts: Self) -> Self {
-        self.without(Self::ALL.without(facts))
+    fn intersection(mut self, other: Self) -> Self {
+        for (word, other) in self.0.iter_mut().zip(other.0) {
+            *word &= other;
+        }
+        self
     }
 
     /// Walk the rules tree also used by the content digest. This visits

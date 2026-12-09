@@ -240,7 +240,10 @@ fn player_history(
         };
         ($kind:ident, $member:ident) => {
             if history.$member > 0 && reads.reads_player($kind, when) {
-                emit(vec![field(stringify!($member))], Some(u32::from(history.$member)));
+                emit(
+                    vec![field(stringify!($member))],
+                    Some(u32::from(history.$member)),
+                );
             }
         };
     }
