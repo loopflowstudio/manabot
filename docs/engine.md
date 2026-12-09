@@ -429,9 +429,10 @@ raises `managym.AgentError` while the opponent is part-way through casting,
 activating or foretelling (including paying a discard cost), after the
 opponent selects a card during a search for distinct names. Determinization
 also rejects an unseen opponent move once replacement evaluation reaches it
-if it leaves face-down exile, leaves a privately inspected library prefix, or
-moves the card face up. If 64 seeded attempts cannot satisfy retained hidden
-selection commitments, determinization leaves the state unchanged.
+if it leaves face-down exile, leaves a privately inspected library prefix (such
+as surveil or Manifest Dread), or moves the card face up. If 64 seeded attempts
+cannot satisfy retained hidden selection commitments, determinization leaves the
+state unchanged.
 Python determinization, flat Monte Carlo scoring and rollout-pool creation
 raise `managym.SamplingExhausted` (a subclass of `managym.AgentError`) in
 that case.
@@ -492,6 +493,22 @@ while staying hidden from your opponent; a card publicly placed at position
 also becomes a hand minimum. Replacement effects that redirect a milled card
 to exile still shift known positions, while a replacement that shuffles the
 library clears positional order as usual.
+
+Privately inspected top-prefix departures — surveil and Manifest Dread — also
+shift remembered positions below the inspected prefix instead of clearing
+library order. Before those moves commit, public `known_library` entries inside
+the inspected prefix clear (while `known_decklist` retains any previously
+revealed printings) so an opponent cannot infer the private choice if a
+replacement pauses resolution. For example, if position `0` is publicly known,
+position `2` holds a publicly known Mountain, and position `3` holds a privately
+known Opt, resolving Manifest Dread clears the public entry at position `0`
+(keeping it in `known_decklist`), manifests one of the top two face down, and
+puts the other into the graveyard: Mountain shifts to position `0` for both
+seats and Opt shifts to position `1` for its owner, regardless of which of the
+top two was manifested. With one card left in the library, Manifest Dread moves
+that top card face down with no private choice, clearing position `0`.
+Replacements that redirect either move still shift remaining positions, while a
+shuffle clears positional order as usual.
 
 A card whose printing is public as it enters
 a hidden zone likewise keeps that knowledge at its destination: bouncing a
@@ -2933,7 +2950,17 @@ When Manifest Dread resolves, its controller privately inspects the top two libr
 cards and chooses one to put onto the battlefield face down. The opponent sees a
 nameless 2/2 creature and can see the other card in the graveyard. With one card
 left, that card enters face down automatically. With an empty library, the spell
-finishes resolving. Copying the face-down creature creates a face-up, nameless
+finishes resolving. Remembered library positions below the top two shift up by
+two once both cards leave, while public `known_library` entries in positions
+`0` and `1` clear before the manifest commits (retaining any revealed printings
+in `known_decklist`) so pausing on a replacement reveals neither card's role.
+While a two-card Manifest Dread is paused on entry or graveyard replacements,
+hidden-world sampling (`determinize`, `hypothesize_decklist`, and
+`PossibleWorldSpace`) rejects unseen opponent views because the departing card
+leaves a privately inspected prefix, while keeping the chosen manifest and
+graveyard cards pinned for the controller's view; once both moves finish, or
+during a forced one-card manifest from the top, opponent sampling succeeds
+normally. Copying the face-down creature creates a face-up, nameless
 2/2. It has no back face, even if the manifested card can transform. Copying
 that token again preserves those characteristics. With priority, the controller can
 show a manifested creature card and pay its mana cost to turn it face up. Both
