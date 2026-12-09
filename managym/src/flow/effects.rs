@@ -513,7 +513,10 @@ impl Game {
         super::mana::CostBudget {
             life: self.state.players[player.0].life,
             cant_change: self.life_total_cant_change(player),
-            graveyard: self.state.zone_cards(crate::state::zone::ZoneType::Graveyard, player).count() as u32,
+            graveyard: self
+                .state
+                .zone_cards(crate::state::zone::ZoneType::Graveyard, player)
+                .count() as u32,
         }
     }
 

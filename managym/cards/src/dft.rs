@@ -4549,10 +4549,21 @@ fn vehicle(
     text: &str,
     edit: impl FnOnce(&mut PrintedCharacteristics),
 ) -> CardDefinition {
-    card(key, id, name, cost, &[CardType::Artifact], &["Vehicle"], Some(stats), text, |p| {
-        edit(p);
-        p.activated_abilities.insert(0, ActivatedAbilityDefinition::crew(crew_n));
-    })
+    card(
+        key,
+        id,
+        name,
+        cost,
+        &[CardType::Artifact],
+        &["Vehicle"],
+        Some(stats),
+        text,
+        |p| {
+            edit(p);
+            p.activated_abilities
+                .insert(0, ActivatedAbilityDefinition::crew(crew_n));
+        },
+    )
 }
 
 fn air_response_unit() -> CardDefinition {
@@ -4562,10 +4573,12 @@ fn air_response_unit() -> CardDefinition {
 }
 
 fn apocalypse_runner() -> CardDefinition {
-    let small = || TargetSpec::permanent_you_control(CardPredicate {
-        max_power: Some(2),
-        ..CardPredicate::creature()
-    });
+    let small = || {
+        TargetSpec::permanent_you_control(CardPredicate {
+            max_power: Some(2),
+            ..CardPredicate::creature()
+        })
+    };
     vehicle("dft.apocalypse_runner", "971286f5-77ea-4824-91de-f0ac88c46238", "Apocalypse Runner", "{2}{B}{R}", (6, 5), 3,
         "{T}: Target creature you control with power 2 or less gains lifelink until end of turn and can't be blocked this turn.\nCrew 3 (Tap any number of creatures you control with total power 3 or more: This Vehicle becomes an artifact creature until end of turn.)",
         |p| {
@@ -4693,10 +4706,12 @@ fn thopter_fabricator() -> CardDefinition {
 }
 
 fn thundering_broodwagon() -> CardDefinition {
-    let spec = || TargetSpec::permanent_opponent_controls(CardPredicate {
-        max_mana_value: Some(4),
-        ..CardPredicate::nonland()
-    });
+    let spec = || {
+        TargetSpec::permanent_opponent_controls(CardPredicate {
+            max_mana_value: Some(4),
+            ..CardPredicate::nonland()
+        })
+    };
     vehicle("dft.thundering_broodwagon", "2d1576d4-15a3-4e91-84ef-e71e258185e7", "Thundering Broodwagon", "{2}{B}{B}{G}{G}", (6, 5), 3,
         "Reach, menace\nWhen this Vehicle enters, destroy target nonland permanent an opponent controls with mana value 4 or less.\nCrew 3\nCycling {2} ({2}, Discard this card: Draw a card.)",
         |p| {
@@ -4827,18 +4842,28 @@ fn scrounging_skyray() -> CardDefinition {
 }
 
 fn thunderhead_gunner() -> CardDefinition {
-    card("dft.thunderhead_gunner", "ef537868-b2cb-4bbd-a935-b7f73f19bd06", "Thunderhead Gunner", "{4}{R}",
-        &[CardType::Creature], &["Shark", "Pirate"], Some((4, 5)),
+    card(
+        "dft.thunderhead_gunner",
+        "ef537868-b2cb-4bbd-a935-b7f73f19bd06",
+        "Thunderhead Gunner",
+        "{4}{R}",
+        &[CardType::Creature],
+        &["Shark", "Pirate"],
+        Some((4, 5)),
         "Reach\nDiscard a card: Draw a card. Activate only as a sorcery and only once each turn.",
         |p| {
             p.keywords = Keywords::of(&[Keyword::Reach]);
             p.activated_abilities = vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::Discard],
-                restrictions: ActivationRestrictions { once_each_turn: true, ..ActivationRestrictions::sorcery() },
+                restrictions: ActivationRestrictions {
+                    once_each_turn: true,
+                    ..ActivationRestrictions::sorcery()
+                },
                 effects: vec![Effect::draw_cards(1.into())],
                 ..Default::default()
             }];
-        })
+        },
+    )
 }
 
 fn adrenaline_jockey() -> CardDefinition {
@@ -4846,7 +4871,11 @@ fn adrenaline_jockey() -> CardDefinition {
     let hurt_caster = |who: Actor, intervening_if: Condition| Ability::Triggered {
         condition: TriggerCondition::casts(who, CardPredicate::default()),
         intervening_if: Some(intervening_if),
-        program: vec![Effect::deal_damage(4, ObjectSelector::Players(PlayerSelector::TriggeringPlayer))].into(),
+        program: vec![Effect::deal_damage(
+            4,
+            ObjectSelector::Players(PlayerSelector::TriggeringPlayer),
+        )]
+        .into(),
     };
     card("dft.adrenaline_jockey", "c8655373-320d-440d-b700-d03413f743fd", "Adrenaline Jockey", "{2}{R}",
         &[CardType::Creature], &["Minotaur", "Pilot"], Some((3, 3)),
@@ -4883,7 +4912,11 @@ fn gastal_blockbuster() -> CardDefinition {
 }
 
 fn riverchurn_monument() -> CardDefinition {
-    let players = || TargetRequirement { min: 0, max: TargetRequirement::ANY_NUMBER, ..TargetRequirement::one(TargetSpec::player()) };
+    let players = || TargetRequirement {
+        min: 0,
+        max: TargetRequirement::ANY_NUMBER,
+        ..TargetRequirement::one(TargetSpec::player())
+    };
     let mill_each = |count: EffectValue| Effect::TargetClause {
         requirement: players(),
         effects: vec![Effect::ForEachTarget {

@@ -769,6 +769,34 @@ mod exhaust {
         settle(&mut s);
         assert_eq!(counters_of(&s, refueler, CounterKind::PlusOnePlusOne), 2);
     }
+
+    /// A mana-ability exhaust activation does not use up the delayed trigger (CR 605.3b).
+    #[test]
+    fn pit_automaton_waits_past_an_exhaust_mana_ability() {
+        use crate::support::game::clear_summoning_sickness;
+        let mut s = five_color_unfunded_setup(&[
+            "Pit Automaton",
+            "Loot, the Pathfinder",
+            "Rangers' Refueler",
+        ]);
+        let automaton = s.force_permanent_on_battlefield(0, "Pit Automaton");
+        clear_summoning_sickness(&mut s, automaton);
+        let loot = s.force_permanent_on_battlefield(0, "Loot, the Pathfinder");
+        clear_summoning_sickness(&mut s, loot);
+        let refueler = s.force_permanent_on_battlefield(0, "Rangers' Refueler");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, automaton, 1);
+        settle(&mut s);
+        s.set_player_mana_pool(0, "G");
+        activate(&mut s, loot, 0);
+        settle(&mut s);
+        s.set_player_mana_pool(0, "4");
+        activate(&mut s, refueler, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, refueler, CounterKind::PlusOnePlusOne), 2);
+    }
 }
 
 mod mobility {
@@ -4411,6 +4439,21 @@ mod batch_e_private_zones {
         assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
     }
 
+    /// A target that left the battlefield makes the spell fizzle: no loot (CR 608.2b).
+    #[test]
+    fn broadside_barrage_fizzles_without_draw_or_discard() {
+        let mut s = five_color_setup(&["Broadside Barrage", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        cast(&mut s, "Broadside Barrage");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        crate::support::game::move_card(&mut s, card, ZoneType::Hand);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "no draw, no discard");
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1, "only the spell");
+    }
+
     /// Broodheart Engine sacrifices itself at sorcery speed to return a creature.
     #[test]
     fn broodheart_engine_returns_a_creature_card_from_the_graveyard() {
@@ -4775,6 +4818,66 @@ mod slice_6b_vehicles {
         assert!(s.game().cant_be_blocked(elves));
         let giant = s.battlefield_permanents_named(0, "Hill Giant")[0];
         assert!(!s.game().cant_be_blocked(giant));
+    }
+
+    /// Lifelink and evasion persist after the target's power rises past 2.
+    #[test]
+    fn apocalypse_runner_keeps_lifelink_and_unblockable_after_power_rises() {
+        let mut s = five_color_unfunded_setup(&["Apocalypse Runner", "Llanowar Elves"]);
+        let runner = s.force_permanent_on_battlefield(0, "Apocalypse Runner");
+        clear_summoning_sickness(&mut s, runner);
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        activate(&mut s, runner, 1);
+        settle(&mut s);
+        crate::support::game::set_counters(
+            &mut s,
+            elves,
+            managym::state::permanent::CounterKind::PlusOnePlusOne,
+            3,
+        );
+        assert!(s.game().characteristics(elves).power >= 3);
+        assert!(s
+            .game()
+            .characteristics(elves)
+            .keywords
+            .has(managym::state::card::Keyword::Lifelink));
+        assert!(s.game().cant_be_blocked(elves));
+    }
+
+    /// Activating after blockers are declared does not unblock the creature.
+    #[test]
+    fn apocalypse_runner_does_not_unblock_an_already_blocked_creature() {
+        use managym::agent::action::{Action, ActionSpaceKind};
+        use managym::flow::turn::StepKind;
+        let mut s =
+            five_color_unfunded_setup(&["Apocalypse Runner", "Llanowar Elves", "Gray Ogre"]);
+        let runner = s.force_permanent_on_battlefield(0, "Apocalypse Runner");
+        clear_summoning_sickness(&mut s, runner);
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        clear_summoning_sickness(&mut s, elves);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with_group(&mut s, &[elves]);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+            "blockers".into(),
+        );
+        while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+            crate::support::play::choose(&mut s, |a| match a {
+                Action::DeclareBlocker {
+                    blocker, attacker, ..
+                } if *blocker == ogre => *attacker == Some(elves),
+                Action::DeclareBlocker { attacker: None, .. } => true,
+                _ => false,
+            });
+        }
+        activate(&mut s, runner, 1);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::EndOfCombat);
+        assert_eq!(s.life(1), 20, "still blocked: no damage reaches the player");
+        assert_eq!(s.life(0), 21, "lifelink from damage dealt to the blocker");
     }
 
     #[test]
@@ -5225,9 +5328,7 @@ mod molt_tender {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_unfunded_setup, plant_in_graveyard},
         inspect::{card_of, has_action, zone_of},
-        play::{
-            activate, choose_mode, offers_ability, select_card, settle,
-        },
+        play::{activate, choose_mode, offers_ability, select_card, settle},
     };
     use managym::state::zone::ZoneType;
 
@@ -5246,7 +5347,9 @@ mod molt_tender {
         })
     }
 
-    fn ready_tender(s: &mut crate::support::game::Scenario) -> managym::state::game_object::PermanentId {
+    fn ready_tender(
+        s: &mut crate::support::game::Scenario,
+    ) -> managym::state::game_object::PermanentId {
         let id = s.force_permanent_on_battlefield(0, "Molt Tender");
         clear_summoning_sickness(s, id);
         id
@@ -5267,7 +5370,10 @@ mod molt_tender {
         assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
         assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
         assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
-        assert!(s.game().state.stack_objects.is_empty(), "a mana ability never uses the stack");
+        assert!(
+            s.game().state.stack_objects.is_empty(),
+            "a mana ability never uses the stack"
+        );
     }
 
     #[test]
