@@ -1588,6 +1588,61 @@ fn coupled_waterbend_shortfall_counts_a_dual_use_source_once() {
     assert!(can_waterbend(&game, 5, ""));
 }
 
+/// A coupled board (Ozai's unspent-mana reads) still offers the fixed land
+/// taps a waterbend cost needs before its creature taps (CR 601.2g-h).
+#[test]
+fn coupled_waterbend_offers_fixed_taps_before_helper_taps() {
+    let mut game = payment_game(
+        373,
+        [
+            ("Forest", 36),
+            ("Gray Ogre", 2),
+            ("Ozai, the Phoenix King", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    let forest = put(&mut game, "Forest");
+    let other = put(&mut game, "Forest");
+    let ozai = put(&mut game, "Ozai, the Phoenix King");
+    let object = game.permanent_object(ozai).unwrap();
+    game.state[object]
+        .statics
+        .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+            scope: StaticScope::This,
+            condition: Some(Condition::UnspentManaAtLeast { count: 6 }),
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+        }));
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::default());
+    game.state[spell].additional_costs = vec![AdditionalCost::Pay(PaymentCost::Waterbend {
+        generic: 3,
+        x: 0,
+    })];
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+
+    assert!(offer(&game, &tap(forest)) || offer(&game, &tap(other)));
+    for _ in 0..2 {
+        let next = if offer(&game, &tap(forest)) {
+            forest
+        } else {
+            other
+        };
+        assert!(offer(&game, &tap(next)));
+        step_action(&mut game, tap(next)).unwrap();
+    }
+    step_action(
+        &mut game,
+        Action::WaterbendTap {
+            player: PAYER,
+            permanent: ozai,
+        },
+    )
+    .unwrap();
+    finish_payment(&mut game);
+    assert_eq!(game.state.stack_objects.len(), 1);
+}
+
 #[test]
 fn coupled_waterbend_can_enable_an_initially_absent_mana_grant() {
     let mut game = payment_game(369, [("Forest", 39), ("Gray Ogre", 1)]);
@@ -2455,4 +2510,170 @@ fn tapped_keyword_grant_orders_taps_only_for_a_keyword_reader() {
         let profile = game.with_layer_board(|board| board.arithmetic);
         assert_eq!(profile.stateful_tap(), reads_keyword);
     }
+}
+
+/// Offering the fixed taps of a coupled waterbend must not enumerate every
+/// subset of the remaining helper creatures (measured: 56 states).
+#[test]
+fn coupled_waterbend_offers_fixed_taps_within_a_state_bound() {
+    let mut game = payment_game(
+        374,
+        [
+            ("Forest", 30),
+            ("Gray Ogre", 8),
+            ("Ozai, the Phoenix King", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    let forests: Vec<_> = (0..4).map(|_| put(&mut game, "Forest")).collect();
+    for _ in 0..6 {
+        put(&mut game, "Gray Ogre");
+    }
+    let ozai = put(&mut game, "Ozai, the Phoenix King");
+    let object = game.permanent_object(ozai).unwrap();
+    game.state[object]
+        .statics
+        .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+            scope: StaticScope::This,
+            condition: Some(Condition::UnspentManaAtLeast { count: 6 }),
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+        }));
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::default());
+    game.state[spell].additional_costs = vec![AdditionalCost::Pay(PaymentCost::Waterbend {
+        generic: 10,
+        x: 0,
+    })];
+    game.scenario_refresh_priority().unwrap();
+    let before = game.payment_cache.borrow().coupled.states;
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+    assert!(forests.iter().any(|&forest| offer(&game, &tap(forest))));
+    let visited = game.payment_cache.borrow().coupled.states - before;
+    assert!(visited < 500, "{visited}");
+}
+
+/// A resolution waterbend ("unless pays {3}") on a coupled board completes
+/// under both payment modes instead of stranding in an empty action space.
+#[test]
+fn coupled_resolution_waterbend_offers_fixed_taps_in_both_modes() {
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        let mut game = payment_game(
+            375,
+            [
+                ("Forest", 30),
+                ("Gray Ogre", 8),
+                ("Ozai, the Phoenix King", 1),
+            ],
+        );
+        game.keep_opening_hands();
+        game.mana_payment[PAYER.0] = mode;
+        let forests: Vec<_> = (0..3).map(|_| put(&mut game, "Forest")).collect();
+        put(&mut game, "Gray Ogre");
+        let ozai = put(&mut game, "Ozai, the Phoenix King");
+        let object = game.permanent_object(ozai).unwrap();
+        game.state[object]
+            .statics
+            .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::This,
+                condition: Some(Condition::UnspentManaAtLeast { count: 6 }),
+                keywords: Keywords::of(&[Keyword::Lifelink]),
+            }));
+        game.scenario_refresh_priority().unwrap();
+
+        let mut payment = PaymentProgress::new(
+            PAYER,
+            vec![CostComponent::Mana {
+                cost: ManaCost::default().with_generic(5),
+                help: Help {
+                    waterbend: 5,
+                    ..Default::default()
+                },
+            }],
+            Vec::new(),
+            Vec::new(),
+        );
+        payment.committed = true;
+        game.continue_resolution(
+            EffectFrame::new(PAYER, Vec::new()),
+            Some(Decision::Payment(payment)),
+        );
+        game.tick().unwrap();
+
+        for _ in 0..16 {
+            if game.state.suspended_decision.is_none() {
+                break;
+            }
+            let actions = game.action_space().unwrap().actions.clone();
+            assert!(!actions.is_empty(), "{mode:?}: stranded");
+            let next = actions
+                .iter()
+                .find(|a| matches!(a, Action::TapForMana { .. }))
+                .or_else(|| {
+                    actions
+                        .iter()
+                        .find(|a| matches!(a, Action::WaterbendTap { .. }))
+                })
+                .or_else(|| actions.iter().find(|a| matches!(a, Action::PayCost { .. })))
+                .unwrap()
+                .clone();
+            step_action(&mut game, next).unwrap();
+        }
+        assert!(game.state.suspended_decision.is_none(), "{mode:?}");
+        assert!(forests
+            .iter()
+            .chain([&ozai])
+            .any(|&p| game.state.permanents[p].as_ref().unwrap().tapped));
+    }
+}
+
+/// Previewing a fixed tap inside a coupled waterbend reports that the player
+/// still chooses the remaining taps, not that the payment is unavailable.
+#[test]
+fn coupled_waterbend_fixed_tap_previews_as_needs_choice() {
+    let mut game = payment_game(
+        376,
+        [
+            ("Forest", 30),
+            ("Gray Ogre", 8),
+            ("Ozai, the Phoenix King", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    let forest = put(&mut game, "Forest");
+    for _ in 0..6 {
+        put(&mut game, "Gray Ogre");
+    }
+    let ozai = put(&mut game, "Ozai, the Phoenix King");
+    let object = game.permanent_object(ozai).unwrap();
+    game.state[object]
+        .statics
+        .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+            scope: StaticScope::This,
+            condition: Some(Condition::UnspentManaAtLeast { count: 6 }),
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+        }));
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::default());
+    game.state[spell].additional_costs = vec![AdditionalCost::Pay(PaymentCost::Waterbend {
+        generic: 7,
+        x: 0,
+    })];
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+
+    let index = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|action| *action == tap(forest))
+        .expect("the fixed tap is offered");
+    let frame = game.semantic_decision_frame().unwrap();
+    let preview = game
+        .payment_preview(PAYER, frame.revision, &frame.fingerprint, index)
+        .unwrap();
+    assert_eq!(
+        preview.state,
+        crate::flow::mana::preview::PaymentPreviewState::NeedsChoice
+    );
 }

@@ -852,6 +852,49 @@ impl CoupledSearch<'_, '_> {
         result
     }
 
+    /// After mana abilities close (CR 601.2g-h), waterbend taps are the only
+    /// supply left: each eligible permanent pays at most {1}, no more than
+    /// the announced waterbend part. Short of the generic cost, no tap order
+    /// can pay it, so the search need not try subsets of helpers.
+    fn closed_waterbend_shortfall(
+        &self,
+        model: &PaymentModel<'_>,
+        profile: BoardArithmeticProfile,
+        pool: &Mana,
+        obligations: &[Obligation],
+    ) -> bool {
+        let [Obligation::Helped(helped), ..] = obligations else {
+            return false;
+        };
+        let cost = &helped.cost;
+        // A tap can change a tapped-reading static's types, control or
+        // abilities, so the helper count is not fixed.
+        if profile.reads().tapped && profile.writes_non_pt {
+            return false;
+        }
+        if helped.permissions.stage.mana_abilities_open()
+            || helped.permissions.waterbend == 0
+            || helped.permissions.help.keyworded()
+            || helped.life.amount > 0
+            || LifePayment::available(cost, model.life_colors)
+            || model
+                .sources
+                .iter()
+                .any(|source| source.fixed.is_some() || !source.abilities.is_empty())
+        {
+            return false;
+        }
+        let eligible = model
+            .sources
+            .iter()
+            .filter(|source| source.waterbend)
+            .count();
+        let taps = eligible
+            .min(usize::from(helped.permissions.waterbend))
+            .min(usize::from(cost.generic())) as u8;
+        !pool.can_pay(&cost.reduced_generic(taps))
+    }
+
     fn reserved_model<'a>(
         &self,
         game: &'a Game,
@@ -1006,6 +1049,9 @@ impl CoupledSearch<'_, '_> {
                 || awaiting_return
                     && !self.tapped_return_reachable(&game, &model, profile, obligations))
         {
+            return None;
+        }
+        if !funding && self.closed_waterbend_shortfall(&model, profile, &pool, obligations) {
             return None;
         }
         let loses_rules = model

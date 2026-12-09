@@ -1230,7 +1230,10 @@ and the choice focuses the permanent just tapped. The pure solver splits a
 cost's generic mana into what those taps may pay (`help_obligations`).
 Coupled payments keep the whole remaining cost and recalculate legal taps
 and Delve exiles after each step. A direct tap or delve closes the
-mana-ability window. A creature can still tap toward a cost before being
+mana-ability window. On a coupled board, a waterbend payment therefore offers
+legal fixed-source `TapForMana` steps so mana production can finish ahead of
+waterbend taps; uncoupled boards keep waterbend spaces without extra fixed-land
+taps. A creature can still tap toward a cost before being
 sacrificed for another part of it. `PrintedCharacteristics.mana_assists`
 (`ManaPaymentAssists` over `ManaPaymentAssist::{Convoke, Improvise, Delve}`)
 gives a spell those keywords and `StaticAbility::SpellsHaveAssist` gives them
@@ -2166,7 +2169,28 @@ the color modal, because `{G}` leaves a choice between Plains and Forest while
   immediately and ward offers only pay or decline; when there is a real source
   choice, both fixed and simple choice taps are offered alongside pay (and
   non-simple mana abilities such as Treasure remain explicit). On coupled
-  boards, completing choice taps stay available alongside Pay.
+  boards, completing choice taps stay available alongside Pay, and both
+  announced and resolution waterbend payments offer each legal fixed-source
+  `TapForMana` that leaves a complete payment. For example, with Ozai, the
+  Phoenix King and a flying-reading static such as Air Nomad Legacy on the
+  battlefield (so mana state is payment-relevant) alongside an untapped
+  Island, Plains, and Katara, Water Tribe's Hope (0 mana floating), activating
+  Katara for
+  `Waterbend {3}` cannot waterbend Katara first (tapping her would close the
+  mana-ability window on the coupled board) and cannot pay with mana alone, so
+  the `Waterbend` prompt offers both fixed taps first:
+
+  ```text
+  0  TapForMana  Tap Island for {U}
+  1  TapForMana  Tap Plains for {W}
+  ```
+
+  Tapping both lands floats `{U}{W}`, after which `WaterbendTap` for Katara
+  completes the payment. Under `mana_payment="auto"`, an offered
+  `WaterbendTap` still runs when legal; when none is legal yet, the witness's
+  fixed taps, activations and outputs run first, and optional resolution
+  payments still wait for the player. Uncoupled waterbend boards keep their
+  compact action space without extra fixed-land taps.
 
 Cast, activation and resolution payments use the same feasibility check.
 Each offered payment step leaves a way to finish.
@@ -2347,7 +2371,8 @@ A cast offer, or the target that completes it, previews the spell's cost; a
 non-mana activated ability previews its fee; `PayCost` previews the pending
 payment. A fixed source-tap offer previews tapping that source and then paying
 automatically, with the chosen source first; if tapping that source triggers a
-bonus mana choice, the preview reports `needs_choice`. Each source carries its
+bonus mana choice or leaves a waterbend cost that mana alone cannot cover, the
+preview reports `needs_choice`. Each source carries its
 object reference, name and output. Pools carry the six amounts and the restriction, spend-effect and
 combat-expiry classes of the mana in them.
 

@@ -471,6 +471,11 @@ pub struct Help {
 }
 
 impl Help {
+    /// Whether no tap, exile or other non-mana help may pay any part.
+    pub(crate) fn is_empty(self) -> bool {
+        self == Self::default()
+    }
+
     /// Improvise and delve need a remaining generic pip. Convoke can also
     /// pay colored pips.
     pub(super) fn for_remaining_cost(mut self, cost: &ManaCost) -> Self {

@@ -5357,7 +5357,7 @@ impl Game {
             );
         }
         let help_actions: Vec<Action> =
-            if tail_payable && (permissions.help != Help::default() || permissions.waterbend > 0) {
+            if tail_payable && (!permissions.help.is_empty() || permissions.waterbend > 0) {
                 self.help_taps(
                     player,
                     cost,
@@ -5469,24 +5469,28 @@ impl Game {
         options: TapOptions,
     ) -> PaymentTaps<'a> {
         let obligations = || {
-            let optional =
-                if help != Help::default() || LifePayment::available(cost, model.life_colors) {
-                    match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
-                        Some(Decision::Payment(payment)) if payment.can_decline() => Some(payment),
-                        _ => None,
-                    }
-                } else {
-                    None
-                };
+            let widened = LifePayment::available(cost, model.life_colors)
+                || !help.is_empty()
+                || model.coupled.is_some();
+            let optional = match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
+                Some(Decision::Payment(payment)) if widened && payment.can_decline() => {
+                    Some(payment)
+                }
+                _ => None,
+            };
             if let Some(payment) = optional {
-                self.cost_obligations(
+                // A declinable payment contributes no obligation of its own to
+                // the suspended chain, so its callers follow it.
+                let mut obligations = self.cost_obligations(
                     player,
                     cost,
                     payment.mana_permissions(help, cost),
                     payment.tail_life_cost(),
                     model.coupled.is_some(),
-                )
-            } else if help != Help::default() || LifePayment::available(cost, model.life_colors) {
+                );
+                obligations.extend(self.payment_obligations_for(player, model));
+                obligations
+            } else if widened {
                 self.payment_obligations_for(player, model)
             } else {
                 let mut obligations = vec![Obligation::mana(cost.clone())];
@@ -5524,7 +5528,7 @@ impl Game {
         if missing == 0 {
             return PaymentTaps::Determined(Vec::new());
         }
-        let helped = help != Help::default();
+        let helped = !help.is_empty();
         let color_matters = pool.usable_total(cost) > spendable
             || self
                 .paying()
