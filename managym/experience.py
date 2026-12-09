@@ -659,6 +659,9 @@ class LegacyPermanentView(ProtocolModel):
     ability_resolutions: list[tuple[UInt32, UInt32]] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
+    activation_resolutions: list[tuple[UInt32, UInt32]] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     used_abilities: list[UInt32] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )

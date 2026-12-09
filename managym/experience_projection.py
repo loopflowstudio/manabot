@@ -247,6 +247,7 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "crewed_vehicles": list(permanent.crewed_vehicles) or None,
         "chosen_permanents": list(permanent.chosen_permanents) or None,
         "ability_resolutions": list(permanent.ability_resolutions) or None,
+        "activation_resolutions": list(permanent.activation_resolutions) or None,
         "used_abilities": list(permanent.used_abilities) or None,
         "attacked_this_turn": bool(permanent.attacked_this_turn) or None,
         "kicked": bool(permanent.kicked) or None,

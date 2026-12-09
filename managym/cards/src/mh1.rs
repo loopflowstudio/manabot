@@ -27,6 +27,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         springbloom_druid(),
         sunbaked_canyon(),
         yawgmoth_thran_physician(),
+        graveshifter(),
     ]
 }
 
@@ -314,6 +315,38 @@ fn yawgmoth_thran_physician() -> CardDefinition {
                     ..Default::default()
                 },
             ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn graveshifter() -> CardDefinition {
+    let text_box = "Changeling (This card is every creature type.)\nWhen this creature enters, you may return target creature card from your graveyard to your hand.";
+    let card = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+    CardDefinition {
+        key: "mh1.graveshifter",
+        scryfall_id: "128c516b-7eb1-4f81-8b54-428bd0649d92",
+        printed: PrintedCharacteristics {
+            name: "Graveshifter".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Shapeshifter".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Changeling]),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(card.clone()),
+                effects: vec![Effect::select_cards(
+                    ObjectSelector::Target(card),
+                    CardPredicate::default(),
+                    0,
+                    1.into(),
+                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    vec![],
+                )],
+            }])],
             text_box: text_box.into(),
             ..Default::default()
         },

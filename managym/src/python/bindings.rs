@@ -2162,6 +2162,10 @@ impl PyPermanent {
         self.data.ability_resolutions.clone()
     }
     #[getter]
+    fn activation_resolutions(&self) -> Vec<(usize, u32)> {
+        self.data.activation_resolutions.clone()
+    }
+    #[getter]
     fn used_abilities(&self) -> Vec<usize> {
         self.data.used_abilities.clone()
     }
