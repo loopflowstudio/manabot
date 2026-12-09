@@ -7447,8 +7447,12 @@ fn venom_connoisseur_only_resolved_triggers_advance_their_source() {
     let counts = &game.state.turn.ability_resolutions_this_turn;
     assert_eq!(counts.len(), 1);
     assert_eq!(
-        counts[&AbilityKey::printed(original, game.state[returned].definition_id, 0)],
-        1
+        counts.get(&AbilityKey::printed(
+            original,
+            game.state[returned].definition_id,
+            0
+        )),
+        Some(1)
     );
     trigger(&mut game);
     let observation = crate::agent::observation::Observation::for_player(&game, player);
@@ -7467,7 +7471,11 @@ fn venom_connoisseur_only_resolved_triggers_advance_their_source() {
     game.resolve_top_of_stack();
     let ability = game.state[returned].definition_id;
     let count = |game: &Game, source| {
-        game.state.turn.ability_resolutions_this_turn[&AbilityKey::printed(source, ability, 0)]
+        game.state
+            .turn
+            .ability_resolutions_this_turn
+            .get(&AbilityKey::printed(source, ability, 0))
+            .unwrap()
     };
     assert_eq!((count(&game, original), count(&game, returned)), (1, 1));
     let ally = game
@@ -7524,8 +7532,8 @@ fn separate_printed_abilities_on_one_source_each_resolve_for_the_first_time() {
     }
     let face = game.state[source].definition_id;
     let counts = &game.state.turn.ability_resolutions_this_turn;
-    assert_eq!(counts.get(&AbilityKey::printed(source, face, 0)), Some(&1));
-    assert_eq!(counts.get(&AbilityKey::printed(source, face, 1)), Some(&1));
+    assert_eq!(counts.get(&AbilityKey::printed(source, face, 0)), Some(1));
+    assert_eq!(counts.get(&AbilityKey::printed(source, face, 1)), Some(1));
 }
 
 /// CR 725.1a-f. A loss-of-toughness or lethal-damage SBA must happen
@@ -10021,7 +10029,7 @@ fn preparation_resolution_upkeep_checks_each_sources_live_link_twice() {
         game.resolve_top_of_stack();
         assert_eq!(
             game.state.turn.ability_resolutions_this_turn.get(&ability),
-            Some(&1)
+            Some(1)
         );
         assert_eq!(
             game.preparation_source(game.prepared_copy(source).unwrap()),

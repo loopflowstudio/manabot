@@ -489,8 +489,8 @@ fn drive_preview<K: DecisionGroupKind>(
     }
 
     let mut progress = kind.start(live, viewer, choice)?;
-    let mut position = live.clone();
-    let obs_events_from = position.state.observation_events.len();
+    let mut position = live.fork_observed();
+    let obs_events_from = 0;
     let visible_at_start = visible_hidden_objects(&position, viewer);
     let mut steps = Vec::new();
 

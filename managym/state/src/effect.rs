@@ -17,7 +17,7 @@
 // Entry copies are part of an object's form. Duration-limited copies are
 // layer-1 records. Both retain the root and exceptions of the copied form.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use super::{
     ability::{Ability, EffectValue},
@@ -982,8 +982,15 @@ impl SpellCostRecord {
 /// affects so a permanent's layers read only its own records. The canonical
 /// state hash serializes the ordered records alone (`as_slice`); the index
 /// is derived and rebuilt when records end.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default)]
 pub struct EffectRecords {
+    /// Absent when there are no records, so empty effects cost no allocation
+    /// and forks share the populated table until one of them writes.
+    inner: Option<Arc<EffectRecordsInner>>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct EffectRecordsInner {
     records: Vec<ContinuousEffect>,
     /// Indices into `records` by affected object, ascending.
     by_object: BTreeMap<ObjectId, Vec<usize>>,
@@ -999,8 +1006,20 @@ pub struct EffectRecords {
     has_replacement: bool,
 }
 
-impl EffectRecords {
-    pub fn push(&mut self, record: ContinuousEffect) {
+impl PartialEq for EffectRecords {
+    fn eq(&self, other: &Self) -> bool {
+        match (&self.inner, &other.inner) {
+            (None, None) => true,
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b) || a == b,
+            _ => false,
+        }
+    }
+}
+
+impl Eq for EffectRecords {}
+
+impl EffectRecordsInner {
+    fn push(&mut self, record: ContinuousEffect) {
         let index = self.records.len();
         match record.affected {
             Affected::Object(object) => self.by_object.entry(object).or_default().push(index),
@@ -1020,42 +1039,67 @@ impl EffectRecords {
         }
         self.records.push(record);
     }
+}
+
+impl EffectRecords {
+    fn write(&mut self) -> &mut EffectRecordsInner {
+        Arc::make_mut(self.inner.get_or_insert_with(Default::default))
+    }
+
+    pub fn push(&mut self, record: ContinuousEffect) {
+        self.write().push(record);
+    }
 
     pub fn extend(&mut self, records: impl IntoIterator<Item = ContinuousEffect>) {
+        let mut records = records.into_iter();
+        let Some(first) = records.next() else {
+            return;
+        };
+        let inner = self.write();
+        inner.push(first);
         for record in records {
-            self.push(record);
+            inner.push(record);
         }
     }
 
     /// Bind the player's waiting effects to the stack appearance just cast.
     /// Keep the original timestamps and record order when changing their subject.
     pub fn bind_next_spell(&mut self, player: PlayerId, spell: ObjectId) {
-        let waiting = std::mem::take(&mut self.next_spell[player.0]);
+        if !self.awaits_spell(player) {
+            return;
+        }
+        let inner = self.write();
+        let waiting = std::mem::take(&mut inner.next_spell[player.0]);
         for &index in &waiting {
-            let effect = &mut self.records[index];
+            let effect = &mut inner.records[index];
             effect.affected = Affected::Object(spell);
             effect.duration = EffectDuration::Indefinite;
         }
-        self.by_object.entry(spell).or_default().extend(waiting);
+        inner.by_object.entry(spell).or_default().extend(waiting);
     }
 
     pub fn awaits_spell(&self, player: PlayerId) -> bool {
-        !self.next_spell[player.0].is_empty()
+        self.inner
+            .as_ref()
+            .is_some_and(|inner| !inner.next_spell[player.0].is_empty())
     }
 
     /// Records affecting `object`, in timestamp order.
     #[inline]
     pub fn on(&self, object: ObjectId) -> impl DoubleEndedIterator<Item = &ContinuousEffect> {
-        self.by_object
-            .get(&object)
-            .into_iter()
-            .flat_map(|indices| indices.iter().map(|&index| &self.records[index]))
+        self.inner.as_deref().into_iter().flat_map(move |inner| {
+            inner
+                .by_object
+                .get(&object)
+                .into_iter()
+                .flat_map(|indices| indices.iter().map(|&index| &inner.records[index]))
+        })
     }
 
     /// The latest layer-1 copy on this appearance (CR 613.2a, 613.7).
     #[inline]
     pub fn copy_on(&self, object: ObjectId) -> Option<(&CopiableValues, PublicId)> {
-        if !self.has_copy {
+        if !self.inner.as_ref().is_some_and(|inner| inner.has_copy) {
             return None;
         }
         self.on(object)
@@ -1069,15 +1113,28 @@ impl EffectRecords {
     /// Records affecting `player`, in timestamp order.
     #[inline]
     pub fn on_player(&self, player: PlayerId) -> impl Iterator<Item = &ContinuousEffect> {
-        self.by_player[player.0]
-            .iter()
-            .map(|&index| &self.records[index])
+        self.inner.as_deref().into_iter().flat_map(move |inner| {
+            inner.by_player[player.0]
+                .iter()
+                .map(|&index| &inner.records[index])
+        })
+    }
+
+    /// Whether `player`'s turn start would end any of their "until the end of
+    /// your next turn" records.
+    pub fn has_end_of_your_next_turn(&self, player: PlayerId) -> bool {
+        self.iter().any(|effect| {
+            effect.duration == EffectDuration::UntilEndOfYourNextTurn && effect.controller == player
+        })
     }
 
     /// `player`'s turn begins: their "until the end of your next turn" records
     /// now end in this turn's cleanup step.
     pub fn begin_end_of_your_next_turn(&mut self, player: PlayerId) {
-        for effect in &mut self.records {
+        if !self.has_end_of_your_next_turn(player) {
+            return;
+        }
+        for effect in &mut self.write().records {
             if effect.duration == EffectDuration::UntilEndOfYourNextTurn
                 && effect.controller == player
             {
@@ -1087,54 +1144,149 @@ impl EffectRecords {
     }
 
     pub fn iter(&self) -> std::slice::Iter<'_, ContinuousEffect> {
-        self.records.iter()
+        self.as_slice().iter()
     }
 
     pub fn as_slice(&self) -> &[ContinuousEffect] {
-        &self.records
+        self.inner.as_deref().map_or(&[], |inner| &inner.records)
     }
 
     pub fn is_empty(&self) -> bool {
-        self.records.is_empty()
+        self.inner.is_none()
     }
 
     pub fn has_spell_cost(&self, player: PlayerId, kind: SpellCostRecord) -> bool {
-        self.spell_cost_bits & ((kind as u8) << (4 * player.0)) != 0
+        self.inner
+            .as_ref()
+            .is_some_and(|inner| inner.spell_cost_bits & ((kind as u8) << (4 * player.0)) != 0)
     }
 
     pub fn has_spell_costs(&self, player: PlayerId) -> bool {
-        (self.spell_cost_bits >> (4 * player.0)) & 0b1111 != 0
+        self.inner
+            .as_ref()
+            .is_some_and(|inner| (inner.spell_cost_bits >> (4 * player.0)) & 0b1111 != 0)
     }
 
     /// Whether any record phases a permanent out.
     #[inline]
     pub fn any_phased_out(&self) -> bool {
-        self.phased_out
+        self.inner.as_ref().is_some_and(|inner| inner.phased_out)
     }
 
     /// Whether any record carries this kind of restriction.
     #[inline]
     pub fn has_restriction(&self, kind: Restriction) -> bool {
-        self.restriction_bits & kind.bit() != 0
+        self.inner
+            .as_ref()
+            .is_some_and(|inner| inner.restriction_bits & kind.bit() != 0)
     }
 
     /// Whether any record carries a replacement or prevention effect.
     #[inline]
     pub fn has_replacement(&self) -> bool {
-        self.has_replacement
+        self.inner
+            .as_ref()
+            .is_some_and(|inner| inner.has_replacement)
     }
 
     /// Keep the records `keep` accepts, in order, and rebuild the index.
+    /// Leaves a shared table untouched when every record is kept.
     pub fn retain(&mut self, mut keep: impl FnMut(&ContinuousEffect) -> bool) {
-        let records = std::mem::take(&mut self.records);
-        self.by_object.clear();
-        self.by_player = Default::default();
-        self.next_spell = Default::default();
-        self.phased_out = false;
-        self.has_copy = false;
-        self.has_replacement = false;
-        self.restriction_bits = 0;
-        self.spell_cost_bits = 0;
-        self.extend(records.into_iter().filter(|record| keep(record)));
+        let Some(shared) = self.inner.as_ref() else {
+            return;
+        };
+        let Some(first_drop) = shared.records.iter().position(|record| !keep(record)) else {
+            return;
+        };
+        let mut rebuilt = EffectRecordsInner::default();
+        for record in &shared.records[..first_drop] {
+            rebuilt.push(record.clone());
+        }
+        for record in &shared.records[first_drop + 1..] {
+            if keep(record) {
+                rebuilt.push(record.clone());
+            }
+        }
+        if rebuilt.records.is_empty() {
+            self.inner = None;
+            return;
+        }
+        self.inner = Some(Arc::new(rebuilt));
+    }
+}
+
+#[cfg(test)]
+mod effect_records_tests {
+    use super::*;
+
+    fn record(affected: Affected, duration: EffectDuration) -> ContinuousEffect {
+        ContinuousEffect {
+            timestamp: PublicId(0),
+            source: None,
+            controller: PlayerId(0),
+            affected,
+            modification: Modification::PhasedOut,
+            duration,
+            source_object: None,
+        }
+    }
+
+    #[test]
+    fn fork_writes_do_not_reach_the_source() {
+        let mut source = EffectRecords::default();
+        source.push(record(
+            Affected::Object(ObjectId::in_slot(1, 0)),
+            EffectDuration::EndOfTurn,
+        ));
+        let mut fork = source.clone();
+        fork.push(record(
+            Affected::Object(ObjectId::in_slot(2, 0)),
+            EffectDuration::EndOfTurn,
+        ));
+        assert_eq!(source.as_slice().len(), 1);
+        assert_eq!(fork.as_slice().len(), 2);
+        assert_eq!(source.on(ObjectId::in_slot(2, 0)).count(), 0);
+    }
+
+    #[test]
+    fn retaining_everything_keeps_the_shared_table() {
+        let mut source = EffectRecords::default();
+        source.push(record(
+            Affected::Object(ObjectId::in_slot(1, 0)),
+            EffectDuration::EndOfTurn,
+        ));
+        let mut fork = source.clone();
+        fork.retain(|_| true);
+        assert!(Arc::ptr_eq(
+            source.inner.as_ref().unwrap(),
+            fork.inner.as_ref().unwrap()
+        ));
+    }
+
+    #[test]
+    fn retaining_nothing_equals_default() {
+        let mut records = EffectRecords::default();
+        records.push(record(
+            Affected::Object(ObjectId::in_slot(1, 0)),
+            EffectDuration::EndOfTurn,
+        ));
+        records.retain(|_| false);
+        assert_eq!(records, EffectRecords::default());
+        assert!(records.is_empty());
+    }
+
+    #[test]
+    fn turn_start_without_matching_records_keeps_the_shared_table() {
+        let mut source = EffectRecords::default();
+        source.push(record(
+            Affected::Object(ObjectId::in_slot(1, 0)),
+            EffectDuration::EndOfTurn,
+        ));
+        let mut fork = source.clone();
+        fork.begin_end_of_your_next_turn(PlayerId(0));
+        assert!(Arc::ptr_eq(
+            source.inner.as_ref().unwrap(),
+            fork.inner.as_ref().unwrap()
+        ));
     }
 }

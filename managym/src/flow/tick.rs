@@ -119,10 +119,10 @@ impl Game {
         } else {
             aliases
         };
-        self.published_decision = Some(crate::flow::game::PublishedDecision {
+        self.published_decision = Some(Arc::new(crate::flow::game::PublishedDecision {
             space: action_space,
             aliases,
-        });
+        }));
     }
 
     pub fn play(&mut self) -> Result<(), AgentError> {
@@ -429,7 +429,7 @@ impl Game {
     }
 
     /// Keep exact printing evidence from temporary visibility while it holds.
-    fn remember_player_information(&mut self, inspections: bool) {
+    pub(crate) fn remember_player_information(&mut self, inspections: bool) {
         let temporary_visibility = inspections
             || self
                 .state

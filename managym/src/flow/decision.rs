@@ -1846,12 +1846,7 @@ impl Game {
 
     /// Record that the exact source took its ability's once-each-turn option.
     pub(crate) fn spend_once_each_turn(&mut self, key: crate::state::ability::AbilityKey) {
-        *self
-            .state
-            .turn
-            .ability_triggers_this_turn
-            .entry(key)
-            .or_default() += 1;
+        self.state.turn.ability_triggers_this_turn.increment(key);
     }
 
     pub(crate) fn remaining_selection_mana_value(&self, limit: u8, selected: &[ObjectId]) -> i32 {
@@ -5979,7 +5974,7 @@ mod learn_tests {
             let mut game = game(&[(name, 1)]);
             let card = game.state.players[0].sideboard[0];
             assert!(game.state.live(game.state.object_of(card)).is_none());
-            let deck = game.state.players[0].deck.clone();
+            let deck = game.state.players[0].deck.to_vec();
             assert!(!deck.contains(&card));
             learn(&mut game);
             let before = witness(&game);
@@ -6005,7 +6000,7 @@ mod learn_tests {
             ));
             assert_eq!(game.state[game.state.object_of(card)].name, name);
             assert!(game.state.live(game.state.object_of(card)).is_some());
-            assert_eq!(game.state.players[0].deck, deck);
+            assert_eq!(*game.state.players[0].deck, *deck);
             assert_eq!(
                 game.state
                     .zones
@@ -6436,7 +6431,7 @@ mod learn_tests {
         );
         game.keep_opening_hands();
         // One unknown hand slot, a residual pool of two Lessons and two Islands.
-        let deck = game.state.players[0].deck.clone();
+        let deck = game.state.players[0].deck.to_vec();
         for card in deck {
             game.move_object(game.state.object_of(card), ZoneType::Library);
         }
