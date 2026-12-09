@@ -1598,7 +1598,7 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(*object_id);
                     self.walk_zone_entry(entry);
                 }
-                ProposedEvent::Draw { .. } => {}
+                ProposedEvent::Draw { .. } | ProposedEvent::Mill { .. } => {}
                 ProposedEvent::Connive { conniver, .. } => self.mark_object(*conniver),
             }
             if let Some((object, _)) = sacrifice {
