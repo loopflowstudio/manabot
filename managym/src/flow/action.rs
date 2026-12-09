@@ -23,7 +23,7 @@ use crate::{
     },
     state::{
         ability::{Effect, EffectValue},
-        card::{ActivationZone, CastOption, PrintedCharacteristics, SpellProfile},
+        card::{ActivationZone, AdditionalCost, PrintedCharacteristics, SpellProfile},
         game_object::{CardId, Object, ObjectId, PermanentId, PlayerId, PublicId, Target},
         mana::ManaCost,
         payment::Toward,
@@ -386,41 +386,40 @@ impl Game {
                     cast,
                     web_slinging_index,
                     ..
-                }) => self.describe_cast_option(*object, *cast, *web_slinging_index, |option| {
-                    match option? {
-                        CastOption::ExileFromHand => Some(
+                }) => self.describe_cast_cost(*object, *cast, *web_slinging_index, |cost| {
+                    match cost? {
+                        AdditionalCost::ExileFromHandAlternative { .. } => Some(
                             "Exile a card from your hand instead of paying the mana cost".into(),
                         ),
-                        CastOption::WebSlinging(cost) => Some(format!(
+                        AdditionalCost::WebSlinging(cost) => Some(format!(
                             "Web-slinging: pay {} and return a tapped creature to hand",
                             cost_description(cost)
                         )),
-                        CastOption::AlternativeMana(cost) => Some(format!(
+                        AdditionalCost::AlternativeMana { cost, .. } => Some(format!(
                             "Pay {} instead of the mana cost",
                             cost_description(cost)
                         )),
-                        CastOption::Evoke(cost) => {
+                        AdditionalCost::Evoke(cost) => {
                             Some(format!("Evoke {}", cost_description(cost)))
                         }
-                        CastOption::Bargain => {
+                        AdditionalCost::Bargain => {
                             Some("Bargain: sacrifice an artifact, enchantment or token".into())
                         }
-                        CastOption::Gift(gift) => {
+                        AdditionalCost::Gift(gift) => {
                             Some(format!("Promise an opponent a gift: {}", gift.name()))
                         }
-                        CastOption::FlashSurcharge(cost) => Some(format!(
+                        AdditionalCost::FlashSurcharge(cost) => Some(format!(
                             "Pay {} more to cast as though it had flash",
                             cost_description(cost)
                         )),
-                        CastOption::Teamwork(power) => Some(format!(
+                        AdditionalCost::Teamwork(power) => Some(format!(
                             "Teamwork {power}: tap creatures with total power {power} or more"
                         )),
-                        CastOption::Sneak(cost) => Some(format!(
+                        AdditionalCost::Sneak(cost) => Some(format!(
                             "Sneak {}: return an unblocked attacker you control",
                             cost_description(cost)
                         )),
-                        CastOption::Kicker => None,
-                        CastOption::OptionalAdditional => None,
+                        _ => None,
                     }
                 }),
                 Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
@@ -612,8 +611,8 @@ impl Game {
                 if matches!(
                     &self.pending_choice,
                     Some(PendingChoice::CastCostChoice { object, cast, web_slinging_index, .. })
-                        if self.describe_cast_option(*object, *cast, *web_slinging_index, |option| {
-                            option == Some(CastOption::ExileFromHand)
+                        if self.describe_cast_cost(*object, *cast, *web_slinging_index, |cost| {
+                            matches!(cost, Some(AdditionalCost::ExileFromHandAlternative { .. }))
                         })
                 ) =>
             {

@@ -34,7 +34,7 @@ use crate::{
     },
     state::{
         ability::{Effect, LibraryEnd, ObjectSelector, PaymentCost, TriggerRule},
-        card::{ActivatedAbilityDefinition, AdditionalCost, CastOption, SpellProfile},
+        card::{ActivatedAbilityDefinition, AdditionalCost, SpellProfile},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost},
         payment::{How, Toward},
@@ -1853,12 +1853,12 @@ impl<'game> Projection<'game> {
                 let card = &game.state[*object];
                 self.announce(*object)?;
                 self.ask_term = Some(AskTerm::AdditionalCosts);
-                game.describe_cast_option(*object, *cast, *web_slinging_index, |option| {
+                game.describe_cast_cost(*object, *cast, *web_slinging_index, |option| {
                     let option = option
                         .ok_or_else(|| SceneReadError::projection("missing optional cost"))?;
                     self.ask_text = match option {
-                        CastOption::WebSlinging(cost) => {
-                            program(&[AdditionalCost::WebSlinging(cost.clone())])?
+                        AdditionalCost::WebSlinging(_) => {
+                            program(&[option.clone()])?
                         }
                         _ if cast.spell(card).web_slinging().is_some() => {
                             let costs: Vec<_> = cast
@@ -1878,8 +1878,8 @@ impl<'game> Projection<'game> {
                             _ => return Err(unsupported(action)),
                         };
                         let (choice, next) =
-                            cast.answer_cast_option(option, pay, *web_slinging_index);
-                        let cost = if matches!(option, CastOption::WebSlinging(_)) {
+                            cast.answer_cast_cost(option, pay, *web_slinging_index);
+                        let cost = if matches!(option, AdditionalCost::WebSlinging(_)) {
                             game.cast_price_after_choices(*player, *object, choice, next)
                         } else {
                             game.effective_spell_cost(*player, *object, choice, None)
