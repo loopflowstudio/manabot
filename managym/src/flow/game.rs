@@ -1457,11 +1457,6 @@ impl TrackedState {
         if touches(to_zone) || from_zone.is_some_and(touches) {
             self.revisions.characteristics += 1;
         }
-        if to_zone == ZoneType::Graveyard
-            && has_graveyard_trigger(&self.state.objects[object.slot()].abilities)
-        {
-            self.graveyard_triggers_absent.set(false);
-        }
         let reads_delve_zones = |zone| matches!(zone, ZoneType::Graveyard | ZoneType::Exile);
         if reads_delve_zones(to_zone) || from_zone.is_some_and(reads_delve_zones) {
             self.revisions.graveyard_and_exile += 1;
@@ -1475,6 +1470,13 @@ impl TrackedState {
         );
         self.state.object_counters.remove(&object);
         self.state.objects[object.slot()].mint_appearance(from_zone, to_zone, entry_copy);
+        // After minting: a face-down, copied, or transformed card regains its
+        // printed abilities only on the new appearance.
+        if to_zone == ZoneType::Graveyard
+            && has_graveyard_trigger(&self.state.objects[object.slot()].abilities)
+        {
+            self.graveyard_triggers_absent.set(false);
+        }
         let arrival = self
             .state
             .zones

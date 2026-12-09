@@ -1676,6 +1676,35 @@ fn afterburner_expert_returns_from_graveyard_and_resets_exhaust() {
     );
 }
 
+/// A manifested Afterburner Expert regains its printed graveyard trigger as it
+/// dies (CR 400.7), so an exhaust activation still returns it.
+#[test]
+fn manifested_afterburner_expert_returns_from_the_graveyard() {
+    use crate::support::{
+        inspect::{library_card, now, permanent_of, zone_of},
+        play::{activate, bolt},
+    };
+    use managym::state::{player::ManaPayment, zone::ZoneType};
+    let mut s =
+        five_color_unfunded_setup(&["Afterburner Expert", "Elvish Refueler", "Lightning Bolt"]);
+    let refueler = s.force_permanent_on_battlefield(0, "Elvish Refueler");
+    let card = library_card(&s, 0, "Afterburner Expert");
+    let card = s.game_mut().manifest(card, PlayerId(0));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(s.game().state[card].is_face_down());
+    let creature = permanent_of(&s, card).unwrap();
+    bolt(&mut s, creature);
+    settle(&mut s);
+    let card = now(&s, card);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "1G");
+    activate(&mut s, refueler, 0);
+    assert_eq!(s.game().state.stack_objects.len(), 2, "ability and trigger");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+}
+
 /// Spikeshell Harrier reads no speed as 0 (CR 702.179f); The Speed Demon's X
 /// is covered by `speed_demon_draws_and_loses_x_at_end_step`.
 #[test]
