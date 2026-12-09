@@ -1025,6 +1025,8 @@ pub struct PyPlayer {
     #[pyo3(get, set)]
     pub enduring_story: bool,
     #[pyo3(get, set)]
+    pub speed: u8,
+    #[pyo3(get, set)]
     pub hexproof: bool,
     #[pyo3(get, set)]
     pub combat_mana: i32,
@@ -1292,6 +1294,7 @@ impl From<PlayerData> for PyPlayer {
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
             enduring_story: value.enduring_story,
+            speed: value.speed,
             combat_mana: value.combat_mana,
             mana: value.mana,
             lesson_mana: value.lesson_mana,
@@ -1342,6 +1345,7 @@ impl From<PyPlayer> for PlayerData {
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
             enduring_story: value.enduring_story,
+            speed: value.speed,
             combat_mana: value.combat_mana,
             mana: value.mana,
             lesson_mana: value.lesson_mana,
@@ -2156,6 +2160,10 @@ impl PyPermanent {
     #[getter]
     fn ability_resolutions(&self) -> Vec<(usize, u32)> {
         self.data.ability_resolutions.clone()
+    }
+    #[getter]
+    fn activation_resolutions(&self) -> Vec<(usize, u32)> {
+        self.data.activation_resolutions.clone()
     }
     #[getter]
     fn used_abilities(&self) -> Vec<usize> {

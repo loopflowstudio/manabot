@@ -377,7 +377,7 @@ impl SnapshotMetadata {
             state
                 .stack_objects
                 .iter()
-                .map(|obj| obj.source_definition_id()),
+                .filter_map(|obj| obj.source_definition_id()),
         );
         let terminal = state.is_game_over();
         let space = space.filter(|_| !terminal);

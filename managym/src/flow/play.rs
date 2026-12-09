@@ -248,6 +248,7 @@ impl CastChoices {
             }
             CastOption::Sneak(_) => (alternative(self, AlternativeCost::Sneak), None),
             CastOption::Kicker
+            | CastOption::OptionalAdditional
             | CastOption::Bargain
             | CastOption::Gift(_)
             | CastOption::Teamwork(_) => (
@@ -1009,7 +1010,7 @@ impl Game {
         let life = permission
             .as_ref()
             .and_then(|permission| permission.life_cost(spell));
-        let kicker = spell.kicker_payment().filter(|_| cast.kicked);
+        let kicker = spell.optional_payment().filter(|_| cast.kicked);
         let costs = spell
             .payment_costs()
             .chain(kicker)
@@ -2013,7 +2014,15 @@ impl Game {
             .or_else(|| spell.teamwork().map(CastOption::Teamwork))
             .or_else(|| spell.bargain().then_some(CastOption::Bargain))
             .or_else(|| spell.gift().map(CastOption::Gift))
-            .or_else(|| spell.has_optional_cost().then_some(CastOption::Kicker))
+            .or_else(|| {
+                spell.has_optional_cost().then(|| {
+                    if spell.optional_payment_is_kicker() {
+                        CastOption::Kicker
+                    } else {
+                        CastOption::OptionalAdditional
+                    }
+                })
+            })
     }
 
     /// Who casts `object` under `cast`: the holder of the play grant it is
@@ -3029,7 +3038,12 @@ impl Game {
         self.announce(Announcement::Ability, |game| {
             if ability.announces_x() {
                 if game
-                    .legal_activation_x_values(player, permanent_id, ability_index, ability)
+                    .legal_activation_x_values(
+                        player,
+                        ActivationSource::Permanent(permanent_id),
+                        ability_index,
+                        ability,
+                    )
                     .next()
                     .is_none()
                 {
@@ -3038,15 +3052,15 @@ impl Game {
                 game.record_activation_start(player, ability);
                 game.pending_choice = Some(PendingChoice::ActivationX {
                     player,
-                    permanent: permanent_id,
+                    source: ActivationSource::Permanent(permanent_id),
                     ability_index,
                     ability: Box::new(ability.clone()),
                     copiable_ability,
                 });
                 return Ok(());
             }
-            if ability.tap_power().is_some_and(|(power, _)| {
-                game.crew_power_available(player, permanent_id) < i64::from(power)
+            if ability.tap_power().is_some_and(|(power, toward)| {
+                game.crew_power_available(player, permanent_id, toward) < i64::from(power)
             }) {
                 return Err(AgentError("not enough power to crew or saddle".into()));
             }
@@ -3106,10 +3120,18 @@ impl Game {
     fn activation_x_bounds(
         &self,
         player: PlayerId,
-        permanent: PermanentId,
+        source: ActivationSource,
         ability_index: usize,
         ability: &ActivatedAbilityDefinition,
     ) -> RangeInclusive<i32> {
+        let permanent = match source {
+            ActivationSource::Permanent(permanent) => permanent,
+            // A card in hand or graveyard (cycling {X}) has no counters to
+            // bound X; only its payable cost does.
+            ActivationSource::Card(_) => {
+                return i32::from(ability.x_min)..=i32::from(u8::MAX);
+            }
+        };
         let Some(source) = self
             .state
             .permanents
@@ -3155,15 +3177,14 @@ impl Game {
     fn legal_activation_announcements<'a>(
         &'a self,
         player: PlayerId,
-        permanent: PermanentId,
+        source: ActivationSource,
         ability_index: usize,
         ability: &'a ActivatedAbilityDefinition,
         candidates: RangeInclusive<i32>,
     ) -> impl Iterator<Item = (i32, Cow<'a, ActivatedAbilityDefinition>)> + 'a {
-        let bounds = self.activation_x_bounds(player, permanent, ability_index, ability);
+        let bounds = self.activation_x_bounds(player, source, ability_index, ability);
         let first = (*bounds.start()).max(*candidates.start());
         let last = (*bounds.end()).min(*candidates.end());
-        let source = ActivationSource::Permanent(permanent);
         let has_targets = ability.has_target_requirements();
         let board = (ability.mana_cost.x > 0).then(|| self.layer_board());
         (first..=last)
@@ -3172,14 +3193,32 @@ impl Game {
                     return Some((x, Cow::Borrowed(ability)));
                 };
                 let mut announced = ability.clone();
-                announced.mana_cost = self.price_activation_cost(
-                    board,
-                    permanent,
-                    ability,
-                    ability.mana_cost.with_x(x as u8),
-                );
-                self.activation_payable(player, source, ability_index, &announced, x as u8)
-                    .then_some((x, Cow::Owned(announced)))
+                let payable = match source {
+                    ActivationSource::Permanent(permanent) => {
+                        announced.mana_cost = self.price_activation_cost(
+                            board,
+                            permanent,
+                            ability,
+                            ability.mana_cost.with_x(x as u8),
+                        );
+                        self.activation_payable(player, source, ability_index, &announced, x as u8)
+                    }
+                    ActivationSource::Card(card) => {
+                        // Payability prices a card's cost itself, so it sees
+                        // the unpriced ability; the announced one is priced.
+                        announced.mana_cost = ability.mana_cost.with_x(x as u8);
+                        let payable = self.activation_payable(
+                            player,
+                            source,
+                            ability_index,
+                            &announced,
+                            x as u8,
+                        );
+                        announced.mana_cost = self.card_activation_cost(player, card, &announced);
+                        payable
+                    }
+                };
+                payable.then_some((x, Cow::Owned(announced)))
             })
             .filter(move |(x, announced)| {
                 !has_targets
@@ -3196,11 +3235,11 @@ impl Game {
     pub(super) fn legal_activation_x_values<'a>(
         &'a self,
         player: PlayerId,
-        permanent: PermanentId,
+        source: ActivationSource,
         ability_index: usize,
         ability: &'a ActivatedAbilityDefinition,
     ) -> impl Iterator<Item = i32> + 'a {
-        self.legal_activation_announcements(player, permanent, ability_index, ability, 0..=i32::MAX)
+        self.legal_activation_announcements(player, source, ability_index, ability, 0..=i32::MAX)
             .map(|(x, _)| x)
     }
 
@@ -3211,7 +3250,7 @@ impl Game {
     ) -> Result<(), AgentError> {
         let Some(PendingChoice::ActivationX {
             player: chooser,
-            permanent,
+            source,
             ability_index,
             ability,
             copiable_ability,
@@ -3224,12 +3263,12 @@ impl Game {
             return Err(AgentError("illegal value of X".into()));
         }
         let (_, announced) = self
-            .legal_activation_announcements(player, *permanent, *ability_index, ability, x..=x)
+            .legal_activation_announcements(player, *source, *ability_index, ability, x..=x)
             .next()
             .ok_or_else(|| AgentError("illegal value of X".into()))?;
         let targeting = ActivatedTargeting {
             player,
-            source: ActivationSource::Permanent(*permanent),
+            source: *source,
             ability_index: *ability_index,
             ability: Box::new(announced.into_owned()),
             copiable_ability: copiable_ability.clone(),
@@ -3267,6 +3306,28 @@ impl Game {
             .iter()
             .any(Effect::retains_copy_ability)
             .then(|| copiable_activation(ability));
+        if ability.announces_x() {
+            let source = ActivationSource::Card(card);
+            let ability = ability.clone();
+            return self.announce(Announcement::Ability, |game| {
+                if game
+                    .legal_activation_x_values(player, source, ability_index, &ability)
+                    .next()
+                    .is_none()
+                {
+                    return Err(AgentError("no payable value of X".into()));
+                }
+                game.record_activation_start(player, &ability);
+                game.pending_choice = Some(PendingChoice::ActivationX {
+                    player,
+                    source,
+                    ability_index,
+                    ability: Box::new(ability),
+                    copiable_ability,
+                });
+                Ok(())
+            });
+        }
         let mana_cost = self.card_activation_cost(player, card, ability);
         let mut ability = Box::new(ability.clone());
         ability.mana_cost = mana_cost;
@@ -3519,6 +3580,7 @@ impl Game {
         ability_index: usize,
         ability: ActivatedAbilityDefinition,
         receipt: &PaymentReceipt,
+        x: i32,
     ) -> Result<ActivatedAbilityOnStack, AgentError> {
         if !self
             .state
@@ -3554,7 +3616,7 @@ impl Game {
             ability_index,
             targets: Vec::new(),
             attached: None,
-            x: 0,
+            x,
             loyalty_change: None,
             acquired: None,
             paid: PaymentReceipt::default(),

@@ -396,6 +396,8 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(
             f"began {count} exhaust {'activation' if count == 1 else 'activations'}"
         )
+    if history.speed_trigger_fired:
+        parts.append("already had their speed trigger fire")
     if count := history.equip_abilities_activated:
         parts.append(f"activated {count} equip abilit{'y' if count == 1 else 'ies'}")
     if power := history.max_attack_batch_power:
@@ -1130,6 +1132,8 @@ class _Renderer:
                 lines.append("Has no maximum hand size for the rest of the game.")
             if player.enduring_story:
                 lines.append("Has an enduring story for the rest of the game.")
+            if player.speed:
+                lines.append(f"Has speed {player.speed}.")
             if player.keeps_red_mana:
                 lines.append("Keeps unspent red mana until end of turn.")
             if damage := player.noncombat_damage_taken_last_turn:
@@ -1400,6 +1404,10 @@ class _Renderer:
         for index, count in permanent.ability_resolutions:
             parts.append(
                 f"ability {index + 1} resolved {count} time{'s' if count != 1 else ''} this turn"
+            )
+        for index, count in permanent.activation_resolutions:
+            parts.append(
+                f"activated ability {index + 1} resolved {count} time{'s' if count != 1 else ''} this turn"
             )
         if permanent.used_abilities:
             used = ", ".join(str(index + 1) for index in permanent.used_abilities)

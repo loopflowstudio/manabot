@@ -168,6 +168,9 @@ pub enum FrameCompletion {
         source_after_cost: Option<ObjectId>,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         cycling: bool,
+        /// An exhaust ability (CR 702.177a), for "activate an exhaust ability" triggers.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        exhaust: bool,
     },
     /// Read the mana output after all counter and sacrifice costs commit.
     ManaOutput(Box<PendingManaOutput>),
@@ -999,6 +1002,7 @@ pub enum SelectionOrigin {
 #[serde(untagged)]
 pub enum AfterNaming {
     Exile {
+        player: crate::state::ability::PlayerSelector,
         #[serde(skip_serializing_if = "Option::is_none")]
         count: Option<usize>,
     },
@@ -2323,6 +2327,7 @@ impl Game {
                         mut ability,
                         source_after_cost,
                         cycling,
+                        exhaust,
                     } => {
                         let activated_from = ability.source_object;
                         // CR 400.7j: a cost that discarded the source finds
@@ -2345,14 +2350,24 @@ impl Game {
                         let cycled = cycling.then_some(GameEvent::CardCycled {
                             object: ability.source_object,
                             player: controller,
+                            x: u8::try_from(ability.x).unwrap_or(u8::MAX),
                         });
-                        if let Some(vehicle) = self.state.permanent_of(ability.source_object) {
+                        if let Some(target) = self.state.permanent_of(ability.source_object) {
                             use crate::state::payment::{How, Toward};
-                            for object in ability.paid.contributed(How::Tapped, Toward::Crew) {
-                                // CR 702.122d: paying the cost crews the Vehicle.
-                                self.state.turn.record_crew(object, ability.source_object);
-                                if let Some(creature) = self.state.permanent_of(object) {
-                                    self.emit_trigger_event(GameEvent::Crews { creature, vehicle });
+                            for toward in [Toward::Crew, Toward::Saddle] {
+                                for object in ability.paid.contributed(How::Tapped, toward) {
+                                    // CR 702.122d, 702.171c: paying the cost crews or
+                                    // saddles the permanent.
+                                    if toward == Toward::Crew {
+                                        self.state.turn.record_crew(object, ability.source_object);
+                                    }
+                                    if let Some(creature) = self.state.permanent_of(object) {
+                                        self.emit_trigger_event(GameEvent::CrewsOrSaddles {
+                                            creature,
+                                            target,
+                                            toward,
+                                        });
+                                    }
                                 }
                             }
                         }
@@ -2364,7 +2379,7 @@ impl Game {
                         if let Some(event) = loyalty {
                             self.emit(event);
                         }
-                        self.emit_ability_activated(controller, activated_from);
+                        self.emit_ability_activated(controller, activated_from, |_| exhaust);
                         if let Some(event) = cycled {
                             self.emit_trigger_event(event);
                         }
@@ -2946,7 +2961,8 @@ impl Game {
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }
-                        | CostComponent::Behold(_),
+                        | CostComponent::Behold(_)
+                        | CostComponent::Blight(_),
                     ) => Some((
                         ActionSpaceKind::LookAndSelect,
                         payment.entry.map(entry_focus).unwrap_or_else(source_focus),
@@ -3976,6 +3992,7 @@ impl Game {
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }
                         | CostComponent::Behold(_)
+                        | CostComponent::Blight(_)
                 )
             ) =>
             {
@@ -4842,9 +4859,10 @@ impl Game {
                     return Err(AgentError("name option out of range".into()));
                 };
                 match after {
-                    AfterNaming::Exile { count } => {
+                    AfterNaming::Exile { player, count } => {
                         suspended.frame.queue.push_front(Effect::ExileNamed {
                             name: candidate.name.clone(),
+                            player: player.clone(),
                             count: *count,
                         })
                     }

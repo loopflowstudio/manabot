@@ -11,6 +11,7 @@ use schemars::JsonSchema;
 use serde::{de, Deserialize, Deserializer, Serialize};
 
 use crate::state::ability::DayNight;
+use crate::state::player::is_zero_speed;
 
 macro_rules! numeric_id {
     ($name:ident, $inner:ty) => {
@@ -618,6 +619,9 @@ pub struct LegacyPermanentView {
     pub chosen_permanents: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ability_resolutions: Vec<(u32, u32)>,
+    /// Resolutions this turn of counted activated abilities, by activated-ability index.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub activation_resolutions: Vec<(u32, u32)>,
     /// It was dealt damage this turn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dealt_damage_this_turn: bool,
@@ -697,6 +701,9 @@ pub struct LegacyPlayerView {
     /// The enduring story designation (CR 702.195a).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub enduring_story: bool,
+    /// Speed (CR 702.179); `0` is no speed.
+    #[serde(default, skip_serializing_if = "is_zero_speed")]
+    pub speed: u8,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hexproof: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -266,7 +266,9 @@ impl Game {
         resolving: bool,
     ) -> Vec<PresentationLine> {
         let mut labels = PresentationLabels::default();
-        let object = stacked.source_object();
+        let Some(object) = stacked.source_object() else {
+            return vec![];
+        };
         let kind = if matches!(stacked, StackObject::Spell(_)) {
             let Some(stack) = self.named_spell(object, &mut labels) else {
                 return vec![];
@@ -301,7 +303,9 @@ impl Game {
     ) -> Vec<PresentationLine> {
         let mut labels = PresentationLabels::default();
         let stack = StackRenderId(stacked.id().0.into());
-        self.name_stack_source(stacked.source_object(), stack, viewer, &mut labels);
+        if let Some(object) = stacked.source_object() {
+            self.name_stack_source(object, stack, viewer, &mut labels);
+        }
         vec![labels.line(Kind::Countered { stack })]
     }
 
@@ -581,6 +585,9 @@ impl Game {
                 ability,
                 ..
             } => {
+                let Some(source_object) = source_object else {
+                    return vec![];
+                };
                 let Some(source) = self.named_object(*source_object, viewer, &mut labels) else {
                     return vec![];
                 };

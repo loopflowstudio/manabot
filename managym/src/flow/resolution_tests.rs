@@ -57,7 +57,7 @@ fn this_selects_only_a_live_unphased_source_for_an_activation() {
         vec![],
         vec![],
     );
-    let source = game.state.stack_objects[0].source_object();
+    let source = game.state.stack_objects[0].source_object().unwrap();
     let mut phased = game.clone();
     phased.phase_out(
         None,
@@ -375,7 +375,7 @@ fn departed_spell_is_shared_through_placement_copy_and_reflexive_resolution() {
     let (mut game, ogre, _) = fixture(player);
     let source = AbilitySource::exact(game.permanent_object(ogre).unwrap());
     stack(&mut game, Entry::Spell, player, vec![], vec![], vec![]);
-    let spell = game.state.stack_objects[0].source_object();
+    let spell = game.state.stack_objects[0].source_object().unwrap();
     let context = Some(Target::StackSpell(spell));
     let copy_program =
         || InlineTrigger::new(TriggerEvent::Delayed, vec![Effect::CopyTriggeringObject]);
@@ -555,12 +555,12 @@ fn stack(
             source_transforms: 0,
             id,
             controller,
-            source_identity: crate::state::game_object::AbilitySource::new(
+            source_identity: Some(crate::state::game_object::AbilitySource::new(
                 source_object,
                 Some(source_ref),
-            ),
+            )),
             source_lki: None,
-            source_definition_id,
+            source_definition_id: Some(source_definition_id),
             ability_index: 0,
             targets,
             target_req_indices: indices,
@@ -1143,12 +1143,12 @@ fn counter_spell_cannot_affect_an_ability() {
         source_transforms: 0,
         id,
         controller: PlayerId(0),
-        source_identity: crate::state::game_object::AbilitySource::new(
+        source_identity: Some(crate::state::game_object::AbilitySource::new(
             source_object,
             game.permanent_object(source),
-        ),
+        )),
         source_lki: None,
-        source_definition_id: game.state[source_object].definition_id,
+        source_definition_id: Some(game.state[source_object].definition_id),
         ability_index: 0,
         targets: Vec::new(),
         target_req_indices: Vec::new(),
@@ -3328,8 +3328,10 @@ fn hypothesize_decklist_library_only_search_redraws_unseen_hand_and_manifest() {
                 may: false,
                 distinct_names: false,
                 random: false,
-                from: ObjectSelector::TargetPlayersZone {
-                    spec: Box::new(TargetSpec::opponent()),
+                from: ObjectSelector::ZoneOf {
+                    player: crate::state::ability::PlayerSelector::Target(Box::new(
+                        TargetSpec::opponent(),
+                    )),
                     zone: ZoneType::Library,
                 },
                 predicate: CardPredicate::default(),
@@ -3598,6 +3600,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
                 ..Default::default()
             },
             &Default::default(),
+            0,
         )
         .unwrap();
     let deck = Deck::new(
@@ -3649,6 +3652,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
                 ability: activated,
                 source_after_cost: Some(spell),
                 cycling: false,
+                exhaust: false,
             },
             None,
             casting_or_activating,
@@ -4294,7 +4298,7 @@ fn keyword_completion_captures_triggers_before_the_callers_suffix_removes_source
         vec![],
     );
     let source = match game.state.stack_objects.last().unwrap() {
-        StackObject::TriggeredAbility(ability) => ability.source_object(),
+        StackObject::TriggeredAbility(ability) => ability.source_object().unwrap(),
         _ => unreachable!(),
     };
     game.state[source].abilities = vec![Ability::Triggered {
@@ -4317,7 +4321,7 @@ fn keyword_completion_captures_triggers_before_the_callers_suffix_removes_source
         .state
         .pending_triggers
         .iter()
-        .filter(|t| t.source_object() == source)
+        .filter(|t| t.source_object() == Some(source))
         .count()
         + game
             .state
@@ -4325,7 +4329,7 @@ fn keyword_completion_captures_triggers_before_the_callers_suffix_removes_source
             .iter()
             .filter(|object| {
                 matches!(object,
-            StackObject::TriggeredAbility(ability) if ability.source_object() == source)
+            StackObject::TriggeredAbility(ability) if ability.source_object() == Some(source))
             })
             .count();
     assert_eq!(occurrences, 1, "completion matched before source departure");
@@ -9735,7 +9739,10 @@ fn effect_value_delayed_counter_binds_only_departed_source_properties() {
             let StackObject::TriggeredAbility(trigger) = &game.state.stack_objects[0] else {
                 unreachable!()
             };
-            game.move_object(trigger.source_identity.object(), ZoneType::Graveyard);
+            game.move_object(
+                trigger.source_identity.unwrap().object(),
+                ZoneType::Graveyard,
+            );
         }
         game.resolve_top_of_stack();
 
@@ -10309,4 +10316,283 @@ fn cr_701_24b_shuffle_and_place_without_a_selection_shuffles_everything() {
         game.library_from_top(owner).collect::<Vec<_>>(),
         direct.library_from_top(owner).collect::<Vec<_>>()
     );
+}
+
+/// CR 702.179d: the speed trigger belongs to the player, triggers once per
+/// turn, and its intervening "if" rechecks on resolution.
+#[test]
+fn speed_trigger_has_no_source_and_fires_once_per_turn() {
+    let active = PlayerId(0);
+    let (mut game, _, _) = fixture(active);
+    assert_eq!(game.active_player(), active);
+    game.set_player_speed(active, 1);
+    game.change_life(PlayerId(1), -1);
+    game.process_game_events();
+    assert_eq!(game.state.pending_triggers.len(), 1);
+    let pending = &game.state.pending_triggers[0];
+    assert_eq!(
+        (pending.source_identity, pending.controller),
+        (None, active)
+    );
+    assert!(game.state.turn.history[active.0].speed_trigger_fired);
+    // A second loss the same turn does not trigger again.
+    game.change_life(PlayerId(1), -1);
+    game.process_game_events();
+    assert_eq!(game.state.pending_triggers.len(), 1);
+    // The active player's own life loss never triggers it.
+    game.change_life(active, -1);
+    game.process_game_events();
+    assert_eq!(game.state.pending_triggers.len(), 1);
+    let _ = game.flush_triggers();
+    assert_eq!(game.state.stack_objects.len(), 1);
+    let json = serde_json::to_value(&game.state.stack_objects[0]).unwrap();
+    assert!(json.get("source_card").is_none());
+    game.resolve_top_of_stack();
+    assert_eq!(game.state.players[active.0].speed, 2);
+}
+
+#[test]
+fn speed_trigger_needs_speed_below_four() {
+    let active = PlayerId(0);
+    for speed in [0, 4] {
+        let (mut game, _, _) = fixture(active);
+        game.set_player_speed(active, speed);
+        game.change_life(PlayerId(1), -1);
+        game.process_game_events();
+        assert!(game.state.pending_triggers.is_empty(), "speed {speed}");
+    }
+}
+
+/// CR 702.179d + 114: "target triggered ability" can target the source-less
+/// speed trigger unless the spec restricts the ability's source.
+#[test]
+fn unrestricted_ability_target_admits_the_source_less_speed_trigger() {
+    use crate::flow::resolution::TargetingSource;
+    use crate::state::ability::{AbilityTarget, TargetSpec};
+    use crate::state::target::Target;
+    let active = PlayerId(0);
+    let (mut game, _, _) = fixture(active);
+    game.set_player_speed(active, 1);
+    game.change_life(PlayerId(1), -1);
+    game.process_game_events();
+    let _ = game.flush_triggers();
+    let id = game.state.stack_objects[0].id();
+    assert!(game.state.stack_objects[0].source_object().is_none());
+    let spec = TargetSpec {
+        abilities: Some(AbilityTarget::default()),
+        ..Default::default()
+    };
+    let opponent = TargetingSource::printed(PlayerId(1), &Default::default());
+    assert!(game.target_is_legal(Target::StackAbility(id), &spec, &opponent, Asker::Rules));
+}
+
+#[test]
+fn zone_of_library_search_counts_only_the_controllers_own_library() {
+    use crate::{
+        flow::decision::{EffectFrame, ResolutionTarget},
+        state::{ability::PlayerSelector, player::GameSetup},
+    };
+    let search = |game: &mut Game, who: PlayerSelector, target: Option<PlayerId>| {
+        let mut frame = EffectFrame::new(
+            PlayerId(0),
+            vec![Effect::SelectCards {
+                may: false,
+                distinct_names: false,
+                random: false,
+                from: ObjectSelector::ZoneOf {
+                    player: who,
+                    zone: ZoneType::Library,
+                },
+                predicate: CardPredicate::default(),
+                max_total_mana_value: None,
+                slots: Vec::new(),
+                max_mana_value: None,
+                min: 0,
+                max: 1.into(),
+                effects: vec![Effect::exile(ObjectSelector::Selected)],
+                if_declined: vec![],
+            }],
+        );
+        if let Some(player) = target {
+            frame.targets.push(ResolutionTarget {
+                target: Target::Player(player),
+                requirement: 0,
+                legal: true,
+                division: 0,
+            });
+        }
+        game.run_frame(frame);
+        let suspended = game.state.suspended_decision.is_some();
+        if suspended {
+            game.publish_action_space(game.suspended_decision_action_space().unwrap());
+            checked_command(
+                game,
+                Action::Decline {
+                    player: PlayerId(0),
+                },
+            );
+        }
+        let searched = game
+            .state
+            .events
+            .iter()
+            .filter(|event| matches!(event, GameEvent::LibrarySearched { .. }))
+            .count();
+        (searched, suspended)
+    };
+    let fresh = || {
+        let setup = GameSetup::from(vec![
+            PlayerConfig::new("a", BTreeMap::from([("Mountain".into(), 20)])),
+            PlayerConfig::new("b", BTreeMap::from([("Island".into(), 20)])),
+        ]);
+        let mut game = Game::new(setup, 7, false);
+        game.keep_opening_hands();
+        game
+    };
+    let target = |who: PlayerId| {
+        (
+            PlayerSelector::Target(Box::new(TargetSpec::player())),
+            Some(who),
+        )
+    };
+
+    let mut game = fresh();
+    let (selector, who) = target(PlayerId(0));
+    let (searched, suspended) = search(&mut game, selector, who);
+    assert!(suspended, "yourself: the library offers cards");
+    assert_eq!(searched, 1, "searching your own library is a search");
+
+    let mut game = fresh();
+    let (selector, who) = target(PlayerId(1));
+    let (searched, suspended) = search(&mut game, selector, who);
+    assert!(suspended, "an opponent's library offers cards");
+    assert_eq!(searched, 0, "Bribery-style looks are not searches");
+
+    let mut game = fresh();
+    let (searched, suspended) = search(&mut game, PlayerSelector::EachPlayer, None);
+    assert!(!suspended, "a multi-player selection selects no cards");
+    assert_eq!(searched, 0);
+}
+
+fn mill_modifiers_on_opponents_ogre(
+    game: &mut Game,
+    ogre: PermanentId,
+    modifiers: &[(i32, i32)],
+    exile_instead: bool,
+) {
+    use crate::state::{
+        ability::Actor,
+        card::{GraveyardMover, Redirect, ReplacementEffect},
+    };
+    let object = game.permanent_object(ogre).unwrap();
+    for &(multiplier, additional) in modifiers {
+        game.state[object]
+            .replacement_effects
+            .push(ReplacementEffect::ModifyMill {
+                who: Actor::You,
+                multiplier,
+                additional,
+            });
+    }
+    if exile_instead {
+        game.state[object]
+            .replacement_effects
+            .push(ReplacementEffect::GraveyardInstead {
+                what: GraveyardMover::all_cards(CardPredicate::default()),
+                to: Redirect::Exile,
+            });
+    }
+    game.process_game_events();
+}
+
+#[test]
+fn each_player_mill_orders_one_seat_and_names_no_card_until_all_orders_finish() {
+    use super::EffectFrame;
+    use crate::state::ability::PlayerSelector;
+
+    let you = PlayerId(0);
+    let opponent = PlayerId(1);
+    let zone = |game: &Game, zone, player| game.state.zones.zone_objects(zone, player).len();
+    let (mut root, ogre, _) = fixture(you);
+    mill_modifiers_on_opponents_ogre(&mut root, ogre, &[(2, 0), (1, 4)], true);
+    root.run_frame(EffectFrame::new(
+        you,
+        vec![Effect::MillCards {
+            player: PlayerSelector::EachPlayer,
+            count: 2.into(),
+        }],
+    ));
+    // The seat with competing modifiers chooses; the other seat's exile
+    // replacement has not run, so no card has moved anywhere.
+    let Some(suspended) = root.state.suspended_decision.as_ref() else {
+        panic!("competing mill modifiers must prompt");
+    };
+    assert!(matches!(
+        &suspended.decision,
+        crate::flow::decision::Decision::OrderReplacement { player, candidates }
+            if *player == opponent && candidates.len() == 2
+    ));
+    root.publish_action_space(root.suspended_decision_action_space().unwrap());
+    let library = [you, opponent].map(|p| zone(&root, ZoneType::Library, p));
+    for player in [you, opponent] {
+        assert_eq!(zone(&root, ZoneType::Graveyard, player), 0);
+        assert_eq!(zone(&root, ZoneType::Exile, player), 0);
+    }
+    root.determinize(you, 11).unwrap();
+
+    let mut milled = std::collections::BTreeSet::new();
+    for mode in 0..2 {
+        let mut game = root.clone();
+        checked_command(
+            &mut game,
+            Action::ChooseMode {
+                player: opponent,
+                mode,
+            },
+        );
+        assert!(game.state.suspended_decision.is_none());
+        // CR 616.1g: each expanded move still meets the exile replacement.
+        assert_eq!(zone(&game, ZoneType::Exile, you), 2);
+        assert_eq!(zone(&game, ZoneType::Library, you), library[0] - 2);
+        let count = zone(&game, ZoneType::Exile, opponent);
+        assert_eq!(zone(&game, ZoneType::Library, opponent), library[1] - count);
+        for player in [you, opponent] {
+            assert_eq!(zone(&game, ZoneType::Graveyard, player), 0);
+        }
+        milled.insert(count);
+    }
+    assert_eq!(milled, std::collections::BTreeSet::from([8, 12]));
+}
+
+#[test]
+fn milled_cards_bind_this_way_and_a_zeroed_mill_stays_zero() {
+    use super::EffectFrame;
+
+    let you = PlayerId(1);
+    let hand = |game: &Game| game.state.zones.zone_objects(ZoneType::Hand, you).len();
+    let (mut root, ogre, _) = fixture(PlayerId(0));
+    // The fixture's ogres sit on the other seat, which therefore mills.
+    mill_modifiers_on_opponents_ogre(&mut root, ogre, &[(1, -2), (1, 4)], false);
+    let before = hand(&root);
+    root.run_frame(EffectFrame::new(
+        you,
+        vec![
+            Effect::mill(2),
+            Effect::return_to_hand(ObjectSelector::CardsThisWay),
+        ],
+    ));
+    assert!(matches!(
+        &root.state.suspended_decision.as_ref().unwrap().decision,
+        crate::flow::decision::Decision::OrderReplacement { candidates, .. } if candidates.len() == 2
+    ));
+    root.publish_action_space(root.suspended_decision_action_space().unwrap());
+    let mut returned = std::collections::BTreeSet::new();
+    for mode in 0..2 {
+        let mut game = root.clone();
+        checked_command(&mut game, Action::ChooseMode { player: you, mode });
+        assert!(game.state.suspended_decision.is_none());
+        returned.insert(hand(&game) - before);
+    }
+    // -2 first leaves nothing for +4 to revive (CR 614.7); +4 first leaves 4.
+    assert_eq!(returned, std::collections::BTreeSet::from([0, 4]));
 }

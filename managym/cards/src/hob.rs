@@ -3304,7 +3304,7 @@ fn down_down_to_goblin_town() -> CardDefinition {
                 Ability::chapter(
                     1,
                     vec![Effect::RevealHandDiscardChosen {
-                        target: TargetSpec::opponent(),
+                        player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                         predicate: CardPredicate::nonland(),
                         optional: false,
                     }],
@@ -4612,6 +4612,7 @@ fn elrond_moon_reader() -> CardDefinition {
                     condition: Box::new(TriggerCondition::ActivatesAbility {
                         who: Actor::You,
                         source: CardPredicate::creature(),
+                        exhaust_only: false,
                     }),
                 },
                 intervening_if: None,

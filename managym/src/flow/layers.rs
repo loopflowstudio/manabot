@@ -29,7 +29,7 @@ use crate::{
             BattlefieldFacts, CardId, CopiableValues, Object, ObjectId, ObjectKind, ObjectLki,
             PermanentId, PlayerId, PublicId,
         },
-        mana::{Colors, Mana, ManaCost, SpendingContext, SpendingObject},
+        mana::{Color, Colors, Mana, ManaCost, SpendingContext, SpendingObject},
         permanent::{CounterKind, Counters, EntryChoice, Permanent},
         predicate::{CardPredicate, GraveyardArrival, PredicateSource, SourceRelation},
         subtype::{is_creature_type, subtype_category, subtype_corresponds_to, CreatureTypes},
@@ -1008,9 +1008,7 @@ impl ReadSet {
                 self.selector_predicate(predicate, changes_on_delve);
                 changes_on_delve
             }
-            ObjectSelector::Zone(zone) | ObjectSelector::TargetPlayersZone { zone, .. } => {
-                self.zone(*zone)
-            }
+            ObjectSelector::Zone(zone) | ObjectSelector::ZoneOf { zone, .. } => self.zone(*zone),
             ObjectSelector::ExiledWithSource => {
                 self.zone(ZoneType::Exile);
                 false
@@ -1116,7 +1114,8 @@ impl ReadSet {
                 ..
             } => self.state.hand = true,
             EffectValue::Player {
-                quantity: PlayerQuantity::LifeTotal | PlayerQuantity::StartingLife,
+                quantity:
+                    PlayerQuantity::LifeTotal | PlayerQuantity::StartingLife | PlayerQuantity::Speed,
                 ..
             } => self.state.life = true,
             EffectValue::TurnHistory { .. }
@@ -1204,6 +1203,7 @@ impl ReadSet {
                 self.state.history = true;
             }
             Condition::UnspentManaAtLeast { .. } => self.state.mana = true,
+            Condition::HasMaxSpeed => self.state.life = true,
             Condition::AnyGraveyardAtLeast { .. } => self.state.graveyard.any = true,
             Condition::ObjectsShareColor { of } => {
                 if self.selector(of) {
@@ -2893,6 +2893,12 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
     ) -> Option<i32> {
         let eval = self.eval;
         let game = eval.input.game();
+        if super::value::color_count_predicate(of, property, aggregate).is_some() {
+            let colors = eval
+                .controlled(self.controller)
+                .fold(0, |colors, id| colors | Color::bits(&eval.view(id).colors));
+            return Some(colors.count_ones() as i32);
+        }
         aggregate.read(|add| {
             self.for_each_object(of, |object, permanent| {
                 let value = if let Some(id) = permanent {

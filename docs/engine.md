@@ -1780,13 +1780,12 @@ have no controller and cannot match that restriction.
 ### Player selectors in object slots
 
 Use `ObjectSelector::Players(who)` for non-targeted players in
-`AddCounterOfEachKind`, `ApplyContinuous`, `ControlPlayer`, `DealDamage`,
-`Discard`, and `PutCounters`. Painlands use `ObjectSelector::you()` in their
-mana abilities. Lightning, Army of One uses `Players(TriggeringPlayer)` for
-its damage replacement. Fynn, the Fangbearer uses the same selector to put
-two poison counters on the player dealt combat damage by a deathtouch
-creature. An empty selection affects nobody. Object-only verbs ignore player
-recipients.
+`AddCounterOfEachKind`, `ApplyContinuous`, `DealDamage`, `Discard`, and
+`PutCounters`. Painlands use `ObjectSelector::you()` in their mana abilities.
+Lightning, Army of One uses `Players(TriggeringPlayer)` for its damage
+replacement. Fynn, the Fangbearer uses the same selector to put two poison
+counters on the player dealt combat damage by a deathtouch creature. An empty
+selection affects nobody. Object-only verbs ignore player recipients.
 [Lightning definition](../managym/cards/src/fin.rs) · [Fynn definition](../managym/cards/src/khm.rs)
 
 Use `ObjectSelector::Target(spec)` or `ObjectSelector::ClauseTarget(i)` for
@@ -1809,17 +1808,64 @@ damage even if it has left the battlefield (CR 608.2h, 113.7a). Set `by` when
 another object deals the damage, such as the creature that triggered an
 Equipment's ability. [Catalog checks](../managym/cards/tests/cards/definitions.rs)
 
-Player-only verbs such as `DrawCards`, `LoseLife`, and `MillCards` take a
-`PlayerSelector`. Use `Effect::mill(count)` for self-mill. For Overture, the
-same opponent selector identifies both who mills and whose library determines
-the count. [Overture definition](../managym/cards/src/fin.rs)
+Player-only verbs select their player(s) directly through a `PlayerSelector`
+rather than `ObjectSelector` or a bare `TargetSpec` — including `ControlPlayer`,
+`DrawCards`, `EachPlayerChooses`, `ExileLinked`, `LoseLife`, `MillCards`,
+`NameAndExileFromTargetPlayer`, and `RevealHandDiscardChosen`. Targeted
+selectors infer their `TargetRequirement` automatically, so cards need no
+separate `targeting` entry or `Effect::TargetClause` wrapper.
+
+```rust
+// Dispossess: infers one opponent target from `player`; if that target is
+// absent on resolution, no card-naming prompt opens and nothing happens.
+Effect::NameAndExileFromTargetPlayer {
+    player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
+    count: None,
+    artifact_only: true,
+}
+```
+
+Single-player verbs (`RevealHandDiscardChosen`, `ExileLinked`,
+`NameAndExileFromTargetPlayer`, `SearchAndExileNamed`, `ShuffleIntoLibrary`,
+`GainControl`, and `ExchangeLifeTotals`) act only when the selector resolves to
+one player; an empty or multi-player selection does nothing. Multi-player verbs
+act in APNAP order: `EachPlayerChooses` takes `PlayerSelector::EachPlayer` for
+every player (omitted in serialized tokens) and rotates the controller first
+when `starting_with_you` is set. Use `Effect::mill(count)` for self-mill. For
+Overture, the same opponent selector identifies both who mills and whose
+library determines the count.
+[Dispossess definition](../managym/cards/src/akh.rs) · [Overture definition](../managym/cards/src/fin.rs)
+
+To read another player's zone or top library cards in an object slot, use
+`ObjectSelector::ZoneOf { player, zone }` or
+`ObjectSelector::LibraryTopOf { player, count }`. Both follow the same
+single-player contract: they resolve only when `player` selects one player (an
+absent or multi-player selection selects no cards), infer a `TargetRequirement`
+from `PlayerSelector::Target`, and validate `PlayerSelector::TargetClause(i)`
+against an earlier clause's player target. Keep `ObjectSelector::Zone(zone)`
+and `ObjectSelector::LibraryTop(count)` for the controller's own zones; catalog
+checks reject `PlayerSelector::You` inside `ZoneOf` and `LibraryTopOf`.
+
+```rust
+// Angel of Finality: infers one player target from `player`; on resolution,
+// exiles every card in that player's graveyard, or selects nothing if the
+// target is absent.
+Effect::exile(ObjectSelector::ZoneOf {
+    player: PlayerSelector::Target(Box::new(TargetSpec::player())),
+    zone: ZoneType::Graveyard,
+})
+```
+
+[Angel of Finality definition](../managym/cards/src/c13.rs) · [Cloak and Dagger, Entwined definition](../managym/cards/src/msh.rs)
 
 Historical checkpoints map `ObjectSelector::You` and
-`ObjectSelector::TriggeringPlayer` to `ObjectSelector::Players`.
-The variant and structure tokens for `Effect::DealDamageToPlayer` map to
-their `Effect::DealDamage` counterparts, and those for
-`Effect::GivePlayerCounters` map to `Effect::PutCounters`, each preserving a
-previously learned successor row. [Token renames](../managym/src/cards/token_renames.rs)
+`ObjectSelector::TriggeringPlayer` to `ObjectSelector::Players`, and map
+`ObjectSelector::TargetPlayersZone` and `ObjectSelector::ClausePlayersZone`
+(both variant and structure tokens) to `ObjectSelector::ZoneOf`. The variant
+and structure tokens for `Effect::DealDamageToPlayer` map to their
+`Effect::DealDamage` counterparts, and those for `Effect::GivePlayerCounters`
+map to `Effect::PutCounters`, each preserving a previously learned successor
+row. [Token renames](../managym/src/cards/token_renames.rs)
 
 ### Conditions
 
@@ -2146,12 +2192,41 @@ it without a choice between the two abilities. When several `PreventAll`
 effects apply, the first represents them in the choice and applies automatically
 if it is the only option. [Absolute Virtue and Ancient Adamantoise](../managym/cards/src/fin.rs) · [Teferi's Protection](../managym/cards/src/c17.rs)
 
-When several `Double` or equal `Prevent(n)` effects apply, the first copy
-represents the group. The other copies apply in later rounds while damage
-remains. Two Twinflame Tyrants turn 2 damage into 8 without a prompt, and two
-Daunting Defenders reduce 3 damage to a Cleric you control to 1. An available
-redirect keeps these copies separate because changing the recipient can change
-which effects still apply. Conformance inspects every candidate before folding. [Daunting Defender](../managym/cards/src/ons.rs)
+### Duplicate replacement folding
+
+When several identical commutative replacements apply to the same proposed event,
+the first copy represents the group before `Decision::OrderReplacement` is built.
+If only one option remains after folding, it applies automatically and the
+remaining copies apply in later rounds while the event still qualifies. Two
+Twinflame Tyrants turn 2 damage into 8, two Daunting Defenders reduce 3 damage
+to a Cleric you control to 1, two fixed `+1` damage replacements (such as
+non-legendary copies of Tomik, Izzet Sparkmage) turn 2 noncombat damage into 4,
+two Angels of Vitality turn 2 life gained into 4, two Anointed Processions
+create 4 tokens instead of 1, Doubling Season plus The Earth Crystal put
+4 +1/+1 counters on a creature from an effect, and two non-legendary copies of
+The Water Crystal turn an opponent's mill 2 into mill 10 — all with no prompt.
+Genuine non-commuting choices still appear: two Angels of Vitality with The Wind
+Crystal offer two initial choices instead of three and preserve all three
+outcomes (6, 7, and 8 life from a 2-life gain), two Doubling Seasons with Quina,
+Qu Gourmet still prompt between multiplying and adding a Frog token, and two
+non-legendary copies of The Water Crystal with a mill doubler (`*2`) offer one
+`+4` and one `*2` so the milling player can still choose 12, 16, or 20 milled
+cards from a mill 2.
+
+| Event | Folding rule | Pool guard and key |
+| --- | --- | --- |
+| `ProposedEvent::Damage` | `PreventAll`, `Double`, equal `Prevent(n)`, and equal `DamageTransform::Add(EffectValue::Fixed(n))` (keyed on `n.max(0)`). | Every eligible candidate must be `ModifyDamage`. `PreventAll` folds even when a redirect is available; `Double`, `Prevent(n)`, and fixed `Add` fold only when no unapplied redirect (`RedirectToSource` or `RedirectToAttached`) is in the pool, because changing the recipient can change which effects still apply (folding resumes once the redirect applies). Dynamic `Add(EffectValue::*)` and other damage transforms never fold. |
+| `ProposedEvent::LifeChange` | Equal `ModifyLifeGain` candidates. | Every eligible candidate must be `ModifyLifeGain`; keyed on `(multiplier, additional)`. |
+| `ProposedEvent::CreateTokens` | Equal `MultiplyTokens` candidates. | Every eligible candidate must be `MultiplyTokens`, `AddTokens`, or `ReplaceTokenCreation`; keyed on `multiplier.max(0)`. `AddTokens` and `ReplaceTokenCreation` never fold. |
+| `ProposedEvent::CounterChange`, battlefield `ProposedEvent::ZoneMove` | Equal `ModifyCounters` candidates (on entry, after non-counter entry replacements finish per CR 616.1g). | Every eligible candidate must be `ModifyCounters`; keyed on `(multiplier, additional)` when one counter kind is affected. On `CounterChange` from a cost or turn action, round 1 still folds equal `effects_only: false` copies: applying one marks the event replaced so round 2 collects any newly applicable `effects_only: true` replacement (such as Doubling Season) alongside the remaining copy. On a `ZoneMove` placing more than one positive counter kind, `kind: Option<CounterKind>` joins the key so a wildcard modifier (`kind: None`) stays separate from a single-kind modifier (`kind: Some(k)`). |
+| `ProposedEvent::Mill` | Equal `ModifyMill` candidates. | Every eligible candidate must be `ModifyMill`; keyed on `(multiplier, additional)`. |
+
+Distinct parameters (such as `+1` with `+2`, or `*2` with `*3`) and all other
+replacement variants stay unfolded. Differential conformance inspects every raw
+candidate before filtering or folding. [Daunting Defender](../managym/cards/src/ons.rs) ·
+[Tomik, Izzet Sparkmage](../managym/cards/src/fra.rs) · [Angel of Vitality](../managym/cards/src/m20.rs) ·
+[Anointed Procession](../managym/cards/src/akh.rs) · [Doubling Season](../managym/cards/src/rav.rs) ·
+[The Earth Crystal, The Water Crystal, The Wind Crystal, and Quina, Qu Gourmet](../managym/cards/src/fin.rs)
 
 ### Continuous restrictions, replacements, and player statics
 
@@ -3488,9 +3563,9 @@ a copy of a card in any zone but the stack or battlefield (CR 704.5e). It keeps
 its kind there; such a token can't return to the battlefield (CR 111.8), exile
 grants skip it, and `flow/sba.rs` removes it by its kind. A selection that
 reads a zone or the cards milled or discarded this way (`Effect::SelectCards`
-over `Zone`, `TargetPlayersZone` or `CardsThisWay`) offers cards alone; a
-selection over other objects, such as the token an effect just created
-(`CreatedThisWay`), still offers that token.
+over `Zone`, `ZoneOf`, `LibraryTop`, `LibraryTopOf`, or `CardsThisWay`) offers
+cards alone; a selection over other objects, such as the token an effect just
+created (`CreatedThisWay`), still offers that token.
 
 Library and hand entries hold an appearance and its optional physical card.
 Non-cards awaiting state-based actions have no card association. Keeping both
@@ -3898,8 +3973,8 @@ triggers again at pre-priority stabilization.
 A single instruction can make several changes between checks. The untap step
 also has no mid-step check.
 
-**Proposed events.** Damage, life change, destruction, counter change and zone
-movement are submitted as a typed `ProposedEvent` before any state mutates.
+**Proposed events.** Damage, life change, mill, destruction, counter change and
+zone movement are submitted as a typed `ProposedEvent` before any state mutates.
 The affected player or object's controller chooses among competing applicable
 replacements (CR 616.1). The engine retains the batch and its caller through
 each choice, rechecks applicability, then commits the results together. When
@@ -3952,6 +4027,19 @@ Rats in either order. For a life change, the prompt points to the player whose
 life would change. Each lifelink gain names its own damage source and amount
 after prevention. The damage and all the gains commit once the last player
 has chosen a replacement order.
+
+For a mill (`Effect::MillCards`), the prompt points to the milling player and
+shows the proposed count and resolving source (`EventWord::Mill`). Zero-count
+mills and mills from an empty library enter no proposal, so mill replacements
+never apply or prompt on them (CR 701.17b, 614.7). With both The Water Crystal
+(`+4`) and a mill doubler (`*2`) affecting a mill 2, the milling player chooses
+between milling 12 (`(2 + 4) * 2`) and milling 8 (`2 * 2 + 4`). Every seat's
+mill replacements finish across the batch before the engine reads any library
+cards or expands the surviving counts into library-to-graveyard `ZoneMove`s
+(CR 616.1g), so graveyard replacements such as Dryad Militant still apply to
+the moved cards without exposing unseen library cards during the mill choice.
+`Effect::MillUntil` ("reveal until") is not keyword mill and goes straight to
+graveyard moves.
 
 A mode chosen during resolution carries the instructions that choosing it will
 execute. For example, when Uncharted Voyage targets an opponent’s Gray Ogre,

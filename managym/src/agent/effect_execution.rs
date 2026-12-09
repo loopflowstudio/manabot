@@ -205,6 +205,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "damaged player",
     "discard from hand",
     "draw",
+    "mill",
     "discards remaining",
     "effect execution",
     "end batch",
@@ -865,11 +866,15 @@ impl<'a> Projection<'a> {
                 ability,
                 source_after_cost,
                 cycling,
+                exhaust,
             } => {
                 self.paid_summary();
                 self.field("return", &"paid activation");
                 if *cycling {
                     self.field("cycling", cycling);
+                }
+                if *exhaust {
+                    self.field("exhaust", exhaust);
                 }
                 self.object("activation source", ability.source_object());
                 self.field("controller", &ability.controller);
@@ -1335,6 +1340,13 @@ impl<'a> Projection<'a> {
                     self.field("draw", &(player, draw_step));
                     self.summary(|| format!("Pending: player {} draws a card.", player.0));
                 }
+                ProposedEvent::Mill { player, count } => {
+                    self.field("mill", &(player, count));
+                    self.summary(|| {
+                        let noun = if *count == 1 { "card" } else { "cards" };
+                        format!("Pending: player {} mills {count} {noun}.", player.0)
+                    });
+                }
                 ProposedEvent::Connive {
                     conniver,
                     controller,
@@ -1619,6 +1631,7 @@ pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribut
         How::Discarded => "discarded",
         How::Returned => "returned",
         How::Beheld => "beheld",
+        How::Blighted => "blighted",
     };
     let toward = match paid.toward {
         Toward::Printed => "",
@@ -1851,7 +1864,7 @@ impl Game {
 
     pub(crate) fn stack_source_power(&self, object: &StackObject) -> Option<i32> {
         self.stack_object_reads(object, ContextRead::SourcePower)
-            .then(|| self.permanent_power_or_lki(object.source_object()))
+            .then(|| self.permanent_power_or_lki(object.source_object()?))
             .flatten()
     }
 
@@ -1905,7 +1918,9 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
     // "The number of soul counters on this artifact" after it was sacrificed
     // to pay the cost: the source's last known information (CR 608.2h).
     if game.stack_object_reads(object, ContextRead::SourceLki) {
-        out.retained_object(object.source_object());
+        if let Some(source) = object.source_object() {
+            out.retained_object(source);
+        }
     }
     if let StackObject::TriggeredAbility(ability) = object {
         if let Some(target) = ability
@@ -1927,7 +1942,7 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
         }
     }
     if let Some(spent) = super::continuation::stack_receipt(object) {
-        out.receipt(spent, Some(object.source_object()), || {
+        out.receipt(spent, object.source_object(), || {
             game.stack_object_reads(object, ContextRead::PaidCost)
         });
     }
@@ -2767,6 +2782,7 @@ mod tests {
                 },
                 source_after_cost: None,
                 cycling: true,
+                exhaust: false,
             })
             .unwrap();
         });
@@ -3333,7 +3349,7 @@ mod tests {
                 inherited_from: None,
                 id,
                 controller: viewer,
-                source_identity: AbilitySource::exact(object),
+                source_identity: Some(AbilitySource::exact(object)),
                 source_lki: None,
                 source_face: Some(Arc::new(PrintedCharacteristics {
                     abilities: vec![Ability::Triggered {
@@ -3347,7 +3363,7 @@ mod tests {
                     }],
                     ..Default::default()
                 })),
-                source_definition_id: definition,
+                source_definition_id: Some(definition),
                 ability_index: 0,
                 program: false,
                 triggering_amount: 3,
@@ -3581,6 +3597,7 @@ mod tests {
                 Effect::Scry { count: 1 },
                 Effect::ExileNamed {
                     name: name.into(),
+                    player: crate::state::ability::PlayerSelector::EachOpponent,
                     count: Some(1),
                 },
             ];

@@ -1979,6 +1979,60 @@ fn two_leaders_keep_a_departed_conniver_in_the_scene() {
         if card.zone == 0 && (card.power, card.toughness) == (1, 2)));
 }
 
+#[test]
+fn mill_replacement_order_projects_in_scene() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{
+            ability::{Actor, Effect},
+            card::ReplacementEffect,
+        },
+    };
+    let mut game = priority_fixture(&["The Water Crystal"]);
+    let crystal = game
+        .scenario_force_battlefield(PlayerId(0), "The Water Crystal", true)
+        .unwrap();
+    let object = game.permanent_object(crystal).unwrap();
+    game.state[object]
+        .replacement_effects
+        .push(ReplacementEffect::ModifyMill {
+            who: Actor::AnyPlayer,
+            multiplier: 2,
+            additional: 0,
+        });
+    game.process_game_events();
+    let opponent = PlayerId(1);
+    let mut frame = EffectFrame::new(opponent, vec![Effect::mill(3)]);
+    frame.bind_source(Some(object), Some(object));
+    game.run_frame(frame);
+    assert!(matches!(
+        &game.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::OrderReplacement { player, candidates }
+            if *player == opponent && candidates.len() == 2
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+    let scene = project(&game).unwrap().admit().unwrap();
+    assert!(ask_text(&scene).contains(&EventWord::Mill.word()));
+    assert_eq!(offers(&scene).count(), 2);
+    let viewer = opponent;
+    let mut frames = game.continuation_frames(viewer);
+    game.project_effect_execution(viewer, &mut frames, true)
+        .unwrap();
+    let mill = (
+        crate::scene::TokenKind::Text as u16,
+        crate::cards::tokens::name_value("mill"),
+    );
+    let frame = frames
+        .iter()
+        .find(|frame| frame.effect_execution.contains(&mill))
+        .expect("a frame projects the pending mill");
+    assert!(frame
+        .effect_execution_summary
+        .iter()
+        .any(|line| line == "Pending: player 1 mills 3 cards."));
+}
+
 pub(crate) fn check_resolving_ability(game: &Game, stack_slot: usize, definition: CardDefId) {
     let scene = project(game).unwrap().admit().unwrap();
     let [edge] = answers(&scene, "ability").collect::<Vec<_>>()[..] else {
@@ -3406,6 +3460,8 @@ fn every_player_history_bit_emits_a_distinct_scene_fact() {
         for &fact in PlayerHistoryFact::ALL {
             let mut programs = Vec::new();
             runtime_facts::player_programs(&game, seat, fact.reader(when), &mut programs).unwrap();
+            // The speed trigger's once-per-turn mark is a standing player fact, not a history read.
+            programs.retain(|text| text != &vec![TextTerm::SpeedTriggerFired.word()]);
             let expected = match fact {
                 PlayerHistoryFact::Bent => Bending::ALL.len(),
                 _ => 1,
@@ -3509,6 +3565,8 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
         .counters
         .change(CounterKind::Poison, 2);
     game.state.players[player.0].enduring_story = true;
+    game.state.players[player.0].speed = 3;
+    game.state.turn_history_mut(player).speed_trigger_fired = true;
     game.state
         .turn
         .extra_turns
@@ -3582,6 +3640,11 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
     let key = AbilityKey::printed(recipient, definition, 0);
     game.state.turn.ability_resolutions_this_turn.insert(key, 2);
     game.state.turn.ability_triggers_this_turn.insert(key, 1);
+    let creature_face = game.state[creature].definition_id;
+    game.state
+        .turn
+        .ability_resolutions_this_turn
+        .insert(AbilityKey::activated(creature, creature_face, 1), 3);
     let trigger = &default_content_pack()
         .definition(definition)
         .unwrap()
@@ -3645,6 +3708,14 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
                 expected.extend(program(trigger).unwrap());
                 assert!(scene.nodes[damaged.target].programs.contains(&expected));
             }
+            let mut counted = fact(TextTerm::AbilityResolved, number(3));
+            counted.extend(
+                program(&crate::cards::tokens::public_activation(
+                    &view.activated_abilities[1],
+                ))
+                .unwrap(),
+            );
+            assert!(scene.nodes[source].programs.contains(&counted));
             let hit = answers(&scene, "dealt_combat_damage_to").next().unwrap();
             assert!(matches!(&scene.nodes[hit.target].data, NodeData::Player(_)));
             assert_eq!(
@@ -3669,6 +3740,10 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
             assert!(player
                 .programs
                 .contains(&vec![TextTerm::EnduringStory.word()]));
+            assert!(player.programs.contains(&fact(TextTerm::Speed, number(3))));
+            assert!(player
+                .programs
+                .contains(&vec![TextTerm::SpeedTriggerFired.word()]));
             assert!(player
                 .programs
                 .contains(&program(&(CounterKind::Poison, 2)).unwrap()));
@@ -3726,4 +3801,47 @@ fn riot_entry_choice_projects_counter_and_haste_offers() {
     let operands: Vec<_> = offers(&scene).map(|edge| edge.literal.clone()).collect();
     assert_eq!(operands.len(), 2, "counter and haste: {operands:?}");
     assert_ne!(operands[0], operands[1], "each riot offer names its choice");
+}
+
+/// CR 702.179d: the speed trigger has no source object, so its stack node has
+/// no definition and no Source edge, and a fork projects the same scene.
+#[test]
+fn scene_projects_the_source_less_speed_trigger_stack_node() {
+    let (active, opponent) = (PlayerId(0), PlayerId(1));
+    let mut game = priority_fixture(&["Gray Ogre"]);
+    game.set_player_speed(active, 1);
+    game.change_life(opponent, -1);
+    game.process_game_events();
+    let _ = game.flush_triggers();
+    assert_eq!(game.state.stack_objects.len(), 1);
+    game.refresh_priority_actions(active);
+    let fork = game.clone();
+    let scene = project(&game).unwrap().admit().unwrap();
+    let nodes: Vec<_> = scene
+        .nodes
+        .iter()
+        .enumerate()
+        .filter(
+            |(_, node)| matches!(&node.data, NodeData::Effect(effect) if effect.stack_depth == 1),
+        )
+        .collect();
+    let [(index, node)] = nodes[..] else {
+        panic!("one stack ability node");
+    };
+    assert_eq!(node.definition, None);
+    assert!(
+        !node.programs.is_empty(),
+        "the ChangeSpeed program is shown"
+    );
+    assert!(scene
+        .edges
+        .iter()
+        .all(|link| !(link.source == index && link.kind == EdgeKind::Source.word())));
+    let forked = project(&fork).unwrap().admit().unwrap();
+    assert_eq!(format!("{scene:?}"), format!("{forked:?}"));
+    let (mut game, mut fork) = (game, fork);
+    game.resolve_top_of_stack();
+    fork.resolve_top_of_stack();
+    assert_eq!(game.state.players[active.0].speed, 2);
+    assert_eq!(fork.state.players[active.0].speed, 2);
 }

@@ -19,6 +19,27 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "ObjectSelector::TriggeringPlayer",
         Some("ObjectSelector::Players"),
     ),
+    // Prefer the common target-player row when a writer predates ZoneOf.
+    (
+        Variant,
+        "ObjectSelector::TargetPlayersZone",
+        Some("ObjectSelector::ZoneOf"),
+    ),
+    (
+        Structure,
+        "/ObjectSelector::TargetPlayersZone",
+        Some("/ObjectSelector::ZoneOf"),
+    ),
+    (
+        Variant,
+        "ObjectSelector::ClausePlayersZone",
+        Some("ObjectSelector::ZoneOf"),
+    ),
+    (
+        Structure,
+        "/ObjectSelector::ClausePlayersZone",
+        Some("/ObjectSelector::ZoneOf"),
+    ),
     (
         Variant,
         "Effect::DealDamageToPlayer",
@@ -41,6 +62,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     ),
     // Static restrictions already learned their own tokens. Their resolved
     // effect records keep their existing Modification::* keys.
+    (
+        Variant,
+        "LinkedChooser::TargetPlayer",
+        Some("LinkedChooser::Owner"),
+    ),
     (Variant, "Modification::CantBeBlocked", None),
     (Variant, "Modification::CantBlock", None),
     (Variant, "Modification::DoesntUntap", None),
@@ -1714,6 +1740,30 @@ mod tests {
             ],
         );
         for (kind, name) in predecessors {
+            assert!(!PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(name))));
+        }
+    }
+
+    #[test]
+    fn folded_player_zones_retire_to_zone_of_in_preference_order() {
+        let successor = "ObjectSelector::ZoneOf";
+        let predecessors: Vec<_> = token_renames()
+            .filter_map(|(kind, name, new)| (new == Some(successor)).then_some((kind, name)))
+            .collect();
+        assert_eq!(
+            predecessors,
+            [
+                (Variant, "ObjectSelector::TargetPlayersZone"),
+                (Variant, "ObjectSelector::ClausePlayersZone"),
+            ],
+        );
+        for (kind, name) in [
+            (Structure, "/ObjectSelector::TargetPlayersZone"),
+            (Structure, "/ObjectSelector::ClausePlayersZone"),
+        ]
+        .into_iter()
+        .chain(predecessors)
+        {
             assert!(!PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(name))));
         }
     }

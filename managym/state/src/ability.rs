@@ -135,6 +135,29 @@ impl Ability {
         }
     }
 
+    /// Persist (CR 702.79a): "When this permanent is put into a graveyard from
+    /// the battlefield, if it had no -1/-1 counters on it, return it to the
+    /// battlefield under its owner's control with a -1/-1 counter on it."
+    pub fn persist() -> Self {
+        Self::Triggered {
+            intervening_if: Some(Condition::compare(
+                ObjectSelector::This.property(
+                    ObjectProperty::Counters(CounterKind::MinusOneMinusOne),
+                    Aggregate::Sum,
+                ),
+                CompareOp::Eq,
+                0,
+            )),
+            condition: TriggerCondition::dies(TriggerSubject::This),
+            program: vec![Effect::return_to_owner(
+                ObjectSelector::This,
+                false,
+                Some(CounterKind::MinusOneMinusOne.into()),
+            )]
+            .into(),
+        }
+    }
+
     /// Exploit (CR 702.110a): "When this creature enters, you may sacrifice
     /// a creature." Each instance triggers separately.
     pub fn exploit() -> Self {
@@ -536,9 +559,12 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "Option::is_none")]
         nth: Option<u32>,
     },
-    /// A creature was tapped to pay a Vehicle's crew cost (CR 702.122b).
-    Crews {
+    /// A creature was tapped to pay a Vehicle's crew cost or a Mount's saddle
+    /// cost (CR 702.122b, 702.171c). Each flag selects one of the two.
+    CrewsOrSaddles {
         subject: TriggerSubject,
+        crew: bool,
+        saddle: bool,
     },
     /// "Whenever [subject] blocks" binds the blocker once. With an `attacker`
     /// predicate, "blocks a creature" binds each matching attacker (CR 509.3a–b).
@@ -704,6 +730,9 @@ pub enum TriggerCondition {
     ActivatesAbility {
         who: Actor,
         source: CardPredicate,
+        /// "an exhaust ability" (CR 702.177a): only exhaust activations.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        exhaust_only: bool,
     },
     /// "Whenever [who] loses life" (CR 119.3): once per committed decrease
     /// of a life total, damage included; prevented or replaced loss that
@@ -856,6 +885,8 @@ pub enum Condition {
     },
     YourTurn,
     DuringCombat,
+    /// "During your main phase" pairs this with `YourTurn` (CR 505.1).
+    DuringMainPhase,
     /// "If it's the first combat phase / end step of the turn": the
     /// occurrence is under way and none like it began earlier this turn.
     /// Skipped phases and steps never began (CR 500.11).
@@ -878,6 +909,9 @@ pub enum Condition {
     /// "As long as you have an enduring story" (CR 702.195a): the
     /// controller has the designation, which lasts for the rest of the game.
     HasEnduringStory,
+    /// "As long as your speed is 4" (CR 702.178a, 702.179e): the controller
+    /// has maximum speed. Graveyard abilities read the card owner's speed.
+    HasMaxSpeed,
     /// "if a [quality] entered the battlefield under your control this
     /// turn": a land-only test uses its type as it entered. Other predicates
     /// read current characteristics or last known information once it leaves.
@@ -1109,6 +1143,24 @@ impl TriggerCondition {
     }
 
     /// "Whenever [subject] attacks", whatever else attacks with it.
+    /// "Whenever [subject] crews a Vehicle".
+    pub fn crews(subject: TriggerSubject) -> Self {
+        Self::CrewsOrSaddles {
+            subject,
+            crew: true,
+            saddle: false,
+        }
+    }
+
+    /// "Whenever [subject] saddles a Mount or crews a Vehicle".
+    pub fn crews_or_saddles(subject: TriggerSubject) -> Self {
+        Self::CrewsOrSaddles {
+            subject,
+            crew: true,
+            saddle: true,
+        }
+    }
+
     pub fn attacks(subject: TriggerSubject, per: Per) -> Self {
         TriggerCondition::Attacks {
             subject,
@@ -1422,9 +1474,11 @@ impl Condition {
             } => Needs::predicate(predicate),
             Self::YourTurn
             | Self::HasEnduringStory
+            | Self::HasMaxSpeed
             | Self::Always
             | Self::DayNight(_)
             | Self::DuringCombat
+            | Self::DuringMainPhase
             | Self::FirstOfTurn(_)
             | Self::AnyGraveyardAtLeast { .. }
             | Self::UnspentManaAtLeast { .. }
@@ -1854,6 +1908,10 @@ impl PlayerSelector {
         *self == Self::You
     }
 
+    pub fn is_each_player(&self) -> bool {
+        *self == Self::EachPlayer
+    }
+
     pub fn target_spec(&self) -> Option<&TargetSpec> {
         match self {
             Self::Target(spec) => Some(spec),
@@ -2115,6 +2173,8 @@ pub enum PlayerQuantity {
     TurnsTaken,
     /// Distinct creatures this player declared as attackers this turn (CR 508.1, 508.4).
     CreaturesAttackedThisTurn,
+    /// The player's speed (CR 702.179f): `0` when they have none.
+    Speed,
 }
 
 /// Bindings an expression can ask for. A bound role can have no subject,
@@ -2339,6 +2399,8 @@ pub enum PaymentCost {
     /// Behold one matching card: choose a permanent you control or reveal
     /// a card from your hand (CR 701.4a).
     Behold(CardPredicate),
+    /// Blight N (CR 701.68a): put N -1/-1 counters on a creature you control.
+    Blight(u16),
     /// Pay with one named object rather than a choice (CR 602.2b, 118.3):
     /// tap ({T}, CR 107.5), sacrifice, exile, return to hand or discard the
     /// source (`This`), or exile or tap the permanent that granted the
@@ -2501,6 +2563,7 @@ impl PaymentCost {
             | Self::RemoveCountersX { .. }
             | Self::Exile { .. }
             | Self::Behold(_)
+            | Self::Blight(_)
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }
@@ -2690,16 +2753,14 @@ pub enum ObjectSelector {
     Zone(ZoneType),
     /// Cards the resolving player owns outside the game (CR 400.11).
     OutsideGame,
-    /// Cards the clause's chosen target player owns in a zone ("search target
-    /// opponent's library"); `spec` declares that player target. The
-    /// resolving player selects, and only that zone is revealed to them.
-    TargetPlayersZone {
-        spec: Box<TargetSpec>,
+    /// Cards `player` owns in a zone ("search target opponent's library",
+    /// "that player's hand"). The resolving player selects, and only that zone
+    /// is revealed to them; an absent or multi-player selection selects
+    /// nothing. The resolving player's own zone is `Zone`.
+    ZoneOf {
+        player: PlayerSelector,
         zone: ZoneType,
     },
-    /// Cards a player target of an earlier or the active clause owns in a
-    /// zone ("that player's hand"); the clause declares that player target.
-    ClausePlayersZone { clause: usize, zone: ZoneType },
     /// Every object any member selects ("a card in their hand or that
     /// creature"), without duplicates.
     Union(Vec<ObjectSelector>),
@@ -2900,13 +2961,12 @@ impl ObjectSelector {
     pub fn target_spec(&self) -> Option<&TargetSpec> {
         match self {
             Self::Target(spec) | Self::Targets(spec) | Self::TargetAndSameName(spec) => Some(spec),
-            Self::TargetPlayersZone { spec, .. } => Some(spec),
             Self::Matching { of, .. } | Self::AttachedTo(of) => of.target_spec(),
             Self::Union(members) => members.iter().find_map(Self::target_spec),
             Self::CanEquip { equipment, hosts } => {
                 equipment.target_spec().or_else(|| hosts.target_spec())
             }
-            Self::LibraryTopOf { player, .. } => player.target_spec(),
+            Self::LibraryTopOf { player, .. } | Self::ZoneOf { player, .. } => player.target_spec(),
             Self::Each {
                 controller: Some(BoundController::TargetPlayer),
                 ..
@@ -2914,7 +2974,6 @@ impl ObjectSelector {
             Self::This
             | Self::Affected
             | Self::ClauseTarget(_)
-            | Self::ClausePlayersZone { .. }
             | Self::AllTargets
             | Self::Triggering
             | Self::TriggeringSpellTargets
@@ -2970,7 +3029,7 @@ pub enum LinkedExile {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum LinkedChooser {
     Controller,
-    TargetPlayer,
+    Owner,
 }
 
 /// The next interval actually taken by a controlled player (CR 720).
@@ -3491,9 +3550,9 @@ pub enum Effect {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         starting_with_you: bool,
         /// Only these players choose ("target player chooses cards from
-        /// their hand"); `None` is each player.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        chooser: Option<PlayerSelector>,
+        /// their hand"); `EachPlayer` is everyone.
+        #[serde(skip_serializing_if = "PlayerSelector::is_each_player")]
+        chooser: PlayerSelector,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         per_chooser: bool,
         min: EffectValue,
@@ -3506,6 +3565,7 @@ pub enum Effect {
     /// Name a card, then search the target player's graveyard, hand and
     /// library for cards with that name to exile. An absent bound means all.
     NameAndExileFromTargetPlayer {
+        player: PlayerSelector,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         count: Option<usize>,
         #[serde(default, skip_serializing_if = "crate::is_zero")]
@@ -3514,6 +3574,7 @@ pub enum Effect {
     /// The named search continuation after choosing a name.
     ExileNamed {
         name: String,
+        player: PlayerSelector,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         count: Option<usize>,
     },
@@ -3567,7 +3628,7 @@ pub enum Effect {
     /// Control the selected player during their next actual turn or combat.
     /// This changes decision authority, never ownership of their resources.
     ControlPlayer {
-        what: ObjectSelector,
+        player: PlayerSelector,
         duration: PlayerControlDuration,
     },
     /// "Transform [what]" (CR 701.27): each selected permanent turns over and
@@ -3636,7 +3697,7 @@ pub enum Effect {
         up_to: bool,
         until: PlayDuration,
         terms: Box<PlayTerms>,
-        target: TargetSpec,
+        player: PlayerSelector,
     },
     /// "You may cast ..." while this instruction resolves (CR 608.2g): the
     /// instruction itself permits casting from `window.from` now, ignoring
@@ -3696,7 +3757,7 @@ pub enum Effect {
     /// discards it. With `optional` ("you may choose"), the controller may
     /// choose none; the discard binds `Condition::Moved` ("if you do").
     RevealHandDiscardChosen {
-        target: TargetSpec,
+        player: PlayerSelector,
         predicate: CardPredicate,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         optional: bool,
@@ -3871,6 +3932,14 @@ pub enum Effect {
     /// resolves.
     GainLife {
         amount: EffectValue,
+    },
+    /// Change a player's speed (CR 702.179b-c): an increase gives a player
+    /// with no speed `delta`, capped at 4; a decrease stops at `floor` and
+    /// does nothing to a player already at or below it.
+    ChangeSpeed {
+        player: PlayerSelector,
+        delta: i8,
+        floor: u8,
     },
     /// Evaluate the count once, then perform the instruction that many times.
     Repeat {
@@ -4697,15 +4766,6 @@ pub enum AttachHost {
     Permanent(Box<ObjectSelector>),
 }
 
-impl AttachHost {
-    pub fn target_spec(&self) -> Option<&TargetSpec> {
-        match self {
-            Self::Player(player) => player.target_spec(),
-            Self::Permanent(object) => object.target_spec(),
-        }
-    }
-}
-
 /// How the targets of one clause must stand to each other as a group
 /// (CR 115.1, 608.2b). Each kind is checked as targets are announced and
 /// again, against the clause as a whole, on resolution.
@@ -4751,6 +4811,10 @@ pub struct TargetRequirement {
     /// `min` 0, or "X targets", exactly X, with any other `min`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub max_x: bool,
+    /// "Up to X targets" where X is read as the clause is announced
+    /// (CR 601.2c, 603.3d): caps `max` and is not re-read at resolution.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_value: Option<Box<EffectValue>>,
     /// Kicker replaces the ordinary bound with “up to N”, including zero.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub up_to_if_kicked: Option<usize>,
@@ -4860,6 +4924,7 @@ impl ObjectSelector {
                         Needs::union,
                     )
             }
+            Self::ZoneOf { player, .. } => Needs::FRAME.union(player.needs()),
             Self::LibraryTop(count) => Needs::FRAME.union(count.needs()),
             Self::LibraryTopOf { player, count } => {
                 Needs::FRAME.union(player.needs()).union(count.needs())
@@ -4884,8 +4949,6 @@ impl ObjectSelector {
             | Self::Unselected
             | Self::Paid(_)
             | Self::OutsideGame
-            | Self::TargetPlayersZone { .. }
-            | Self::ClausePlayersZone { .. }
             | Self::DamagedThisWay
             | Self::NextSpellYouCast => Needs::FRAME,
         }
@@ -4909,6 +4972,7 @@ impl ObjectSelector {
             Self::Matching { of, .. } | Self::AttachedTo(of) => of.reads(read),
             Self::Union(members) => members.iter().any(|member| member.reads(read)),
             Self::CanEquip { equipment, hosts } => equipment.reads(read) || hosts.reads(read),
+            Self::ZoneOf { player, .. } => player.reads(read),
             Self::LibraryTop(count) => count.reads(read),
             Self::LibraryTopOf { player, count } => player.reads(read) || count.reads(read),
             Self::Each {
@@ -4945,15 +5009,59 @@ impl ObjectSelector {
     }
 }
 
+impl PaymentCost {
+    fn reads(&self, read: ContextRead) -> bool {
+        match self {
+            Self::LifeValue(value) => value.reads(read),
+            Self::All(parts) | Self::AnyOf(parts) => parts.iter().any(|part| part.reads(read)),
+            Self::RemoveCounters { from: what, .. }
+            | Self::Exile { what }
+            | Self::Object { what, .. } => what.reads(read),
+            _ => false,
+        }
+    }
+
+    /// Whether this cost owes mana {X}, filled by the announced X.
+    fn has_x(&self) -> bool {
+        match self {
+            Self::Mana(cost) => cost.x > 0,
+            Self::All(parts) | Self::AnyOf(parts) => parts.iter().any(Self::has_x),
+            _ => false,
+        }
+    }
+}
+
+impl CastWindow {
+    fn reads(&self, read: ContextRead) -> bool {
+        match &self.from {
+            CastFrom::ExiledWithSource { .. } if read == ContextRead::SourceRecordedState => true,
+            CastFrom::LookLibraryTop(count) if count.reads(read) => true,
+            CastFrom::Cascade if read == ContextRead::SourceLki => true,
+            _ => matches!(
+                &self.mana_value,
+                Some(CastManaValue::Below(v) | CastManaValue::TotalAtMost(v)) if v.reads(read)
+            ),
+        }
+    }
+}
+
 impl TargetRequirement {
-    pub fn reads_source_power(&self) -> bool {
-        self.division
-            .as_ref()
-            .is_some_and(|value| value.reads(ContextRead::SourcePower))
+    fn reads(&self, read: ContextRead) -> bool {
+        (read == ContextRead::SourceRecordedState && self.spec.exiled_with_source)
+            || (read == ContextRead::AnnouncedX && self.max_x)
+            || self.division.as_ref().is_some_and(|v| v.reads(read))
             || self
-                .max_mana_value
+                .total_mana_value_at_most
                 .as_ref()
-                .is_some_and(|value| value.reads(ContextRead::SourcePower))
+                .is_some_and(|v| v.reads(read))
+            || [
+                &self.max_value,
+                &self.max_mana_value,
+                &self.exact_mana_value,
+            ]
+            .into_iter()
+            .flatten()
+            .any(|v| v.reads(read))
     }
 
     /// `max` for "any number of targets" (CR 601.2c): the legal candidates
@@ -4968,6 +5076,7 @@ impl TargetRequirement {
             max: 1,
             another: false,
             max_x: false,
+            max_value: None,
             up_to_if_kicked: None,
             total_mana_value_at_most: None,
             opponent_chooses: false,
@@ -5072,11 +5181,9 @@ impl Effect {
     }
 
     pub fn reads(&self, read: ContextRead) -> bool {
-        if (read == ContextRead::SourcePower
-            && matches!(self, Self::TargetClause { requirement, .. } if requirement.reads_source_power()))
-            || self
-                .find_selector(|s| s.reads(read).then_some(()))
-                .is_some()
+        if self
+            .find_selector(|s| s.reads(read).then_some(()))
+            .is_some()
             || self
                 .find_player_selector(|s| s.reads(read).then_some(()))
                 .is_some()
@@ -5095,30 +5202,43 @@ impl Effect {
             _ => false,
         };
         match self {
-            Self::MayExileTriggeringWithSource
-            | Self::CopyTriggeringObject
-            | Self::ChangeTarget {
-                what: ObjectSelector::Triggering,
-                ..
-            } => read == ContextRead::TriggeringObject,
+            Self::MayExileTriggeringWithSource | Self::CopyTriggeringObject => {
+                read == ContextRead::TriggeringObject
+            }
             Self::ChooseExiledWithSource { .. } | Self::HaveAbilitiesOf { .. } => {
                 read == ContextRead::SourceRecordedState
             }
-            Self::MayCast(CastWindow {
-                from: CastFrom::ExiledWithSource { .. },
-                ..
-            }) if read == ContextRead::SourceRecordedState => true,
-            Self::TargetClause { requirement, .. }
-                if read == ContextRead::SourceRecordedState
-                    && requirement.spec.exiled_with_source =>
+            Self::TargetClause { requirement, .. } if requirement.reads(read) => true,
+            Self::OptionalPayment { cost, .. } if cost.reads(read) => true,
+            Self::CounterUnlessPays { cost, x, .. }
+                if cost.reads(read)
+                    || x.as_ref().is_some_and(|v| v.reads(read))
+                    || (read == ContextRead::AnnouncedX && x.is_none() && cost.has_x()) =>
             {
                 true
             }
+            Self::WhenYouDo { x: Some(x), .. } | Self::CreateDelayedTrigger { x: Some(x), .. }
+                if x.reads(read) =>
+            {
+                true
+            }
+            Self::EachPlayerChooses { min, max, .. }
+                if min.reads(read) || max.as_ref().is_some_and(|v| v.reads(read)) =>
+            {
+                true
+            }
+            Self::MayCast(window) if window.reads(read) => true,
             Self::ApplyContinuous { modification, .. } => modification_reads(modification),
             Self::Move {
                 entry_modifications,
+                with_counter,
                 ..
-            } => entry_modifications.iter().any(modification_reads),
+            } => {
+                with_counter
+                    .as_ref()
+                    .is_some_and(|counters| counters.count.reads(read))
+                    || entry_modifications.iter().any(modification_reads)
+            }
             Self::CreateTokenCopy {
                 count, exceptions, ..
             } => {
@@ -5143,8 +5263,16 @@ impl Effect {
             Self::SelectCards {
                 max,
                 max_mana_value,
+                max_total_mana_value,
                 ..
-            } if max.reads(read) || max_mana_value.as_ref().is_some_and(|v| v.reads(read)) => true,
+            } if max.reads(read)
+                || [max_mana_value, max_total_mana_value]
+                    .into_iter()
+                    .flatten()
+                    .any(|v| v.reads(read)) =>
+            {
+                true
+            }
             Self::Modal(Modes {
                 up_to: Some(limit), ..
             }) if limit.reads(read) => true,
@@ -5171,7 +5299,10 @@ impl Effect {
             | Self::AddMana { amount, .. }
             | Self::CreateToken { count: amount, .. }
             | Self::AddOneColorManaValue { amount, .. }
-            | Self::AddManaCombination { amount, .. } => Some(amount),
+            | Self::AddManaCombination { amount, .. }
+            | Self::Amass { count: amount, .. }
+            | Self::Surveil { count: amount }
+            | Self::RemoveCounters { count: amount, .. } => Some(amount),
             _ => None,
         }
     }
@@ -5214,10 +5345,14 @@ impl Effect {
     /// Instructions within this resolution. Delayed and reflexive triggers
     /// inspect their programs when those abilities resolve.
     fn any_child_effect(&self, mut test: impl FnMut(&Effect) -> bool) -> bool {
+        self.find_child_effect(|effect| test(effect).then_some(()))
+            .is_some()
+    }
+
+    /// The first `Some` among this resolution's own instructions, in order.
+    fn find_child_effect<'a, T>(&'a self, mut f: impl FnMut(&'a Effect) -> Option<T>) -> Option<T> {
         match self {
-            Self::Repeat { effect, .. } | Self::OnNthResolutionThisTurn { effect, .. } => {
-                test(effect)
-            }
+            Self::Repeat { effect, .. } | Self::OnNthResolutionThisTurn { effect, .. } => f(effect),
             Self::If {
                 then, otherwise, ..
             }
@@ -5230,7 +5365,7 @@ impl Effect {
                 effects: then,
                 if_declined: otherwise,
                 ..
-            } => then.iter().chain(otherwise).any(test),
+            } => then.iter().chain(otherwise).find_map(f),
             Self::OptionalManaPaymentX {
                 if_paid: effects, ..
             }
@@ -5252,9 +5387,106 @@ impl Effect {
             | Self::RevealUntil { effects, .. }
             | Self::ExileUntil { effects, .. }
             | Self::ChooseValue { effects, .. }
-            | Self::MayOnceEachTurn { effects } => effects.iter().any(test),
-            Self::Modal(Modes { modes, .. }) => modes.iter().flatten().any(test),
-            _ => false,
+            | Self::MayOnceEachTurn { effects } => effects.iter().find_map(f),
+            Self::Modal(Modes { modes, .. }) => modes.iter().flatten().find_map(f),
+            // Delayed and reflexive programs resolve as their own abilities.
+            Self::ApplyContinuous { .. }
+            | Self::PutCounters { .. }
+            | Self::Train
+            | Self::PutCountersFrom { .. }
+            | Self::Sacrifice { .. }
+            | Self::Move { .. }
+            | Self::Tap { .. }
+            | Self::Prepare { .. }
+            | Self::Unprepare { .. }
+            | Self::Unattach { .. }
+            | Self::SetClassLevel(_)
+            | Self::Harness { .. }
+            | Self::Suspect { .. }
+            | Self::Untap { .. }
+            | Self::RemoveAllCounters { .. }
+            | Self::CreateTokenCopy { .. }
+            | Self::BecomeCopy { .. }
+            | Self::CumulativeUpkeep { .. }
+            | Self::ExchangeLifeTotals { .. }
+            | Self::RevealTopCrossLoseLife { .. }
+            | Self::DrainLife { .. }
+            | Self::MillCards { .. }
+            | Self::MillUntil { .. }
+            | Self::SelectTargetRequirement { .. }
+            | Self::Discard { .. }
+            | Self::DiscardHand { .. }
+            | Self::Destroy { .. }
+            | Self::Airbend { .. }
+            | Self::AdditionalCombatPhase { .. }
+            | Self::AdditionalEndStep
+            | Self::PayLifeBid { .. }
+            | Self::NameAndExileFromTargetPlayer { .. }
+            | Self::ExileNamed { .. }
+            | Self::SearchAndExileNamed { .. }
+            | Self::MayExileTriggeringWithSource
+            | Self::ChooseExiledWithSource { .. }
+            | Self::HaveAbilitiesOf { .. }
+            | Self::TakeExtraTurn { .. }
+            | Self::EndTheTurn
+            | Self::LoseGame
+            | Self::WinGame
+            | Self::ControlPlayer { .. }
+            | Self::Transform { .. }
+            | Self::SetDayNight(_)
+            | Self::ExileMeldPair { .. }
+            | Self::MeldExiled { .. }
+            | Self::GainControl { .. }
+            | Self::ExchangeControl { .. }
+            | Self::GrantPlay { .. }
+            | Self::MayLookAtWhileExiled { .. }
+            | Self::Remember { .. }
+            | Self::RecordSourceChoice { .. }
+            | Self::ExileLinked { .. }
+            | Self::ShuffleGraveyardIntoLibrary
+            | Self::Reveal { .. }
+            | Self::RevealHandDiscardChosen { .. }
+            | Self::WhenYouDo { .. }
+            | Self::DealDamage { .. }
+            | Self::Counter { .. }
+            | Self::DrawCards { .. }
+            | Self::Connive { .. }
+            | Self::LoseLife { .. }
+            | Self::CreateEmblem { .. }
+            | Self::CreateToken { .. }
+            | Self::Amass { .. }
+            | Self::Attach { .. }
+            | Self::DistributeCountersToTappedOpponentCreatures { .. }
+            | Self::RestoreController(_)
+            | Self::CreateDelayedTrigger { .. }
+            | Self::GainLife { .. }
+            | Self::ChangeSpeed { .. }
+            | Self::Scry { .. }
+            | Self::ManifestDread
+            | Self::SeparatePiles { .. }
+            | Self::Surveil { .. }
+            | Self::Proliferate
+            | Self::AddCounterOfEachKind { .. }
+            | Self::FlipCoin
+            | Self::RevealLibraryTop
+            | Self::PutTopCardsInHand { .. }
+            | Self::CopyTriggeringObject
+            | Self::CopySpell { .. }
+            | Self::ChangeTarget { .. }
+            | Self::Learn
+            | Self::CounterUnlessPays { .. }
+            | Self::Earthbend { .. }
+            | Self::AddMana { .. }
+            | Self::AddOneColorManaValue { .. }
+            | Self::AddManaCombination { .. }
+            | Self::Fight { .. }
+            | Self::ShuffleLibrary
+            | Self::ShuffleAndPlace { .. }
+            | Self::ShuffleIntoLibrary { .. }
+            | Self::RemoveCounters { .. }
+            | Self::AddManaPerColor { .. }
+            | Self::AddSpellEntryCounters { .. }
+            | Self::MoveCounters { .. } => None,
         }
     }
 
@@ -5297,7 +5529,8 @@ impl Effect {
                 affected: selector, ..
             }
             | Effect::Sacrifice { what: selector, .. }
-            | Effect::Move { what: selector, .. }
+            | Effect::Transform { what: selector, .. }
+            | Effect::ChangeTarget { what: selector, .. }
             | Effect::ShuffleAndPlace { what: selector, .. }
             | Effect::ShuffleIntoLibrary { what: selector, .. }
             | Effect::GrantPlay { what: selector, .. }
@@ -5316,7 +5549,6 @@ impl Effect {
             | Effect::Airbend { what: selector }
             | Effect::GainControl { what: selector, .. }
             | Effect::ExchangeControl { what: selector }
-            | Effect::ControlPlayer { what: selector, .. }
             | Effect::Counter { what: selector, .. }
             | Effect::Earthbend { what: selector, .. }
             | Effect::Discard { what: selector, .. }
@@ -5326,7 +5558,85 @@ impl Effect {
             | Effect::MayLookAtWhileExiled { what: selector, .. }
             | Effect::RemoveCounters { from: selector, .. }
             | Effect::RemoveAllCounters { from: selector, .. } => f(selector),
-            _ => None,
+            Effect::Move {
+                what, attach_to, ..
+            } => f(what).or_else(|| match attach_to {
+                Some(AttachHost::Permanent(host)) => f(host),
+                _ => None,
+            }),
+            Self::Train
+            | Self::SetClassLevel(_)
+            | Self::OptionalPayment { .. }
+            | Self::CumulativeUpkeep { .. }
+            | Self::ExchangeLifeTotals { .. }
+            | Self::RevealTopCrossLoseLife { .. }
+            | Self::DrainLife { .. }
+            | Self::MillCards { .. }
+            | Self::MillUntil { .. }
+            | Self::TargetClause { .. }
+            | Self::SelectTargetRequirement { .. }
+            | Self::DiscardHand { .. }
+            | Self::AdditionalCombatPhase { .. }
+            | Self::AdditionalEndStep
+            | Self::EachPlayerMay { .. }
+            | Self::PayLifeBid { .. }
+            | Self::ChooseValue { .. }
+            | Self::NameAndExileFromTargetPlayer { .. }
+            | Self::ExileNamed { .. }
+            | Self::OptionalManaPaymentX { .. }
+            | Self::MayExileTriggeringWithSource
+            | Self::ChooseExiledWithSource { .. }
+            | Self::HaveAbilitiesOf { .. }
+            | Self::TakeExtraTurn { .. }
+            | Self::EndTheTurn
+            | Self::LoseGame
+            | Self::WinGame
+            | Self::ControlPlayer { .. }
+            | Self::SetDayNight(_)
+            | Self::ExileMeldPair { .. }
+            | Self::MeldExiled { .. }
+            | Self::ExileLinked { .. }
+            | Self::ShuffleGraveyardIntoLibrary
+            | Self::OwnerPutsIntoLibrary { .. }
+            | Self::RevealUntil { .. }
+            | Self::ExileUntil { .. }
+            | Self::RevealHandDiscardChosen { .. }
+            | Self::MayOnceEachTurn { .. }
+            | Self::WhenYouDo { .. }
+            | Self::If { .. }
+            | Self::RepeatWhile { .. }
+            | Self::DrawCards { .. }
+            | Self::LoseLife { .. }
+            | Self::CreateEmblem { .. }
+            | Self::CreateToken { .. }
+            | Self::Amass { .. }
+            | Self::DistributeCountersToTappedOpponentCreatures { .. }
+            | Self::ForPlayer { .. }
+            | Self::RestoreController(_)
+            | Self::GainLife { .. }
+            | Self::ChangeSpeed { .. }
+            | Self::Repeat { .. }
+            | Self::OnNthResolutionThisTurn { .. }
+            | Self::Scry { .. }
+            | Self::ManifestDread
+            | Self::SeparatePiles { .. }
+            | Self::Surveil { .. }
+            | Self::Proliferate
+            | Self::FlipCoin
+            | Self::RevealLibraryTop
+            | Self::PutTopCardsInHand { .. }
+            | Self::CopyTriggeringObject
+            | Self::Learn
+            | Self::Modal(_)
+            | Self::CounterUnlessPays { .. }
+            | Self::AddMana { .. }
+            | Self::AddOneColorManaValue { .. }
+            | Self::AddManaCombination { .. }
+            | Self::ShuffleLibrary
+            | Self::ForEachTarget { .. }
+            | Self::Simultaneously { .. }
+            | Self::AddManaPerColor { .. }
+            | Self::MayCast(_) => None,
         }
     }
 
@@ -5344,17 +5654,127 @@ impl Effect {
             | Self::MillUntil { player: who, .. }
             | Self::ExileUntil { player: who, .. }
             | Self::LoseLife { player: who, .. }
+            | Self::ChangeSpeed { player: who, .. }
             | Self::ForPlayer { player: who, .. }
             | Self::GainControl { player: who, .. }
             | Self::SearchAndExileNamed { player: who, .. }
-            | Self::ShuffleIntoLibrary { player: who, .. } => f(who),
-            Self::EachPlayerChooses { chooser, .. } => chooser.as_ref().and_then(f),
+            | Self::ShuffleIntoLibrary { player: who, .. }
+            | Self::ControlPlayer { player: who, .. }
+            | Self::EachPlayerChooses { chooser: who, .. }
+            | Self::ExileLinked { player: who, .. }
+            | Self::RevealHandDiscardChosen { player: who, .. }
+            | Self::NameAndExileFromTargetPlayer { player: who, .. }
+            | Self::ExileNamed { player: who, .. } => f(who),
             Self::Move {
                 attacking_player,
                 under,
+                attach_to,
                 ..
-            } => [attacking_player, under].into_iter().flatten().find_map(f),
-            _ => None,
+            } => [attacking_player, under]
+                .into_iter()
+                .flatten()
+                .find_map(&mut f)
+                .or_else(|| match attach_to {
+                    Some(AttachHost::Player(player)) => f(player),
+                    _ => None,
+                }),
+            Self::ApplyContinuous { .. }
+            | Self::PutCounters { .. }
+            | Self::Train
+            | Self::PutCountersFrom { .. }
+            | Self::Tap { .. }
+            | Self::Prepare { .. }
+            | Self::Unprepare { .. }
+            | Self::Unattach { .. }
+            | Self::SetClassLevel(_)
+            | Self::Harness { .. }
+            | Self::Suspect { .. }
+            | Self::Untap { .. }
+            | Self::RemoveAllCounters { .. }
+            | Self::CreateTokenCopy { .. }
+            | Self::BecomeCopy { .. }
+            | Self::OptionalPayment { .. }
+            | Self::CumulativeUpkeep { .. }
+            | Self::DrainLife { .. }
+            | Self::SelectCards { .. }
+            | Self::TargetClause { .. }
+            | Self::SelectTargetRequirement { .. }
+            | Self::Discard { .. }
+            | Self::Destroy { .. }
+            | Self::Airbend { .. }
+            | Self::AdditionalCombatPhase { .. }
+            | Self::AdditionalEndStep
+            | Self::EachPlayerMay { .. }
+            | Self::PayLifeBid { .. }
+            | Self::ChooseValue { .. }
+            | Self::OpponentChoosesRevealed { .. }
+            | Self::OptionalManaPaymentX { .. }
+            | Self::MayExileTriggeringWithSource
+            | Self::ChooseExiledWithSource { .. }
+            | Self::HaveAbilitiesOf { .. }
+            | Self::TakeExtraTurn { .. }
+            | Self::EndTheTurn
+            | Self::LoseGame
+            | Self::WinGame
+            | Self::Transform { .. }
+            | Self::SetDayNight(_)
+            | Self::ExileMeldPair { .. }
+            | Self::MeldExiled { .. }
+            | Self::ExchangeControl { .. }
+            | Self::GrantPlay { .. }
+            | Self::MayLookAtWhileExiled { .. }
+            | Self::Remember { .. }
+            | Self::RecordSourceChoice { .. }
+            | Self::MayCast(_)
+            | Self::ShuffleGraveyardIntoLibrary
+            | Self::OwnerPutsIntoLibrary { .. }
+            | Self::Reveal { .. }
+            | Self::RevealUntil { .. }
+            | Self::MayOnceEachTurn { .. }
+            | Self::WhenYouDo { .. }
+            | Self::If { .. }
+            | Self::RepeatWhile { .. }
+            | Self::DealDamage { .. }
+            | Self::Counter { .. }
+            | Self::Connive { .. }
+            | Self::CreateEmblem { .. }
+            | Self::CreateToken { .. }
+            | Self::Amass { .. }
+            | Self::Attach { .. }
+            | Self::DistributeCountersToTappedOpponentCreatures { .. }
+            | Self::RestoreController(_)
+            | Self::CreateDelayedTrigger { .. }
+            | Self::GainLife { .. }
+            | Self::Repeat { .. }
+            | Self::OnNthResolutionThisTurn { .. }
+            | Self::Scry { .. }
+            | Self::ManifestDread
+            | Self::SeparatePiles { .. }
+            | Self::Surveil { .. }
+            | Self::Proliferate
+            | Self::AddCounterOfEachKind { .. }
+            | Self::FlipCoin
+            | Self::RevealLibraryTop
+            | Self::PutTopCardsInHand { .. }
+            | Self::CopyTriggeringObject
+            | Self::CopySpell { .. }
+            | Self::ChangeTarget { .. }
+            | Self::Learn
+            | Self::Modal(_)
+            | Self::CounterUnlessPays { .. }
+            | Self::Earthbend { .. }
+            | Self::AddMana { .. }
+            | Self::AddOneColorManaValue { .. }
+            | Self::AddManaCombination { .. }
+            | Self::Fight { .. }
+            | Self::ShuffleLibrary
+            | Self::ShuffleAndPlace { .. }
+            | Self::RemoveCounters { .. }
+            | Self::ForEachTarget { .. }
+            | Self::Simultaneously { .. }
+            | Self::AddManaPerColor { .. }
+            | Self::AddSpellEntryCounters { .. }
+            | Self::MoveCounters { .. } => None,
         }
     }
 
@@ -5488,144 +5908,10 @@ impl Effect {
         }
         match self {
             Effect::TargetClause { requirement, .. } => Some(&requirement.spec),
-            Effect::ExileLinked { target, .. } => Some(target),
-            Effect::ChangeTarget {
-                what: ObjectSelector::Target(target),
-                ..
-            }
-            | Effect::OwnerPutsIntoLibrary { target, .. }
-            | Effect::RevealHandDiscardChosen { target, .. } => Some(target),
-            Effect::ChangeTarget { .. } => None,
-            Effect::Repeat { effect, .. } | Effect::OnNthResolutionThisTurn { effect, .. } => {
-                effect.target_spec()
-            }
-            Effect::OptionalPayment {
-                if_paid: then,
-                if_declined: otherwise,
-                ..
-            }
-            | Effect::If {
-                then, otherwise, ..
-            }
-            | Effect::SelectCards {
-                effects: then,
-                if_declined: otherwise,
-                ..
-            } => then
-                .iter()
-                .chain(otherwise.iter())
-                .find_map(Effect::target_spec),
-            Effect::Move {
-                attach_to: Some(host),
-                ..
-            } => host.target_spec(),
-            Effect::MayOnceEachTurn { effects }
-            | Effect::ForPlayer { effects, .. }
-            | Effect::EachPlayerChooses { effects, .. }
-            | Effect::EachPlayerMay { effects }
-            | Effect::OpponentChoosesRevealed { effects, .. }
-            | Effect::RevealUntil { effects, .. }
-            | Effect::ExileUntil { effects, .. }
-            | Effect::ChooseValue { effects, .. }
-            | Effect::RepeatWhile { effects, .. } => effects.iter().find_map(Effect::target_spec),
-            Effect::BecomeCopy { .. }
-            | Effect::CreateTokenCopy { .. }
-            | Effect::PutCounters { .. }
-            | Effect::AddCounterOfEachKind { .. }
-            | Effect::AddSpellEntryCounters { .. }
-            | Effect::MoveCounters { .. }
-            | Effect::Train
-            | Effect::PutCountersFrom { .. }
-            | Effect::Sacrifice { .. }
-            | Effect::Move { .. }
-            | Effect::Tap { .. }
-            | Effect::Connive { .. }
-            | Effect::Prepare { .. }
-            | Effect::Unprepare { .. }
-            | Effect::Harness { .. }
-            | Effect::SetClassLevel(_)
-            | Effect::Suspect { .. }
-            | Effect::Untap { .. }
-            | Effect::Unattach { .. }
-            | Effect::RemoveCounters { .. }
-            | Effect::RemoveAllCounters { .. }
-            | Effect::Destroy { .. }
-            | Effect::Airbend { .. }
-            | Effect::GainControl { .. }
-            | Effect::ExchangeControl { .. }
-            | Effect::DealDamage { .. }
-            | Effect::Counter { .. }
-            | Effect::Earthbend { .. }
-            | Effect::Discard { .. }
-            | Effect::DiscardHand { .. }
-            | Effect::DrawCards { .. }
-            | Effect::LoseLife { .. }
-            | Effect::MillCards { .. }
-            | Effect::MillUntil { .. }
-            | Effect::SearchAndExileNamed { .. }
-            | Effect::ShuffleIntoLibrary { .. }
-            | Effect::Reveal { .. }
-            | Effect::DrainLife { .. }
-            | Effect::ExchangeLifeTotals { .. }
-            | Effect::RevealTopCrossLoseLife { .. }
-            | Effect::SelectTargetRequirement { .. }
-            | Effect::ApplyContinuous { .. }
-            | Effect::ShuffleLibrary
-            | Effect::ShuffleAndPlace { .. }
-            | Effect::GrantPlay { .. }
-            | Effect::Remember { .. }
-            | Effect::RecordSourceChoice { .. }
-            | Effect::MayLookAtWhileExiled { .. }
-            | Effect::MayCast(_)
-            | Effect::CumulativeUpkeep { .. }
-            | Effect::WhenYouDo { .. }
-            | Effect::ShuffleGraveyardIntoLibrary
-            | Effect::CreateEmblem { .. }
-            | Effect::CreateToken { .. }
-            | Effect::Amass { .. }
-            | Effect::ExileMeldPair { .. }
-            | Effect::MeldExiled { .. }
-            | Effect::Transform { .. }
-            | Effect::SetDayNight(_)
-            | Effect::TakeExtraTurn { .. }
-            | Effect::WinGame
-            | Effect::LoseGame
-            | Effect::EndTheTurn
-            | Effect::ControlPlayer { .. }
-            | Effect::AdditionalCombatPhase { .. }
-            | Effect::AdditionalEndStep
-            | Effect::PayLifeBid { .. }
-            | Effect::MayExileTriggeringWithSource
-            | Effect::ChooseExiledWithSource { .. }
-            | Effect::HaveAbilitiesOf { .. }
-            | Effect::NameAndExileFromTargetPlayer { .. }
-            | Effect::ExileNamed { .. }
-            | Effect::OptionalManaPaymentX { .. }
-            | Effect::CreateDelayedTrigger { .. }
-            | Effect::CopyTriggeringObject
-            | Effect::CopySpell { .. }
-            | Effect::RestoreController(_)
-            | Effect::DistributeCountersToTappedOpponentCreatures { .. }
-            | Effect::GainLife { .. }
-            | Effect::Fight { .. }
-            | Effect::Scry { .. }
-            | Effect::ManifestDread
-            | Effect::SeparatePiles { .. }
-            | Effect::Surveil { .. }
-            | Effect::Proliferate
-            | Effect::FlipCoin
-            | Effect::RevealLibraryTop
-            | Effect::PutTopCardsInHand { .. }
-            | Effect::Learn
-            | Effect::Modal(_)
-            | Effect::CounterUnlessPays { .. }
-            | Effect::AddMana { .. }
-            | Effect::AddOneColorManaValue { .. }
-            | Effect::AddManaCombination { .. }
-            | Effect::AddManaPerColor { .. }
-            | Effect::ForEachTarget { .. }
-            | Effect::Simultaneously { .. }
-            | Effect::Attach { .. } => None,
+            Effect::OwnerPutsIntoLibrary { target, .. } => Some(target),
+            // Modes are chosen before targets.
+            Effect::Modal(_) => None,
+            _ => self.find_child_effect(Effect::target_spec),
         }
     }
 
@@ -5706,7 +5992,7 @@ impl Effect {
             from: ObjectSelector::each(ObjectClause::permanent(predicate)),
             own: true,
             starting_with_you: false,
-            chooser: None,
+            chooser: PlayerSelector::EachPlayer,
             per_chooser: false,
             min: count.clone(),
             max: Some(count),
@@ -6599,9 +6885,12 @@ pub enum AbilitySet {
     Printed(crate::card::CardDefId),
     /// CR 607.5: abilities acquired together through one Layer-6 effect.
     Acquired(GrantKey),
+    /// Printed activated abilities, indexed into `activated_abilities`
+    /// rather than the triggered `abilities` list the other sets index.
+    Activated(crate::card::CardDefId),
 }
 
-/// Per-turn identity of a triggered ability: source incarnation, set and slot.
+/// Per-turn identity of a triggered or activated ability: source incarnation, set and slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct AbilityKey {
     pub source: ObjectId,
@@ -6617,6 +6906,14 @@ impl AbilityKey {
             index,
         }
     }
+
+    pub fn activated(source: ObjectId, face: crate::card::CardDefId, index: usize) -> Self {
+        Self {
+            source,
+            set: AbilitySet::Activated(face),
+            index,
+        }
+    }
 }
 
 impl serde::Serialize for AbilityKey {
@@ -6626,6 +6923,9 @@ impl serde::Serialize for AbilityKey {
             // Preserve the printed tuple recorded on suspended once-per-turn offers.
             AbilitySet::Printed(face) => (source, face, self.index).serialize(serializer),
             AbilitySet::Acquired(grant) => (source, grant, self.index).serialize(serializer),
+            AbilitySet::Activated(face) => {
+                (source, face, self.index, "activated").serialize(serializer)
+            }
         }
     }
 }
@@ -6690,7 +6990,7 @@ impl TriggerCondition {
             | Self::Dies { .. }
             | Self::LeavesTheBattlefield { .. }
             | Self::Attacks { .. }
-            | Self::Crews { .. }
+            | Self::CrewsOrSaddles { .. }
             | Self::Blocks { .. }
             | Self::BecomesBlocked { .. }
             | Self::BecomesTapped { .. }
@@ -6815,6 +7115,240 @@ mod tests {
             assert!(effect.reads(ContextRead::TriggeringEventValue));
             assert!(effect.target_spec().is_none());
         }
+    }
+
+    #[test]
+    fn effect_walkers_see_every_value_and_selector_slot() {
+        use super::{
+            Aggregate, CastFrom, CastManaValue, CastWindow, ContextRead, Effect, EffectValue,
+            ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, TargetSpec,
+        };
+        use super::{EntryCounters, TargetRequirement};
+        use crate::payment::How;
+        use crate::permanent::CounterKind;
+        use crate::predicate::CardPredicate;
+
+        let x = || EffectValue::X;
+        let spec = TargetSpec::creature();
+        let transform = Effect::Transform {
+            what: ObjectSelector::Target(spec.clone()),
+            may: false,
+        };
+        assert_eq!(transform.target_spec(), Some(&spec));
+        let simultaneously = Effect::Simultaneously {
+            effects: vec![transform],
+        };
+        assert_eq!(simultaneously.target_spec(), Some(&spec));
+
+        let window = |from, mana_value| CastWindow {
+            mana_value,
+            ..CastWindow::new(from)
+        };
+        let reading_x = [
+            Effect::Surveil { count: x() },
+            Effect::Amass {
+                subtype: "Orc".into(),
+                token: "Army".into(),
+                count: x(),
+            },
+            Effect::RemoveCounters {
+                from: ObjectSelector::This,
+                count: x(),
+                optional: false,
+                chosen: None,
+            },
+            Effect::EachPlayerChooses {
+                from: ObjectSelector::Selected,
+                own: false,
+                starting_with_you: false,
+                chooser: PlayerSelector::EachPlayer,
+                per_chooser: false,
+                min: x(),
+                max: None,
+                max_total_power: None,
+                effects: vec![],
+            },
+            Effect::EachPlayerChooses {
+                from: ObjectSelector::Selected,
+                own: false,
+                starting_with_you: false,
+                chooser: PlayerSelector::EachPlayer,
+                per_chooser: false,
+                min: 0.into(),
+                max: Some(x()),
+                max_total_power: None,
+                effects: vec![],
+            },
+            Effect::SelectCards {
+                from: ObjectSelector::Selected,
+                predicate: CardPredicate::default(),
+                max_mana_value: None,
+                max_total_mana_value: Some(Box::new(x())),
+                slots: vec![],
+                min: 0,
+                max: 1.into(),
+                may: false,
+                distinct_names: false,
+                random: false,
+                effects: vec![],
+                if_declined: vec![],
+            },
+            Effect::CounterUnlessPays {
+                cost: PaymentCost::LifeValue(Box::new(x())),
+                x: None,
+                exile_if: None,
+            },
+            Effect::CounterUnlessPays {
+                cost: PaymentCost::Life(1),
+                x: Some(Box::new(x())),
+                exile_if: None,
+            },
+            Effect::OptionalPayment {
+                cost: PaymentCost::LifeValue(Box::new(x())),
+                if_paid: vec![],
+                if_declined: vec![],
+            },
+            Effect::WhenYouDo {
+                x: Some(Box::new(x())),
+                program: vec![].into(),
+            },
+            Effect::CounterUnlessPays {
+                cost: PaymentCost::All(vec![
+                    PaymentCost::Life(1),
+                    PaymentCost::AnyOf(vec![PaymentCost::Mana(crate::mana::ManaCost::parse(
+                        "{X}",
+                    ))]),
+                ]),
+                x: None,
+                exile_if: None,
+            },
+            Effect::TargetClause {
+                requirement: TargetRequirement {
+                    max_x: true,
+                    ..TargetRequirement::one(TargetSpec::creature())
+                },
+                effects: vec![],
+            },
+            Effect::MayCast(window(CastFrom::LookLibraryTop(Box::new(x())), None)),
+            Effect::MayCast(window(CastFrom::Hand, Some(CastManaValue::Below(x())))),
+            Effect::MayCast(window(
+                CastFrom::Hand,
+                Some(CastManaValue::TotalAtMost(x())),
+            )),
+        ];
+        for effect in &reading_x {
+            assert!(effect.reads(ContextRead::AnnouncedX), "{effect:?}");
+            assert!(Effect::Simultaneously {
+                effects: vec![effect.clone()]
+            }
+            .reads(ContextRead::AnnouncedX));
+        }
+        let life = Effect::OptionalPayment {
+            cost: PaymentCost::LifeValue(Box::new(
+                ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+            )),
+            if_paid: vec![],
+            if_declined: vec![],
+        };
+        assert!(life.reads(ContextRead::SourcePower));
+        assert!(!life.reads(ContextRead::AnnouncedX));
+
+        let cascade = Effect::MayCast(window(CastFrom::Cascade, None));
+        assert!(cascade.reads(ContextRead::SourceLki));
+        let mut counters = Effect::exile(ObjectSelector::Selected);
+        if let Effect::Move { with_counter, .. } = &mut counters {
+            *with_counter = Some(EntryCounters {
+                kind: CounterKind::PlusOnePlusOne,
+                count: ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+            });
+        }
+        assert!(counters.reads(ContextRead::SourcePower));
+        for cost in [
+            PaymentCost::Exile {
+                what: ObjectSelector::This,
+            },
+            PaymentCost::RemoveCounters {
+                from: ObjectSelector::This,
+                kind: None,
+                count: 1,
+            },
+            PaymentCost::All(vec![PaymentCost::Object {
+                what: ObjectSelector::This,
+                how: How::Sacrificed,
+            }]),
+        ] {
+            assert!(cost.reads(ContextRead::SourceObject), "{cost:?}");
+        }
+    }
+
+    #[test]
+    fn player_only_verbs_and_attach_hosts_share_selector_walkers() {
+        use super::{
+            AttachHost, ContextRead, Effect, ObjectSelector, PlayerControlDuration, PlayerSelector,
+            TargetSpec,
+        };
+        use crate::predicate::CardPredicate;
+
+        let spec = TargetSpec::opponent();
+        let target = PlayerSelector::Target(Box::new(spec.clone()));
+        for effect in [
+            Effect::RevealHandDiscardChosen {
+                player: target.clone(),
+                predicate: CardPredicate::nonland(),
+                optional: false,
+            },
+            Effect::NameAndExileFromTargetPlayer {
+                player: target.clone(),
+                count: None,
+                artifact_only: false,
+            },
+            Effect::ExileNamed {
+                name: "Gray Ogre".into(),
+                player: target.clone(),
+                count: None,
+            },
+            Effect::ControlPlayer {
+                player: target.clone(),
+                duration: PlayerControlDuration::NextTurn,
+            },
+            Effect::EachPlayerChooses {
+                from: ObjectSelector::Selected,
+                own: false,
+                starting_with_you: false,
+                chooser: target.clone(),
+                per_chooser: false,
+                min: 0.into(),
+                max: None,
+                max_total_power: None,
+                effects: vec![],
+            },
+        ] {
+            assert_eq!(effect.target_spec(), Some(&spec));
+        }
+        let triggering = Effect::ControlPlayer {
+            player: PlayerSelector::TriggeringPlayer,
+            duration: PlayerControlDuration::NextTurn,
+        };
+        assert!(triggering.target_spec().is_none());
+        assert!(triggering.reads(ContextRead::TriggeringEventValue));
+
+        let moved_to = |host| {
+            let mut effect = Effect::exile(ObjectSelector::This);
+            if let Effect::Move { attach_to, .. } = &mut effect {
+                *attach_to = Some(host);
+            }
+            effect
+        };
+        let player_host = moved_to(AttachHost::Player(target));
+        assert_eq!(player_host.target_spec(), Some(&spec));
+        let object_host = moved_to(AttachHost::Permanent(Box::new(ObjectSelector::Triggering)));
+        assert!(object_host.target_spec().is_none());
+        assert!(object_host.reads(ContextRead::TriggeringObject));
+        let change = Effect::ChangeTarget {
+            what: ObjectSelector::Triggering,
+            may_keep: false,
+        };
+        assert!(change.reads(ContextRead::TriggeringObject));
     }
 
     #[test]

@@ -1474,7 +1474,13 @@ fn snapshot_trace(game: &Game) -> TraceStep {
         .state
         .stack_objects
         .iter()
-        .map(|s| format!("{:?}:{}", s.controller(), s.source_definition_id().0))
+        .map(|s| {
+            format!(
+                "{:?}:{}",
+                s.controller(),
+                s.source_definition_id().map_or(0, |id| id.0)
+            )
+        })
         .collect();
     zones.push(stack);
 

@@ -927,9 +927,9 @@ fn cr_111_4_rite_of_replication_copies_a_token_name() {
     }
 }
 
-/// With two Doubling Seasons, Rite of Replication's copy waits on the
+/// With Doubling Season and Quina, Rite of Replication's copy waits on the
 /// controller's replacement order. Its pending line names the copy, and
-/// either order makes four new Cadets (CR 616.1, 707.2).
+/// either order makes two new Cadets (CR 616.1, 707.2).
 #[test]
 fn rite_of_replication_pending_copy_names_cadet_in_either_order() {
     use crate::support::{inspect::card_of, play::cast};
@@ -937,14 +937,18 @@ fn rite_of_replication_pending_copy_names_cadet_in_either_order() {
     use std::collections::BTreeSet;
 
     for order in [0, 1] {
-        let mut s = five_color_setup(&["Rite of Replication", "Doubling Season"]);
-        // Placed before the Seasons, whose order the direct creation can't ask.
+        let mut s = five_color_setup(&[
+            "Rite of Replication",
+            "Doubling Season",
+            "Quina, Qu Gourmet",
+        ]);
+        // Placed before the replacements, whose order the direct creation can't ask.
         let cadet = s
             .game_mut()
             .create_token("token.cadet", PlayerId(0))
             .unwrap();
         s.force_permanent_on_battlefield(0, "Doubling Season");
-        s.force_permanent_on_battlefield(0, "Doubling Season");
+        s.force_permanent_on_battlefield(0, "Quina, Qu Gourmet");
         cast(&mut s, "Rite of Replication");
         choose(&mut s, |action| matches!(action, Action::Decline { .. }));
         assert!(s.choose_target(Target::Permanent(cadet)));
@@ -978,7 +982,7 @@ fn rite_of_replication_pending_copy_names_cadet_in_either_order() {
         );
         let cadets = s.battlefield_permanents_named(0, "Cadet");
         let distinct: BTreeSet<_> = cadets.iter().copied().collect();
-        assert_eq!((cadets.len(), distinct.len()), (5, 5), "order {order}");
+        assert_eq!((cadets.len(), distinct.len()), (3, 3), "order {order}");
         for id in cadets {
             assert_eq!(s.game().state[card_of(&s, id)].kind(), ObjectKind::Token);
             assert_eq!(s.game().characteristics(id).name, "Cadet");
@@ -1066,5 +1070,69 @@ fn bloodchief_ascension_does_not_look_back_when_it_dies_with_an_opposing_card() 
         assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
         s.assert_life(0, if destroy_ascension { 20 } else { 22 });
         s.assert_life(1, if destroy_ascension { 20 } else { 18 });
+    }
+}
+
+/// Spell Pierce counters a noncreature spell unless its controller pays {2}
+/// (CR 701.5 / 118.12a); paying lets the spell resolve.
+mod spell_pierce {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{stack_spell_card, zone_of},
+        play::{cast, settle, spend_colorless, target_opponent},
+    };
+    use managym::{
+        agent::action::{ActionSpaceKind, ActionType},
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    fn pierce_bolt(
+        spare: usize,
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::ObjectId,
+    ) {
+        let mut s = five_color_unfunded_setup(&["Spell Pierce", "Lightning Bolt"]);
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        let bolt = stack_spell_card(&s, "Lightning Bolt");
+        s.set_player_mana_pool(0, "U");
+        cast(&mut s, "Spell Pierce");
+        assert!(s.choose_target(Target::StackSpell(bolt)));
+        s.set_player_mana_pool(0, &spare.to_string());
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        (s, bolt)
+    }
+
+    #[test]
+    fn declining_counters_and_paying_resolves() {
+        let (mut s, bolt) = pierce_bolt(2);
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+        assert_eq!(s.life(1), 20);
+
+        let (mut s, _) = pierce_bolt(2);
+        assert!(s.take_action_by_type(ActionType::PayCost));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.life(1), 17);
+    }
+
+    /// Spell Pierce targets only noncreature spells: a creature spell on the stack is not offered.
+    #[test]
+    fn creature_spell_is_not_a_legal_target() {
+        let mut s = five_color_unfunded_setup(&["Spell Pierce", "Gray Ogre", "Lightning Bolt"]);
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Gray Ogre");
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        s.set_player_mana_pool(0, "U");
+        cast(&mut s, "Spell Pierce");
+        assert_eq!(crate::support::inspect::offered_targets(&s).len(), 1);
     }
 }

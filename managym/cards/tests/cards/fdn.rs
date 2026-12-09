@@ -1430,7 +1430,7 @@ fn second_draw_listeners_share_the_ordinal_and_resolve_independently() {
                 .state
                 .stack_objects
                 .iter()
-                .find(|entry| entry.source_object() == clone)
+                .find(|entry| entry.source_object() == Some(clone))
                 .unwrap()
                 .id();
             s.pass_priority(); // the caster holds priority until they pass (CR 117.3c)
@@ -3461,7 +3461,7 @@ fn ambush_wolf_reduces_the_rat_count_before_revenge_resolves() {
     assert!(tapped(&s, rats[0]));
 }
 
-/// With two Doubling Seasons the controller orders the replacements; the
+/// With Doubling Season and Quina the controller orders the replacements; the
 /// pending creation names the entry term the card set (CR 111.2), so it reads
 /// as one tapped Rat token.
 #[test]
@@ -3469,10 +3469,15 @@ fn revenge_of_the_rats_pending_creation_reads_tapped() {
     use crate::support::{game::plant_in_graveyard, play::cast};
     use managym::agent::action::{Action, ActionSpaceKind};
 
-    let mut s = five_color_setup(&["Revenge of the Rats", "Gray Ogre", "Doubling Season"]);
+    let mut s = five_color_setup(&[
+        "Revenge of the Rats",
+        "Gray Ogre",
+        "Doubling Season",
+        "Quina, Qu Gourmet",
+    ]);
     plant_in_graveyard(&mut s, 0, "Gray Ogre");
     s.force_permanent_on_battlefield(0, "Doubling Season");
-    s.force_permanent_on_battlefield(0, "Doubling Season");
+    s.force_permanent_on_battlefield(0, "Quina, Qu Gourmet");
     cast(&mut s, "Revenge of the Rats");
     let mut lines = Vec::new();
     for _ in 0..20 {
@@ -7691,7 +7696,7 @@ fn copy_sacrifice_is_intrinsic_to_each_electroduplicate_driver() {
         }
         while let Some(trigger) = s.game().state.stack_objects.last() {
             assert_eq!(trigger.controller(), PlayerId(0));
-            let source = trigger.source_object();
+            let source = trigger.source_object().unwrap();
             assert!(tokens.remove(&source));
             resolve_top(&mut s);
             assert!(permanent_of(&s, source).is_none());
@@ -7715,7 +7720,7 @@ fn copy_sacrifice_is_intrinsic_to_each_electroduplicate_driver() {
             );
             assert_eq!(
                 s.game().state.stack_objects.last().unwrap().source_object(),
-                source
+                Some(source)
             );
             resolve_top(&mut s);
             assert_eq!(zone_of(&s, chosen), Some(ZoneType::Battlefield));
@@ -7804,7 +7809,10 @@ fn check_both_trigger_orders(s: &mut Scenario, check: impl Fn(&mut Scenario, [Ob
         let [bottom, top] = s.game().state.stack_objects.as_slice() else {
             panic!("expected both ordered triggers on the stack");
         };
-        let sources = [bottom.source_object(), top.source_object()];
+        let sources = [
+            bottom.source_object().unwrap(),
+            top.source_object().unwrap(),
+        ];
         check(s, sources);
         sources
     });
@@ -7874,7 +7882,7 @@ fn copy_sacrifice_remembers_clones_ability_after_it_returns_to_hand() {
             }
             assert_eq!(
                 s.game().state.stack_objects.last().unwrap().source_object(),
-                *source
+                Some(*source)
             );
             let waiting = s.game().state.stack_objects.len();
             resolve_top(s);
@@ -8055,7 +8063,7 @@ fn check_coil_sacrifices(
             if source == grantee {
                 assert_eq!(
                     s.game().state.stack_objects.last().unwrap().source_object(),
-                    grantee
+                    Some(grantee)
                 );
                 resolve_top(s);
             }
@@ -10691,7 +10699,7 @@ fn spinner_of_souls_counts_other_nontoken_deaths_in_its_own_batch() {
         .state
         .stack_objects
         .iter()
-        .all(|entry| entry.source_object() == source));
+        .all(|entry| entry.source_object() == Some(source)));
     let before = hand(&s, 0);
     for _ in 0..2 {
         pass_until(&mut s, ActionSpaceKind::Modal);

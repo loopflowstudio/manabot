@@ -11101,14 +11101,18 @@ fn suki_counts_a_creature_after_gaining_control_until_it_phases_out() {
 }
 
 /// Before a token created attacking enters, its defender is unchosen (CR
-/// 508.4); the pending creation still says it will attack. Two Doubling
-/// Seasons make the controller order replacements, so the sentence is shown.
+/// 508.4); the pending creation still says it will attack. Doubling
+/// Season and Quina make the controller order replacements, so the sentence is shown.
 #[test]
 fn suki_pending_token_reads_attacking_before_its_defender_is_chosen() {
-    let mut s = five_color_setup(&["Suki, Kyoshi Warrior", "Doubling Season"]);
+    let mut s = five_color_setup(&[
+        "Suki, Kyoshi Warrior",
+        "Doubling Season",
+        "Quina, Qu Gourmet",
+    ]);
     let suki = s.force_permanent_on_battlefield(0, "Suki, Kyoshi Warrior");
     s.force_permanent_on_battlefield(0, "Doubling Season");
-    s.force_permanent_on_battlefield(0, "Doubling Season");
+    s.force_permanent_on_battlefield(0, "Quina, Qu Gourmet");
     clear_summoning_sickness(&mut s, suki);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, suki);
@@ -11140,7 +11144,7 @@ fn suki_pending_token_reads_attacking_before_its_defender_is_chosen() {
         "{lines:?}"
     );
     let allies = s.battlefield_permanents_named(0, "Ally Token");
-    assert_eq!(allies.len(), 4);
+    assert_eq!(allies.len(), 2);
     assert!(allies
         .iter()
         .all(|ally| permanent(&s, *ally).tapped && permanent(&s, *ally).attacking));
@@ -15417,7 +15421,11 @@ fn countering_an_ability_emits_ability_countered() {
     });
     assert_eq!(
         countered,
-        Some((card_of(&s, weapon), PlayerId(1), Some(card_of(&s, swarm))))
+        Some((
+            Some(card_of(&s, weapon)),
+            PlayerId(1),
+            Some(card_of(&s, swarm))
+        ))
     );
     assert!(!events
         .iter()
@@ -18608,7 +18616,7 @@ fn koh_the_face_stealer_keeps_the_donor_slot_through_a_stack_copy_and_resolution
     let pair = entries
         .iter()
         .filter_map(|entry| match entry {
-            StackObject::TriggeredAbility(t) if t.source_object() == koh_object => Some(t),
+            StackObject::TriggeredAbility(t) if t.source_object() == Some(koh_object) => Some(t),
             _ => None,
         })
         .collect::<Vec<_>>();
@@ -18618,7 +18626,7 @@ fn koh_the_face_stealer_keeps_the_donor_slot_through_a_stack_copy_and_resolution
     assert_ne!(original.id, copy.id);
     assert_eq!(original.ability_key(), copy.ability_key());
     for t in pair {
-        assert_eq!(t.source_definition_id, koh_definition);
+        assert_eq!(t.source_definition_id, Some(koh_definition));
         assert_eq!(t.controller, PlayerId(0));
         assert_eq!(t.ability_index, 1);
         assert_eq!(t.inherited_from, Some(donor));
@@ -21607,6 +21615,7 @@ fn hog_monkey_activation_trigger_goes_above_the_exhaust_ability() {
             condition: TriggerCondition::ActivatesAbility {
                 who: Actor::You,
                 source: CardPredicate::subtype("Monkey"),
+                exhaust_only: false,
             },
             intervening_if: None,
             program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
@@ -22111,7 +22120,7 @@ fn oracle_ember_island_copies_entry_triggers_and_replacements() {
             assert_eq!(hand(&s, 0).len(), hand_before);
             assert_eq!(
                 s.game().state.stack_objects.last().unwrap().source_object(),
-                card_of(&s, token)
+                Some(card_of(&s, token))
             );
             resolve_top(&mut s);
             assert_eq!(hand(&s, 0).len(), hand_before + 1);

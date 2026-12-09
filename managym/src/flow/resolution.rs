@@ -180,19 +180,26 @@ pub(crate) fn matches_source_quality(
 
 /// Stack abilities own their face through an immutable catalog row or an
 /// appearance-specific snapshot (CR 113.7a).
-pub(crate) fn stacked_trigger_face(trigger: &TriggeredAbilityOnStack) -> &PrintedCharacteristics {
-    trigger.source_face.as_deref().unwrap_or_else(|| {
-        &default_content_pack()
-            .definition(trigger.source_definition_id)
-            .expect("captured trigger face")
-            .printed
+pub(crate) fn stacked_trigger_face(
+    trigger: &TriggeredAbilityOnStack,
+) -> Option<&PrintedCharacteristics> {
+    trigger.source_face.as_deref().or_else(|| {
+        Some(
+            &default_content_pack()
+                .definition(trigger.source_definition_id?)
+                .expect("captured trigger face")
+                .printed,
+        )
     })
 }
 
 pub(crate) fn stacked_trigger_rule(trigger: &TriggeredAbilityOnStack) -> TriggerRule<'_> {
     match &trigger.inline {
         Some(inline) => inline.rule(),
-        None => stacked_trigger_face(trigger).abilities[trigger.ability_index].trigger_rule(),
+        None => stacked_trigger_face(trigger)
+            .expect("a printed trigger has a source face")
+            .abilities[trigger.ability_index]
+            .trigger_rule(),
     }
 }
 
@@ -214,6 +221,7 @@ fn stacked_trigger_needs_program(trigger: &TriggeredAbilityOnStack, rule: Trigge
                     .inline
                     .is_none()
                     .then_some(trigger.source_definition_id)
+                    .flatten()
             }),
             trigger.ability_index,
             Some(&trigger.chosen_modes),
@@ -558,6 +566,10 @@ impl ValueEnv for GameValueEnv<'_> {
         aggregate: Aggregate,
     ) -> Option<i32> {
         let game = self.game;
+        if let Some(predicate) = super::value::color_count_predicate(of, property, aggregate) {
+            let colors = game.colors_among_permanents(self.controller, predicate, self.asker);
+            return Some(colors.count_ones() as i32);
+        }
         let live_or_lki = |object| game.object_property_or_lki(object, property);
         let target = |target| game.target_property(target, property);
         if matches!(super::value::selector_base(of), ObjectSelector::Affected) {
@@ -1276,7 +1288,7 @@ impl Game {
     fn resolve_spell_object(
         &mut self,
         spell: SpellOnStack,
-        source: AbilitySource,
+        source: Option<AbilitySource>,
         targets: Vec<ResolutionTarget>,
     ) {
         let object = spell.object;
@@ -1293,7 +1305,7 @@ impl Game {
             );
         }
         let frame = EffectFrame {
-            source_identity: Some(source),
+            source_identity: source,
             kicked: spell.kicked,
             x: i32::from(spell.x),
             spent: spell.spent,
@@ -1317,8 +1329,12 @@ impl Game {
             .stack_objects
             .iter()
             .rev()
-            .map(|spell| {
-                self.zone_move_proposal(spell.source_object(), ZoneType::Exile, Default::default())
+            .filter_map(|spell| {
+                Some(self.zone_move_proposal(
+                    spell.source_object()?,
+                    ZoneType::Exile,
+                    Default::default(),
+                ))
             })
             .collect();
         self.event_batch(EventBinding::None, moves)
@@ -1502,10 +1518,25 @@ impl Game {
     fn resolve_activated_ability(
         &mut self,
         ability: ActivatedAbilityOnStack,
-        source: AbilitySource,
+        source: Option<AbilitySource>,
         targets: Vec<ResolutionTarget>,
     ) {
+        let counted_key = ability
+            .ability_key()
+            .filter(|_| ability.effects.iter().any(Effect::reads_resolution_count));
         let effects = ability.effects;
+        let resolutions_this_turn = counted_key
+            .map(|key| {
+                let count = self
+                    .state
+                    .turn
+                    .ability_resolutions_this_turn
+                    .entry(key)
+                    .or_default();
+                *count += 1;
+                *count
+            })
+            .unwrap_or(0);
         let program = if ability.program {
             effects.clone()
         } else {
@@ -1517,7 +1548,7 @@ impl Game {
         let frame = EffectFrame {
             program,
             copiable_ability: ability.copiable_ability,
-            source_identity: Some(source),
+            source_identity: source,
             inherited_from: ability.inherited_from,
             source_transforms: ability.source_transforms,
             x: ability.x,
@@ -1532,6 +1563,7 @@ impl Game {
             // face's abilities even if the source turns over first (CR 607.2a).
             ability_face: Some(ability.source_definition_id),
             completion: FrameCompletion::Ability(ability.id),
+            resolutions_this_turn,
             ..EffectFrame::for_stack(ability.controller, effects, targets)
         };
         self.run_frame(frame);
@@ -1576,7 +1608,7 @@ impl Game {
             },
             copiable_ability,
             remembered: triggered.remembered,
-            source_identity: Some(triggered.source_identity),
+            source_identity: triggered.source_identity,
             follows_departure: triggered.follows_departure,
             inherited_from: triggered.inherited_from,
             source_transforms: triggered.source_transforms,
@@ -1587,7 +1619,7 @@ impl Game {
             context: triggered.context,
             triggering_player: triggered.player,
             ability_key,
-            ability_face: ability_key.map(|_| triggered.source_definition_id),
+            ability_face: ability_key.and(triggered.source_definition_id),
             acquired: triggered.acquired,
             completion: FrameCompletion::Ability(triggered.id),
             ..EffectFrame::for_stack(triggered.controller, effects, targets)
@@ -1639,11 +1671,13 @@ impl Game {
     fn resolution_targets(
         &self,
         stacked: &StackObject,
-        source: AbilitySource,
+        source: Option<AbilitySource>,
     ) -> Option<Vec<ResolutionTarget>> {
         if stacked.targets().is_empty() {
             return Some(Vec::new());
         }
+        // A targeted ability always has a source; only an inherent player ability lacks one.
+        let source = source?;
         let requirements = self.stack_target_requirements(stacked, None);
         let divisions = stacked.target_divisions();
         let targeting = self.targeting_source(stacked.controller(), source.object());
@@ -1902,13 +1936,6 @@ impl Game {
         }
     }
 
-    /// Put library cards into their owners' graveyards as one simultaneous
-    /// move (CR 701.17a), bound as the frame's `CardsThisWay`.
-    fn mill_objects(&mut self, frame: &mut EffectFrame, object_ids: Vec<ObjectId>) {
-        frame.this_way.clear();
-        frame.batch = Some(self.graveyard_batch(EventBinding::Milled, object_ids));
-    }
-
     /// `player` flips a coin (CR 705.1) and returns whether they won. The
     /// only authority for coin flips: one fair bit from the game's random
     /// source, so replays and forks agree on every outcome.
@@ -1960,7 +1987,11 @@ impl Game {
             .expect("a resolution frame supplies every player selector")
     }
 
-    fn selected_player(&self, who: &PlayerSelector, frame: &EffectFrame) -> Option<PlayerId> {
+    pub(crate) fn selected_player(
+        &self,
+        who: &PlayerSelector,
+        frame: &EffectFrame,
+    ) -> Option<PlayerId> {
         let mut players = self.selected_players(who, frame);
         let first = players.next()?;
         players.next().is_none().then_some(first)
@@ -2084,7 +2115,7 @@ impl Game {
     }
 
     /// The owner and zone a zone selector reads: the resolving player's,
-    /// or the clause's target player's.
+    /// or the one selected player's.
     fn selection_zone(
         &self,
         selector: &ObjectSelector,
@@ -2092,17 +2123,8 @@ impl Game {
     ) -> Option<(PlayerId, ZoneType)> {
         match selector {
             ObjectSelector::Zone(zone) => Some((frame.controller, *zone)),
-            ObjectSelector::TargetPlayersZone { zone, .. } => {
-                match self.present_primary_target(frame)? {
-                    Target::Player(player) => Some((player, *zone)),
-                    _ => None,
-                }
-            }
-            ObjectSelector::ClausePlayersZone { clause, zone } => {
-                match frame.legal_slots(Some(*clause)).next()?.target {
-                    Target::Player(player) => Some((player, *zone)),
-                    _ => None,
-                }
+            ObjectSelector::ZoneOf { player, zone } => {
+                Some((self.selected_player(player, frame)?, *zone))
             }
             _ => None,
         }
@@ -2113,9 +2135,7 @@ impl Game {
     fn library_top_owner(&self, what: &ObjectSelector, frame: &EffectFrame) -> Option<PlayerId> {
         match what {
             ObjectSelector::LibraryTop(_) => Some(frame.controller),
-            ObjectSelector::LibraryTopOf { player, .. } => {
-                self.selected_players(player, frame).next()
-            }
+            ObjectSelector::LibraryTopOf { player, .. } => self.selected_player(player, frame),
             _ => None,
         }
     }
@@ -2137,9 +2157,7 @@ impl Game {
         };
         let searches_zone = matches!(
             from,
-            ObjectSelector::Zone(_)
-                | ObjectSelector::TargetPlayersZone { .. }
-                | ObjectSelector::ClausePlayersZone { .. }
+            ObjectSelector::Zone(_) | ObjectSelector::ZoneOf { .. }
         );
         if searches_zone || pool.is_empty() || !pool.iter().all(in_library) {
             return None;
@@ -2877,19 +2895,13 @@ impl Game {
                 None
             }
             Effect::MillCards { count, player } => {
-                let count = self.effect_value(count, frame).max(0) as usize;
-                let object_ids = self
+                let count = self.effect_value(count, frame).max(0);
+                let events: Vec<_> = self
                     .selected_players(player, frame)
-                    .flat_map(|player| {
-                        let count = if count == 0 {
-                            0
-                        } else {
-                            self.modified_mill_count(player, count)
-                        };
-                        self.library_top_objects(player, count)
-                    })
+                    .map(|player| ProposedEvent::Mill { player, count })
                     .collect();
-                self.mill_objects(frame, object_ids);
+                frame.this_way.clear();
+                frame.batch = Some(self.event_batch(EventBinding::Milled, events));
                 None
             }
             Effect::MillUntil { player, predicate } => {
@@ -2911,7 +2923,8 @@ impl Game {
                     }
                     self.remember_decklist(player, &object_ids[start..]);
                 }
-                self.mill_objects(frame, object_ids);
+                frame.this_way.clear();
+                frame.batch = Some(self.graveyard_batch(EventBinding::Milled, object_ids));
                 None
             }
             Effect::SelectCards {
@@ -2958,8 +2971,7 @@ impl Game {
                 let cards_only = matches!(
                     from,
                     ObjectSelector::Zone(_)
-                        | ObjectSelector::TargetPlayersZone { .. }
-                        | ObjectSelector::ClausePlayersZone { .. }
+                        | ObjectSelector::ZoneOf { .. }
                         | ObjectSelector::CardsThisWay
                         | ObjectSelector::LibraryTop(_)
                         | ObjectSelector::LibraryTopOf { .. }
@@ -3069,7 +3081,9 @@ impl Game {
                 let min = (*min).min(max);
                 let can_select = max > 0 && available > 0 && (!*may || available >= min);
                 let min = min.min(available);
-                if *from == ObjectSelector::Zone(ZoneType::Library) || searches_both {
+                if self.selection_zone(from, frame) == Some((frame.controller, ZoneType::Library))
+                    || searches_both
+                {
                     frame.complete_with_event(GameEvent::LibrarySearched {
                         player: frame.controller,
                     });
@@ -3109,7 +3123,7 @@ impl Game {
                                 super::decision::SelectionOrigin::Milled
                             }
                             ObjectSelector::Zone(ZoneType::Library)
-                            | ObjectSelector::TargetPlayersZone {
+                            | ObjectSelector::ZoneOf {
                                 zone: ZoneType::Library,
                                 ..
                             }
@@ -3393,19 +3407,17 @@ impl Game {
                 };
                 None
             }
-            Effect::ControlPlayer { what, duration } => {
-                for affected in self.resolve_affected(what, frame) {
-                    if let Affected::Player(player) = affected {
-                        self.state
-                            .turn
-                            .player_controls
-                            .push(crate::flow::turn::PlayerControl {
-                                player,
-                                controller: frame.controller,
-                                duration: *duration,
-                                active: false,
-                            });
-                    }
+            Effect::ControlPlayer { player, duration } => {
+                for player in self.selected_players(player, frame).collect::<Vec<_>>() {
+                    self.state
+                        .turn
+                        .player_controls
+                        .push(crate::flow::turn::PlayerControl {
+                            player,
+                            controller: frame.controller,
+                            duration: *duration,
+                            active: false,
+                        });
                 }
                 None
             }
@@ -3634,18 +3646,17 @@ impl Game {
                 up_to,
                 until,
                 terms,
+                player,
                 ..
             } => {
-                let Some(Target::Player(owner)) = self.present_primary_target(frame) else {
-                    return None;
-                };
+                let owner = self.selected_player(player, frame)?;
                 if *zone == ZoneType::Hand {
                     self.reveal_hand(owner);
                 }
                 let decision = Decision::ExileLinked {
                     player: match chooser {
                         LinkedChooser::Controller => frame.controller,
-                        LinkedChooser::TargetPlayer => owner,
+                        LinkedChooser::Owner => owner,
                     },
                     owner,
                     zone: *zone,
@@ -3766,15 +3777,13 @@ impl Game {
                 None
             }
             Effect::RevealHandDiscardChosen {
+                player,
                 predicate,
                 optional,
-                ..
             } => {
                 frame.moved.clear();
                 frame.moved_from = Default::default();
-                let Some(Target::Player(owner)) = self.present_primary_target(frame) else {
-                    return None;
-                };
+                let owner = self.selected_player(player, frame)?;
                 self.reveal_hand(owner);
                 let decision = Decision::DiscardFromRevealedHand {
                     player: frame.controller,
@@ -4025,7 +4034,7 @@ impl Game {
                 None
             }
             Effect::ShuffleIntoLibrary { player, what } => {
-                let owner = self.selected_players(player, frame).into_iter().next()?;
+                let owner = self.selected_player(player, frame)?;
                 let events = self.select(what, frame).into_iter().map(|object| {
                     self.zone_move_proposal(object, ZoneType::Library, ZoneEntry::default())
                 });
@@ -4535,9 +4544,11 @@ impl Game {
                 None
             }
             Effect::NameAndExileFromTargetPlayer {
+                player,
                 count,
                 artifact_only,
             } => {
+                self.selected_player(player, frame)?;
                 let names = default_content_pack().name_candidates();
                 Some(Decision::NameCard {
                     scope: if *artifact_only {
@@ -4547,13 +4558,18 @@ impl Game {
                     },
                     names,
                     player: frame.controller,
-                    after: super::decision::AfterNaming::Exile { count: *count },
+                    after: super::decision::AfterNaming::Exile {
+                        player: player.clone(),
+                        count: *count,
+                    },
                 })
             }
-            Effect::ExileNamed { name, count } => {
-                let Some(Target::Player(player)) = self.present_primary_target(frame) else {
-                    return None;
-                };
+            Effect::ExileNamed {
+                name,
+                player,
+                count,
+            } => {
+                let player = self.selected_player(player, frame)?;
                 self.search_and_exile_named(
                     frame.controller,
                     player,
@@ -4563,7 +4579,7 @@ impl Game {
                 )
             }
             Effect::SearchAndExileNamed { player, named } => {
-                let owner = self.selected_players(player, frame).into_iter().next()?;
+                let owner = self.selected_player(player, frame)?;
                 let name = self
                     .select(named, frame)
                     .first()
@@ -4672,15 +4688,15 @@ impl Game {
                 max_total_power,
                 effects,
             } => {
-                let first = if *starting_with_you {
-                    frame.controller
-                } else {
-                    self.active_player()
-                };
-                let waiting = match chooser {
-                    Some(chooser) => self.selected_players(chooser, frame).collect(),
-                    None => vec![first, PlayerId(1 - first.0)],
-                };
+                let mut waiting: Vec<PlayerId> = self.selected_players(chooser, frame).collect();
+                if waiting.is_empty() {
+                    return None;
+                }
+                if *starting_with_you {
+                    if let Some(pos) = waiting.iter().position(|&p| p == frame.controller) {
+                        waiting.rotate_left(pos);
+                    }
+                }
                 let bound = |value: &EffectValue| {
                     if *per_chooser {
                         value.clone()
@@ -4784,6 +4800,23 @@ impl Game {
                         x,
                     });
                 }
+                None
+            }
+            Effect::ChangeSpeed {
+                player,
+                delta,
+                floor,
+            } => {
+                let who = self.selected_player(player, frame)?;
+                let speed = self.state.players[who.0].speed;
+                let next = if *delta >= 0 {
+                    speed.saturating_add(*delta as u8)
+                } else if speed > *floor {
+                    speed.saturating_sub(delta.unsigned_abs()).max(*floor)
+                } else {
+                    speed
+                };
+                self.set_player_speed(who, next);
                 None
             }
             Effect::GainLife { amount } => {
@@ -5521,17 +5554,14 @@ impl Game {
             }
             ObjectSelector::LibraryTopOf { player, count } => {
                 let count = self.effect_value(count, frame).max(0) as usize;
-                self.selected_players(player, frame)
-                    .next()
+                self.selected_player(player, frame)
                     .map(|owner| self.library_top_objects(owner, count))
                     .unwrap_or_default()
             }
             ObjectSelector::Union(members) => {
                 select_union(members, |member| self.select(member, frame))
             }
-            ObjectSelector::Zone(_)
-            | ObjectSelector::TargetPlayersZone { .. }
-            | ObjectSelector::ClausePlayersZone { .. } => {
+            ObjectSelector::Zone(_) | ObjectSelector::ZoneOf { .. } => {
                 let Some((owner, zone)) = self.selection_zone(what, frame) else {
                     return Vec::new();
                 };
@@ -5948,8 +5978,12 @@ impl Game {
                         .abilities
                         .as_ref()
                         .and_then(|ability| ability.source.as_deref())
+                        // The CR 702.179d speed trigger has no source object, so
+                        // only a source-restricted spec rejects it.
                         .is_none_or(|predicate| {
-                            self.recorded_object_matches_predicate(source, predicate, asker)
+                            source.is_some_and(|source| {
+                                self.recorded_object_matches_predicate(source, predicate, asker)
+                            })
                         })
                 })
             }),

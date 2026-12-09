@@ -417,6 +417,7 @@ impl Game {
                             cost_description(cost)
                         )),
                         CastOption::Kicker => None,
+                        CastOption::OptionalAdditional => None,
                     }
                 }),
                 Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
@@ -445,6 +446,7 @@ impl Game {
                     }
                     CostComponent::Reveal(_) => Some(format!("Reveal {name} to pay")),
                     CostComponent::Behold(_) => Some(self.behold_label(*object_id)),
+                    CostComponent::Blight(_) => Some(format!("Blight {name}")),
                     CostComponent::AnyOf(_) => None,
                     CostComponent::TapPower {
                         toward: Toward::Saddle,
@@ -525,6 +527,7 @@ impl Game {
                             | CostComponent::ExileFromGraveyardSymbols { .. },
                         ) => Some(format!("Exile {name} to pay")),
                         Some(CostComponent::Behold(_)) => Some(self.behold_label(*object_id)),
+                        Some(CostComponent::Blight(_)) => Some(format!("Blight {name}")),
                         _ => None,
                     }
                 } else if let Some(suspended) = &self.state.suspended_decision {
@@ -631,7 +634,7 @@ impl Game {
             {
                 Some(object)
             }
-            _ => visible.stack.map(|entry| entry.source_object()),
+            _ => visible.stack.and_then(|entry| entry.source_object()),
         };
         let reference = source.map_or(visible.reference, |object| {
             self.object_reference(object, viewer)
@@ -1040,7 +1043,7 @@ impl Game {
                             .payment_costs()
                             .any(crate::state::ability::PaymentCost::may_spend_mana)
                         || spell
-                            .kicker_payment()
+                            .optional_payment()
                             .is_some_and(crate::state::ability::PaymentCost::may_spend_mana)
                         || spell.spell_modes().is_some_and(|modes| {
                             modes.costs.iter().any(|cost| cost.mana_value > 0)
@@ -1233,16 +1236,21 @@ impl Game {
                 {
                     continue;
                 }
-                if ability.tap_power().is_some_and(|(power, _)| {
-                    self.crew_power_available(player, permanent_id) < i64::from(power)
+                if ability.tap_power().is_some_and(|(power, toward)| {
+                    self.crew_power_available(player, permanent_id, toward) < i64::from(power)
                 }) || !targets_available()
                 {
                     continue;
                 }
                 let affordable = if ability.announces_x() {
-                    self.legal_activation_x_values(player, permanent_id, ability_index, ability)
-                        .next()
-                        .is_some()
+                    self.legal_activation_x_values(
+                        player,
+                        ActivationSource::Permanent(permanent_id),
+                        ability_index,
+                        ability,
+                    )
+                    .next()
+                    .is_some()
                 } else {
                     // The target check above priced each candidate after its reduction.
                     self.activation_priced_by_targets(player, ability)
@@ -1282,8 +1290,14 @@ impl Game {
                     || !(locked || self.nonmana_source_prohibited(object)))
                 && self.check_activation_terms(player, object, ability).is_ok()
                 && self.activation_costs_payable(player, object, ability)
-                && self.activation_targets_available(player, source, ability_index, ability, 0)
-                && self.activation_payable(player, source, ability_index, ability, 0)
+                && if ability.announces_x() {
+                    self.legal_activation_x_values(player, source, ability_index, ability)
+                        .next()
+                        .is_some()
+                } else {
+                    self.activation_targets_available(player, source, ability_index, ability, 0)
+                        && self.activation_payable(player, source, ability_index, ability, 0)
+                }
             {
                 actions.push(Action::ActivateCardAbility {
                     player,
@@ -1430,17 +1444,20 @@ impl Game {
             )),
             PendingChoice::ActivationX {
                 player,
-                permanent,
+                source,
                 ability_index,
                 ability,
                 ..
             } => Some(x_action_space(
                 *player,
-                self.legal_activation_x_values(*player, *permanent, *ability_index, ability),
-                self.state.permanents[*permanent]
-                    .as_ref()
-                    .map(|perm| vec![perm.id])
-                    .unwrap_or_default(),
+                self.legal_activation_x_values(*player, *source, *ability_index, ability),
+                match *source {
+                    ActivationSource::Permanent(permanent) => self.state.permanents[permanent]
+                        .as_ref()
+                        .map(|perm| vec![perm.id])
+                        .unwrap_or_default(),
+                    ActivationSource::Card(card) => vec![self.state[self.state.object_of(card)].id],
+                },
             )),
             PendingChoice::AnnounceHybrid {
                 player,
@@ -1591,6 +1608,7 @@ impl Game {
                 ..
             }
             | CostComponent::Behold(_)
+            | CostComponent::Blight(_)
             | CostComponent::Reveal(_)) => (
                 ActionSpaceKind::LookAndSelect,
                 select(self.announced_cost_objects(player, payment, component)),

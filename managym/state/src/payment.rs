@@ -47,6 +47,9 @@ pub enum How {
     Discarded,
     Returned,
     Beheld,
+    /// A creature that took `-1/-1` counters to pay a blight cost (CR 701.68a);
+    /// one contribution per counter.
+    Blighted,
 }
 
 /// The part of the cost an object paid.

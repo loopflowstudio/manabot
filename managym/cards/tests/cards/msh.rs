@@ -4112,7 +4112,7 @@ fn super_intelligence_draws_after_the_aura_and_creature_leave() {
         .battlefield_permanents_named(0, "Super Intelligence")
         .is_empty());
     assert_eq!(s.game().state.stack_objects.len(), 1);
-    assert_eq!(s.game().state.stack_objects[0].source_object(), aura);
+    assert_eq!(s.game().state.stack_objects[0].source_object(), Some(aura));
     let (mine, theirs) = (hand(&s, 0).len(), hand(&s, 1).len());
     settle(&mut s);
     assert_eq!(hand(&s, 1).len(), theirs + 1);

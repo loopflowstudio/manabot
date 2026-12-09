@@ -276,6 +276,9 @@ macro_rules! for_each_keyword {
             Storied => storied,
             /// CR 702.18 — Can't be the target of spells or abilities.
             Shroud => shroud,
+            /// CR 702.179a — If a player controls a permanent with start your
+            /// engines! and has no speed, their speed becomes 1.
+            StartYourEngines => start_your_engines,
         }
     };
 }
@@ -1476,6 +1479,7 @@ impl ActivatedAbilityDefinition {
         match kind {
             ActivatedKind::Equip => self.equip,
             ActivatedKind::PowerUp => self.restrictions.power_up,
+            ActivatedKind::Exhaust => self.restrictions.exhaust,
         }
     }
 
@@ -1486,6 +1490,19 @@ impl ActivatedAbilityDefinition {
             effects: vec![Effect::until_end_of_turn(
                 ObjectSelector::This,
                 crate::effect::Modification::BecomeCreature,
+            )],
+            ..Default::default()
+        }
+    }
+
+    /// Saddle (CR 702.171a). Tap creatures to make this Mount saddled.
+    pub fn saddle(power: i32) -> Self {
+        Self {
+            costs: vec![PaymentCost::saddle(power)],
+            restrictions: ActivationRestrictions::sorcery(),
+            effects: vec![Effect::until_end_of_turn(
+                ObjectSelector::This,
+                crate::effect::Modification::Saddled,
             )],
             ..Default::default()
         }
@@ -2228,6 +2245,11 @@ pub enum CombatRule {
     AssignDamageWithToughnessWhenGreater,
     AssignDamageWithAbsolutePower,
     StationWithToughnessWhenGreater,
+    /// "Saddles Mounts and crews Vehicles using its toughness rather than its power."
+    CrewSaddleWithToughness,
+    /// "Saddles Mounts and crews Vehicles as though its power were N greater."
+    /// Instances stack.
+    CrewSaddlePowerBonus(i32),
 }
 
 /// Which triggered abilities trigger an additional time (CR 603.2d), with
@@ -2704,6 +2726,10 @@ pub enum AdditionalCost {
     /// kickers serialize as the bare mana cost.
     #[serde(serialize_with = "serialize_kicker")]
     Kicker(PaymentCost),
+    /// "As an additional cost to cast this spell, you may [cost]" that is not
+    /// kicker (e.g. "you may blight 1"): chosen like kicker, which marks the
+    /// spell kicked.
+    Optional(PaymentCost),
     /// Optional additional cost to cast as though the spell had flash.
     FlashSurcharge(ManaCost),
     /// "As an additional cost, you may waterbend [cost]": an optional cost
@@ -3220,6 +3246,8 @@ impl GiftKind {
 pub enum CastOption<'a> {
     /// Kicker, an optional waterbend or "pay life or mana": more mana.
     Kicker,
+    /// An optional additional cost that is not kicker ("you may blight 1").
+    OptionalAdditional,
     /// Bargain (CR 702.166): sacrifice an artifact, enchantment or token.
     Bargain,
     FlashSurcharge(&'a ManaCost),
@@ -3244,6 +3272,7 @@ impl CastOption<'_> {
     pub fn words(self) -> (&'static str, &'static str) {
         match self {
             Self::Kicker => ("kicked", "kicker"),
+            Self::OptionalAdditional => ("cast with its optional cost paid", "optional cost"),
             Self::FlashSurcharge(_) => ("cast as though it had flash", "flash surcharge"),
             Self::Bargain => ("bargained", "bargain"),
             Self::Teamwork(_) => ("cast using teamwork", "teamwork"),
@@ -3323,6 +3352,7 @@ impl PrintedCharacteristics {
             AdditionalCost::Kicker(PaymentCost::Mana(kicker))
             | AdditionalCost::Waterbend(kicker) => Some(kicker),
             AdditionalCost::Kicker(_)
+            | AdditionalCost::Optional(_)
             | AdditionalCost::FlashSurcharge(_)
             | AdditionalCost::Replicate(_)
             | AdditionalCost::Convoke
@@ -3340,18 +3370,27 @@ impl PrintedCharacteristics {
         })
     }
 
-    /// A kicker paid with something other than mana ("Kicker—Sacrifice an
-    /// artifact or creature").
-    pub fn kicker_payment(&self) -> Option<&PaymentCost> {
+    /// An optional additional cost paid with something other than mana: a
+    /// kicker ("Kicker—Sacrifice an artifact or creature") or "you may blight 1".
+    pub fn optional_payment(&self) -> Option<&PaymentCost> {
         self.additional_costs.iter().find_map(|cost| match cost {
             AdditionalCost::Kicker(cost) if !matches!(cost, PaymentCost::Mana(_)) => Some(cost),
+            AdditionalCost::Optional(cost) => Some(cost),
             _ => None,
         })
     }
 
+    /// Whether the optional non-mana cost is kicker rather than a plain
+    /// optional additional cost.
+    pub fn optional_payment_is_kicker(&self) -> bool {
+        self.additional_costs.iter().any(
+            |cost| matches!(cost, AdditionalCost::Kicker(c) if !matches!(c, PaymentCost::Mana(_))),
+        ) || self.optional_cost().is_some()
+    }
+
     /// Whether a cast may choose to pay kicker or waterbend.
     pub fn has_optional_cost(&self) -> bool {
-        self.optional_cost().is_some() || self.kicker_payment().is_some()
+        self.optional_cost().is_some() || self.optional_payment().is_some()
     }
 
     /// What this card's one yes-or-no cost choice asks as it is cast (CR
@@ -3375,7 +3414,13 @@ impl PrintedCharacteristics {
         } else if let Some(cost) = self.sneak_cost() {
             Some(CastOption::Sneak(cost))
         } else {
-            self.has_optional_cost().then_some(CastOption::Kicker)
+            self.has_optional_cost().then(|| {
+                if self.optional_payment_is_kicker() {
+                    CastOption::Kicker
+                } else {
+                    CastOption::OptionalAdditional
+                }
+            })
         }
     }
 

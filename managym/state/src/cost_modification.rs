@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crate::{
-    ability::{Actor, Condition, EffectValue, ObjectSelector},
+    ability::{Actor, Condition, EffectValue, ObjectProperty, ObjectSelector},
     card::StaticAbility,
     mana::ManaCost,
     permanent::CounterKind,
@@ -81,9 +81,10 @@ impl CostModification {
     }
 
     /// Whether moving a card out of `from` and onto the stack (CR 601.2a)
-    /// can change this modifier's condition or amount. Only fixed amounts
-    /// and counts of permanents or of cards in other zones are known not to
-    /// change; anything else may.
+    /// can change this modifier's condition or amount. Only fixed amounts,
+    /// counts of permanents or of cards in other zones, and unfiltered color
+    /// counts among permanents are known not to change; anything else (such as
+    /// power/toughness, which CDAs like Maro can tie to hand size) may.
     pub fn reads_cast_move(&self, from: ZoneType) -> bool {
         let amount = match &self.change {
             CostChange::Increase(amount) | CostChange::Reduce { amount, .. } => match amount {
@@ -114,6 +115,22 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
                 exact_mana_value: None,
                 ..
             } => zones.into_iter().any(|zone| clause.accepts_zone(zone)),
+            _ => true,
+        },
+        EffectValue::Property {
+            of,
+            property: ObjectProperty::Colors,
+            ..
+        } => match of.as_ref() {
+            ObjectSelector::Each {
+                clause,
+                except: None,
+                max_mana_value: None,
+                exact_mana_value: None,
+                ..
+            } if clause.predicate.is_default() && clause.any_of.is_empty() => {
+                zones.into_iter().any(|zone| clause.accepts_zone(zone))
+            }
             _ => true,
         },
         EffectValue::Arithmetic { left, right, .. } => {
@@ -169,6 +186,8 @@ pub enum ActivatedKind {
     Equip,
     /// Power-up (CR 702.193a).
     PowerUp,
+    /// Exhaust (CR 702.177a), mana abilities included.
+    Exhaust,
 }
 
 impl CostSubject {
@@ -260,4 +279,43 @@ pub enum CostChange {
     },
     Alternative(ManaCost),
     Loyalty(i32),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ability::Aggregate;
+
+    #[test]
+    fn reads_cast_move_checks_power_and_toughness_but_not_vivid_colors() {
+        let greatest_power = CostModification::reduce(
+            CostSubject::This,
+            ObjectSelector::each_you_control(CardPredicate::creature())
+                .property(ObjectProperty::Power, Aggregate::Max)
+                .non_negative(),
+        );
+        let greatest_toughness = CostModification::reduce(
+            CostSubject::This,
+            ObjectSelector::each_you_control(CardPredicate::creature())
+                .property(ObjectProperty::Toughness, Aggregate::Max),
+        );
+        let vivid = CostModification::reduce(
+            CostSubject::This,
+            ObjectSelector::each_you_control(CardPredicate::default())
+                .property(ObjectProperty::Colors, Aggregate::Distinct),
+        );
+        let filtered_colors = CostModification::reduce(
+            CostSubject::This,
+            ObjectSelector::each_you_control(CardPredicate {
+                min_power: Some(4),
+                ..CardPredicate::creature()
+            })
+            .property(ObjectProperty::Colors, Aggregate::Distinct),
+        );
+
+        assert!(greatest_power.reads_cast_move(ZoneType::Hand));
+        assert!(greatest_toughness.reads_cast_move(ZoneType::Hand));
+        assert!(!vivid.reads_cast_move(ZoneType::Hand));
+        assert!(filtered_colors.reads_cast_move(ZoneType::Hand));
+    }
 }

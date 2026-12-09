@@ -174,7 +174,9 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
                     AbilitySet::Printed(face) => {
                         printed.push((key.source, (face, key.index), count))
                     }
-                    AbilitySet::Acquired(_) => acquired.push((key, count)),
+                    AbilitySet::Acquired(_) | AbilitySet::Activated(_) => {
+                        acquired.push((key, count))
+                    }
                 }
             }
             (printed, acquired)

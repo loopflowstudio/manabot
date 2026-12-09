@@ -1,8 +1,12 @@
 //! Every mechanic reaches the policy three ways: match state through the
 //! observation tensor (`agent::observation_encoder`), card
 //! rules through learning tokens (`cards::tokens`), and both through the
-//! LLM text (`manabot/semantic/text_observation.py`, guarded in Python). The
-//! guards destructure or match exhaustively, with no wildcard, so a new
+//! LLM text (`manabot/semantic/text_observation.py`, guarded in Python).
+//! Legacy `v11` tensor columns are frozen for `0.4.0` removal — do not widen
+//! `observation_layout.rs`; record new state fields with `Seen::Via(...)` and
+//! `Encoded::Excluded("v11 policy inputs are frozen")` while projecting them
+//! into `Observation`, `Experience`, `Scene`, `text_observation`, and `Academy`.
+//! The guards destructure or match exhaustively, with no wildcard, so a new
 //! keyword, counter kind, `Observation`, `Permanent` or `Player` field, or
 //! `Effect`, `Ability`, `TriggerCondition`, `StaticAbility` or `AdditionalCost`
 //! variant does not compile until it
@@ -141,6 +145,7 @@ fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
         | Keyword::Daybound
         | Keyword::Nightbound
         | Keyword::Storied
+        | Keyword::StartYourEngines
         | Keyword::Shroud => return None,
         Keyword::Flying => (card::FLYING, permanent::FLYING),
         Keyword::Reach => (card::REACH, permanent::REACH),
@@ -255,6 +260,7 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
         starting_life: _,
         drew_when_empty: _,
         enduring_story: _,
+        speed: _,
         counters: _,
         mana_pool: _,
     } = player;
@@ -284,6 +290,10 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
         (
             "enduring_story",
             Seen::Player(player::ENDURING_STORY, player::ENDURING_STORY + 1),
+        ),
+        (
+            "speed",
+            Seen::Via("Observation, Experience, Scene, text, and Academy (v11 frozen)"),
         ),
         ("counters", Seen::Fact(FactKind::Counter)),
         (
@@ -484,8 +494,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Matching { .. } => "ObjectSelector::Matching",
         ObjectSelector::Zone(_) => "ObjectSelector::Zone",
         ObjectSelector::OutsideGame => "ObjectSelector::OutsideGame",
-        ObjectSelector::TargetPlayersZone { .. } => "ObjectSelector::TargetPlayersZone",
-        ObjectSelector::ClausePlayersZone { .. } => "ObjectSelector::ClausePlayersZone",
+        ObjectSelector::ZoneOf { .. } => "ObjectSelector::ZoneOf",
         ObjectSelector::Union(_) => "ObjectSelector::Union",
         ObjectSelector::Players(_) => "ObjectSelector::Players",
         ObjectSelector::NextSpellYouCast => "ObjectSelector::NextSpellYouCast",
@@ -532,12 +541,12 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         },
         ObjectSelector::Zone(ZoneType::Hand),
         ObjectSelector::OutsideGame,
-        ObjectSelector::TargetPlayersZone {
-            spec: Box::new(TargetSpec::opponent()),
+        ObjectSelector::ZoneOf {
+            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
             zone: ZoneType::Library,
         },
-        ObjectSelector::ClausePlayersZone {
-            clause: 0,
+        ObjectSelector::ZoneOf {
+            player: PlayerSelector::TargetClause(0),
             zone: ZoneType::Hand,
         },
         ObjectSelector::Union(vec![ObjectSelector::This, ObjectSelector::Selected]),
@@ -673,6 +682,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         warped_this_turn: _,
         loyalty_abilities_activated: _,
         exhaust_abilities_activated: _,
+        speed_trigger_fired: _,
         cards_discarded: _,
         cards_from_library_to_graveyard: _,
         scried: _,
@@ -712,6 +722,10 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ),
         ("casts.unidentified", Seen::Via("PlayerData.spells_cast")),
         ("history.exhaust_abilities_activated", Seen::Via("player turn state")),
+        (
+            "history.speed_trigger_fired",
+            Seen::Transient("the engine queues the speed trigger itself; it is never offered as a choice"),
+        ),
         ("history.equip_abilities_activated", Seen::Via("player turn state")),
         ("history.max_attack_batch_power", Seen::Via("player turn state")),
         ("history.combat_phases", Seen::Via("player turn state")),
@@ -893,6 +907,7 @@ effect_variants! {
     SetDayNight,
     ControlPlayer,
     TakeExtraTurn,
+    ChangeSpeed,
     WinGame,
     LoseGame,
     EndTheTurn,
@@ -1294,7 +1309,7 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::Selected,
         },
         Effect::ExileLinked {
-            chooser: LinkedChooser::TargetPlayer,
+            chooser: LinkedChooser::Owner,
             zone: ZoneType::Battlefield,
             predicate: CardPredicate {
                 card_type: Some(CardType::Creature),
@@ -1308,7 +1323,7 @@ fn effect_witnesses() -> Vec<Effect> {
                 spending: Some(managym::state::mana::ManaSpending::AnyType),
                 ..PlayTerms::default()
             }),
-            target: TargetSpec::opponent(),
+            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
         },
         Effect::CumulativeUpkeep {
             each: ManaCost::parse("{1}"),
@@ -1332,7 +1347,7 @@ fn effect_witnesses() -> Vec<Effect> {
             }),
         },
         Effect::RevealHandDiscardChosen {
-            target: TargetSpec::opponent(),
+            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
             predicate: CardPredicate {
                 none_of: vec![
                     CardPredicate::card_type(CardType::Land),
@@ -1382,7 +1397,7 @@ fn effect_witnesses() -> Vec<Effect> {
             from: ObjectSelector::each(ObjectClause::creature()),
             own: true,
             starting_with_you: true,
-            chooser: None,
+            chooser: PlayerSelector::EachPlayer,
             per_chooser: false,
             min: 0.into(),
             max: Some(1.into()),
@@ -1407,10 +1422,15 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::transform_this(),
         Effect::SetDayNight(DayNight::Night),
         Effect::ControlPlayer {
-            what: ObjectSelector::Target(TargetSpec::opponent()),
+            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
             duration: managym::state::ability::PlayerControlDuration::NextCombat,
         },
         Effect::take_extra_turn(),
+        Effect::ChangeSpeed {
+            player: PlayerSelector::You,
+            delta: 1,
+            floor: 1,
+        },
         Effect::TakeExtraTurn {
             during: vec![Effect::LoseGame],
         },
@@ -1426,6 +1446,7 @@ fn effect_witnesses() -> Vec<Effect> {
             token: "token.black_rat".to_string(),
         },
         Effect::NameAndExileFromTargetPlayer {
+            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
             count: Some(4),
             artifact_only: false,
         },
@@ -1437,6 +1458,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::ExileNamed {
             name: "Gray Ogre".into(),
+            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
             count: Some(4),
         },
         Effect::OptionalManaPaymentX {
@@ -1521,7 +1543,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::ControlChanged { .. } => "TriggerCondition::ControlChanged",
         TriggerCondition::Dies { .. } => "TriggerCondition::Dies",
         TriggerCondition::Attacks { .. } => "TriggerCondition::Attacks",
-        TriggerCondition::Crews { .. } => "TriggerCondition::Crews",
+        TriggerCondition::CrewsOrSaddles { .. } => "TriggerCondition::CrewsOrSaddles",
         TriggerCondition::Blocks { .. } => "TriggerCondition::Blocks",
         TriggerCondition::BecomesBlocked { .. } => "TriggerCondition::BecomesBlocked",
         TriggerCondition::BecomesTapped { .. } => "TriggerCondition::BecomesTapped",
@@ -1593,7 +1615,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             from: Actor::You,
             to: Actor::AnyPlayer,
         },
-        TriggerCondition::Crews { subject: this() },
+        TriggerCondition::crews_or_saddles(this()),
         TriggerCondition::Blocks {
             subject: this(),
             attacker: None,
@@ -1658,6 +1680,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::ActivatesAbility {
             who: Actor::You,
             source: CardPredicate::creature(),
+            exhaust_only: true,
         },
         TriggerCondition::Dies {
             subject: TriggerSubject::another(CardPredicate::creature()),
@@ -1873,8 +1896,10 @@ fn condition_token(condition: &Condition) -> &'static str {
     match condition {
         Condition::YourTurn => "Condition::YourTurn",
         Condition::HasEnduringStory => "Condition::HasEnduringStory",
+        Condition::HasMaxSpeed => "Condition::HasMaxSpeed",
         Condition::DayNight(_) => "Condition::DayNight",
         Condition::DuringCombat => "Condition::DuringCombat",
+        Condition::DuringMainPhase => "Condition::DuringMainPhase",
         Condition::FirstOfTurn(_) => "Condition::FirstOfTurn",
         Condition::Always => "Condition::Always",
         Condition::AnyGraveyardAtLeast { .. } => "Condition::AnyGraveyardAtLeast",
@@ -1931,8 +1956,10 @@ fn condition_witnesses() -> Vec<Condition> {
     vec![
         Condition::YourTurn,
         Condition::HasEnduringStory,
+        Condition::HasMaxSpeed,
         Condition::DayNight(DayNight::Day),
         Condition::DuringCombat,
+        Condition::DuringMainPhase,
         Condition::FirstOfTurn(TurnOccurrence::EndStep),
         Condition::Always,
         Condition::AnyGraveyardAtLeast { count: 20 },
@@ -2346,6 +2373,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "Firebending Lesson",
             "tla",
             "firebending_lesson_kicked_deals_five",
+        ),
+        AdditionalCost::Optional(_) => witnessed(
+            "AdditionalCost::Optional",
+            Seen::Actions("the cast offers a yes-or-no optional additional cost; paying it marks the spell kicked, then that cost's choices"),
+            "Cinder Strike",
+            "ecl",
+            "cinder_strike_blights_a_chosen_creature_to_deal_four",
         ),
         AdditionalCost::Waterbend(_) => witnessed(
             "AdditionalCost::Waterbend",
@@ -4232,6 +4266,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         hexproof => [column(Player, player::HEXPROOF)],
         no_maximum_hand_size => [column(Player, player::NO_MAXIMUM_HAND_SIZE)],
         enduring_story => [column(Player, player::ENDURING_STORY)],
+        speed => [Encoded::Excluded("v11 policy inputs are frozen")],
         effects => [Rows("shared-effect rows, ContinuousEffectData below")],
         turn_history => [Rows("turn history below")],
         noncombat_damage_taken_last_turn => [column(PlayerTurnState, turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN)],
@@ -4256,6 +4291,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         warped_this_turn => [column(PlayerTurnState, turn_state::WARPED_THIS_TURN)],
         loyalty_abilities_activated => [column(PlayerTurnState, turn_state::LOYALTY_ABILITIES_ACTIVATED)],
         exhaust_abilities_activated => [column(PlayerTurnState, turn_state::EXHAUST_ABILITIES_ACTIVATED)],
+        speed_trigger_fired => [Encoded::Excluded("the engine queues the speed trigger itself; it is never offered as a choice")],
         cards_discarded => [column(PlayerTurnState, turn_state::CARDS_DISCARDED)],
         cards_from_library_to_graveyard => [column(PlayerTurnState, turn_state::CARDS_FROM_LIBRARY_TO_GRAVEYARD)],
         scried => [column(PlayerTurnState, turn_state::SCRIED)],
@@ -4476,6 +4512,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         crewed_vehicles => [Rows("Crewer and crewed Vehicle relation")],
         chosen_permanents => [Rows("Chooser and chosen permanent relation")],
         ability_resolutions => [Fact(FactKind::AbilityResolution)],
+        activation_resolutions => [Encoded::Excluded("v11 policy inputs are frozen")],
         used_abilities => [Fact(FactKind::UsedAbility)],
         effects => [Rows("shared-effect rows, ContinuousEffectData below")],
         timestamp => [column(Permanent, permanent::TIMESTAMP)],

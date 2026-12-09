@@ -1540,7 +1540,7 @@ fn rewrite_regrets() -> CardDefinition {
 fn solve_for_disappointment() -> CardDefinition {
     let text_box = "Target opponent reveals their hand. You choose a nonland permanent card from it. That player discards that card.\nEmpower Jace 1. (Put a loyalty counter on a Jace token you control. If you don't control one, first create a blue Jace planeswalker token with \"[−1]: Surveil 1\" and \"[−3]: Draw a card.\")";
     let mut effects = vec![Effect::RevealHandDiscardChosen {
-        target: TargetSpec::opponent(),
+        player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
         predicate: CardPredicate {
             none_of: vec![
                 CardPredicate::card_type(CardType::Land),
@@ -4003,7 +4003,7 @@ fn null_summoner() -> CardDefinition {
                 intervening_if: None,
                 program: vec![Effect::ExileLinked {
                     chooser: LinkedChooser::Controller,
-                    target: TargetSpec::opponent(),
+                    player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                     zone: ZoneType::Hand,
                     predicate: CardPredicate::nonland(),
                     up_to: false,
@@ -8415,7 +8415,7 @@ fn stinging_vitriol() -> CardDefinition {
             spell_effects: vec![
                 Effect::deal_damage(2, ObjectSelector::Target(TargetSpec::opponent())),
                 Effect::RevealHandDiscardChosen {
-                    target: TargetSpec::opponent(),
+                    player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                     predicate: CardPredicate::nonland(),
                     optional: false,
                 },

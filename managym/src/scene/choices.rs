@@ -592,6 +592,7 @@ impl<'game> Projection<'game> {
             | CostComponent::Exile { .. }
             | CostComponent::RemoveCounters { .. }
             | CostComponent::Behold(_)
+            | CostComponent::Blight(_)
             | CostComponent::Sacrifice(..)
             | CostComponent::ReturnToHand(..)),
         ) = payment.current()
@@ -1162,7 +1163,9 @@ impl<'game> Projection<'game> {
             program(&rule.shown(trigger.final_modes()))?,
             trigger.x,
         );
-        self.object_edge(node, trigger.source_object(), (EdgeKind::Source, None));
+        if let Some(source) = trigger.source_object() {
+            self.object_edge(node, source, (EdgeKind::Source, None));
+        }
         self.triggering_edge(node, trigger.context);
         Ok(node)
     }
@@ -1795,18 +1798,13 @@ impl<'game> Projection<'game> {
             (
                 Some(PendingChoice::ActivationX {
                     player,
-                    permanent,
+                    source,
                     ability,
                     ..
                 }),
                 _,
             ) => {
-                self.announce_activation(
-                    *player,
-                    ActivationSource::Permanent(*permanent),
-                    activation_program(ability, None)?,
-                    0,
-                );
+                self.announce_activation(*player, *source, activation_program(ability, None)?, 0);
                 self.announce_x(actions)
             }
             (
@@ -1983,6 +1981,18 @@ impl<'game> Projection<'game> {
                                 None
                             };
                             Ok((literal(role, Vec::new()), Some(view.card(*object)?)))
+                        });
+                    }
+                    CostComponent::Blight(count) => {
+                        self.ask_term = Some(AskTerm::Blight);
+                        self.ask_text = program(&(*count as u64))?;
+                        self.ask_text.extend(pips(payment.mana().0)?);
+                        self.payment_subject(*player, payment)?;
+                        return self.offers(actions, |view, action| {
+                            let Action::SelectCard { object, .. } = action else {
+                                return Err(unsupported(action));
+                            };
+                            Ok((literal(None, Vec::new()), Some(view.card(*object)?)))
                         });
                     }
                     CostComponent::TapPower {

@@ -3289,7 +3289,7 @@ fn zodiark_umbral_god() -> CardDefinition {
                     from: ObjectSelector::each(ObjectClause::permanent(non_god)),
                     own: true,
                     starting_with_you: false,
-                    chooser: None,
+                    chooser: PlayerSelector::EachPlayer,
                     per_chooser: true,
                     min: half.clone(),
                     max: Some(half),
@@ -3973,7 +3973,7 @@ fn poison_the_waters() -> CardDefinition {
                     Modification::pump(-1, -1),
                 )],
                 vec![Effect::RevealHandDiscardChosen {
-                    target: TargetSpec::player(),
+                    player: PlayerSelector::Target(Box::new(TargetSpec::player())),
                     predicate: CardPredicate {
                         card_types_any: vec![CardType::Artifact, CardType::Creature],
                         ..Default::default()
