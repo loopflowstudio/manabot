@@ -459,6 +459,7 @@ fn duration_code(duration: EffectDuration) -> f32 {
         EffectDuration::WhileSourceOnBattlefield => 7.0,
         EffectDuration::UntilEndOfYourNextTurn => 8.0,
         EffectDuration::WhileAffectedHasCounter(_) => 9.0,
+        EffectDuration::EndOfCombat => 10.0,
     }
 }
 
@@ -1130,6 +1131,7 @@ fn effect_witnesses() -> Vec<Effect> {
             from: ObjectSelector::CardsThisWay,
             predicate: creature(),
             max_total_mana_value: None,
+            exact_mana_value: None,
             slots: Vec::new(),
             max_mana_value: None,
             min: 0,

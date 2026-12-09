@@ -1068,6 +1068,7 @@ impl ReadSet {
         if let Some(CostTarget::Matching {
             predicate,
             per_counter,
+            ..
         }) = &modifier.target
         {
             self.predicate(predicate);

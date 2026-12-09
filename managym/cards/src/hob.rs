@@ -1680,6 +1680,7 @@ fn getaway_barrel() -> CardDefinition {
                         from: ObjectSelector::CardsThisWay,
                         predicate: CardPredicate::creature(),
                         max_total_mana_value: None,
+                        exact_mana_value: None,
                         slots: Vec::new(),
                         max_mana_value: None,
                         min: 1,
@@ -2447,6 +2448,7 @@ fn uneasy_partings() -> CardDefinition {
     card.printed.targeting = vec![TargetRequirement::one(TargetSpec::creature())];
     card.printed.statics = vec![CostModification::reduce(CostSubject::This, 1)
         .if_targets(CostTarget::Matching {
+            whose: Default::default(),
             predicate: CardPredicate {
                 attacking: true,
                 card_type: Some(CardType::Creature),
@@ -5477,6 +5479,7 @@ fn magnificent_end() -> CardDefinition {
     card.printed.targeting = vec![TargetRequirement::one(TargetSpec::creature())];
     card.printed.statics = vec![CostModification::reduce(CostSubject::This, 3)
         .if_targets(CostTarget::Matching {
+            whose: Default::default(),
             predicate: CardPredicate {
                 tapped: true,
                 ..CardPredicate::creature()

@@ -131,6 +131,7 @@ impl Game {
     fn target_multiplier(
         &self,
         test: &CostTarget,
+        you: PlayerId,
         source: ObjectId,
         targets: impl Iterator<Item = Target>,
     ) -> i32 {
@@ -143,12 +144,21 @@ impl Game {
                     CostTarget::This => (self.live_permanent(id).object == source).then_some(1),
                     CostTarget::Matching {
                         predicate,
+                        whose,
                         per_counter,
-                    } => self
-                        .permanent_matches_predicate(id, predicate, Asker::Source(source))
-                        .then(|| {
-                            per_counter.map_or(1, |kind| self.live_permanent(id).counters.get(kind))
-                        }),
+                    } => ({
+                        let permanent = self.live_permanent(id);
+                        whose.matches(you, permanent.controller, || {
+                            Some(self.state[permanent.object].owner)
+                        })
+                    } && self.permanent_matches_predicate(
+                        id,
+                        predicate,
+                        Asker::Source(source),
+                    ))
+                    .then(|| {
+                        per_counter.map_or(1, |kind| self.live_permanent(id).counters.get(kind))
+                    }),
                 }
             })
             .max()
@@ -399,10 +409,11 @@ impl Game {
                 |value| {
                     let multiplier = match targets {
                         Some(targets) => {
-                            self.target_multiplier(test, object, targets.iter().copied())
+                            self.target_multiplier(test, player, object, targets.iter().copied())
                         }
                         None => self.target_multiplier(
                             test,
+                            player,
                             object,
                             card_ref
                                 .target_requirements()
@@ -624,7 +635,7 @@ impl Game {
             if !self.modifier_condition(modifier, player, Some(object)) {
                 return None;
             }
-            let multiplier = self.target_multiplier(test, object, targets.clone());
+            let multiplier = self.target_multiplier(test, player, object, targets.clone());
             mana_reduction(&modifier.change, |value| {
                 self.bound_value(value, player, Some(object), None)
                     .saturating_mul(multiplier)
@@ -640,7 +651,12 @@ impl Game {
                     if !self.activation_modifier_matches(source, object, ability) {
                         return None;
                     }
-                    let multiplier = self.target_multiplier(test, source.object, targets.clone());
+                    let multiplier = self.target_multiplier(
+                        test,
+                        source.controller,
+                        source.object,
+                        targets.clone(),
+                    );
                     mana_reduction(&source.modifier.change, |value| {
                         self.bound_value(value, source.controller, Some(source.object), None)
                             .saturating_mul(multiplier)

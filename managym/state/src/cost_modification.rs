@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crate::{
-    ability::{Actor, Condition, EffectValue, ObjectSelector},
+    ability::{Actor, Condition, EffectValue, ObjectSelector, Whose},
     card::StaticAbility,
     mana::ManaCost,
     permanent::CounterKind,
@@ -223,6 +223,11 @@ pub enum CostTarget {
     This,
     Matching {
         predicate: CardPredicate,
+        /// Controller and owner restrictions relative to the player who pays
+        /// (the caster or activator) or, for a battlefield modifier, to its
+        /// controller.
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
         #[serde(skip_serializing_if = "Option::is_none")]
         per_counter: Option<CounterKind>,
     },

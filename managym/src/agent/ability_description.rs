@@ -2754,7 +2754,11 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
         PaymentCost::Behold(predicate) => {
             format!("behold {}", predicate_description(predicate, "a card"))
         }
-        PaymentCost::Tap(cost, _) => format!("{} tapped permanents", cost.count),
+        PaymentCost::Tap(cost, _) => format!(
+            "{} {}tapped permanents",
+            cost.count,
+            if cost.another { "other " } else { "" }
+        ),
         PaymentCost::TapPower { power, .. } => format!("tapped creatures with power {power}"),
         PaymentCost::AddCounters { kind, count } => {
             format!("{count} added {} counters", counter_description(*kind))
@@ -3113,9 +3117,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
         },
         SelectCards { from, predicate, max, random: true, effects, if_declined, .. } => format!("Choose {} {} at random from {}: {}. If none: {}", value_description(triggering, max), predicate_description(predicate, "cards"), selector_description(triggering, from), effects_description_in(triggering, effects), effects_description_in(triggering, if_declined)),
-        SelectCards { from, predicate, max_mana_value, max_total_mana_value, slots, min, max, distinct_names, effects, if_declined, .. } => {
+        SelectCards { from, predicate, max_mana_value, max_total_mana_value, exact_mana_value, slots, min, max, distinct_names, effects, if_declined, .. } => {
             let predicate_text = if slots.is_empty() { predicate_description(predicate, "cards") } else { slots.iter().map(|slot| predicate_description(slot, "card")).collect::<Vec<_>>().join(" and/or ") };
             let mv = max_mana_value.as_ref().map(|v| format!(" with mana value {} or less", value_description(triggering, v))).unwrap_or_default();
+            let mv = format!("{mv}{}", exact_mana_value.as_ref().map(|v| format!(" with mana value equal to {}", value_description(triggering, v))).unwrap_or_default());
             let mv = format!("{mv}{}", max_total_mana_value.as_ref().map(|v| format!(" with total mana value {} or less", value_description(triggering, v))).unwrap_or_default());
             let names = if *distinct_names { " with different names" } else { "" };
             format!("Choose {min}–{} {}{names}{mv} from {}: {}. If none chosen: {}", value_description(triggering, max), predicate_text, selector_description(triggering, from), effects_description_in(triggering, effects), effects_description_in(triggering, if_declined))
@@ -3587,6 +3592,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
             " for as long as this remains on the battlefield"
         }
         EffectDuration::WhileAffectedHasCounter(_) => " for as long as it has such a counter",
+        EffectDuration::EndOfCombat => " until end of combat",
     }
 }
 

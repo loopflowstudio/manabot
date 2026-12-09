@@ -1481,6 +1481,7 @@ class _Renderer:
             "UntilSourceCastFromExile": "until its source card is cast from exile: ",
             "ControllersNextUntapStep": "through its controller's next untap step: ",
             "WhileSourceOnBattlefield": "while its source remains on the battlefield: ",
+            "EndOfCombat": "until end of combat: ",
         }.get(effect.duration, "")
         if effect.duration.startswith("WhileAffectedHasCounter("):
             until = "while it has the counter: "

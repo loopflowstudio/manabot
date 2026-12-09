@@ -2342,12 +2342,12 @@ impl Game {
         let asker = Asker::if_present(self.payment_source_object(operation));
         let mut candidates = self.tap_candidates(player, &cost.predicate, asker);
         if let (
-            Toward::Station,
+            true,
             Operation::Activation {
                 source: ActivationSource::Permanent(source),
                 ..
             },
-        ) = (toward, operation)
+        ) = (cost.another || toward == Toward::Station, operation)
         {
             candidates.retain(|id| id != source);
         }

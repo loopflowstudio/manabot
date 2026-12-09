@@ -373,6 +373,7 @@ fn only_zone_selections_store_the_predicate_without_its_source() {
         min: 0,
         max: EffectValue::Fixed(1),
         max_total_mana_value: None,
+        exact_mana_value: None,
         slots: Vec::new(),
         max_mana_value: None,
         effects: Vec::new(),
@@ -1756,6 +1757,7 @@ fn rejects_cost_modification_at_the_wrong_pricing_stage() {
     let definition = PrintedCharacteristics {
         statics: vec![CostModification::increase(CostSubject::This, 1)
             .if_targets(CostTarget::Matching {
+                whose: Default::default(),
                 predicate: CardPredicate::creature(),
                 per_counter: None,
             })

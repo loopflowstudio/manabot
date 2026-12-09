@@ -1955,7 +1955,7 @@ mod mobility_witnesses {
     use crate::support::{
         game::{
             clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
-            force_new_card_in_hand, set_speed, until_end_of_turn,
+            force_new_card_in_hand, until_end_of_turn,
         },
         inspect::{counters_of, permanent, tapped},
         play::{
@@ -2059,7 +2059,13 @@ mod mobility_witnesses {
         until_end_of_turn(&mut s, engine, Modification::LoseAllAbilities);
         settle(&mut s);
         assert_eq!(s.game().state.players[0].speed, 0);
-        set_speed(&mut s, 0, 0);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert_eq!(
+            s.game().state.players[0].speed,
+            1,
+            "the ability returns once the loss expires"
+        );
     }
 
     /// Interface Ace only substitutes toughness while it has its ability.
@@ -2128,6 +2134,12 @@ mod mobility_witnesses {
         let mut combat = s.clone();
         activate(&mut s, matrix, 0);
         settle(&mut s);
+        assert!(
+            s.game()
+                .effects_on(jaguar)
+                .any(|e| e.modification == Modification::Saddled),
+            "Matrix saddles the Mount"
+        );
         assert!(
             !flies(&s, jaguar),
             "Matrix pays no saddle cost: no Vaulter trigger"

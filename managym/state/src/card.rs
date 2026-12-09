@@ -1967,18 +1967,24 @@ pub struct AttachedGrant {
 pub struct TapCost {
     pub predicate: CardPredicate,
     pub count: usize,
+    /// "Another"/"other": the ability's own source can't be tapped for it
+    /// (CR 602.2b).
+    pub another: bool,
 }
 
 impl serde::Serialize for TapCost {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         // Preserve existing single-object definition digests and learning tokens.
-        if self.count == 1 {
+        if self.count == 1 && !self.another {
             return self.predicate.serialize(serializer);
         }
         use serde::ser::SerializeStruct;
-        let mut cost = serializer.serialize_struct("TapCost", 2)?;
+        let mut cost = serializer.serialize_struct("TapCost", 2 + usize::from(self.another))?;
         cost.serialize_field("predicate", &self.predicate)?;
         cost.serialize_field("count", &self.count)?;
+        if self.another {
+            cost.serialize_field("another", &true)?;
+        }
         cost.end()
     }
 }

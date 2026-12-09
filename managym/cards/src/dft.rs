@@ -562,34 +562,34 @@ fn spikeshell_harrier() -> CardDefinition {
             ..Default::default()
         }))
     };
-    let mut card = engine_card(
+    card(
         "dft.spikeshell_harrier",
         "8f1ece22-ca32-45bb-b5f4-480f9b366cb5",
         "Spikeshell Harrier",
-        Some("{4}{U}"),
+        "{4}{U}",
         &[CardType::Artifact, CardType::Creature],
         &["Robot", "Turtle"],
         Some((4, 4)),
         "When this creature enters, return target creature or Vehicle an opponent controls to its owner's hand. If that opponent's speed is greater than each other player's speed, reduce that opponent's speed by 1. This effect can't reduce their speed below 1.",
-    );
-    card.printed.keywords = Keywords::default();
-    card.printed.abilities = vec![Ability::enters(vec![
-        Effect::return_to_hand(victim()),
-        Effect::If {
-            condition: Condition::compare(
-                speed(PlayerSelector::TargetController),
-                CompareOp::Gt,
-                speed(PlayerSelector::You),
-            ),
-            then: vec![Effect::ChangeSpeed {
-                player: PlayerSelector::TargetController,
-                delta: -1,
-                floor: 1,
-            }],
-            otherwise: vec![],
+        |printed| {
+            printed.abilities = vec![Ability::enters(vec![
+                Effect::return_to_hand(victim()),
+                Effect::If {
+                    condition: Condition::compare(
+                        speed(PlayerSelector::TargetController),
+                        CompareOp::Gt,
+                        speed(PlayerSelector::You),
+                    ),
+                    then: vec![Effect::ChangeSpeed {
+                        player: PlayerSelector::TargetController,
+                        delta: -1,
+                        floor: 1,
+                    }],
+                    otherwise: vec![],
+                },
+            ])];
         },
-    ])];
-    card
+    )
 }
 
 fn exhaust_ability(cost: &str, effects: Vec<Effect>) -> ActivatedAbilityDefinition {
