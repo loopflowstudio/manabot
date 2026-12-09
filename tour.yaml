@@ -1,0 +1,15 @@
+at: 862067b5e8bb88b34fcf41f631336c8da255c04e
+first:
+  - path: managym/cards/src/dft.rs
+    why: The ~64 DFT third-cohort card definitions
+  - path: managym/state/src/
+    why: New predicates, payment, ability data model
+  - path: managym/src/flow/
+    why: Engine rules supporting the new mechanics
+  - path: managym/cards/tests/cards/dft.rs
+    why: Witness tests per card
+hide:
+  - path: managym/tests/fixtures/
+    why: Generated Scryfall and ruling fixtures
+  - path: managym/cards/src/printings/dft.tsv
+    why: Printing data
