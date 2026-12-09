@@ -29,7 +29,7 @@ impl Game {
         &self,
         events: &[super::proposed_event::PendingEvent],
     ) -> Vec<ProposedEvent> {
-        let mut wither = Vec::new();
+        let mut counters = Vec::new();
         let mut gains: Vec<(ObjectId, PlayerId, i32)> = Vec::new();
         for event in events {
             let ProposedEvent::Damage {
@@ -58,7 +58,7 @@ impl Game {
                 } else {
                     super::proposed_event::EventCause::Effect
                 };
-                wither.push(ProposedEvent::CounterChange {
+                counters.push(ProposedEvent::CounterChange {
                     provenance: super::proposed_event::CounterProvenance::new(cause),
                     target,
                     kind: CounterKind::MinusOneMinusOne,
@@ -78,7 +78,7 @@ impl Game {
                 gains.push((source, controller, amount));
             }
         }
-        wither.extend(
+        counters.extend(
             gains
                 .into_iter()
                 .map(|(source, player, delta)| ProposedEvent::LifeChange {
@@ -87,7 +87,7 @@ impl Game {
                     delta,
                 }),
         );
-        wither
+        counters
     }
 
     /// Excess after replacement, measured against each applicable type (CR 120.10).
