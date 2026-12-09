@@ -631,7 +631,7 @@ impl Game {
         *self.payment_cache.get_mut() = Default::default();
         self.semantic_object_candidates
             .get_mut()
-            .retain(|address, _| fingerprint == Some(address.decision_fingerprint.as_str()));
+            .retain(|address| fingerprint == Some(address.decision_fingerprint.as_str()));
         self.reseed(seed);
     }
 

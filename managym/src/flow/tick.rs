@@ -119,10 +119,10 @@ impl Game {
         } else {
             aliases
         };
-        self.published_decision = Some(crate::flow::game::PublishedDecision {
+        self.published_decision = Some(Arc::new(crate::flow::game::PublishedDecision {
             space: action_space,
             aliases,
-        });
+        }));
     }
 
     pub fn play(&mut self) -> Result<(), AgentError> {

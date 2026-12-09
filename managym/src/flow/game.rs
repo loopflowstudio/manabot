@@ -1545,6 +1545,41 @@ pub(crate) struct PublishedDecision {
     pub(crate) aliases: crate::flow::interchangeable::ActionAliases,
 }
 
+/// Exact object bindings issued through semantic decision frames. Empty is
+/// always `None`, so a fresh game allocates nothing and clones share one map.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct CandidateBindings(Option<Arc<BTreeMap<ObjectCandidateAddress, ObjectId>>>);
+
+impl CandidateBindings {
+    pub(crate) fn get(&self, address: &ObjectCandidateAddress) -> Option<&ObjectId> {
+        self.0.as_ref()?.get(address)
+    }
+
+    pub(crate) fn insert(&mut self, address: ObjectCandidateAddress, object: ObjectId) {
+        Arc::make_mut(self.0.get_or_insert_with(Default::default)).insert(address, object);
+    }
+
+    pub(crate) fn retain(&mut self, mut keep: impl FnMut(&ObjectCandidateAddress) -> bool) {
+        let Some(map) = self.0.as_mut() else { return };
+        if map.keys().all(&mut keep) {
+            return;
+        }
+        let map = Arc::make_mut(map);
+        map.retain(|address, _| keep(address));
+        if map.is_empty() {
+            self.0 = None;
+        }
+    }
+
+    pub(crate) fn keys(&self) -> impl Iterator<Item = &ObjectCandidateAddress> {
+        self.0.iter().flat_map(|map| map.keys())
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_none()
+    }
+}
+
 impl Game {
     /// Clear the published external decision and its folded-object aliases.
     pub fn clear_published_decision(&mut self) {
@@ -1555,16 +1590,18 @@ impl Game {
     /// folded aliases so edited actions never carry stale alias pairs.
     #[doc(hidden)]
     pub fn action_space_mut(&mut self) -> Option<&mut ActionSpace> {
-        let decision = self.published_decision.as_mut()?;
+        let decision = Arc::make_mut(self.published_decision.as_mut()?);
         decision.aliases = None;
         Some(&mut decision.space)
     }
 
     #[cfg(test)]
     pub(crate) fn set_unfolded_action_space(&mut self, space: Option<ActionSpace>) {
-        self.published_decision = space.map(|space| PublishedDecision {
-            space,
-            aliases: None,
+        self.published_decision = space.map(|space| {
+            Arc::new(PublishedDecision {
+                space,
+                aliases: None,
+            })
         });
     }
 }
@@ -1616,7 +1653,7 @@ pub struct Game {
     pub mana_payment: [ManaPayment; 2],
     /// Published external decision and its folded-object aliases. Aliases stay
     /// outside the rules-state witness and cannot outlive their action space.
-    pub(crate) published_decision: Option<PublishedDecision>,
+    pub(crate) published_decision: Option<Arc<PublishedDecision>>,
     /// Monotonic identity for the currently published external decision.
     ///
     /// This is deliberately narrower than the Game protocol's match revision
@@ -1627,7 +1664,7 @@ pub struct Game {
     /// Authority-private exact bindings for object candidates already
     /// published through semantic DecisionFrames. This derived index is not
     /// part of the rules-state witness or client wire representation.
-    pub(crate) semantic_object_candidates: RefCell<BTreeMap<ObjectCandidateAddress, ObjectId>>,
+    pub(crate) semantic_object_candidates: RefCell<CandidateBindings>,
     pub pending_choice: Option<PendingChoice>,
     /// Collapsed action spaces. Historical replay digests include this count.
     pub skip_trivial_count: usize,

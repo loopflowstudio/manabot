@@ -329,11 +329,13 @@ impl Game {
             {
                 self.publish_folded_action_space(space, aliases);
             } else if let Some(decision) = self.published_decision.as_mut() {
-                decision.aliases = aliases;
+                if decision.aliases != aliases {
+                    std::sync::Arc::make_mut(decision).aliases = aliases;
+                }
             }
         } else if opponent_chooses {
             let current = self.published_decision.clone().expect("active chooser");
-            self.publish_folded_action_space(current.space, current.aliases);
+            self.publish_folded_action_space(current.space.clone(), current.aliases.clone());
         }
     }
 
