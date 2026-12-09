@@ -3039,7 +3039,7 @@ mod activation_costs {
     //! Exhaust payoffs, graveyard recursion and sacrifice costs (CR 702.177, 601.2h).
     use crate::support::{
         game::{
-            clear_hand, clear_summoning_sickness, five_color_unfunded_setup, plant_in_graveyard,
+            clear_summoning_sickness, five_color_unfunded_setup, plant_in_graveyard,
             put_onto_battlefield,
         },
         inspect::{counters_of, keywords, zone_of},
@@ -3062,19 +3062,6 @@ mod activation_costs {
         assert_eq!(s.battlefield_permanents_named(0, "Elephant Token").len(), 1);
         s.set_player_mana_pool(0, "3G");
         assert!(!offers_ability(&mut s, mouse, 0), "exhaust is once only");
-    }
-
-    /// Greasewrench's counter does not depend on discarding (Wizards ruling).
-    #[test]
-    fn greasewrench_goblin_exhaust_with_no_cards_still_adds_a_counter() {
-        let mut s = five_color_unfunded_setup(&["Greasewrench Goblin"]);
-        let goblin = put_onto_battlefield(&mut s, 0, "Greasewrench Goblin");
-        clear_hand(&mut s, 0);
-        s.game_mut().mana_payment[0] = ManaPayment::Auto;
-        s.set_player_mana_pool(0, "2R");
-        activate(&mut s, goblin, 0);
-        settle(&mut s);
-        assert_eq!(counters_of(&s, goblin, CounterKind::PlusOnePlusOne), 1);
     }
 
     /// Two independent exhaust abilities: each activates once.
@@ -3390,9 +3377,7 @@ mod lands_speed_and_pricing {
     use managym::{
         agent::action::ActionSpaceKind,
         flow::turn::StepKind,
-        state::{
-            card::Keyword, mana::Mana, permanent::CounterKind, player::ManaPayment, zone::ZoneType,
-        },
+        state::{card::Keyword, mana::Mana, player::ManaPayment, zone::ZoneType},
     };
 
     /// The mana-ability actions offered for `source`, in offer order.
@@ -3562,18 +3547,297 @@ mod lands_speed_and_pricing {
         }
         assert!(crate::support::inspect::keywords(&s, pride).has(Keyword::DoubleStrike));
     }
+}
 
-    #[test]
-    fn dune_drifter_with_x_zero_returns_nothing_costlier_than_x() {
-        use crate::support::play::enter_and_settle;
-        let mut s = five_color_unfunded_setup(&["Dune Drifter", "Gray Ogre"]);
-        crate::support::game::plant_in_graveyard(&mut s, 0, "Gray Ogre");
-        enter_and_settle(&mut s, "Dune Drifter");
-        assert!(
-            s.battlefield_permanents_named(0, "Gray Ogre").is_empty(),
-            "MV 3 exceeds X = 0"
-        );
-        assert_eq!(s.battlefield_permanents_named(0, "Dune Drifter").len(), 1);
-        let _ = CounterKind::PlusOnePlusOne;
+/// Chitin Gravestalker counts an artifact creature card once and never
+
+/// reduces its colored {B}.
+#[test]
+fn chitin_gravestalker_counts_artifact_creature_once_and_keeps_its_black() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, plant_in_graveyard},
+        play::castable,
+    };
+    for (graveyard, pool, castable_now) in [
+        (4, "B", false),
+        (5, "B", true),
+        (7, "B", true),
+        (7, "", false),
+    ] {
+        const ARTIFACT_CREATURES: [&str; 7] = [
+            "Guidelight Optimizer",
+            "Nesting Bot",
+            "Mendicant Core, Guidelight",
+            "Memory Guardian",
+            "Voyager Quickwelder",
+            "Walking Sarcophagus",
+            "Spikeshell Harrier",
+        ];
+        let mut names = vec!["Chitin Gravestalker"];
+        names.extend(&ARTIFACT_CREATURES[..graveyard]);
+        let mut s = five_color_unfunded_setup(&names);
+        for name in &ARTIFACT_CREATURES[..graveyard] {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        let card = move_to_hand(&mut s, "Chitin Gravestalker");
+        s.set_player_mana_pool(0, pool);
+        s.allow_priority_floats();
+        assert_eq!(castable(&mut s, card), castable_now, "{graveyard} {pool:?}");
     }
+}
+
+/// Boommobile's mana stays in the pool for any activated ability and may
+
+/// be split across several of them.
+#[test]
+fn boommobile_mana_pays_for_several_abilities() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::{activate_card, settle},
+    };
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_unfunded_setup(&["Boommobile", "Night Market"]);
+    s.allow_priority_floats();
+    crate::support::play::enter_and_settle(&mut s, "Boommobile");
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 4);
+    let market = move_to_hand(&mut s, "Night Market");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, market, 1);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        1,
+        "cycling used three; the last mana still pays for another ability"
+    );
+}
+
+/// Guidelight Optimizer's mana pays for any activated ability, not only an
+
+/// artifact's: here a land's.
+#[test]
+fn guidelight_optimizer_mana_pays_for_a_nonartifact_ability() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, put_onto_battlefield},
+        play::{activate, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
+    let mut s = five_color_unfunded_setup(&[
+        "Guidelight Optimizer",
+        "Wild Roads",
+        "Phoenix Fleet Airship",
+    ]);
+    put_onto_battlefield(&mut s, 0, "Phoenix Fleet Airship");
+    let optimizer = put_onto_battlefield(&mut s, 0, "Guidelight Optimizer");
+    clear_summoning_sickness(&mut s, optimizer);
+    let land = put_onto_battlefield(&mut s, 0, "Wild Roads");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "G");
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, optimizer, 0);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        crate::support::play::choose_mode(&mut s, 0);
+    }
+    activate(&mut s, land, 1);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Pilot Token").len(), 1);
+}
+
+/// Howlsquad Heavy's max-speed ability is a mana ability: the mana arrives
+
+/// at once with nothing on the stack to respond to.
+#[test]
+fn howlsquad_heavy_mana_ability_does_not_use_the_stack() {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_unfunded_setup, put_onto_battlefield, set_speed,
+        },
+        play::activate,
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_unfunded_setup(&["Howlsquad Heavy"]);
+    let heavy = put_onto_battlefield(&mut s, 0, "Howlsquad Heavy");
+    clear_summoning_sickness(&mut s, heavy);
+    set_speed(&mut s, 0, 4);
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let tap = (0..4)
+        .find(|&i| crate::support::play::offers_ability(&mut s, heavy, i))
+        .expect("max speed grants the mana ability");
+    activate(&mut s, heavy, tap);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        crate::support::play::choose_mode(&mut s, 0);
+    }
+    assert!(s.game().state.stack_objects.is_empty(), "no stack object");
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+}
+
+/// Cards exiled by Endrider Spikespitter follow normal timing: a creature
+
+/// is not castable at upkeep, only in a main phase, and costs its price.
+#[test]
+fn endrider_spikespitter_exiled_card_follows_timing_and_cost() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, put_onto_battlefield, set_speed},
+        play::castable,
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Endrider Spikespitter", "Gray Ogre"]);
+    put_onto_battlefield(&mut s, 0, "Endrider Spikespitter");
+    crate::support::game::pin_library_top(&mut s, 0, &["Gray Ogre"]);
+    set_speed(&mut s, 0, 4);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for _ in 0..10 {
+        if s.zone_size(0, ZoneType::Exile) > 0 {
+            break;
+        }
+        s.pass_priority();
+    }
+    let exiled = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, managym::state::game_object::PlayerId(0))[0];
+    s.set_player_mana_pool(0, "1R");
+    assert!(
+        !castable(&mut s, exiled),
+        "creature at upkeep, and not enough mana"
+    );
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "1");
+    assert!(!castable(&mut s, exiled), "mana cost still applies");
+    s.set_player_mana_pool(0, "3R");
+    assert!(castable(&mut s, exiled), "main phase with the full price");
+}
+
+/// Roads' Pilot token keeps its printed power when it crews a Vehicle.
+#[test]
+fn pilot_token_power_does_not_change_when_crewing() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::tapped,
+        play::{activate, settle},
+    };
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_unfunded_setup(&["Phoenix Fleet Airship"]);
+    let airship = s.force_permanent_on_battlefield(0, "Phoenix Fleet Airship");
+    let pilot = s
+        .game_mut()
+        .create_token(
+            "token.pilot_1_1_c_crew_saddle",
+            managym::state::game_object::PlayerId(0),
+        )
+        .expect("pilot token");
+    clear_summoning_sickness(&mut s, pilot);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let crew = (0..4)
+        .find(|&i| crate::support::play::offers_ability(&mut s, airship, i))
+        .expect("the 1/1 Pilot crews as though its power were 3");
+    activate(&mut s, airship, crew);
+    settle(&mut s);
+    assert!(tapped(&s, pilot));
+    assert_eq!(s.game().characteristics(pilot).power, 1);
+}
+
+/// Once blocked, a creature granted "can't be blocked" stays blocked, and
+
+/// Hazoret's effect on an unblocked creature survives a later power boost.
+#[test]
+fn hazoret_unblockability_does_not_unblock_and_survives_a_power_boost() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, until_end_of_turn},
+        play::{activate, attack_with, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::effect::Modification,
+    };
+    for blocked_first in [true, false] {
+        let mut s = combat_priority_setup(&["Hazoret, Godseeker", "Gray Ogre"]);
+        let hazoret = s.force_permanent_on_battlefield(0, "Hazoret, Godseeker");
+        clear_summoning_sickness(&mut s, hazoret);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        let hazoret_ability = |s: &mut crate::support::game::Scenario| {
+            s.set_player_mana_pool(0, "1");
+            activate(s, hazoret, 0);
+            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+                assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+            }
+            settle(s);
+        };
+        if !blocked_first {
+            hazoret_ability(&mut s);
+            until_end_of_turn(
+                &mut s,
+                ogre,
+                Modification::ModifyPt {
+                    power: 2.into(),
+                    toughness: 0.into(),
+                },
+            );
+        }
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        let offered_block = s.action_space().kind == ActionSpaceKind::DeclareBlocker
+            && s.action_space().actions.iter().any(|a| {
+                matches!(
+                    a,
+                    Action::DeclareBlocker {
+                        attacker: Some(_),
+                        ..
+                    }
+                )
+            });
+        if blocked_first {
+            assert!(offered_block, "ogre can be blocked");
+            s.declare_block();
+            hazoret_ability(&mut s);
+            s.advance_to_active_step(0, StepKind::Main);
+            assert!(
+                s.battlefield_permanents_named(1, "Gray Ogre").is_empty(),
+                "still blocked: the blocker took damage"
+            );
+        } else {
+            assert!(!offered_block, "unblockable even at power 4");
+        }
+    }
+}
+
+/// Greasewrench's counter does not depend on discarding (Wizards ruling).
+#[test]
+fn greasewrench_goblin_exhaust_with_no_cards_still_adds_a_counter() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, put_onto_battlefield},
+        inspect::counters_of,
+        play::{activate, settle},
+    };
+    use managym::{state::permanent::CounterKind, state::player::ManaPayment};
+    let mut s = five_color_unfunded_setup(&["Greasewrench Goblin"]);
+    let goblin = put_onto_battlefield(&mut s, 0, "Greasewrench Goblin");
+    clear_hand(&mut s, 0);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "2R");
+    activate(&mut s, goblin, 0);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, goblin, CounterKind::PlusOnePlusOne), 1);
+}
+
+#[test]
+fn dune_drifter_with_x_zero_returns_nothing_costlier_than_x() {
+    use crate::support::{game::five_color_unfunded_setup, play::enter_and_settle};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Dune Drifter", "Gray Ogre"]);
+    crate::support::game::plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    enter_and_settle(&mut s, "Dune Drifter");
+    assert!(
+        s.battlefield_permanents_named(0, "Gray Ogre").is_empty(),
+        "MV 3 exceeds X = 0"
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Dune Drifter").len(), 1);
+    let _ = CounterKind::PlusOnePlusOne;
 }
