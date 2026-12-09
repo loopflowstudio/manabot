@@ -1,0 +1,86 @@
+# Plan: mana-solver known_heavy ceilings (Task 4eb127)
+
+## Outcome & demo
+Fewer solver calls/states on the heavy mana states, with byte-identical gameplay/search digests, and
+`managym/perf/stress_states.json` `known_heavy` shrunk to what is still genuinely heavy.
+
+Demo (all `CARGO_BUILD_JOBS=2`, sequential, from repo root; binary built with
+`cd managym && cargo build --release --features benchmark --example bench_states`):
+
+    uv run --no-sync python scripts/stress_states.py --artifact .lf/scratch/after
+    # compare .lf/scratch/base/summary.json (captured at 229871abdf): every state's `digest` equal;
+    # work.calls/states/boards/coupled_forks and instructions_retired lower on the five heavy states.
+
+Plus uninstrumented release `bench_steps` / `bench_search` before/after with exact-digest compare
+(`/usr/bin/time -l` retired instructions), and `cargo nextest run --profile ci --ignore-default-filter -j 2`
+for `flow::mana` tests.
+
+## Baseline facts (probed, from .lf/scratch/base/summary.json)
+The steer's list is partly stale; current `main` already folds candidates (229871abdf).
+
+| state | peak work now | ceiling in known_heavy | instrs |
+|---|---|---|---|
+| fin_kicker_land_sacrifice | boards 168, coupled_forks 0 (default ceiling 30000/20000) | boards 100000, coupled_forks 100000 | 0.91G |
+| counted-tap | calls 48926, states 34430 (cell `counted-tap[16]/cast-choice/search`), max_plan_calls 95 | 100000 / 100000 | 3.79G |
+| float-origins | calls 31972, max_plan_calls 8282 | calls 100000, max_plan_calls 20000 | 2.93G |
+| diverse-mana | calls 28481, max_plan_calls 1979 | calls 100000 | 1.36G |
+| mixed-pools | calls 12518 (under default 20000) | calls 50000 | 1.31G |
+
+Consequences:
+- fin_kicker_land_sacrifice and mixed-pools are already under the default ceilings: drop both entries
+  now (pure config win, no engine change needed). fin_kicker has no remaining CoupledPayment forks in
+  its own cell, so there is nothing left to dedupe there; the other `coupled_forks` peaks
+  (fin_casting `fca-mana` 6857, hob_history 3040, core 1503) are under the 30000 default.
+- counted-tap is the one real target (3.8G instrs, 34k states vs 20k default); float-origins and
+  diverse-mana are secondary and tightened to their measured peak plus headroom (or the default if
+  prune work brings them under).
+
+## Source of truth & affected surfaces
+- Solver: `managym/src/flow/mana.rs` (planner `plan` ~L3017, counted choices ~L3251/6001, counted
+  activation payable ~L6276), `mana/matcher.rs` (`CountedTaps`, `counted_choices`,
+  `counted_taps_suffice`), `mana/coupled.rs` (`CoupledSearch`, `CoupledMemoKey`).
+- Counters come from `bench_states` (`calls`, `states`, `max_plan_calls`, `boards`, `coupled_forks`);
+  gate is `scripts/stress_states.py` against `managym/perf/stress_states.json`.
+- Digests (bench_states per-state `digest`, bench_steps/bench_search) are the semantic oracle; frozen v11
+  layout untouched. No observation/encoding changes.
+- Absent known_heavy entry means the default `ceilings` apply (stress_states.py L411).
+
+## Passes
+1. **Probe first (could kill the plan).** Add temporary counters (not committed) to attribute
+   counted-tap's 48.9k calls: per caller, and distinct vs repeated (state-signature, query) pairs, where
+   signature = tapped/untapped set of counted-tap candidates + pool + saved-caller list. If repeats are
+   <~2x, abandon dedupe for counted-tap and only prune (pass 2b). Record result in the commit message.
+2. **Dedupe.** Mechanism: key repeated probes by an exact canonical key and reuse the answer within one
+   plan/search, in the style of `CoupledMemoKey` and the 229871abdf hashed-key candidate fold:
+   (a) `CoupledPayment` board-legality probes keyed by (board signature restricted to sources, cost,
+   obligations) so equivalent forks answer once; (b) counted-tap planner states: collapse
+   interchangeable counted-tap candidates (same ability, same tapped/summoning-sick status, same
+   saved-output role; `mana/interchangeable.rs` already models this) and stop expanding states after a
+   single use is funded. Prefer reshaping existing memo/interchangeable types over a new cache; memo
+   lifetime is one plan call, so no cross-step invalidation design is needed (the bench note says
+   cross-step sharing needs one; that stays out of scope).
+   Exactness test: for each pruned shape, a unit test in `mana/tests.rs` asserting identical
+   payable/plan result vs the unpruned search on small boards (counted-tap with N Healers, one
+   tapped/sick).
+3. **Measure and tighten.** Rebuild, rerun stress_states (digest equal, counters down), bench_steps and
+   bench_search before/after exact-digest, then edit `stress_states.json`: delete fin_kicker and
+   mixed-pools; lower remaining ceilings to measured peak rounded up ~25%; drop entries that fall under
+   the defaults. Also refresh the `counted-tap` / `diverse-mana` description strings in
+   `bench_states.rs` if they stop being true.
+
+## What goes
+- `known_heavy` entries `fin_kicker_land_sacrifice` and `mixed-pools` (and any others that reach the
+  defaults); stale "residual" wording in bench_states descriptions that the change resolves.
+- Temporary probe counters: never committed.
+- Excluded: cross-step answer cache, any digest-changing pruning, v11/Observation changes, new
+  ceiling keys.
+
+## Boundaries
+No auth/secrets/untrusted input: no security review. Run builds/benches sequentially, `CARGO_BUILD_JOBS=2`,
+one process at a time (about 64 MiB RSS per state; no GPU, no load generators).
+
+## Assumptions (headless)
+- Treated the steer's fin_kicker/mixed-pools premise as stale given the measured baseline; tightening
+  them is done regardless of engine changes.
+- If pass 1 shows counted-tap repeats are not dedupable exactly, the deliverable is the ceiling
+  tightening plus a note in the `counted-tap` description; no speculative pruning.
