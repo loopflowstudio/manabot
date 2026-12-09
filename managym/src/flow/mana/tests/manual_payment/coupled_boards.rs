@@ -245,8 +245,8 @@ fn coupled_payer_replacement_requires_the_completing_order() {
                 .iter()
                 .position(|candidate| {
                     matches!(
-                        candidate.effect,
-                        ReplacementEffect::ModifyCounters { additional: 1, .. }
+                        candidate.effect.declared(),
+                        Some(ReplacementEffect::ModifyCounters { additional: 1, .. })
                     )
                 })
                 .unwrap();
