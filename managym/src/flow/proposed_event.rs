@@ -5879,6 +5879,227 @@ mod tests {
     }
 
     #[test]
+    fn fixed_adds_fold_only_when_equal() {
+        use DamageTransform::{Double, Prevent};
+        let add = |n: i32| DamageTransform::add(n.into());
+        for (transforms, offered, outcomes) in [
+            (vec![add(1), add(1)], 0, &[5][..]),
+            (vec![add(1), add(2)], 2, &[6]),
+            (vec![add(1), add(1), Double], 2, &[8, 9, 10]),
+            (vec![add(1), add(1), Prevent(1)], 2, &[4]),
+        ] {
+            let (mut game, mut batch) = damage_order_fixture(
+                transforms
+                    .clone()
+                    .into_iter()
+                    .map(|t| (t, DamageRecipient::any())),
+            );
+            assert_eq!(damage_choices(&mut game, &mut batch).len(), offered);
+            let (game, batch) =
+                damage_order_fixture(transforms.into_iter().map(|t| (t, DamageRecipient::any())));
+            assert_eq!(
+                damage_outcomes(game, batch),
+                outcomes.iter().copied().collect()
+            );
+        }
+    }
+
+    /// Every distinct value `read` sees once all replacement orders are
+    /// explored, and the largest number of choices offered at the first prompt.
+    fn explored_outcomes(
+        game: &Game,
+        batch: &EventBatch,
+        read: &impl Fn(&Game, &ProposedEvent) -> i32,
+    ) -> (BTreeSet<i32>, usize) {
+        let mut game = game.clone();
+        let mut batch = batch.clone();
+        let Some(question) =
+            game.member_question(0, &mut batch.events[0], &batch.binding, None, |_, _| true)
+        else {
+            return (BTreeSet::from([read(&game, &batch.events[0].event)]), 0);
+        };
+        let Decision::OrderReplacement { candidates, .. } = question.decision else {
+            panic!("expected a replacement order");
+        };
+        let mut outcomes = BTreeSet::new();
+        for choice in &candidates {
+            let mut branch = game.clone();
+            let mut batch = batch.clone();
+            branch.choose_replacement(&mut batch, choice);
+            outcomes.extend(explored_outcomes(&branch, &batch, read).0);
+        }
+        (outcomes, candidates.len())
+    }
+
+    fn life_gain_fixture(effects: &[(i32, i32)]) -> (Game, EventBatch) {
+        let (mut game, ogre) = game_with_ogre();
+        let object = game.permanent_object(ogre).unwrap();
+        game.state[object].replacement_effects = effects
+            .iter()
+            .map(
+                |&(multiplier, additional)| ReplacementEffect::ModifyLifeGain {
+                    who: Actor::AnyPlayer,
+                    multiplier,
+                    additional,
+                },
+            )
+            .collect();
+        let batch = game.event_batch(
+            EventBinding::None,
+            [ProposedEvent::LifeChange {
+                lifelink: None,
+                player: PlayerId(0),
+                delta: 2,
+            }],
+        );
+        (game, batch)
+    }
+
+    #[test]
+    fn life_gain_folds_equal_modifiers_and_keeps_distinct_orders() {
+        let read = |_: &Game, event: &ProposedEvent| match event {
+            ProposedEvent::LifeChange { delta, .. } => *delta,
+            _ => panic!("expected life change"),
+        };
+        for (effects, offered, outcomes) in [
+            (&[(1, 1), (1, 1)][..], 0, &[4][..]),
+            (&[(1, 1), (1, 2)], 2, &[5]),
+            (&[(1, 1), (1, 1), (2, 0)], 2, &[6, 7, 8]),
+            (&[(2, 0), (2, 0), (1, 1)], 2, &[9, 10, 12]),
+        ] {
+            let (game, batch) = life_gain_fixture(effects);
+            let (found, first) = explored_outcomes(&game, &batch, &read);
+            assert_eq!(first, offered, "{effects:?}");
+            assert_eq!(found, outcomes.iter().copied().collect(), "{effects:?}");
+        }
+    }
+
+    fn token_fixture(effects: Vec<ReplacementEffect>) -> (Game, EventBatch) {
+        let (mut game, ogre) = game_with_ogre();
+        let object = game.permanent_object(ogre).unwrap();
+        game.state[object].replacement_effects = effects;
+        let batch = game.event_batch(
+            EventBinding::None,
+            [ProposedEvent::CreateTokens {
+                definition: Box::new(super::TokenSource::Registered {
+                    key: "token.soldier".into(),
+                    base_pt: None,
+                }),
+                controller: PlayerId(0),
+                count: 1,
+                added: None,
+                entry: ZoneEntry::default(),
+            }],
+        );
+        (game, batch)
+    }
+
+    #[test]
+    fn token_multipliers_fold_equal_and_keep_non_commuting_adds() {
+        use crate::state::predicate::CardPredicate;
+        let multiply = |multiplier| ReplacementEffect::MultiplyTokens { multiplier };
+        let add = || ReplacementEffect::AddTokens {
+            predicate: CardPredicate::default(),
+            token: "token.soldier".into(),
+            count: 1,
+        };
+        // Tokens in the batch: the created count plus every added one.
+        let read = |_: &Game, event: &ProposedEvent| match event {
+            ProposedEvent::CreateTokens { count, added, .. } => {
+                count
+                    + added
+                        .iter()
+                        .flat_map(|a| a.iter())
+                        .map(|(_, n)| n)
+                        .sum::<i32>()
+            }
+            _ => panic!("expected token creation"),
+        };
+        for (effects, offered, outcomes) in [
+            (vec![multiply(2), multiply(2)], 0, &[4][..]),
+            (vec![multiply(2), multiply(3)], 2, &[6]),
+            (vec![multiply(2), multiply(2), add()], 2, &[5, 6, 8]),
+        ] {
+            let (game, batch) = token_fixture(effects);
+            let (found, first) = explored_outcomes(&game, &batch, &read);
+            assert_eq!(first, offered);
+            assert_eq!(found, outcomes.iter().copied().collect());
+        }
+    }
+
+    fn counter_fixture(cause: EventCause, effects: &[(bool, i32, i32)]) -> (Game, EventBatch) {
+        use crate::state::predicate::CardPredicate;
+        let (mut game, ogre) = game_with_ogre();
+        let source = game
+            .scenario_force_battlefield(PlayerId(0), "Mountain", true)
+            .unwrap();
+        let object = game.state.permanents[source].as_ref().unwrap().object;
+        game.state[object].replacement_effects = effects
+            .iter()
+            .map(
+                |&(effects_only, multiplier, additional)| ReplacementEffect::ModifyCounters {
+                    effects_only,
+                    kind: None,
+                    predicate: CardPredicate::default(),
+                    multiplier,
+                    additional,
+                    who: Actor::AnyPlayer,
+                },
+            )
+            .collect();
+        let batch = game.event_batch(
+            EventBinding::None,
+            [ProposedEvent::CounterChange {
+                target: game.permanent_object(ogre).unwrap(),
+                kind: CounterKind::Loyalty,
+                delta: 2,
+                by: Some(PlayerId(0)),
+                provenance: CounterProvenance::new(cause),
+            }],
+        );
+        (game, batch)
+    }
+
+    #[test]
+    fn counter_modifiers_fold_equal_copies_and_rerun_effects_only_each_round() {
+        let read = |_: &Game, event: &ProposedEvent| match event {
+            ProposedEvent::CounterChange { delta, .. } => *delta,
+            _ => panic!("expected counter change"),
+        };
+        for (cause, effects, offered, outcomes) in [
+            (
+                EventCause::Cost,
+                &[(false, 1, 1), (false, 1, 1)][..],
+                0,
+                &[4][..],
+            ),
+            (EventCause::Effect, &[(false, 2, 0), (true, 2, 0)], 0, &[8]),
+            (
+                EventCause::Effect,
+                &[(false, 1, 1), (false, 1, 1), (true, 2, 0)],
+                2,
+                &[6, 7, 8],
+            ),
+            // The effects-only doubler wakes once the first copy has applied.
+            (
+                EventCause::Cost,
+                &[(false, 1, 1), (false, 1, 1), (true, 2, 0)],
+                0,
+                &[7, 8],
+            ),
+        ] {
+            let (game, batch) = counter_fixture(cause, effects);
+            let (found, first) = explored_outcomes(&game, &batch, &read);
+            assert_eq!(first, offered, "{cause:?} {effects:?}");
+            assert_eq!(
+                found,
+                outcomes.iter().copied().collect(),
+                "{cause:?} {effects:?}"
+            );
+        }
+    }
+
+    #[test]
     fn unapplied_redirect_keeps_doublers_with_different_recipients_available() {
         let player_only = || DamageRecipient::player(Actor::You);
         let (mut game, mut batch) = damage_order_fixture([
