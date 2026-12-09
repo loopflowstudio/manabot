@@ -5645,6 +5645,28 @@ fn gastal_blockbuster_sacrifice_destroys_an_opposing_artifact() {
     );
 }
 
+#[test]
+fn gastal_blockbuster_declining_the_sacrifice_destroys_nothing() {
+    use crate::support::game::force_new_card_in_hand;
+    let mut s = five_color_unfunded_setup(&["Gastal Blockbuster", "Hill Giant", "Camera Launcher"]);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    let giant_card = crate::support::inspect::owned_card(&s, 0, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Camera Launcher");
+    let blockbuster = force_new_card_in_hand(&mut s, 0, "Gastal Blockbuster");
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::cast_card(&mut s, blockbuster);
+    while s.action_space().kind != managym::agent::action::ActionSpaceKind::LookAndSelect {
+        s.pass_priority();
+    }
+    crate::support::play::choose(&mut s, |a| {
+        matches!(a, managym::agent::action::Action::Decline { .. })
+    });
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Battlefield));
+    assert_eq!(s.battlefield_permanents_named(1, "Camera Launcher").len(), 1);
+}
+
 /// A mana-ability exhaust activation does not use up the delayed trigger (CR 605.3b).
 #[test]
 fn pit_automaton_waits_past_an_exhaust_mana_ability() {
