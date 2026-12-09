@@ -411,3 +411,8 @@ For `card-perf` (`managym/examples/bench_states/dft_third.rs`, measuring `action
 
 - Pass 15: Spotcycle Scouter scry witness (one bottomed, one kept on top) and Apocalypse Runner `cant_be_blocked` assertion (target yes, other creature no) in managym/cards/tests/cards/dft.rs. Both pass alone. Open: Pass 7 witnesses (Boostbuggy Treasure, Earthrumbler end-of-turn expiry, Broadside Barrage, Wretched Doll, Aetherjacket); Molt Tender; Slice 7 refresh/handoff checks.
 - Pass 16: Boostbuggy attack-Treasure and Earthrumbler end-of-turn expiry witnesses (dft.rs); Broadside Barrage, Wretched Doll, Aetherjacket already had tests. Open: Molt Tender (M1); Slice 7 refresh/handoff checks + full `--test d_g -- dft::`.
+
+## Pass 21 log
+- Done (commit): lib tests compile (ManaActivation graveyard_exile in tests.rs), matcher fixed_fee_tap/counted_unit_cost require graveyard_exile==0, source equivalence compares graveyard_exile, source_bounds checks graveyard budget; Sabotage Strategist -> AttackedKind::Player; Mindspring Merfolk counters only Merfolk creatures. mana:: (169) and molt_tender (5) pass.
+- Kept: delve/coupled graveyard blackout (sound, conservative); AbilityActivated emit order follows existing sacrifice/counter-cost convention (cost frame after emit).
+- Open: Molt Tender spell-casting tests (a-d), Pit Automaton LKI (retarget.rs), Adrenaline Jockey PlayerTurn, Riverchurn simultaneous mill, planeswalker-attack witness for Sabotage, Forge/XMage witnesses (#5), Slices 2,3,4,6a (19 cards), Slice 7 handoff.
