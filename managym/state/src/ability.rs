@@ -7209,6 +7209,7 @@ mod tests {
                 from: ObjectSelector::Selected,
                 predicate: CardPredicate::default(),
                 max_mana_value: None,
+                exact_mana_value: None,
                 max_total_mana_value: Some(Box::new(x())),
                 slots: vec![],
                 min: 0,

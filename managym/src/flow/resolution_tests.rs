@@ -10421,6 +10421,7 @@ fn zone_of_library_search_counts_only_the_controllers_own_library() {
                 max_total_mana_value: None,
                 slots: Vec::new(),
                 max_mana_value: None,
+                exact_mana_value: None,
                 min: 0,
                 max: 1.into(),
                 effects: vec![Effect::exile(ObjectSelector::Selected)],

@@ -1974,6 +1974,7 @@ fn own_player_zone_selectors_must_use_the_frame_free_variants() {
         max_total_mana_value: None,
         slots: Vec::new(),
         max_mana_value: None,
+        exact_mana_value: None,
         min: 0,
         max: 1.into(),
         effects: vec![],
