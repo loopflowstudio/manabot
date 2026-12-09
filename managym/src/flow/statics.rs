@@ -1357,7 +1357,7 @@ impl Game {
             #[cfg(not(debug_assertions))]
             {
                 let derived = self.derived.borrow();
-                if derived.revisions == revisions {
+                if derived.revisions == self.state.revisions() {
                     if let Some(board) = derived.board.as_deref() {
                         if board.control_changes.is_empty() {
                             return;
