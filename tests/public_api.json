@@ -3216,6 +3216,9 @@
           "ability_resolutions": {
             "kind": "attribute"
           },
+          "activation_resolutions": {
+            "kind": "attribute"
+          },
           "attached_to": {
             "kind": "attribute"
           },

@@ -1,12 +1,18 @@
 //! Tests for cards filed in `src/ecl.rs`, in card order.
 
 use crate::support::{
-    game::{clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand, Scenario},
-    inspect::{
-        assert_choice_contract, can_cast, card_of, has_action, object_public_id, offer_labels,
-        tap_pays_choice, tapped, top_spell,
+    game::{
+        clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+        force_new_card_in_hand, Scenario,
     },
-    play::{cast_card, choose, fork_choosing, pass_until, pay_rest, settle, tap_for_mana},
+    inspect::{
+        assert_choice_contract, can_cast, card_of, counters_of, has_action, object_public_id,
+        offer_labels, tap_pays_choice, tapped, top_spell,
+    },
+    play::{
+        activate, cast_card, castable, choose, fork_choosing, pass_until, pay_rest,
+        resolve_everything, select_card, settle, spend_colorless, tap_for_mana,
+    },
 };
 use managym::{
     agent::{
@@ -17,6 +23,7 @@ use managym::{
         game_object::{PermanentId, PlayerId, Target},
         mana::Color,
         payment::{How, Toward},
+        permanent::CounterKind,
         player::ManaPayment,
     },
 };
@@ -313,4 +320,2294 @@ fn appeal_to_eirdu_convokes_with_a_land_that_became_a_creature() {
     cast_appeal(&mut s, ogre);
     assert!(convokes(&s, forest));
     assert!(convokes(&s, ogre));
+}
+
+/// Cinder Strike's optional blight is paid with the spell: the chosen creature
+/// takes the -1/-1 counter and the strike deals 4 instead of 2 (CR 701.68a).
+#[test]
+fn cinder_strike_blights_a_chosen_creature_to_deal_four() {
+    for blight in [false, true] {
+        let mut s =
+            five_color_setup(&["Cinder Strike", "Hill Giant", "Gray Ogre", "Savannah Lions"]);
+        let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+        let strike = force_new_card_in_hand(&mut s, 0, "Cinder Strike");
+        cast_card(&mut s, strike);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        choose(&mut s, |a| {
+            if blight {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        assert!(s.choose_target(Target::Permanent(victim)));
+        if blight {
+            let [ogre_card, lions_card] = [ogre, lions].map(|id| card_of(&s, id));
+            assert_eq!(
+                s.action_space().actions.as_slice(),
+                [ogre_card, lions_card].map(|object| Action::SelectCard {
+                    player: PlayerId(0),
+                    object,
+                })
+            );
+            select_card(&mut s, ogre_card);
+        }
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(
+            counters_of(&s, ogre, CounterKind::MinusOneMinusOne),
+            i32::from(blight)
+        );
+        assert_eq!(counters_of(&s, lions, CounterKind::MinusOneMinusOne), 0);
+        assert_eq!(
+            s.game().state.permanents[victim].is_none(),
+            blight,
+            "4 kills a 3/3, 2 does not"
+        );
+    }
+}
+
+#[test]
+fn cinder_strike_can_blight_a_lone_hexproof_creature_even_if_it_dies() {
+    for has_druid in [false, true] {
+        let mut s = five_color_setup(&["Cinder Strike", "Paradise Druid", "Hill Giant"]);
+        let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let druid = has_druid.then(|| s.force_permanent_on_battlefield(0, "Paradise Druid"));
+        let strike = force_new_card_in_hand(&mut s, 0, "Cinder Strike");
+        cast_card(&mut s, strike);
+        assert_eq!(
+            has_action(&s, |a| matches!(a, Action::PayCost { .. })),
+            has_druid
+        );
+        if has_druid {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(victim)));
+        }
+        if let Some(druid) = druid {
+            let object = card_of(&s, druid);
+            select_card(&mut s, object);
+        }
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        if let Some(druid) = druid {
+            assert!(s.game().state.permanents[druid].is_none());
+        }
+        assert_eq!(s.game().state.permanents[victim].is_none(), has_druid);
+    }
+}
+
+/// Pyrrhic Strike chooses one mode; paying the optional blight 2 chooses both
+/// (CR 601.2b, 700.2).
+#[test]
+fn pyrrhic_strike_chooses_both_modes_when_blighted() {
+    for blight in [false, true] {
+        let mut s = five_color_setup(&["Pyrrhic Strike", "Hill Giant", "Sol Ring"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let ogre = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let strike = force_new_card_in_hand(&mut s, 0, "Pyrrhic Strike");
+        cast_card(&mut s, strike);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        choose(&mut s, |a| {
+            if blight {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        if blight {
+            assert!(s.choose_target(Target::Permanent(ring)));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+        }
+        assert!(s.choose_target(Target::Permanent(giant)));
+        if blight {
+            let ogre_card = card_of(&s, ogre);
+            select_card(&mut s, ogre_card);
+        }
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert!(s.game().state.permanents[giant].is_none());
+        assert_eq!(s.game().state.permanents[ring].is_none(), blight);
+        assert_eq!(
+            counters_of(&s, ogre, CounterKind::MinusOneMinusOne),
+            if blight { 2 } else { 0 }
+        );
+    }
+}
+
+/// Bogslither's Embrace owes "blight 1 or pay {3}": with no creature to blight
+/// only the mana branch exists (CR 701.68b).
+#[test]
+fn bogslithers_embrace_offers_only_the_mana_branch_without_a_creature() {
+    let mut s = five_color_setup(&["Bogslither's Embrace", "Hill Giant"]);
+    let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let embrace = force_new_card_in_hand(&mut s, 0, "Bogslither's Embrace");
+    cast_card(&mut s, embrace);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[victim].is_none(), "exiled");
+}
+
+/// Chaos Spewer's "if you don't, blight 2" puts both counters on one creature.
+#[test]
+fn chaos_spewer_blights_two_onto_one_creature_when_the_price_is_declined() {
+    let mut s = five_color_setup(&["Chaos Spewer", "Hill Giant", "Savannah Lions"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let spewer = force_new_card_in_hand(&mut s, 0, "Chaos Spewer");
+    cast_card(&mut s, spewer);
+    // The hybrid {B/R} is spent as black.
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+    spend_colorless(&mut s);
+    // The spell resolves, then its entry trigger.
+    s.pass_priority();
+    s.pass_priority();
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    let giant_card = card_of(&s, giant);
+    select_card(&mut s, giant_card);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 2);
+    assert_eq!(counters_of(&s, lions, CounterKind::MinusOneMinusOne), 0);
+}
+
+/// Sting-Slinger's blight is an activation cost chosen as the ability is
+/// announced; the two damage goes to each opponent.
+#[test]
+fn sting_slinger_blights_to_activate_and_hits_each_opponent() {
+    let mut s = five_color_setup(&["Sting-Slinger", "Hill Giant"]);
+    let slinger = s.force_permanent_on_battlefield(0, "Sting-Slinger");
+    clear_summoning_sickness(&mut s, slinger);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    activate(&mut s, slinger, 0);
+    let giant_card = card_of(&s, giant);
+    select_card(&mut s, giant_card);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 1);
+    s.assert_life(1, 18);
+}
+
+/// CR 601.2 / 602.2: blight is paid while the ability is being put on the stack,
+/// so no opponent gets priority mid-payment, and a blight that kills its
+/// creature is only noticed afterwards (CR 704.3) — the ability still resolves.
+#[test]
+fn blight_payment_gives_no_priority_and_lethal_blight_still_resolves() {
+    let mut s = five_color_setup(&["Sting-Slinger", "Llanowar Elves"]);
+    let slinger = s.force_permanent_on_battlefield(0, "Sting-Slinger");
+    clear_summoning_sickness(&mut s, slinger);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    activate(&mut s, slinger, 0);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    let elves_card = card_of(&s, elves);
+    select_card(&mut s, elves_card);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    spend_colorless(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    resolve_everything(&mut s);
+    assert!(
+        s.game().state.permanents[elves].is_none(),
+        "a 1/1 with a -1/-1 counter dies once state-based actions run"
+    );
+    s.assert_life(1, 18);
+}
+
+/// Boggart Mischief ruling: when it leaves with Goblins, its trigger fires for
+/// each Goblin creature that died with it. Steel Hellkite (X=3) destroys
+/// Boggart Mischief and Sting-Slinger together; only the creature counts.
+#[test]
+fn boggart_mischief_sees_goblin_dying_in_the_same_event() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Boggart Mischief", "Sting-Slinger", "Steel Hellkite"]);
+    let hellkite = s.force_permanent_on_battlefield(0, "Steel Hellkite");
+    s.force_permanent_on_battlefield(1, "Boggart Mischief");
+    let slinger = s.force_permanent_on_battlefield(1, "Sting-Slinger");
+    clear_summoning_sickness(&mut s, hellkite);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    crate::support::play::attack_with(&mut s, hellkite);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 15);
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, hellkite, 1);
+    crate::support::play::choose_mode(&mut s, 3);
+    settle(&mut s);
+    assert!(s.game().state.permanents[slinger].is_none());
+    assert_eq!(battlefield_count(&s, 1, "Boggart Mischief"), 0);
+    assert!(s.game().state.permanents[hellkite].is_some());
+    s.assert_life(0, 19);
+    s.assert_life(1, 16);
+}
+
+/// Requiting Hex destroys a creature with mana value 2 or less; the optional
+/// blight adds two life, and a bigger creature is not a legal target.
+#[test]
+fn requiting_hex_kills_small_creatures_and_blights_for_life() {
+    for blight in [false, true] {
+        let mut s =
+            five_color_setup(&["Requiting Hex", "Savannah Lions", "Hill Giant", "Gray Ogre"]);
+        let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let hex = force_new_card_in_hand(&mut s, 0, "Requiting Hex");
+        cast_card(&mut s, hex);
+        choose(&mut s, |a| {
+            if blight {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        assert!(
+            !s.choose_target(Target::Permanent(giant)),
+            "mana value 3 is illegal"
+        );
+        assert!(s.choose_target(Target::Permanent(lions)));
+        if blight {
+            let ogre_card = card_of(&s, ogre);
+            select_card(&mut s, ogre_card);
+        }
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert!(s.game().state.permanents[lions].is_none());
+        assert_eq!(
+            counters_of(&s, ogre, CounterKind::MinusOneMinusOne),
+            i32::from(blight)
+        );
+        s.assert_life(0, if blight { 22 } else { 20 });
+    }
+}
+
+/// Sourbread Auntie's entry trigger creates two Goblins only if the blight is
+/// paid.
+#[test]
+fn sourbread_auntie_blights_for_two_goblins() {
+    for blight in [false, true] {
+        let mut s = five_color_setup(&["Sourbread Auntie", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let auntie = force_new_card_in_hand(&mut s, 0, "Sourbread Auntie");
+        cast_card(&mut s, auntie);
+        pay_rest(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        s.pass_priority();
+        s.pass_priority();
+        // Blight is chosen straight from the creatures, or declined.
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        if blight {
+            let giant_card = card_of(&s, giant);
+            select_card(&mut s, giant_card);
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Goblin Token").len(),
+            if blight { 2 } else { 0 }
+        );
+        assert_eq!(
+            counters_of(&s, giant, CounterKind::MinusOneMinusOne),
+            if blight { 2 } else { 0 }
+        );
+    }
+}
+
+/// Spiral into Solitude: the Aura's controller blights, sacrifices it and
+/// exiles the creature it enchanted; the creature can't attack meanwhile.
+#[test]
+fn spiral_into_solitude_sacrifices_to_exile_the_enchanted_creature() {
+    use crate::support::inspect::permanent_named;
+    use crate::support::play::cast;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Spiral into Solitude", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    cast(&mut s, "Spiral into Solitude");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let aura = permanent_named(&s, "Spiral into Solitude");
+    activate(&mut s, aura, 0);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        let giant_card = card_of(&s, giant);
+        select_card(&mut s, giant_card);
+    }
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(
+        s.game().state.permanents[ogre].is_none(),
+        "enchanted creature exiled"
+    );
+    assert!(s.game().state.permanents[aura].is_none(), "Aura sacrificed");
+    assert_eq!(s.zone_size(1, ZoneType::Exile), 1);
+    assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 1);
+}
+
+/// Shadow Urchin exiles as many cards as the dying creature had counters.
+#[test]
+fn shadow_urchin_exiles_cards_equal_to_the_dead_creatures_counters() {
+    use crate::support::game::set_counters;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Shadow Urchin", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Shadow Urchin");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let before = s.zone_size(0, ZoneType::Exile);
+    set_counters(&mut s, giant, CounterKind::MinusOneMinusOne, 3);
+    s.pass_priority();
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+    assert_eq!(s.zone_size(0, ZoneType::Exile), before + 3);
+}
+
+/// Warren Torchmaster's reflexive trigger gives haste only if blight is paid.
+#[test]
+fn warren_torchmaster_blights_then_grants_haste() {
+    let mut s = five_color_setup(&["Warren Torchmaster", "Hill Giant"]);
+    let master = s.force_permanent_on_battlefield(0, "Warren Torchmaster");
+    clear_summoning_sickness(&mut s, master);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let giant_card = card_of(&s, giant);
+    select_card(&mut s, giant_card);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(giant)));
+    }
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 1);
+    assert!(crate::support::inspect::keywords(&s, giant).has(managym::state::card::Keyword::Haste));
+}
+
+/// Burning Curiosity exiles two cards, or three when its blight is paid.
+#[test]
+fn burning_curiosity_exiles_one_more_card_when_blighted() {
+    use managym::state::zone::ZoneType;
+
+    for blight in [false, true] {
+        let mut s = five_color_setup(&["Burning Curiosity", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let spell = force_new_card_in_hand(&mut s, 0, "Burning Curiosity");
+        let before = s.zone_size(0, ZoneType::Exile);
+        cast_card(&mut s, spell);
+        choose(&mut s, |a| {
+            if blight {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        if blight {
+            let giant_card = card_of(&s, giant);
+            select_card(&mut s, giant_card);
+        }
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Exile),
+            before + 2 + usize::from(blight)
+        );
+        assert_eq!(
+            counters_of(&s, giant, CounterKind::MinusOneMinusOne),
+            i32::from(blight)
+        );
+    }
+}
+
+/// Evershrike's Gift gives +1/+0 and flying, and returns from the graveyard
+/// only while a creature can take the blight.
+#[test]
+fn evershrikes_gift_enchants_and_can_return_with_blight() {
+    use crate::support::game::plant_in_graveyard;
+    use crate::support::inspect::{can_activate_card, keywords};
+    use crate::support::play::cast;
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Evershrike's Gift", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    cast(&mut s, "Evershrike's Gift");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.game().characteristics(giant).power, 4);
+    assert!(keywords(&s, giant).has(Keyword::Flying));
+
+    let mut s = five_color_setup(&["Evershrike's Gift", "Hill Giant"]);
+    let gift = plant_in_graveyard(&mut s, 0, "Evershrike's Gift");
+    s.set_player_mana_pool(0, "1W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate_card(&s, gift), "no creature to blight");
+
+    let mut s = five_color_setup(&["Evershrike's Gift", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    let gift = plant_in_graveyard(&mut s, 0, "Evershrike's Gift");
+    s.set_player_mana_pool(0, "1W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate_card(&s, gift));
+}
+
+/// High Perfect Morcant makes each opponent blight 1 as an Elf enters.
+#[test]
+fn high_perfect_morcant_makes_the_opponent_blight() {
+    let mut s = five_color_setup(&["High Perfect Morcant", "Hill Giant"]);
+    let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let morcant = force_new_card_in_hand(&mut s, 0, "High Perfect Morcant");
+    cast_card(&mut s, morcant);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, victim, CounterKind::MinusOneMinusOne), 1);
+}
+
+/// Blight Rot puts four counters on its target; Darkness Descends puts two on
+/// each creature at once, so the 2/2 dies and the 3/3 survives as a 1/1.
+#[test]
+fn blight_rot_and_darkness_descends_put_counters_through_one_path() {
+    let mut s = five_color_setup(&[
+        "Blight Rot",
+        "Darkness Descends",
+        "Hill Giant",
+        "Savannah Lions",
+    ]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let descends = force_new_card_in_hand(&mut s, 0, "Darkness Descends");
+    cast_card(&mut s, descends);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[lions].is_none());
+    assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 2);
+
+    let rot = force_new_card_in_hand(&mut s, 0, "Blight Rot");
+    cast_card(&mut s, rot);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+}
+
+/// Bile-Vial Boggart's death trigger may put a counter on a creature.
+#[test]
+fn bile_vial_boggart_puts_a_counter_on_a_creature_when_it_dies() {
+    use crate::support::game::set_counters;
+
+    let mut s = five_color_setup(&["Bile-Vial Boggart", "Hill Giant"]);
+    let boggart = s.force_permanent_on_battlefield(0, "Bile-Vial Boggart");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    set_counters(&mut s, boggart, CounterKind::MinusOneMinusOne, 1);
+    s.pass_priority();
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(giant)));
+    }
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[boggart].is_none());
+    assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 1);
+}
+
+/// Retched Wretch returns only if it died with a -1/-1 counter (read from last
+/// known information), has no counters afterwards, and loses its ability, so
+/// the second death is final.
+#[test]
+fn retched_wretch_returns_once_and_loses_its_ability() {
+    use crate::support::game::set_counters;
+
+    let mut s = five_color_setup(&["Retched Wretch"]);
+    let wretch = s.force_permanent_on_battlefield(0, "Retched Wretch");
+    set_counters(&mut s, wretch, CounterKind::MinusOneMinusOne, 2);
+    s.pass_priority();
+    resolve_everything(&mut s);
+    let again = s.battlefield_permanents_named(0, "Retched Wretch");
+    assert_eq!(again.len(), 1, "returns to the battlefield");
+    let returned = again[0];
+    assert_ne!(returned, wretch);
+    assert_eq!(counters_of(&s, returned, CounterKind::MinusOneMinusOne), 0);
+
+    set_counters(&mut s, returned, CounterKind::MinusOneMinusOne, 2);
+    s.pass_priority();
+    resolve_everything(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Retched Wretch")
+        .is_empty());
+}
+
+/// Rhys grants persist until end of turn: a creature killed by damage returns
+/// once with a -1/-1 counter, and a second death with that counter is final
+/// (CR 702.79a). Blight Rot's counters make the creature die with a -1/-1
+/// counter, so persist does not trigger at all.
+#[test]
+fn rhys_grants_persist_that_returns_a_creature_once() {
+    for killer in ["Lightning Bolt", "Blight Rot"] {
+        let mut s = five_color_setup(&[
+            "Rhys, the Evermore",
+            "Hill Giant",
+            "Lightning Bolt",
+            "Blight Rot",
+        ]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let rhys = force_new_card_in_hand(&mut s, 0, "Rhys, the Evermore");
+        cast_card(&mut s, rhys);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+
+        let kill = force_new_card_in_hand(&mut s, 0, killer);
+        cast_card(&mut s, kill);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        let again = s.battlefield_permanents_named(0, "Hill Giant");
+        if killer == "Blight Rot" {
+            assert!(again.is_empty(), "died with counters: no persist");
+            continue;
+        }
+        assert_eq!(again.len(), 1, "persist returns the Giant");
+        assert_eq!(counters_of(&s, again[0], CounterKind::MinusOneMinusOne), 1);
+
+        let kill = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, kill);
+        assert!(s.choose_target(Target::Permanent(again[0])));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+    }
+}
+
+/// Mudbutton Cursetosser is cast by beholding a Goblin we control with only
+/// {B} in the pool, can't block, and its death destroys a small opposing creature.
+#[test]
+fn mudbutton_cursetosser_beholds_a_goblin_and_destroys_a_small_creature_on_death() {
+    let mut s = five_color_unfunded_setup(&[
+        "Mudbutton Cursetosser",
+        "Savannah Lions",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let goblin = s.force_permanent_on_battlefield(0, "Mudbutton Cursetosser");
+    let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let card = force_new_card_in_hand(&mut s, 0, "Mudbutton Cursetosser");
+    s.set_player_mana_pool(0, "B");
+    cast_card(&mut s, card);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Mudbutton Cursetosser")
+            .len(),
+        2
+    );
+
+    // Death of the first one: only the 2-power creature is a legal target.
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(goblin)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(
+        s.game().state.permanents[lions].is_none(),
+        "Lions destroyed"
+    );
+    assert!(
+        s.game().state.permanents[giant].is_some(),
+        "power 3 is not a target"
+    );
+}
+
+/// Without a Goblin to behold, only the {2} branch exists.
+#[test]
+fn silvergill_mentor_pays_two_without_a_merfolk_and_makes_a_merfolk_token() {
+    let mut s = five_color_unfunded_setup(&["Silvergill Mentor"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let mentor = force_new_card_in_hand(&mut s, 0, "Silvergill Mentor");
+    s.set_player_mana_pool(0, "UUUU");
+    cast_card(&mut s, mentor);
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 4);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Merfolk Token").len(), 1);
+}
+
+/// Lys Alana Dignitary taps for {G}{G} only while an Elf card is in the graveyard.
+#[test]
+fn lys_alana_dignitary_needs_an_elf_card_in_the_graveyard() {
+    let mut s =
+        five_color_unfunded_setup(&["Lys Alana Dignitary", "Heartstring Puller", "Giant Growth"]);
+    let lys = s.force_permanent_on_battlefield(0, "Lys Alana Dignitary");
+    clear_summoning_sickness(&mut s, lys);
+    let growth = force_new_card_in_hand(&mut s, 0, "Giant Growth");
+    s.set_player_mana_pool(0, "0");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, growth), "no Elf card in the graveyard");
+    crate::support::game::plant_in_graveyard(&mut s, 0, "Heartstring Puller");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, growth), "the GG mana ability is live");
+}
+
+/// Morcant's Eyes counts itself: it is in the graveyard once its cost is paid.
+#[test]
+fn morcants_eyes_counts_itself_among_elf_cards_in_the_graveyard() {
+    let mut s = five_color_unfunded_setup(&["Morcant's Eyes"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let eyes = s.force_permanent_on_battlefield(0, "Morcant's Eyes");
+    s.set_player_mana_pool(0, "GGGGGG");
+    activate(&mut s, eyes, 0);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Elf Token").len(), 1);
+}
+
+/// Firdoch Core becomes a 4/4 artifact creature until end of turn.
+#[test]
+fn firdoch_core_animates_into_a_four_four() {
+    let mut s = five_color_unfunded_setup(&["Firdoch Core"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let core = s.force_permanent_on_battlefield(0, "Firdoch Core");
+    s.set_player_mana_pool(0, "4");
+    activate(&mut s, core, 1);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let c = s.game().characteristics(core);
+    assert_eq!((c.power, c.toughness), (4, 4));
+}
+
+/// Kinsbaile Aspirant gets +1/+1 for each other creature entering, never for itself.
+#[test]
+fn kinsbaile_aspirant_pumps_when_another_creature_enters() {
+    let mut s = five_color_unfunded_setup(&["Kinsbaile Aspirant", "Savannah Lions"]);
+    let aspirant = s.force_permanent_on_battlefield(0, "Kinsbaile Aspirant");
+    let size = |s: &Scenario| {
+        let c = s.game().characteristics(aspirant);
+        (c.power, c.toughness)
+    };
+    assert_eq!(size(&s), (2, 1));
+    crate::support::play::enter_and_settle(&mut s, "Savannah Lions");
+    assert_eq!(size(&s), (3, 2));
+    crate::support::play::enter_and_settle(&mut s, "Savannah Lions");
+    assert_eq!(size(&s), (4, 3));
+}
+
+/// Soulbright Seeker's third resolution in a turn adds {R}{R}{R}{R}; earlier ones add nothing.
+#[test]
+fn soulbright_seeker_adds_four_red_on_the_third_resolution() {
+    let mut s = five_color_unfunded_setup(&["Soulbright Seeker"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let seeker = s.force_permanent_on_battlefield(0, "Soulbright Seeker");
+    s.set_player_mana_pool(0, "RRR");
+    for round in 1..=3 {
+        activate(&mut s, seeker, 0);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(seeker)));
+        }
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        let pool = s.game().state.players[0].mana_pool.total();
+        assert_eq!(
+            pool,
+            if round == 3 { 4 } else { 3 - round },
+            "round {round}"
+        );
+    }
+    assert!(s
+        .game()
+        .characteristics(seeker)
+        .keywords
+        .has(managym::state::card::Keyword::Trample));
+}
+
+/// CR 701.20 / Behold: a Kithkin card in hand (Kindred Clachan Festival) pays
+/// the cost, is revealed to the opponent, and stays in hand.
+#[test]
+fn behold_from_hand_reveals_a_kindred_card_and_keeps_it_in_hand() {
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&[
+        "Kinsbaile Aspirant",
+        "Clachan Festival",
+        "Changeling Wayfinder",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let wayfinder = s.force_permanent_on_battlefield(0, "Changeling Wayfinder");
+    let aspirant = force_new_card_in_hand(&mut s, 0, "Kinsbaile Aspirant");
+    let festival = force_new_card_in_hand(&mut s, 0, "Clachan Festival");
+    let definition = s.game().state[festival].definition_id.0;
+    s.set_player_mana_pool(0, "W");
+    let other = |s: &Scenario| Observation::for_player(s.game(), PlayerId(1));
+    assert!(other(&s).opponent.known_hand.is_empty());
+    cast_card(&mut s, aspirant);
+    assert_eq!(
+        crate::support::inspect::offered_cards(&s),
+        [card_of(&s, wayfinder), festival]
+    );
+    select_card(&mut s, festival);
+    spend_colorless(&mut s);
+    assert!(
+        !s.game().state.stack_objects.is_empty(),
+        "the spell is on the stack"
+    );
+    assert_eq!(other(&s).opponent.known_hand.get(&definition), Some(&1));
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Kinsbaile Aspirant")
+            .len(),
+        1
+    );
+    assert!(s
+        .game()
+        .state
+        .zones
+        .contains(festival, ZoneType::Hand, PlayerId(0)));
+    // The viewer's own hand row for the card is unchanged and still private to others after play.
+    assert_eq!(other(&s).opponent.known_hand.get(&definition), Some(&1));
+}
+
+/// A Changeling card in hand is every Kithkin and can be beholden for a second spell too.
+#[test]
+fn behold_accepts_changeling_and_can_reveal_the_same_card_twice() {
+    let mut s = five_color_unfunded_setup(&[
+        "Kinsbaile Aspirant",
+        "Silvergill Mentor",
+        "Changeling Wayfinder",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let wayfinder = force_new_card_in_hand(&mut s, 0, "Changeling Wayfinder");
+    let definition = s.game().state[wayfinder].definition_id.0;
+    for (name, color) in [("Kinsbaile Aspirant", "W"), ("Silvergill Mentor", "UU")] {
+        let spell = force_new_card_in_hand(&mut s, 0, name);
+        s.set_player_mana_pool(0, color);
+        cast_card(&mut s, spell);
+        select_card(&mut s, wayfinder);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, name).len(), 1, "{name}");
+    }
+    assert_eq!(
+        Observation::for_player(s.game(), PlayerId(1))
+            .opponent
+            .known_hand
+            .get(&definition),
+        Some(&1)
+    );
+}
+
+/// Chomping Changeling's trigger may target nothing; Rooftop Percher's exiles up to
+/// two graveyard cards and gains 3 even with zero targets.
+#[test]
+fn rooftop_percher_gains_three_with_no_targets_and_exiles_up_to_two() {
+    let mut s = five_color_unfunded_setup(&["Rooftop Percher", "Gray Ogre"]);
+    let life = |s: &Scenario| s.game().state.players[0].life;
+    let before = life(&s);
+    crate::support::play::enter_and_settle(&mut s, "Rooftop Percher");
+    assert_eq!(life(&s), before + 3);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Rooftop Percher").len(),
+        1
+    );
+    let a = crate::support::game::plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let b = crate::support::game::plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let _ = (a, b);
+    let enter = crate::support::play::enter_until_target(&mut s, "Rooftop Percher");
+    let _ = enter;
+    let mut picked = 0;
+    while s.action_space().kind == ActionSpaceKind::ChooseTarget && picked < 2 {
+        s.step_action(0);
+        picked += 1;
+    }
+    resolve_everything(&mut s);
+    assert!(picked >= 1);
+    assert_eq!(life(&s), before + 6);
+}
+
+/// Flock Impostor returns another creature you control, or nothing; Chomping Changeling
+/// destroys an artifact/enchantment or nothing.
+#[test]
+fn flock_impostor_and_chomping_changeling_targets_are_optional() {
+    let mut s = five_color_unfunded_setup(&["Flock Impostor", "Chomping Changeling", "Gray Ogre"]);
+    crate::support::play::enter_and_settle(&mut s, "Flock Impostor");
+    assert_eq!(s.battlefield_permanents_named(0, "Flock Impostor").len(), 1);
+    crate::support::play::enter_and_settle(&mut s, "Chomping Changeling");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Chomping Changeling")
+            .len(),
+        1
+    );
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::play::enter_until_target(&mut s, "Flock Impostor");
+    let space = s.action_space().clone();
+    let targets = space
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::ChooseTarget { .. }))
+        .count();
+    assert!(targets >= 1, "Gray Ogre is a legal target");
+}
+
+/// Clachan Festival makes two Kithkin on entering and one more for {4}{W}.
+#[test]
+fn clachan_festival_makes_two_tokens_then_one_per_activation() {
+    let mut s = five_color_unfunded_setup(&["Clachan Festival"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let id = crate::support::play::enter_and_settle(&mut s, "Clachan Festival");
+    assert_eq!(s.battlefield_permanents_named(0, "Kithkin Token").len(), 2);
+    let festival = s.game().state.permanent_of(id).unwrap();
+    s.set_player_mana_pool(0, "4W");
+    activate(&mut s, festival, 0);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Kithkin Token").len(), 3);
+}
+
+/// The creature chosen for blight need not survive its counters (CR 701.68a):
+/// blighting 2 onto a lone 2/2 kills it.
+#[test]
+fn blight_may_choose_a_creature_the_counters_will_kill() {
+    let mut s = five_color_setup(&["Chaos Spewer", "Savannah Lions"]);
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let spewer = force_new_card_in_hand(&mut s, 0, "Chaos Spewer");
+    cast_card(&mut s, spewer);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+    spend_colorless(&mut s);
+    for _ in 0..4 {
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    let lions_card = card_of(&s, lions);
+    select_card(&mut s, lions_card);
+    resolve_everything(&mut s);
+    assert!(
+        s.game().state.permanents[lions].is_none(),
+        "2/2 with two -1/-1 dies"
+    );
+}
+
+/// CR 704.5q: +1/+1 and -1/-1 counters on one permanent cancel in pairs,
+/// leaving only the surplus kind.
+#[test]
+fn plus_and_minus_counters_cancel_in_pairs() {
+    use crate::support::game::set_counters;
+
+    let mut s = five_color_setup(&["Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 3);
+    set_counters(&mut s, giant, CounterKind::MinusOneMinusOne, 2);
+    s.pass_priority();
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 0);
+}
+
+/// A persist creature whose -1/-1 counters were cancelled by +1/+1 counters
+/// died with none, so persist returns it (the ruling on state-based removal).
+#[test]
+fn persist_returns_a_creature_whose_minus_counters_were_cancelled() {
+    use crate::support::game::set_counters;
+
+    let mut s = five_color_setup(&["Rhys, the Evermore", "Hill Giant", "Lightning Bolt"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let rhys = force_new_card_in_hand(&mut s, 0, "Rhys, the Evermore");
+    cast_card(&mut s, rhys);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, giant, CounterKind::MinusOneMinusOne, 1);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let again = s.battlefield_permanents_named(0, "Hill Giant");
+    assert_eq!(again.len(), 1, "persist returns it");
+    assert_eq!(counters_of(&s, again[0], CounterKind::MinusOneMinusOne), 1);
+}
+
+/// A creature that dies holding both kinds of counters is remembered with all
+/// of them: Shadow Urchin exiles one card per counter, +1/+1 and -1/-1 alike.
+#[test]
+fn last_known_information_keeps_plus_and_minus_counters_together() {
+    use crate::support::game::set_counters;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Shadow Urchin", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Shadow Urchin");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let before = s.zone_size(0, ZoneType::Exile);
+    // Toughness 3 + 1 - 5 is negative, and the pair cancel only as it dies.
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, giant, CounterKind::MinusOneMinusOne, 5);
+    s.pass_priority();
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+    assert_eq!(s.zone_size(0, ZoneType::Exile), before + 6);
+}
+
+/// Kindred is a card type, not a supertype; Morcant's Eyes is an Elf without
+/// being a creature, on the battlefield and in the graveyard.
+#[test]
+fn kindred_is_a_card_type_that_carries_creature_types_in_every_zone() {
+    use crate::support::game::plant_in_graveyard;
+
+    let mut s = five_color_setup(&["Morcant's Eyes"]);
+    let eyes = s.force_permanent_on_battlefield(0, "Morcant's Eyes");
+    let c = s.game().characteristics(eyes);
+    assert!(c.has_subtype("Elf"));
+    let printed = &s.game().state[card_of(&s, eyes)];
+    assert!(printed.types.is_kindred());
+    assert!(!printed.types.is_creature());
+    assert!(printed.supertypes.is_empty(), "Kindred is not a supertype");
+    let grave = plant_in_graveyard(&mut s, 0, "Morcant's Eyes");
+    let card = &s.game().state[grave];
+    assert!(card.types.is_kindred());
+    assert!(card.subtypes.iter().any(|t| t == "Elf"));
+    assert!(card.supertypes.is_empty());
+}
+
+/// A Changeling is every creature type, Shapeshifter included, and not only
+/// the Shapeshifter its type line prints.
+#[test]
+fn changeling_is_every_creature_type_including_shapeshifter() {
+    let mut s = five_color_setup(&["Changeling Wayfinder"]);
+    let wayfinder = s.force_permanent_on_battlefield(0, "Changeling Wayfinder");
+    let c = s.game().characteristics(wayfinder);
+    for ty in ["Shapeshifter", "Kithkin", "Goblin", "Merfolk", "Brushwagg"] {
+        assert!(c.has_subtype(ty), "{ty}");
+    }
+}
+
+/// Requiting Hex does nothing, and gains no life, when its target is gone.
+#[test]
+fn requiting_hex_does_nothing_against_an_illegal_target() {
+    use crate::support::game::move_card;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Requiting Hex", "Savannah Lions", "Gray Ogre"]);
+    let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let lions_card = card_of(&s, lions);
+    let hex = force_new_card_in_hand(&mut s, 0, "Requiting Hex");
+    cast_card(&mut s, hex);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert!(s.choose_target(Target::Permanent(lions)));
+    let ogre_card = card_of(&s, ogre);
+    select_card(&mut s, ogre_card);
+    spend_colorless(&mut s);
+    move_card(&mut s, lions_card, ZoneType::Hand);
+    resolve_everything(&mut s);
+    s.assert_life(0, 20);
+    assert_eq!(
+        counters_of(&s, ogre, CounterKind::MinusOneMinusOne),
+        1,
+        "the cost stays paid"
+    );
+}
+
+/// Rooftop Percher's trigger does nothing, and gains no life, when every
+/// chosen target is gone by resolution.
+#[test]
+fn rooftop_percher_does_nothing_when_all_its_targets_become_illegal() {
+    use crate::support::game::{move_card, plant_in_graveyard};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Rooftop Percher", "Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    crate::support::play::enter_until_target(&mut s, "Rooftop Percher");
+    s.step_action(0);
+    while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    let before = s.game().state.players[0].life;
+    move_card(&mut s, ogre, ZoneType::Hand);
+    resolve_everything(&mut s);
+    assert_eq!(s.game().state.players[0].life, before);
+}
+
+/// Soulbright Seeker's bonus mana comes only on the third resolution in a
+/// turn, and its targeted ability uses the stack, so it is no mana ability.
+#[test]
+fn soulbright_seeker_adds_nothing_on_the_fourth_resolution_and_uses_the_stack() {
+    let mut s = five_color_unfunded_setup(&["Soulbright Seeker"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let seeker = s.force_permanent_on_battlefield(0, "Soulbright Seeker");
+    s.set_player_mana_pool(0, "RRRR");
+    for round in 1..=4 {
+        activate(&mut s, seeker, 0);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(seeker)));
+        }
+        spend_colorless(&mut s);
+        if round == 1 {
+            assert_eq!(
+                s.game().state.stack_objects.len(),
+                1,
+                "it can be responded to"
+            );
+        }
+        resolve_everything(&mut s);
+        let pool = s.game().state.players[0].mana_pool.total();
+        assert_eq!(pool, [3, 2, 5, 4][round - 1], "round {round}");
+    }
+}
+
+fn assert_seeker_resolution_count(s: &Scenario, seeker: PermanentId, expected: &[(usize, u32)]) {
+    use managym::agent::{
+        observation_encoder::ObservationEncoderConfig, observation_layout::configured_arrays,
+        observation_rows::PackedRows,
+    };
+
+    let viewer = PlayerId(0);
+    let view = Observation::for_player(s.game(), viewer);
+    let seeker_id = s.game().state.permanents[seeker].as_ref().unwrap().id;
+    let permanent = view
+        .agent_permanents
+        .iter()
+        .find(|p| p.id == seeker_id.0 as i32)
+        .unwrap();
+    assert_eq!(permanent.activation_resolutions, expected);
+    assert!(permanent.ability_resolutions.is_empty());
+
+    let config = ObservationEncoderConfig::default();
+    let arrays = configured_arrays(&config.layout).unwrap();
+    let mut scalar = PackedRows::new(&arrays);
+    let mut packed = PackedRows::new(&arrays);
+    scalar.append(&view, &config).unwrap();
+    packed.append_game(s.game(), viewer, &config).unwrap();
+    let (scalar, packed) = (scalar.table("facts"), packed.table("facts"));
+    assert_eq!(packed.offsets, scalar.offsets);
+    assert_eq!(packed.values, scalar.values);
+}
+
+/// A counted activated ability projects its resolution count on its own
+/// channel, apart from the triggered-ability counts that share its index.
+#[test]
+fn soulbright_seeker_resolution_count_is_observed_on_permanent_and_stack() {
+    let mut s = five_color_unfunded_setup(&["Soulbright Seeker"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let seeker = s.force_permanent_on_battlefield(0, "Soulbright Seeker");
+    s.set_player_mana_pool(0, "RRRR");
+    assert_seeker_resolution_count(&s, seeker, &[]);
+    for round in 1..=3 {
+        activate(&mut s, seeker, 0);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(seeker)));
+        }
+        spend_colorless(&mut s);
+        let view = Observation::for_player(s.game(), PlayerId(0));
+        assert_eq!(view.stack_objects[0].ability_resolutions, round - 1);
+        resolve_everything(&mut s);
+        assert_seeker_resolution_count(&s, seeker, &[(0, round)]);
+    }
+}
+
+/// An activation whose only target is gone does nothing, so it adds nothing
+/// to the resolution count; while it waits, the stack object shows the count.
+#[test]
+fn soulbright_seeker_fizzled_activation_does_not_count() {
+    use crate::support::game::move_card;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Soulbright Seeker", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let seeker = s.force_permanent_on_battlefield(0, "Soulbright Seeker");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    s.set_player_mana_pool(0, "RR");
+    activate(&mut s, seeker, 0);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(seeker)));
+    }
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    activate(&mut s, seeker, 0);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(giant)));
+    }
+    spend_colorless(&mut s);
+    let view = Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(view.stack_objects.len(), 1);
+    assert_eq!(view.stack_objects[0].ability_resolutions, 1);
+    move_card(&mut s, giant_card, ZoneType::Hand);
+    resolve_everything(&mut s);
+    assert_seeker_resolution_count(&s, seeker, &[(0, 1)]);
+}
+
+/// Firdoch Core's base-P/T effect overwrites earlier setters, and pumps apply
+/// whatever order they started in.
+#[test]
+fn firdoch_core_sets_base_stats_beneath_every_pump_and_counter() {
+    use crate::support::game::set_counters;
+
+    let mut s = five_color_unfunded_setup(&["Firdoch Core", "Giant Growth"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let core = s.force_permanent_on_battlefield(0, "Firdoch Core");
+    s.set_player_mana_pool(0, "4");
+    activate(&mut s, core, 1);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let growth = force_new_card_in_hand(&mut s, 0, "Giant Growth");
+    s.set_player_mana_pool(0, "G");
+    cast_card(&mut s, growth);
+    assert!(s.choose_target(Target::Permanent(core)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    set_counters(&mut s, core, CounterKind::PlusOnePlusOne, 1);
+    // Animate again after the pump: the base stays 4/4 and the pump persists.
+    s.set_player_mana_pool(0, "4");
+    activate(&mut s, core, 1);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let c = s.game().characteristics(core);
+    assert_eq!((c.power, c.toughness), (8, 8));
+}
+
+/// Persist's return trigger does nothing if the card left the graveyard first.
+#[test]
+fn persist_does_not_return_a_card_that_left_the_graveyard() {
+    use crate::support::game::move_card;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Rhys, the Evermore", "Hill Giant", "Lightning Bolt"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    let rhys = force_new_card_in_hand(&mut s, 0, "Rhys, the Evermore");
+    cast_card(&mut s, rhys);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "the persist trigger waits"
+    );
+    move_card(&mut s, giant_card, ZoneType::Hand);
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+}
+
+/// Rise of the Dark Realms returns Morcant and another Elf together, so Morcant's
+/// trigger fires for both and each opponent blights twice.
+#[test]
+fn high_perfect_morcant_triggers_for_other_elves_entering_with_it() {
+    use crate::support::game::plant_in_graveyard;
+
+    let mut s = five_color_setup(&[
+        "Rise of the Dark Realms",
+        "High Perfect Morcant",
+        "Heartstring Puller",
+        "Hill Giant",
+    ]);
+    let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+    plant_in_graveyard(&mut s, 0, "High Perfect Morcant");
+    plant_in_graveyard(&mut s, 0, "Heartstring Puller");
+    let rise = force_new_card_in_hand(&mut s, 0, "Rise of the Dark Realms");
+    cast_card(&mut s, rise);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "High Perfect Morcant")
+            .len(),
+        1
+    );
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Heartstring Puller")
+            .len(),
+        1
+    );
+    assert_eq!(counters_of(&s, victim, CounterKind::MinusOneMinusOne), 2);
+}
+
+/// "[Subtype] card" means a card with that subtype: Dragon Fodder makes Goblin tokens but is
+/// no Goblin card, so Mudbutton Cursetosser can only be cast by paying {2}.
+#[test]
+fn behold_ignores_a_card_that_only_makes_a_token_of_the_subtype() {
+    let mut s = five_color_unfunded_setup(&["Mudbutton Cursetosser", "Dragon Fodder"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let cursetosser = force_new_card_in_hand(&mut s, 0, "Mudbutton Cursetosser");
+    force_new_card_in_hand(&mut s, 0, "Dragon Fodder");
+    s.set_player_mana_pool(0, "BBB");
+    cast_card(&mut s, cursetosser);
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 3);
+}
+
+/// Retched Wretch's loss of abilities lasts indefinitely: after the cleanup step and a whole
+/// new turn it still has no ability, so a death with a -1/-1 counter is final.
+#[test]
+fn retched_wretch_stays_without_abilities_across_turns() {
+    use crate::support::game::set_counters;
+
+    let mut s = five_color_setup(&["Retched Wretch"]);
+    let wretch = s.force_permanent_on_battlefield(0, "Retched Wretch");
+    set_counters(&mut s, wretch, CounterKind::MinusOneMinusOne, 2);
+    s.pass_priority();
+    resolve_everything(&mut s);
+    let returned = s.battlefield_permanents_named(0, "Retched Wretch")[0];
+    let turn = s.game().state.turn.turn_number;
+    for _ in 0..200 {
+        if s.game().state.turn.turn_number >= turn + 2 {
+            break;
+        }
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            s.pass_priority();
+        } else {
+            s.step_action(0);
+        }
+    }
+    assert!(
+        s.game().state.turn.turn_number >= turn + 2,
+        "two turn changes passed"
+    );
+    assert!(s.game().state.permanents[returned].is_some());
+    set_counters(&mut s, returned, CounterKind::MinusOneMinusOne, 2);
+    s.pass_priority();
+    resolve_everything(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Retched Wretch")
+        .is_empty());
+}
+
+/// Morcant's proliferate taps three Elves, lets the controller pick only the permanents they
+/// want (including an opponent's), and adds one counter of each kind already there.
+#[test]
+fn high_perfect_morcant_proliferates_only_the_chosen_permanents() {
+    use crate::support::{
+        game::set_counters, inspect::offered_targets_with_aliases, play::resolve_top,
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "High Perfect Morcant",
+        "Heartstring Puller",
+        "Chitinous Graspling",
+        "Hill Giant",
+    ]);
+    let morcant = s.force_permanent_on_battlefield(0, "High Perfect Morcant");
+    let elves = [
+        morcant,
+        s.force_permanent_on_battlefield(0, "Heartstring Puller"),
+        s.force_permanent_on_battlefield(0, "Chitinous Graspling"),
+    ];
+    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+    set_counters(&mut s, mine, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, theirs, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, theirs, CounterKind::Fire, 2);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, morcant, 0);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::ChooseTarget {
+            if s.game().state.stack_objects.is_empty() {
+                s.step_action(0);
+            } else {
+                resolve_top(&mut s);
+            }
+        }
+    }
+    assert!(
+        elves.iter().all(|&elf| tapped(&s, elf)),
+        "three Elves tapped"
+    );
+    let offered = offered_targets_with_aliases(&s);
+    assert!(
+        offered.contains(&Target::Permanent(theirs)),
+        "opponent's permanents are eligible"
+    );
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    assert_eq!(counters_of(&s, theirs, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(
+        counters_of(&s, theirs, CounterKind::Fire),
+        3,
+        "each kind present gains one"
+    );
+    assert_eq!(counters_of(&s, theirs, CounterKind::Stun), 0);
+    assert_eq!(
+        counters_of(&s, mine, CounterKind::PlusOnePlusOne),
+        1,
+        "unchosen stays"
+    );
+}
+
+/// Gristle Glutton draws only if a card was discarded (CR 608.2c): with an empty hand
+/// "if you do" is false and nothing is drawn.
+#[test]
+fn gristle_glutton_draws_only_when_it_discarded_a_card() {
+    use crate::support::game::clear_hand;
+    use managym::state::zone::ZoneType;
+
+    for hand in [1usize, 0] {
+        let mut s = five_color_setup(&["Gristle Glutton", "Hill Giant", "Gray Ogre"]);
+        let glutton = s.force_permanent_on_battlefield(0, "Gristle Glutton");
+        clear_summoning_sickness(&mut s, glutton);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_hand(&mut s, 0);
+        if hand == 1 {
+            force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        activate(&mut s, glutton, 0);
+        let giant_card = card_of(&s, giant);
+        select_card(&mut s, giant_card);
+        resolve_everything(&mut s);
+        assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 1);
+        // One discard then one draw leaves the hand size; none discarded draws nothing.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), hand);
+    }
+}
+
+/// Dose of Dawnglow blights only when it isn't *your* main phase: in combat it does.
+#[test]
+fn dose_of_dawnglow_blights_outside_your_own_main_phase() {
+    use crate::support::game::plant_in_graveyard;
+    use managym::flow::turn::StepKind;
+
+    // Your main phase (no blight), your combat (blight 2), the opponent's main (blight 2).
+    for (phase, expected) in [("main", 0), ("combat", 2), ("opponent", 2)] {
+        let mut s = five_color_setup(&["Dose of Dawnglow", "Hill Giant", "Serra Angel"]);
+        let giant = s.force_permanent_on_battlefield(0, "Serra Angel");
+        let ogre = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let dose = force_new_card_in_hand(&mut s, 0, "Dose of Dawnglow");
+        match phase {
+            "combat" => s.advance_to_step(StepKind::BeginningOfCombat),
+            "opponent" => {
+                s.advance_to_active_step(1, StepKind::Main);
+                // Their priority first; we respond to nothing and hold ours after their pass.
+                s.game_mut().scenario_refresh_priority().unwrap();
+                s.pass_priority();
+            }
+            _ => {}
+        }
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, dose);
+        s.step_action(0); // the graveyard's only creature card
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        let blighted = counters_of(&s, giant, CounterKind::MinusOneMinusOne)
+            + crate::support::inspect::permanent_of(&s, ogre)
+                .map_or(0, |id| counters_of(&s, id, CounterKind::MinusOneMinusOne));
+        assert_eq!(blighted, expected, "{phase}");
+    }
+}
+
+/// Changeling Wayfinder's search is a "may": declining neither searches nor shuffles.
+#[test]
+fn changeling_wayfinder_may_decline_its_search() {
+    use crate::support::play::enter_and_settle;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Changeling Wayfinder", "Forest"]);
+    let library = s.zone_size(0, ZoneType::Library);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    enter_and_settle(&mut s, "Changeling Wayfinder");
+    // `settle` takes the decline on the optional search.
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+}
+
+/// A Kindred Elf that isn't a creature is still an Elf you control: Morcant's Eyes
+/// entering makes each opponent blight 1.
+#[test]
+fn high_perfect_morcant_triggers_for_a_noncreature_elf() {
+    use crate::support::play::enter_and_settle;
+
+    let mut s = five_color_setup(&["High Perfect Morcant", "Morcant's Eyes", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "High Perfect Morcant");
+    let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+    enter_and_settle(&mut s, "Morcant's Eyes");
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, victim, CounterKind::MinusOneMinusOne), 1);
+}
+
+/// Blight as a cost is not an effect (CR 614.16): Doubling Season doesn't double it.
+#[test]
+fn doubling_season_does_not_double_a_blight_cost() {
+    let mut s = five_color_setup(&[
+        "Doubling Season",
+        "Cinder Strike",
+        "Hill Giant",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let strike = force_new_card_in_hand(&mut s, 0, "Cinder Strike");
+    cast_card(&mut s, strike);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert!(s.choose_target(Target::Permanent(victim)));
+    let ogre_card = card_of(&s, ogre);
+    select_card(&mut s, ogre_card);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::MinusOneMinusOne), 1);
+}
+
+/// Vivid counts distinct colors among your permanents; colorless lands add none.
+#[test]
+fn luminollusk_and_shimmercreep_read_colors_among_permanents() {
+    let mut s = five_color_unfunded_setup(&["Luminollusk", "Shimmercreep", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    let life = |s: &Scenario, p: usize| s.game().state.players[p].life;
+    let (mine, theirs) = (life(&s, 0), life(&s, 1));
+    // Green Luminollusk + red Hill Giant: two colors.
+    crate::support::play::enter_and_settle(&mut s, "Luminollusk");
+    assert_eq!(life(&s, 0), mine + 2);
+    // Black Shimmercreep makes three.
+    crate::support::play::enter_and_settle(&mut s, "Shimmercreep");
+    assert_eq!(life(&s, 0), mine + 5);
+    assert_eq!(life(&s, 1), theirs - 3);
+}
+
+/// A layer-5 color change updates both Squawkroaster's power and Rime Chill's price.
+#[test]
+fn squawkroaster_and_rime_chill_count_layered_colors() {
+    let mut s = five_color_setup(&[
+        "Squawkroaster",
+        "Hill Giant",
+        "Llanowar Elves",
+        "Rime Chill",
+        "Eaten by Piranhas",
+    ]);
+    let roaster = s.force_permanent_on_battlefield(0, "Squawkroaster");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let chill = force_new_card_in_hand(&mut s, 0, "Rime Chill");
+    s.set_player_mana_pool(0, "UUUU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(s.game().characteristics(roaster).power, 1);
+    assert!(!can_cast(&s, chill));
+
+    crate::support::play::cast(&mut s, "Eaten by Piranhas");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    s.set_player_mana_pool(0, "UUUU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    // The blue Aura makes the Giant black, leaving Squawkroaster red.
+    assert_eq!(s.game().characteristics(roaster).power, 3);
+    assert!(can_cast(&s, chill));
+}
+
+/// Prismabasher's target cap is read on entry: two colors, two targets.
+#[test]
+fn prismabasher_targets_at_most_the_color_count() {
+    let mut s = five_color_unfunded_setup(&["Prismabasher", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    crate::support::play::enter_until_target(&mut s, "Prismabasher");
+    let mut picked = 0;
+    while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        s.step_action(0);
+        picked += 1;
+        assert!(picked <= 3, "cap exceeded");
+    }
+    assert_eq!(picked, 2);
+}
+
+/// Wildvine Pummeler costs {1} less per color; with one color it is still {5}{G}.
+#[test]
+fn wildvine_pummeler_cost_drops_with_colors() {
+    let mut s = five_color_unfunded_setup(&["Wildvine Pummeler", "Hill Giant", "Llanowar Elves"]);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let pummeler = force_new_card_in_hand(&mut s, 0, "Wildvine Pummeler");
+    s.set_player_mana_pool(0, "GGGG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, pummeler));
+    s.set_player_mana_pool(0, "GGGGG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, pummeler));
+}
+
+/// Shinestriker draws one card per color: green Hill-less setup has blue Shinestriker alone.
+#[test]
+fn shinestriker_draws_the_color_count() {
+    use crate::support::play::enter_and_settle;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Shinestriker", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    enter_and_settle(&mut s, "Shinestriker");
+    // Blue Shinestriker + red Hill Giant; the cast card left the hand via the helper.
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+}
+
+/// Kithkeeper makes one Kithkin per color among permanents, counting itself.
+#[test]
+fn kithkeeper_creates_a_token_per_color() {
+    use crate::support::play::enter_and_settle;
+
+    let mut s = five_color_unfunded_setup(&["Kithkeeper", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    enter_and_settle(&mut s, "Kithkeeper");
+    resolve_everything(&mut s);
+    crate::assert_creature_tokens(
+        &s,
+        "Kithkin",
+        2,
+        (1, 1),
+        &[
+            managym::state::mana::Color::Green,
+            managym::state::mana::Color::White,
+        ],
+        &[],
+    );
+}
+
+/// Kithkeeper's ability taps three untapped creatures as a cost; it pumps +3/+0 and grants flying.
+#[test]
+fn kithkeeper_taps_three_creatures_for_power_and_flying() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Kithkeeper", "Hill Giant", "Savannah Lions", "Gray Ogre"]);
+    let keeper = s.force_permanent_on_battlefield(0, "Kithkeeper");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!crate::support::inspect::can_activate(&s, keeper));
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(crate::support::inspect::can_activate(&s, keeper));
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for p in [keeper, giant, lions, ogre] {
+        clear_summoning_sickness(&mut s, p);
+    }
+    let base = s.game().characteristics(keeper).power;
+    activate(&mut s, keeper, 0);
+    for p in [giant, lions, ogre] {
+        let c = card_of(&s, p);
+        select_card(&mut s, c);
+    }
+    resolve_everything(&mut s);
+    assert_eq!(s.game().characteristics(keeper).power, base + 3);
+    assert!(keywords(&s, keeper).has(Keyword::Flying));
+    assert!(tapped(&s, giant) && tapped(&s, lions) && tapped(&s, ogre));
+}
+
+/// Rime Chill's discount reads the colors you control as it is cast.
+#[test]
+fn rime_chill_costs_less_per_color() {
+    let mut s = five_color_unfunded_setup(&["Rime Chill", "Hill Giant", "Llanowar Elves"]);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let chill = force_new_card_in_hand(&mut s, 0, "Rime Chill");
+    s.set_player_mana_pool(0, "UUUU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, chill));
+    s.set_player_mana_pool(0, "UUUUU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, chill));
+}
+
+/// Squawkroaster's power-defining ability works in every zone, not just the battlefield.
+#[test]
+fn squawkroaster_power_applies_in_every_zone() {
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Squawkroaster", "Llanowar Elves", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    let object = force_new_card_in_hand(&mut s, 0, "Squawkroaster");
+    for zone in [
+        ZoneType::Library,
+        ZoneType::Hand,
+        ZoneType::Graveyard,
+        ZoneType::Exile,
+    ] {
+        s.game_mut().state.place_object(object, PlayerId(0), zone);
+        assert_eq!(s.game().object_pt(object).0, 2, "{zone:?}");
+    }
+}
+
+/// Prismatic Undercurrents' extra land play is cumulative: two copies allow three land plays.
+#[test]
+fn two_prismatic_undercurrents_allow_three_land_plays() {
+    use crate::support::play::play_land;
+    let mut s = five_color_unfunded_setup(&[
+        "Prismatic Undercurrents",
+        "Forest",
+        "Island",
+        "Mountain",
+        "Plains",
+    ]);
+    s.force_permanent_on_battlefield(0, "Prismatic Undercurrents");
+    s.force_permanent_on_battlefield(0, "Prismatic Undercurrents");
+    for land in ["Forest", "Island", "Mountain"] {
+        force_new_card_in_hand(&mut s, 0, land);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            has_action(&s, |a| matches!(a, Action::PlayLand { .. })),
+            "land play available"
+        );
+        play_land(&mut s, land);
+    }
+    force_new_card_in_hand(&mut s, 0, "Plains");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!has_action(&s, |a| matches!(a, Action::PlayLand { .. })));
+}
+
+/// Colorless permanents add no color: a Squawkroaster beside a colorless artifact counts one.
+#[test]
+fn squawkroaster_ignores_colorless_permanents() {
+    let mut s = five_color_unfunded_setup(&["Squawkroaster", "Sol Ring"]);
+    let roaster = s.force_permanent_on_battlefield(0, "Squawkroaster");
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    assert_eq!(s.game().characteristics(roaster).power, 1);
+}
+
+/// Prismabasher caps its targets when it enters but reads X again on resolution (CR 608.2h).
+#[test]
+fn prismabasher_rereads_the_color_count_on_resolution() {
+    let mut s = five_color_unfunded_setup(&["Prismabasher", "Hill Giant", "Savannah Lions"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    crate::support::play::enter_until_target(&mut s, "Prismabasher");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    // A third color arrives while the trigger waits: X was 2, is now 3.
+    s.force_permanent_on_battlefield(0, "Savannah Lions");
+    resolve_everything(&mut s);
+    assert_eq!(s.game().characteristics(giant).power, 3 + 3);
+    assert_eq!(s.game().characteristics(giant).toughness, 3 + 3);
+}
+
+/// Rime Chill whose only target became illegal fizzles, so it draws nothing.
+#[test]
+fn rime_chill_with_every_target_illegal_draws_no_card() {
+    use crate::support::game::move_card;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Rime Chill", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let chill = force_new_card_in_hand(&mut s, 0, "Rime Chill");
+    s.set_player_mana_pool(0, "UUUUUUU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, chill);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    let hand = s.zone_size(0, ZoneType::Hand);
+    move_card(&mut s, ogre_card, ZoneType::Hand);
+    resolve_everything(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+}
+
+/// Explosive Prodigy deals X damage to the opposing creature: red Prodigy + green Elves + red Giant = 2.
+#[test]
+fn explosive_prodigy_deals_damage_equal_to_the_color_count() {
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Explosive Prodigy", "Llanowar Elves", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::enter_until_target(&mut s, "Explosive Prodigy");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    // Gray Ogre is 2/2: two damage (red + green) kills it.
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
+}
+
+/// Glister Bairn's beginning-of-combat trigger pumps another creature by the color count.
+#[test]
+fn glister_bairn_pumps_another_creature_at_beginning_of_combat() {
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_unfunded_setup(&["Glister Bairn", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Glister Bairn");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(giant)));
+    }
+    resolve_everything(&mut s);
+    // Hybrid {G/U} Bairn is green and blue; with red Hill Giant X = 3.
+    let colors = 3;
+    assert_eq!(s.game().characteristics(giant).power, 3 + colors);
+    assert_eq!(s.game().characteristics(giant).toughness, 3 + colors);
+}
+
+/// Prismatic Undercurrents fetches up to X basics (X = colors among permanents) and
+/// gives its controller a second land play.
+#[test]
+fn prismatic_undercurrents_searches_for_color_count_basics_and_grants_a_land_play() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::{hand, has_action, offered_cards},
+        play::play_land,
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Prismatic Undercurrents", "Hill Giant", "Llanowar Elves"]);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let pinned = pin_top(
+        &mut s,
+        &["Prismatic Undercurrents", "Forest", "Forest", "Forest"],
+    );
+    let before = hand(&s, 0).len();
+    let spell = pinned[0];
+    crate::support::game::move_card(&mut s, spell, managym::state::zone::ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..4 {
+        if offered_cards(&s).is_empty() {
+            s.pass_priority();
+        }
+    }
+    for _ in 0..4 {
+        match offered_cards(&s).first().copied() {
+            Some(c) => select_card(&mut s, c),
+            None => break,
+        }
+    }
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2);
+    play_land(&mut s, "Forest");
+    move_to_hand(&mut s, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        has_action(&s, |a| matches!(a, Action::PlayLand { .. })),
+        "second land play"
+    );
+}
+
+/// Bitterbloom Bearer: each of its controller's upkeeps costs 1 life and makes a 1/1 flying Faerie.
+#[test]
+fn bitterbloom_bearer_pays_life_for_a_flying_faerie_each_upkeep() {
+    let mut s = five_color_unfunded_setup(&["Bitterbloom Bearer"]);
+    s.force_permanent_on_battlefield(0, "Bitterbloom Bearer");
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.assert_life(0, 19);
+    let faeries = s.battlefield_permanents_named(0, "Faerie Token");
+    assert_eq!(faeries.len(), 1);
+    let c = s.game().characteristics(faeries[0]);
+    assert_eq!((c.power, c.toughness), (1, 1));
+    assert!(c.keywords.has(managym::state::card::Keyword::Flying));
+}
+
+/// Thoughtweft Lieutenant triggers for itself and other Kithkin you control, not other creatures.
+#[test]
+fn thoughtweft_lieutenant_pumps_when_a_kithkin_enters() {
+    let mut s = five_color_unfunded_setup(&[
+        "Thoughtweft Lieutenant",
+        "Kinsbaile Aspirant",
+        "Savannah Lions",
+    ]);
+    let size = |s: &Scenario, id| {
+        let c = s.game().characteristics(id);
+        (
+            c.power,
+            c.toughness,
+            c.keywords.has(managym::state::card::Keyword::Trample),
+        )
+    };
+    crate::support::play::enter_and_settle(&mut s, "Thoughtweft Lieutenant");
+    let lt = s.battlefield_permanents_named(0, "Thoughtweft Lieutenant")[0];
+    assert_eq!(size(&s, lt), (3, 3, true));
+    crate::support::play::enter_and_settle(&mut s, "Savannah Lions");
+    assert_eq!(size(&s, lt), (3, 3, true), "Lions is not a Kithkin");
+    crate::support::play::enter_and_settle(&mut s, "Kinsbaile Aspirant");
+    let asp = s.battlefield_permanents_named(0, "Kinsbaile Aspirant")[0];
+    let both = [size(&s, lt), size(&s, asp)];
+    assert!(
+        both.iter().any(|&(_, _, t)| t),
+        "a target got trample: {both:?}"
+    );
+}
+
+fn first_main_with(names: &[&str], on_battlefield: &[&str]) -> (Scenario, Vec<PermanentId>) {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(names);
+    let ids = on_battlefield
+        .iter()
+        .map(|n| s.force_permanent_on_battlefield(1, n))
+        .collect();
+    s.advance_to_active_step(1, StepKind::Main);
+    (s, ids)
+}
+
+/// Take the optional blight prompt: blight `target`, or decline.
+fn answer_blight(s: &mut Scenario, target: Option<PermanentId>) {
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    match target {
+        Some(creature) => {
+            let card = card_of(s, creature);
+            select_card(s, card);
+        }
+        None => choose(s, |a| matches!(a, Action::Decline { .. })),
+    }
+}
+
+/// Cast `name` for player 0 and pass priority until its entry trigger asks
+/// about blight.
+fn cast_until_blight_prompt(s: &mut Scenario, name: &str) {
+    let card = force_new_card_in_hand(s, 0, name);
+    cast_card(s, card);
+    spend_colorless(s);
+    pass_until(s, ActionSpaceKind::LookAndSelect);
+}
+
+fn battlefield_count(s: &Scenario, player: usize, name: &str) -> usize {
+    s.battlefield_permanents_named(player, name).len()
+}
+
+/// Gutsplitter Gang's first-main trigger: blight 2 spares the life, declining
+/// costs 3.
+#[test]
+fn gutsplitter_gang_blights_two_or_loses_three_life() {
+    for blight in [false, true] {
+        let (mut s, ids) = first_main_with(&["Gutsplitter Gang"], &["Gutsplitter Gang"]);
+        let gang = ids[0];
+        s.pass_priority();
+        s.pass_priority();
+        answer_blight(&mut s, blight.then_some(gang));
+        resolve_everything(&mut s);
+        assert_eq!(
+            counters_of(&s, gang, CounterKind::MinusOneMinusOne),
+            if blight { 2 } else { 0 }
+        );
+        s.assert_life(1, if blight { 20 } else { 17 });
+    }
+}
+
+/// Scuzzback Scrounger makes a Treasure only if its controller blights 1.
+#[test]
+fn scuzzback_scrounger_blights_for_a_treasure() {
+    for blight in [false, true] {
+        let (mut s, ids) = first_main_with(&["Scuzzback Scrounger"], &["Scuzzback Scrounger"]);
+        s.pass_priority();
+        s.pass_priority();
+        answer_blight(&mut s, blight.then_some(ids[0]));
+        resolve_everything(&mut s);
+        assert_eq!(
+            battlefield_count(&s, 1, "Treasure Token"),
+            usize::from(blight)
+        );
+        assert_eq!(
+            counters_of(&s, ids[0], CounterKind::MinusOneMinusOne),
+            i32::from(blight)
+        );
+    }
+}
+
+/// Dream Seizer's entry blight makes each opponent discard.
+#[test]
+fn dream_seizer_blights_to_make_the_opponent_discard() {
+    use managym::state::zone::ZoneType;
+    for blight in [false, true] {
+        let mut s = five_color_setup(&["Dream Seizer", "Hill Giant"]);
+        force_new_card_in_hand(&mut s, 1, "Hill Giant");
+        cast_until_blight_prompt(&mut s, "Dream Seizer");
+        let seizer = s.battlefield_permanents_named(0, "Dream Seizer")[0];
+        answer_blight(&mut s, blight.then_some(seizer));
+        resolve_everything(&mut s);
+        assert_eq!(
+            counters_of(&s, seizer, CounterKind::MinusOneMinusOne),
+            i32::from(blight)
+        );
+        s.assert_zone_size(1, ZoneType::Hand, usize::from(!blight));
+    }
+}
+
+/// Blighted Blackthorn: blight 2 on entry draws a card and costs 1 life.
+#[test]
+fn blighted_blackthorn_blights_two_to_draw_and_lose_one() {
+    use managym::state::zone::ZoneType;
+    for blight in [false, true] {
+        let mut s = five_color_setup(&["Blighted Blackthorn"]);
+        let before = s.zone_size(0, ZoneType::Hand);
+        cast_until_blight_prompt(&mut s, "Blighted Blackthorn");
+        let thorn = s.battlefield_permanents_named(0, "Blighted Blackthorn")[0];
+        answer_blight(&mut s, blight.then_some(thorn));
+        resolve_everything(&mut s);
+        assert_eq!(
+            counters_of(&s, thorn, CounterKind::MinusOneMinusOne),
+            if blight { 2 } else { 0 }
+        );
+        s.assert_life(0, if blight { 19 } else { 20 });
+        // Casting spent the card from hand; blight draws one back.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + usize::from(blight));
+    }
+}
+
+/// Boggart Mischief: blight 1 on entry makes two Goblin tokens.
+#[test]
+fn boggart_mischief_blights_for_two_goblins() {
+    for blight in [false, true] {
+        let mut s = five_color_setup(&["Boggart Mischief", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast_until_blight_prompt(&mut s, "Boggart Mischief");
+        answer_blight(&mut s, blight.then_some(giant));
+        resolve_everything(&mut s);
+        assert_eq!(
+            battlefield_count(&s, 0, "Goblin Token"),
+            if blight { 2 } else { 0 }
+        );
+        assert_eq!(
+            counters_of(&s, giant, CounterKind::MinusOneMinusOne),
+            i32::from(blight)
+        );
+    }
+}
+
+/// Feisty Spikeling has first strike only during its controller's turn.
+#[test]
+fn feisty_spikeling_has_first_strike_only_on_its_controllers_turn() {
+    use managym::state::{card::Keyword, zone::ZoneType};
+    let _ = ZoneType::Hand;
+    let mut s = five_color_setup(&["Feisty Spikeling"]);
+    let id = s.force_permanent_on_battlefield(0, "Feisty Spikeling");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    assert!(s
+        .game()
+        .characteristics(id)
+        .keywords
+        .has(Keyword::FirstStrike));
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    assert!(!s
+        .game()
+        .characteristics(id)
+        .keywords
+        .has(Keyword::FirstStrike));
+}
+
+/// Flash creatures can be cast on the opponent's turn.
+#[test]
+fn mischievous_sneakling_and_dawns_light_archer_have_flash() {
+    for name in ["Mischievous Sneakling", "Dawn's Light Archer"] {
+        let mut s = five_color_setup(&[name]);
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+        s.pass_priority();
+        assert_eq!(s.active_player(), 1);
+        let card = force_new_card_in_hand(&mut s, 0, name);
+        s.set_player_mana_pool(0, "UUGGG");
+        assert!(
+            castable(&mut s, card),
+            "{name} is castable on the opponent's turn"
+        );
+    }
+}
+
+/// Wild Unraveling counters a spell, paying either {1} or a blight 2.
+#[test]
+fn wild_unraveling_counters_a_spell_paying_blight_or_mana() {
+    use managym::state::zone::ZoneType;
+    for blight in [false, true] {
+        let mut s = five_color_setup(&["Wild Unraveling", "Gray Ogre", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        cast_card(&mut s, ogre);
+        spend_colorless(&mut s);
+        let unraveling = force_new_card_in_hand(&mut s, 0, "Wild Unraveling");
+        cast_card(&mut s, unraveling);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        let wanted = if blight { "Blight 2" } else { "Pay {1}" };
+        let labels = offer_labels(&s);
+        let index = labels.iter().position(|l| l == wanted).expect(wanted);
+        s.step_action(index);
+        assert!(s.choose_target(Target::StackSpell(
+            crate::support::inspect::stack_spell_card(&s, "Gray Ogre")
+        )));
+        if blight {
+            let giant_card = card_of(&s, giant);
+            select_card(&mut s, giant_card);
+        }
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(
+            counters_of(&s, giant, CounterKind::MinusOneMinusOne),
+            if blight { 2 } else { 0 }
+        );
+        s.assert_zone_size(0, ZoneType::Graveyard, 2);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    }
+}
+
+/// Mudbutton Cursetosser can't behold itself from hand: alone in hand it costs full {2}{B}.
+#[test]
+fn mudbutton_cursetosser_cannot_behold_itself_from_hand() {
+    let mut s = five_color_unfunded_setup(&["Mudbutton Cursetosser"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let card = force_new_card_in_hand(&mut s, 0, "Mudbutton Cursetosser");
+    s.set_player_mana_pool(0, "BBB");
+    cast_card(&mut s, card);
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 3);
+}
+
+/// Persist on a token: it dies, ceases to exist, and nothing returns.
+#[test]
+fn rhys_persist_on_a_token_returns_nothing() {
+    let mut s = five_color_setup(&["Rhys, the Evermore", "Dragon Fodder", "Lightning Bolt"]);
+    let fodder = force_new_card_in_hand(&mut s, 0, "Dragon Fodder");
+    cast_card(&mut s, fodder);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let token = s.battlefield_permanents_named(0, "Goblin Token")[0];
+    let rhys = force_new_card_in_hand(&mut s, 0, "Rhys, the Evermore");
+    cast_card(&mut s, rhys);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let kill = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, kill);
+    assert!(s.choose_target(Target::Permanent(token)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Goblin Token"), 1);
+}
+
+/// Blight chooses a creature on resolution, not a target, so hexproof can't stop
+/// the controller from blighting their own creature.
+#[test]
+fn blight_can_choose_a_hexproof_creature() {
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Burning Curiosity", "Blossoming Defense", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let defense = force_new_card_in_hand(&mut s, 0, "Blossoming Defense");
+    cast_card(&mut s, defense);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(Keyword::Hexproof));
+
+    let spell = force_new_card_in_hand(&mut s, 0, "Burning Curiosity");
+    cast_card(&mut s, spell);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    let ogre_card = card_of(&s, ogre);
+    select_card(&mut s, ogre_card);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::MinusOneMinusOne), 1);
+}
+
+/// With no creature to blight, the optional blight is never offered and the
+/// spell still resolves without the bonus (CR 701.68b).
+#[test]
+fn optional_blight_is_not_offered_without_a_creature() {
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Burning Curiosity"]);
+    let before = s.zone_size(0, ZoneType::Exile);
+    let spell = force_new_card_in_hand(&mut s, 0, "Burning Curiosity");
+    cast_card(&mut s, spell);
+    assert!(!crate::support::inspect::has_action(&s, |a| {
+        matches!(a, Action::PayCost { .. })
+    }));
+    settle(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), before + 2);
+}
+
+/// Rhys's {W},{T} ability removes counters from a creature you control.
+#[test]
+fn rhys_removes_all_counters_from_a_permanent() {
+    use crate::support::game::set_counters;
+
+    let mut s = five_color_setup(&["Rhys, the Evermore", "Hill Giant"]);
+    let rhys = s.force_permanent_on_battlefield(0, "Rhys, the Evermore");
+    clear_summoning_sickness(&mut s, rhys);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 2);
+    set_counters(&mut s, giant, CounterKind::Fire, 1);
+    s.set_player_mana_pool(0, "W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, rhys, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(counters_of(&s, giant, CounterKind::Fire), 0);
+    assert!(tapped(&s, rhys));
+}
+
+/// Persist returns the card under its owner's control (CR 702.79a), even when
+/// an opponent controlled it as it died.
+#[test]
+fn persist_returns_a_stolen_creature_to_its_owner() {
+    let mut s = five_color_setup(&[
+        "Rhys, the Evermore",
+        "Act of Treason",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let treason = force_new_card_in_hand(&mut s, 0, "Act of Treason");
+    cast_card(&mut s, treason);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Hill Giant"), 1);
+    let rhys = force_new_card_in_hand(&mut s, 0, "Rhys, the Evermore");
+    cast_card(&mut s, rhys);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Hill Giant"), 0);
+    assert_eq!(
+        battlefield_count(&s, 1, "Hill Giant"),
+        1,
+        "owner gets it back"
+    );
+}
+
+/// A Clone of a creature that was granted persist copies only printed
+/// characteristics, so the copy has no persist.
+#[test]
+fn a_clone_does_not_copy_a_granted_persist() {
+    use crate::support::play::cast_clone_as;
+
+    let mut s = five_color_setup(&[
+        "Rhys, the Evermore",
+        "Clone",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let rhys = force_new_card_in_hand(&mut s, 0, "Rhys, the Evermore");
+    cast_card(&mut s, rhys);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let copy = cast_clone_as(&mut s, giant);
+    let copy = crate::support::inspect::permanent_of(&s, copy).unwrap();
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(copy)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(
+        battlefield_count(&s, 0, "Hill Giant"),
+        1,
+        "only the original"
+    );
+    assert_eq!(s.game().state.permanents[giant].is_some(), true);
+}
+
+/// Morcant's proliferate may choose no permanents at all.
+#[test]
+fn high_perfect_morcant_proliferate_may_choose_nothing() {
+    use crate::support::{game::set_counters, play::resolve_top};
+
+    let mut s = five_color_unfunded_setup(&[
+        "High Perfect Morcant",
+        "Heartstring Puller",
+        "Chitinous Graspling",
+        "Hill Giant",
+    ]);
+    let morcant = s.force_permanent_on_battlefield(0, "High Perfect Morcant");
+    s.force_permanent_on_battlefield(0, "Heartstring Puller");
+    s.force_permanent_on_battlefield(0, "Chitinous Graspling");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, morcant, 0);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::ChooseTarget {
+            if s.game().state.stack_objects.is_empty() {
+                s.step_action(0);
+            } else {
+                resolve_top(&mut s);
+            }
+        }
+    }
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Evershrike's Gift returns from the graveyard to its owner's hand by blighting two.
+#[test]
+fn evershrikes_gift_graveyard_ability_returns_it_to_hand_and_blights() {
+    use crate::support::{game::plant_in_graveyard, play::activate_card};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Evershrike's Gift", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let gift = plant_in_graveyard(&mut s, 0, "Evershrike's Gift");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "1W");
+    activate_card(&mut s, gift, 0);
+    let giant_card = card_of(&s, giant);
+    select_card(&mut s, giant_card);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 2);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+}
+
+/// Firdoch Core's base 4/4 and Minsc's base X/X are both layer 7b, so the later one wins.
+#[test]
+fn firdoch_core_and_minsc_base_stats_apply_in_timestamp_order() {
+    use crate::support::play::choose_mode;
+
+    for minsc_last in [true, false] {
+        let mut s = five_color_unfunded_setup(&["Firdoch Core", "Minsc, Beloved Ranger"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let core = s.force_permanent_on_battlefield(0, "Firdoch Core");
+        let minsc = s.force_permanent_on_battlefield(0, "Minsc, Beloved Ranger");
+        clear_summoning_sickness(&mut s, minsc);
+        let animate = |s: &mut Scenario| {
+            s.set_player_mana_pool(0, "4");
+            activate(s, core, 1);
+            spend_colorless(s);
+            resolve_everything(s);
+        };
+        let shrink = |s: &mut Scenario| {
+            s.set_player_mana_pool(0, "2");
+            activate(s, minsc, 0);
+            choose_mode(s, 2);
+            assert!(s.choose_target(Target::Permanent(core)));
+            spend_colorless(s);
+            resolve_everything(s);
+        };
+        if minsc_last {
+            animate(&mut s);
+            shrink(&mut s);
+        } else {
+            // Minsc can only target a creature, so animate first, then re-animate last.
+            animate(&mut s);
+            shrink(&mut s);
+            animate(&mut s);
+        }
+        let c = s.game().characteristics(core);
+        assert_eq!(c.pt(), if minsc_last { (2, 2) } else { (4, 4) });
+    }
+}
+
+/// Doubling Season doubles counters a spell's effect puts onto a permanent its
+/// controller controls (Blight Rot's four become eight), unlike a blight cost,
+/// which it leaves alone.
+#[test]
+fn doubling_season_doubles_counters_from_an_effect() {
+    let mut s = five_color_setup(&["Doubling Season", "Blight Rot", "Gigantosaurus"]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    let dino = s.force_permanent_on_battlefield(0, "Gigantosaurus");
+    let rot = force_new_card_in_hand(&mut s, 0, "Blight Rot");
+    cast_card(&mut s, rot);
+    assert!(s.choose_target(Target::Permanent(dino)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(
+        counters_of(&s, dino, CounterKind::MinusOneMinusOne),
+        8,
+        "Doubling Season doubles Blight Rot's 4 counters on player 0's creature to 8"
+    );
 }

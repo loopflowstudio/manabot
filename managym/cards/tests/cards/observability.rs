@@ -2377,6 +2377,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "tla",
             "firebending_lesson_kicked_deals_five",
         ),
+        AdditionalCost::Optional(_) => witnessed(
+            "AdditionalCost::Optional",
+            Seen::Actions("the cast offers a yes-or-no optional additional cost; paying it marks the spell kicked, then that cost's choices"),
+            "Cinder Strike",
+            "ecl",
+            "cinder_strike_blights_a_chosen_creature_to_deal_four",
+        ),
         AdditionalCost::Waterbend(_) => witnessed(
             "AdditionalCost::Waterbend",
             Seen::Card(card::KICKER_COST),
@@ -4509,6 +4516,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         crewed_vehicles => [Rows("Crewer and crewed Vehicle relation")],
         chosen_permanents => [Rows("Chooser and chosen permanent relation")],
         ability_resolutions => [Fact(FactKind::AbilityResolution)],
+        activation_resolutions => [Encoded::Excluded("v11 policy inputs are frozen")],
         used_abilities => [Fact(FactKind::UsedAbility)],
         effects => [Rows("shared-effect rows, ContinuousEffectData below")],
         timestamp => [column(Permanent, permanent::TIMESTAMP)],

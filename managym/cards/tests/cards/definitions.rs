@@ -163,7 +163,7 @@ fn walk_values(
                     }
                     // Announcement binds only the controller and X, never the
                     // source or a triggering event (`can_add_clause_target`).
-                    "total_mana_value_at_most" => {
+                    "total_mana_value_at_most" | "max_value" => {
                         if value_needs(field).is_some_and(|needs| !needs.fits(ValueNeeds::FRAME)) {
                             found.push(child);
                         }

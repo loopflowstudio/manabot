@@ -592,6 +592,7 @@ impl<'game> Projection<'game> {
             | CostComponent::Exile { .. }
             | CostComponent::RemoveCounters { .. }
             | CostComponent::Behold(_)
+            | CostComponent::Blight(_)
             | CostComponent::Sacrifice(..)
             | CostComponent::ReturnToHand(..)),
         ) = payment.current()
@@ -1980,6 +1981,18 @@ impl<'game> Projection<'game> {
                                 None
                             };
                             Ok((literal(role, Vec::new()), Some(view.card(*object)?)))
+                        });
+                    }
+                    CostComponent::Blight(count) => {
+                        self.ask_term = Some(AskTerm::Blight);
+                        self.ask_text = program(&(*count as u64))?;
+                        self.ask_text.extend(pips(payment.mana().0)?);
+                        self.payment_subject(*player, payment)?;
+                        return self.offers(actions, |view, action| {
+                            let Action::SelectCard { object, .. } = action else {
+                                return Err(unsupported(action));
+                            };
+                            Ok((literal(None, Vec::new()), Some(view.card(*object)?)))
                         });
                     }
                     CostComponent::TapPower {

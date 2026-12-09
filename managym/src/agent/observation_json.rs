@@ -1103,6 +1103,8 @@ pub(super) struct WirePermanentData {
     pub chosen_permanents: Vec<i32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ability_resolutions: Vec<(usize, u32)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub activation_resolutions: Vec<(usize, u32)>,
     /// It was dealt damage this turn, whether or not that damage is still
     /// marked.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1277,6 +1279,7 @@ impl From<WirePermanentData> for PermanentData {
             crewed_vehicles: w.crewed_vehicles,
             chosen_permanents: w.chosen_permanents,
             ability_resolutions: w.ability_resolutions,
+            activation_resolutions: w.activation_resolutions,
             used_abilities: w.used_abilities,
             entered_this_turn: w.entered_this_turn,
             attacked_this_turn: w.attacked_this_turn,
@@ -1369,6 +1372,7 @@ impl Serialize for PermanentData {
             crewed_vehicles: self.crewed_vehicles.clone(),
             chosen_permanents: self.chosen_permanents.clone(),
             ability_resolutions: self.ability_resolutions.clone(),
+            activation_resolutions: self.activation_resolutions.clone(),
             used_abilities: self.used_abilities.clone(),
             entered_this_turn: self.entered_this_turn,
             attacked_this_turn: self.attacked_this_turn,

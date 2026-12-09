@@ -17,6 +17,7 @@ use managym_state::predicate::CardPredicate;
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         chandra_torch_of_defiance(),
+        blossoming_defense(),
         cultivators_caravan(),
         dramatic_reversal(),
         fumigate(),
@@ -353,6 +354,28 @@ fn gearseeker_serpent() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\n{5}{U}: This creature can't be blocked this turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn blossoming_defense() -> CardDefinition {
+    let target = || ObjectSelector::Target(TargetSpec::creature_you_control());
+    CardDefinition {
+        key: "kld.blossoming_defense",
+        scryfall_id: "5c026c39-b09c-408a-844f-fb5eb785862a",
+        printed: PrintedCharacteristics {
+            name: "Blossoming Defense".into(),
+            mana_cost: Some(ManaCost::parse("{G}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: Effect::pump_and_grant_until_end_of_turn(
+                target(),
+                2,
+                2,
+                Keyword::Hexproof,
+            ),
+            text_box: "Target creature you control gets +2/+2 and gains hexproof until end of turn. (It can't be the target of spells or abilities your opponents control.)".into(),
             ..Default::default()
         },
         ..Default::default()

@@ -124,6 +124,8 @@ pub enum CostComponent {
     },
     /// Behold one matching card (CR 701.4a).
     Behold(CardPredicate),
+    /// Blight N (CR 701.68a): choose a creature to take `-1/-1` counters.
+    Blight(u16),
     Reveal(Box<CardPredicate>),
     /// "Discard a [predicate] card" as an announced activation cost.
     DiscardMatching(Box<CardPredicate>),
@@ -221,6 +223,7 @@ impl CostComponent {
             Self::Behold(predicate) => {
                 format!("Behold {}", predicate_description(predicate, "a card"))
             }
+            Self::Blight(count) => format!("Blight {count}"),
             Self::Reveal(_) => "Reveal a card".into(),
             Self::Discard | Self::DiscardMatching(_) => "Discard a card".into(),
             Self::Life(life) => format!("Pay {life} life"),
@@ -358,6 +361,7 @@ impl CostComponent {
             PaymentCost::RemoveCounters { .. } | PaymentCost::RemoveCountersX { .. } => Vec::new(),
             PaymentCost::Reveal(predicate) => vec![Self::Reveal(Box::new(predicate.clone()))],
             PaymentCost::Behold(predicate) => vec![Self::Behold(predicate.clone())],
+            PaymentCost::Blight(count) => vec![Self::Blight(*count)],
             PaymentCost::Life(life) => vec![Self::Life(*life)],
             PaymentCost::Tap(cost, toward) => vec![Self::Tap(cost.clone(), *toward)],
             PaymentCost::TapPower { power, toward } if *power > 0 => vec![Self::TapPower {
@@ -1059,6 +1063,13 @@ impl PaymentProgress {
 }
 
 impl Game {
+    /// Creatures `player` controls that can take `-1/-1` counters (CR 701.68b).
+    fn blight_candidates(&self, player: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
+        self.iter_battlefield_permanents(player)
+            .filter(|&id| self.characteristics(id).is_creature())
+            .filter_map(|id| self.permanent_object(id))
+    }
+
     pub(crate) fn behold_label(&self, object: ObjectId) -> String {
         let name = self.observed_object_name(object);
         if self.state.zones.zone_of(object) == Some(ZoneType::Hand) {
@@ -1074,12 +1085,12 @@ impl Game {
         frame
     }
 
-    pub(crate) fn behold_candidates(
-        &self,
+    fn behold_candidates<'a>(
+        &'a self,
         player: PlayerId,
         source: Option<ObjectId>,
-        predicate: &CardPredicate,
-    ) -> Vec<ObjectId> {
+        predicate: &'a CardPredicate,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
         self.iter_battlefield_permanents(player)
             .filter_map(|id| self.permanent_object(id))
             .chain(
@@ -1089,11 +1100,10 @@ impl Game {
                     .iter()
                     .copied(),
             )
-            .filter(|&object| {
+            .filter(move |&object| {
                 (Some(object) != source || self.state.zones.zone_of(object) != Some(ZoneType::Hand))
                     && self.object_matches_predicate(object, predicate, Asker::if_present(source))
             })
-            .collect()
     }
 
     /// Candidates for a nonmana component, independent of whether the rest
@@ -1132,11 +1142,7 @@ impl Game {
                     })
                     .collect()
             }
-            CostComponent::Tap(cost, _) => self
-                .tap_candidates(player, &cost.predicate, Asker::Frame(frame))
-                .into_iter()
-                .filter_map(|id| self.permanent_object(id))
-                .collect(),
+            CostComponent::Tap(cost, _) => self.tap_cost_objects(player, cost, frame).collect(),
             CostComponent::RemoveCounters { from, kind, .. } => self
                 .select(from, frame)
                 .into_iter()
@@ -1147,7 +1153,10 @@ impl Game {
             | CostComponent::ExileFromGraveyardSymbols { predicate, .. } => self
                 .graveyard_exile_matches(player, source, None, predicate)
                 .collect(),
-            CostComponent::Behold(predicate) => self.behold_candidates(player, source, predicate),
+            CostComponent::Behold(predicate) => {
+                self.behold_candidates(player, source, predicate).collect()
+            }
+            CostComponent::Blight(_) => self.blight_candidates(player).collect(),
             CostComponent::Discard => self.discard_candidates(player, source).collect(),
             CostComponent::DiscardMatching(predicate) | CostComponent::Reveal(predicate) => self
                 .discard_candidates(player, source)
@@ -1329,6 +1338,12 @@ impl Game {
                 receipt.contribute(object, How::Beheld, Toward::Printed);
                 true
             }
+            CostComponent::Blight(count) => {
+                for _ in 0..*count {
+                    receipt.contribute(object, How::Blighted, Toward::Printed);
+                }
+                true
+            }
             _ => unreachable!("not an object payment"),
         }
     }
@@ -1359,18 +1374,21 @@ impl Game {
                     .iter()
                     .all(|cost| self.can_pay_component(player, source, frame, cost, receipt))
             }),
-            CostComponent::Behold(predicate) => {
-                !self.behold_candidates(player, source, predicate).is_empty()
-            }
+            CostComponent::Behold(predicate) => self
+                .behold_candidates(player, source, predicate)
+                .next()
+                .is_some(),
+            CostComponent::Blight(_) => self.blight_candidates(player).next().is_some(),
             CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
                 self.cost_objects(player, source, frame, component, receipt)
                     .len()
                     >= cost.count
             }
             CostComponent::Tap(cost, _) => {
-                self.cost_objects(player, source, frame, component, receipt)
-                    .len()
-                    >= cost.count
+                self.tap_cost_objects(player, cost, frame)
+                    .take(cost.count)
+                    .count()
+                    == cost.count
             }
             CostComponent::RemoveCounters {
                 from,
@@ -1564,6 +1582,7 @@ impl Game {
             .paid_as(How::Sacrificed)
             .map(|target| ProposedEvent::Sacrifice { target })
             .chain(self.returned_permanent_moves(&payment.receipt))
+            .chain(self.blight_counter_events(payment.player, &payment.receipt))
             .collect();
         frame.prepend_effects(payment.if_paid.into_iter());
         if cost_events.is_empty() {
@@ -2313,20 +2332,28 @@ impl Game {
     }
 
     /// The untapped permanents `player` controls matching a tap cost.
-    pub(crate) fn tap_candidates(
-        &self,
+    pub(crate) fn tap_candidates<'a>(
+        &'a self,
         player: PlayerId,
-        predicate: &CardPredicate,
-        asker: Asker<'_>,
-    ) -> Vec<PermanentId> {
-        self.iter_battlefield_permanents(player)
-            .filter(|id| {
-                self.state.permanents[*id]
-                    .as_ref()
-                    .is_some_and(|permanent| !permanent.tapped)
-                    && self.permanent_matches_predicate(*id, predicate, asker)
-            })
-            .collect()
+        predicate: &'a CardPredicate,
+        asker: Asker<'a>,
+    ) -> impl Iterator<Item = PermanentId> + 'a {
+        self.iter_battlefield_permanents(player).filter(move |&id| {
+            self.state.permanents[id]
+                .as_ref()
+                .is_some_and(|permanent| !permanent.tapped)
+                && self.permanent_matches_predicate(id, predicate, asker)
+        })
+    }
+
+    fn tap_cost_objects<'a>(
+        &'a self,
+        player: PlayerId,
+        cost: &'a TapCost,
+        frame: &'a EffectFrame,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
+        self.tap_candidates(player, &cost.predicate, Asker::Frame(frame))
+            .filter_map(|id| self.permanent_object(id))
     }
 
     /// The untapped permanents `player` controls that can pay a `Tap`
@@ -2339,19 +2366,50 @@ impl Game {
         cost: &TapCost,
         toward: Toward,
     ) -> Vec<PermanentId> {
+        self.tap_component_candidate_iter(player, operation, cost, toward)
+            .collect()
+    }
+
+    pub(crate) fn tap_component_candidate_iter<'a, A>(
+        &'a self,
+        player: PlayerId,
+        operation: &Operation<A>,
+        cost: &'a TapCost,
+        toward: Toward,
+    ) -> impl Iterator<Item = PermanentId> + 'a {
         let asker = Asker::if_present(self.payment_source_object(operation));
-        let mut candidates = self.tap_candidates(player, &cost.predicate, asker);
-        if let (
-            true,
-            Operation::Activation {
-                source: ActivationSource::Permanent(source),
-                ..
-            },
-        ) = (cost.another || toward == Toward::Station, operation)
-        {
-            candidates.retain(|id| id != source);
-        }
-        candidates
+        let excluded_source = excluded_tap_source(operation, cost, toward);
+        self.tap_candidates(player, &cost.predicate, asker)
+            .filter(move |id| Some(*id) != excluded_source)
+    }
+
+    /// Whether `id` is one of `tap_component_candidate_iter`'s candidates,
+    /// read from its own record.
+    pub(crate) fn tap_component_accepts<A>(
+        &self,
+        player: PlayerId,
+        operation: &Operation<A>,
+        cost: &TapCost,
+        toward: Toward,
+        id: PermanentId,
+    ) -> bool {
+        let accepts = Some(id) != excluded_tap_source(operation, cost, toward)
+            && self.state.permanents[id]
+                .as_ref()
+                .is_some_and(|permanent| permanent.controller == player && !permanent.tapped)
+            && !self.is_phased_out(id)
+            && self.permanent_matches_predicate(
+                id,
+                &cost.predicate,
+                Asker::if_present(self.payment_source_object(operation)),
+            );
+        debug_assert_eq!(
+            accepts,
+            self.tap_component_candidate_iter(player, operation, cost, toward)
+                .any(|candidate| candidate == id),
+            "a chosen tap differs from the candidate scan"
+        );
+        accepts
     }
 
     /// Discard `object` for a resolving payment, then return to `caller`.
@@ -2404,9 +2462,8 @@ impl Game {
             }
             CostComponent::Tap(cost, toward) => {
                 let tapped = permanent
-                    .filter(|id| {
-                        self.tap_component_candidates(player, &payment.operation, &cost, toward)
-                            .contains(id)
+                    .filter(|&id| {
+                        self.tap_component_accepts(player, &payment.operation, &cost, toward, id)
                     })
                     .ok_or_else(|| {
                         AgentError("tap cost must be an untapped permanent you control".into())
@@ -2451,6 +2508,7 @@ impl Game {
             }
             | CostComponent::Exile { .. }
             | CostComponent::Behold(_)
+            | CostComponent::Blight(_)
             | CostComponent::Reveal(_)) => {
                 let payable = match &component {
                     CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
@@ -2855,6 +2913,31 @@ impl Game {
         self.advance_payment(player, payment)
     }
 
+    /// The `-1/-1` counters a blight cost puts on its chosen creatures (one
+    /// receipt entry per counter): a cost, not an effect (CR 614.16).
+    fn blight_counter_events<'a>(
+        &'a self,
+        player: PlayerId,
+        receipt: &'a PaymentReceipt,
+    ) -> impl Iterator<Item = ProposedEvent> + 'a {
+        let mut chosen: Vec<(ObjectId, i32)> = Vec::new();
+        for object in receipt.paid_as(How::Blighted) {
+            match chosen.iter_mut().find(|(other, _)| *other == object) {
+                Some((_, delta)) => *delta += 1,
+                None => chosen.push((object, 1)),
+            }
+        }
+        chosen
+            .into_iter()
+            .map(move |(target, delta)| ProposedEvent::CounterChange {
+                provenance: CounterProvenance::new(EventCause::Cost),
+                target,
+                kind: CounterKind::MinusOneMinusOne,
+                delta,
+                by: Some(player),
+            })
+    }
+
     fn returned_permanent_moves<'a>(
         &'a self,
         receipt: &'a PaymentReceipt,
@@ -2878,6 +2961,7 @@ impl Game {
             return Ok(Vec::new());
         }
         let mut events: Vec<_> = self.returned_permanent_moves(&payment.receipt).collect();
+        events.extend(self.blight_counter_events(player, &payment.receipt));
         for object in payment.receipt.paid_as(How::Discarded) {
             if !self.state.zones.is_latest(object)
                 || self.state.zones.zone_of(object) != Some(ZoneType::Hand)
@@ -3025,7 +3109,7 @@ impl Game {
                                     ZoneType::Exile,
                                     Default::default(),
                                 ),
-                                How::Beheld => unreachable!("not a source cost"),
+                                How::Beheld | How::Blighted => unreachable!("not a source cost"),
                                 How::Returned => self.zone_move_proposal(
                                     source_object,
                                     ZoneType::Hand,
@@ -3513,5 +3597,23 @@ pub(super) fn bargain_cost() -> SacrificeCost {
         },
         another: false,
         attached_to_source: false,
+    }
+}
+
+/// Station and `another` tap costs tap a permanent other than their source.
+fn excluded_tap_source<A>(
+    operation: &Operation<A>,
+    cost: &TapCost,
+    toward: Toward,
+) -> Option<PermanentId> {
+    match (cost.another || toward == Toward::Station, operation) {
+        (
+            true,
+            Operation::Activation {
+                source: ActivationSource::Permanent(source),
+                ..
+            },
+        ) => Some(*source),
+        _ => None,
     }
 }
