@@ -12,6 +12,7 @@ use crate::{
     flow::{
         decision::{Decision, FrameCompletion, ResolutionRef, SelectionDomain, SpendCompletion},
         game::{Game, PendingChoice},
+        proposed_event::LibraryDeparture,
         selection_sampling::HiddenCommitments,
     },
     known_decklist::SamplingExhausted,
@@ -416,7 +417,7 @@ impl Game {
                             };
                             hidden
                                 && (!entry.is_face_down()
-                                    || entry.inspected_library_departure
+                                    || entry.library_departure == LibraryDeparture::Inspected
                                     || from == ZoneType::Exile)
                                 && self.state.zones.contains(object, from, opponent)
                                 && pinned

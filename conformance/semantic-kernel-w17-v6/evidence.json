@@ -68,7 +68,7 @@
       "commands": 293,
       "outcome": "terminal",
       "final_state_hash": "v54:929a13d632af5417148730d9f323f45464f0a4d5c04b5e336c4bedf6cabe4644",
-      "trace_sha256": "94fdb5716c63d2c85dd2baf7653b649ff60927f194ac420a0d5591617575b4fd"
+      "trace_sha256": "4efdadec342c5ce57a817f4ff39198a366a555fadf9252bf468406b27fe6da10"
     },
     {
       "case_id": "sacrifice-162",
