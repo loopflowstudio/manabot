@@ -1854,10 +1854,13 @@ impl<'game> Projection<'game> {
             ) => {
                 let card = &game.state[*object];
                 self.announce(*object)?;
-                self.ask_term = Some(AskTerm::AdditionalCosts);
                 game.describe_cast_cost(*object, *cast, *step, |prompt| {
                     let prompt = prompt
                         .ok_or_else(|| SceneReadError::projection("missing optional cost"))?;
+                    self.ask_term = Some(match prompt {
+                        CastCostPrompt::Alternative(_) => AskTerm::AlternativeCosts,
+                        CastCostPrompt::Additional(_) => AskTerm::AdditionalCosts,
+                    });
                     self.ask_text = match prompt {
                         CastCostPrompt::Alternative(cost) => program(&[cost])?,
                         CastCostPrompt::Additional(_) => {

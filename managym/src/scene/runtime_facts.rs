@@ -71,6 +71,9 @@ pub(super) fn stack_object_programs(
                 programs.push(fact(TextTerm::CastFrom, program(&spell.cast_from)?));
             }
             let spent = &spell.spent;
+            if let Some(keyword) = spent.cast_keyword() {
+                programs.push(fact(TextTerm::CastWith, program(&keyword)?));
+            }
             let units = spent.mana();
             if !units.is_empty()
                 && (reads.reads(HistoryReads::MANA_SPENT)

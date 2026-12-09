@@ -65,6 +65,7 @@ scene_words!(AnswerLabel {
 
 scene_words!(AskTerm {
     AdditionalCosts => field("additional_costs"),
+    AlternativeCosts => field("alternative_costs"),
     AttachedTo => field("attached_to"),
     Chosen => field("chosen"),
     Counters => field("counters"),
@@ -123,6 +124,7 @@ scene_words!(TextTerm {
     AnswerTerm => field("answer_term"),
     AttackedThisTurn => field("attacked_this_turn"),
     CastFrom => field("cast_from"),
+    CastWith => field("cast_with"),
     CombatDamageSource => field("combat_damage_source"),
     CountersOnDecline => field("counters_on_decline"),
     CounterPutThisTurn => field("counter_put_this_turn"),
