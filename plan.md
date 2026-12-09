@@ -144,3 +144,24 @@ CounterUnlessPays {
 
 ## Pass 1 done (323ce88eb2)
 Built: AST field, `select_stack_target` (CounterUnlessPays only; Counter/CopySpell/ChangeTarget NOT rerouted — deferred, optional), consumers, 10 catalog spells, audit cleanup, unit test, EffectDuration::EndOfCombat compile fix. Rust acceptance filter passed (178). Not yet: resolution tests for declined optional target / multi-target, description test, `cargo check --features python`. Next: Pass 2 (extension rebuild, python tests, fixture/digest refresh, verify_plan).
+
+## Review targets
+
+1. **Split and fix `select_stack_targets` / `select_stack_target` in `managym/src/flow/resolution.rs`:** In the non-slot `None` arm, filter `self.select(what, frame)` by `self.stack_index_of(Target::StackSpell(id)).is_some()` before wrapping as `Target::StackSpell` so off-stack objects are never fabricated as stack spells or counted toward multi-target rejection.
+2. **Route `Effect::Counter`, `Effect::CopySpell`, and `Effect::ChangeTarget` through `select_stack_targets` / `select_stack_target` in `managym/src/flow/resolution.rs`:** Bring runtime resolution into agreement with `docs/engine.md` and `managym/state/src/ability.rs`:
+   - `Effect::Counter` iterates `select_stack_targets(what, frame)` so `ObjectSelector::Triggering` counters a triggering `Target::StackAbility` as well as spells.
+   - `Effect::CopySpell` uses `select_stack_target(what, frame)?`, returning no-op on absent or multi-target selections while preserving departed-spell LKI for `ObjectSelector::Triggering`.
+   - `Effect::ChangeTarget` uses `select_stack_target(what, frame).filter(|t| self.stack_index_of(*t).is_some())?`, honoring `ClauseTarget(i)` and returning no-op on absent, departed, non-stack, or multi-target selections.
+3. **Add missing resolution tests in `managym/src/flow/resolution_tests.rs`:**
+   - A triggered ability with an optional spell target (`TargetRequirement::up_to(1, TargetSpec::spell())`) and `Effect::CounterUnlessPays { what: ObjectSelector::Target(TargetSpec::spell()), .. }` does nothing when the target is declined instead of countering `frame.context`.
+   - A multi-target `Effect::CounterUnlessPays` selection does nothing rather than silently dropping targets 2..N.
+   - `Effect::Counter { what: ObjectSelector::Triggering, .. }` counters a triggering `Target::StackAbility`.
+   - `Effect::ChangeTarget` honors `ObjectSelector::ClauseTarget(1)` and does nothing on a multi-target selection; `Effect::CopySpell` does nothing on a multi-target selection.
+4. **Test Ward / `BecomesTargeted` description wording in `managym/src/agent/ability_description.rs`:** Assert `ability_description` on `Ability::ward(...)` (and `BecomesTargeted` spell-only / abilities-only variants) renders `"Counter that spell or ability unless its controller pays ..."` (and `"that spell"` / `"that ability"`), exercising the new `triggering_noun` arms instead of defaulting to `"permanent"`.
+5. **Re-run verification after fixes:** Run the targeted `cargo nextest` suite, `cargo check -p managym --features python`, rebuild the extension (`scripts/build_managym_extension.py`) if needed, and run `uv run --no-sync python scripts/verify_plan.py run`.
+
+## Deferred findings
+
+- **Retire `Effect::CopyTriggeringObject` into `Effect::CopySpell { what: ObjectSelector::Triggering, exceptions: vec![], targets: CopyTargets::MayChooseNew }` (separate outcome, medium cost):** `CopyTriggeringObject` (`managym/state/src/ability.rs:4105`, `resolution.rs:3294`) is a legacy `<Verb><Object>` duplicate untouched by this Task; retiring it removes a live token from `PROGRAM_VOCABULARY` (requiring `token_renames.rs` and touching ~15 catalog cards + `triggers.rs` + digests).
+- **Drop redundant explicit `TargetRequirement` in `managym/cards/tests/cards/definitions.rs:1314` (separate outcome / trivial cleanup):** `counter_ability_unless_pays` passes `&[TargetRequirement::one(TargetSpec::ability())]` alongside `what: ObjectSelector::Target(TargetSpec::ability())`; passing `&[]` would test inferred ability targeting directly.
+- **Note — `triggers.rs:2118` unconditional `BecomesTargeted` context capture (no action):** Keeping `Some(*by)` regardless of `reads_triggering` preserves `trigger_event_label` stack text for unrelated `BecomesTargeted` triggers (e.g., Stormchaser Drake) per `questions.md` #3.
