@@ -226,12 +226,12 @@ def read_pretrained_learner(
         update = TypeAdapter(int).validate_json(header["update"], strict=True)
         # Milestones written before the key existed carry the EMA from update zero.
         ema_updates = (
-            TypeAdapter(int).validate_json(
-                header.get("ema_updates", header["update"]), strict=True
-            )
-            if has_ema
-            else 0
+            TypeAdapter(int).validate_json(header["ema_updates"], strict=True)
+            if "ema_updates" in header
+            else update
         )
+        if not has_ema:
+            ema_updates = 0
         if update < 0 or ema_updates < 0:
             raise ValueError("milestone update counts must be nonnegative")
         buffers = take_checkpoint_buffers(arrays)
