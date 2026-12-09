@@ -5185,6 +5185,33 @@ mod batch_c_activation {
     }
 
     #[test]
+    fn sabotage_strategist_ignores_attackers_aimed_at_a_planeswalker() {
+        use managym::{
+            agent::action::Action,
+            flow::{combat::AttackTarget, turn::StepKind},
+            state::permanent::CounterKind,
+        };
+        let mut s = five_color_unfunded_setup(&[
+            "Sabotage Strategist",
+            "Hill Giant",
+            "Ajani, Caller of the Pride",
+        ]);
+        s.force_permanent_on_battlefield(0, "Sabotage Strategist");
+        let ajani = s.force_permanent_on_battlefield(0, "Ajani, Caller of the Pride");
+        crate::support::game::set_counters(&mut s, ajani, CounterKind::Loyalty, 4);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        crate::support::game::clear_summoning_sickness(&mut s, giant);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        let walker = AttackTarget::Permanent(s.game().permanent_object(ajani).unwrap());
+        choose(&mut s, |a| {
+            matches!(a, Action::DeclareAttacker { permanent, attack, .. }
+                if *permanent == giant && *attack == Some(walker))
+        });
+        settle(&mut s);
+        assert_eq!(observed(&s, giant).characteristics.power, 3);
+    }
+
+    #[test]
     fn riverchurn_monument_exhaust_mills_a_graveyards_worth() {
         let mut s = five_color_unfunded_setup(&["Riverchurn Monument", "Forest"]);
         let monument = s.force_permanent_on_battlefield(0, "Riverchurn Monument");
