@@ -2400,3 +2400,46 @@ fn momentum_breaker_sacrifices_or_discards() {
         assert_eq!(hand - zone(&s, ZoneType::Hand), usize::from(!has_creature));
     }
 }
+
+/// Samut pumps other creatures by the controller's speed (never itself) and
+/// Mendicant Core's power counts artifacts, including itself.
+#[test]
+fn samut_pumps_others_by_speed_and_mendicant_counts_artifacts() {
+    use crate::support::game::{five_color_unfunded_setup, set_speed};
+    let mut s = five_color_unfunded_setup(&[
+        "Samut, the Driving Force",
+        "Gray Ogre",
+        "Mendicant Core, Guidelight",
+        "Nesting Bot",
+    ]);
+    let samut = put_onto_battlefield(&mut s, 0, "Samut, the Driving Force");
+    let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    let core = put_onto_battlefield(&mut s, 0, "Mendicant Core, Guidelight");
+    for speed in [1u8, 3] {
+        set_speed(&mut s, 0, speed);
+        assert_eq!(s.game().characteristics(samut).pt(), (4, 5));
+        assert_eq!(s.game().characteristics(ogre).pt(), (2 + i32::from(speed), 2));
+        assert_eq!(s.game().characteristics(core).pt(), (1 + i32::from(speed), 3));
+    }
+    put_onto_battlefield(&mut s, 0, "Nesting Bot");
+    assert_eq!(s.game().characteristics(core).pt(), (2 + 3, 3));
+}
+
+/// Outpace Oblivion's sacrifice ability hurts only players below max speed.
+#[test]
+fn outpace_oblivion_damages_only_players_without_max_speed() {
+    use crate::support::{
+        game::{five_color_setup, set_speed},
+        play::activate,
+    };
+    for (mine, theirs) in [(1u8, 1u8), (4, 1), (1, 4), (4, 4)] {
+        let mut s = five_color_setup(&["Outpace Oblivion"]);
+        let oblivion = put_onto_battlefield(&mut s, 0, "Outpace Oblivion");
+        set_speed(&mut s, 0, mine);
+        set_speed(&mut s, 1, theirs);
+        activate(&mut s, oblivion, 0);
+        settle(&mut s);
+        assert_eq!(s.life(0), 20 - 2 * i32::from(mine < 4), "mine={mine}");
+        assert_eq!(s.life(1), 20 - 2 * i32::from(theirs < 4), "theirs={theirs}");
+    }
+}

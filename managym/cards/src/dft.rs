@@ -1,5 +1,5 @@
 //! Aetherdrift cards expressed in the shared execution and replacement rules.
-use managym_state::ability::{Except, ObjectClause};
+use managym_state::ability::{Except, ObjectClause, Whose};
 use managym_state::card::Keyword as Kw;
 use managym_state::{
     ability::{
@@ -111,6 +111,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         perilous_snare(),
         point_the_way(),
         zahur_glorys_past(),
+        mendicant_core_guidelight(),
+        outpace_oblivion(),
+        samut_the_driving_force(),
+        slick_imitator(),
     ]
 }
 
@@ -2706,6 +2710,156 @@ fn zahur_glorys_past() -> CardDefinition {
                         base_pt: None,
                     }]
                     .into(),
+                },
+            )))];
+        },
+    )
+}
+
+fn mendicant_core_guidelight() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.mendicant_core_guidelight",
+            "f434b103-490f-424e-a0a1-efb1b931c8e6",
+            "Mendicant Core, Guidelight",
+            Some("{W}{U}"),
+            &[CardType::Artifact, CardType::Creature],
+            &["Robot"],
+            Some((0, 3)),
+            "Mendicant Core's power is equal to the number of artifacts you control.\n{SYE}\nMax speed — Whenever you cast an artifact spell, you may pay {1}. If you do, copy it. (The copy becomes a token.)",
+        ),
+        |p| {
+            p.supertypes = vec!["Legendary".into()];
+            p.statics = vec![
+                StaticAbility::cda(vec![Modification::SetBasePt {
+                    power: Some(ObjectSelector::each_you_control(artifact()).count()),
+                    toughness: None,
+                }]),
+                max_speed(Modification::GrantTriggered(Box::new(Ability::Triggered {
+                    condition: TriggerCondition::casts(Actor::You, artifact()),
+                    intervening_if: None,
+                    program: vec![Effect::OptionalPayment {
+                        cost: PaymentCost::Mana(ManaCost::parse("{1}")),
+                        if_paid: vec![Effect::CopySpell {
+                            what: ObjectSelector::Triggering,
+                            exceptions: Vec::new(),
+                            targets: managym_state::ability::CopyTargets::MayChooseNew,
+                        }],
+                        if_declined: vec![],
+                    }]
+                    .into(),
+                }))),
+            ];
+        },
+    )
+}
+
+fn outpace_oblivion() -> CardDefinition {
+    let speed = |who| EffectValue::player(who, PlayerQuantity::Speed);
+    let without_max_speed = |who: PlayerSelector| Effect::If {
+        condition: Condition::compare(speed(who.clone()), CompareOp::Lt, 4),
+        then: vec![Effect::deal_damage(2, ObjectSelector::Players(who))],
+        otherwise: vec![],
+    };
+    with(
+        engine_card(
+            "dft.outpace_oblivion",
+            "c22e415f-636f-4394-9b21-600ab720ac98",
+            "Outpace Oblivion",
+            Some("{2}{R}"),
+            &[CardType::Enchantment],
+            &[],
+            None,
+            "{SYE}\nWhen this enchantment enters, it deals 5 damage to up to one target creature or planeswalker.\n{2}, Sacrifice this enchantment: It deals 2 damage to each player who doesn't have max speed.",
+        ),
+        |p| {
+            let victim = || TargetSpec::permanent(CardPredicate::creature_or_planeswalker());
+            p.abilities = vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(1, victim()),
+                effects: vec![Effect::deal_damage(5, ObjectSelector::Target(victim()))],
+            }])];
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Sacrificed)],
+                mana_cost: ManaCost::parse("{2}"),
+                effects: vec![
+                    without_max_speed(PlayerSelector::You),
+                    without_max_speed(PlayerSelector::EachOpponent),
+                ],
+                ..Default::default()
+            }];
+        },
+    )
+}
+
+fn samut_the_driving_force() -> CardDefinition {
+    let speed = || EffectValue::player(PlayerSelector::You, PlayerQuantity::Speed);
+    with(
+        engine_card(
+            "dft.samut_the_driving_force",
+            "8efd8222-5c37-46d8-a2ec-1d7aae25320b",
+            "Samut, the Driving Force",
+            Some("{3}{R}{G}{W}"),
+            &[CardType::Creature],
+            &["Human", "Warrior", "Cleric"],
+            Some((4, 5)),
+            "First strike, vigilance, haste\n{SYE}\nOther creatures you control get +X/+0, where X is your speed.\nNoncreature spells you cast cost {X} less to cast, where X is your speed.",
+        ),
+        |p| {
+            p.supertypes = vec!["Legendary".into()];
+            p.keywords = Keywords::of(&[
+                Keyword::FirstStrike,
+                Keyword::Vigilance,
+                Keyword::Haste,
+                Keyword::StartYourEngines,
+            ]);
+            p.statics = vec![
+                StaticAbility::continuous(
+                    StaticScope::other_you_control(CardPredicate::creature()),
+                    None,
+                    vec![Modification::ModifyPt {
+                        power: speed(),
+                        toughness: 0.into(),
+                    }],
+                ),
+                CostModification::reduce(CostSubject::spells(CardPredicate::noncreature()), speed())
+                    .into(),
+            ];
+        },
+    )
+}
+
+fn slick_imitator() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.slick_imitator",
+            "3e86ef50-4939-4e7c-853d-438f0f3e0411",
+            "Slick Imitator",
+            Some("{1}{U}"),
+            &[CardType::Creature],
+            &["Ooze"],
+            Some((1, 3)),
+            "{SYE}\nMax speed — {1}, Sacrifice this creature: Copy target spell you control. You may choose new targets for the copy. (A copy of a permanent spell becomes a token.)",
+        ),
+        |p| {
+            let mine = || {
+                TargetSpec::from(ObjectClause {
+                    whose: Whose::controlled_by(Actor::You),
+                    ..ObjectClause::spell_matching(CardPredicate::default())
+                })
+            };
+            p.statics = vec![max_speed(Modification::GrantActivated(Box::new(
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Sacrificed)],
+                    mana_cost: ManaCost::parse("{1}"),
+                    effects: vec![target_clause(
+                        mine(),
+                        vec![Effect::CopySpell {
+                            what: ObjectSelector::Target(mine()),
+                            exceptions: Vec::new(),
+                            targets: managym_state::ability::CopyTargets::MayChooseNew,
+                        }],
+                    )],
+                    ..Default::default()
                 },
             )))];
         },
