@@ -276,3 +276,44 @@ def test_knowledge_index_paths_and_triggers_are_valid() -> None:
     assert hits and hits[0]["id"] == "checkpoint-metadata-torch-free"
     lens_hits = search_entries("brier value calibration critic", entries)
     assert lens_hits and lens_hits[0]["id"] == "value-lens"
+
+
+def test_engine_authoring_tables_match_source() -> None:
+    """The authoring reference lists exactly the tags and renames the types declare."""
+    attribute = re.compile(r'#\[author\([^\]]*?\b(tag|rename) = "(\w+)"')
+    item = re.compile(r"^\s*(?:pub(?:\([^)]*\))? )?(?:struct|enum) (\w+)")
+    variant = re.compile(r"^    ([A-Z]\w*)\b")
+    field = re.compile(r"^\s*(?:pub(?:\([^)]*\))? )?(\w+):")
+    tags: set[tuple[str, str]] = set()
+    renames: set[tuple[str, str]] = set()
+    for source in sorted((ROOT / "managym/state/src").rglob("*.rs")):
+        owner = member = ""
+        pending: list[tuple[str, str]] = []
+        for line in source.read_text().splitlines():
+            if found := attribute.search(line):
+                pending.append((found[1], found[2]))
+            elif line.lstrip().startswith(("#", "//")):
+                continue
+            elif found := item.match(line):
+                owner, member = found[1], ""
+                tags.update((name, owner) for kind, name in pending if kind == "tag")
+                pending = []
+            elif found := variant.match(line):
+                member = f"::{found[1]}"
+            if (found := field.match(line)) and pending:
+                renames.update(
+                    (name, f"{owner}{member}.{found[1]}")
+                    for kind, name in pending
+                    if kind == "rename"
+                )
+                pending = []
+
+    doc = (ROOT / "docs/engine.md").read_text()
+    section = doc.split("\n## Cards as programs\n", 1)[1].split("\n## ", 1)[0]
+    documented_tags = set(re.findall(r'^\| `"(\w+)"` \| `(\w+)` \|', section, re.M))
+    documented_renames = set(
+        re.findall(r"^\| `(\w+)` \| `([\w:]+\.\w+)` \|", section, re.M)
+    )
+    assert tags and renames
+    assert documented_tags == tags
+    assert documented_renames == renames

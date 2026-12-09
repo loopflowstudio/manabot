@@ -5,11 +5,19 @@ use std::{fs, path::PathBuf};
 
 use managym_cards::{catalog, token_catalog};
 use managym_state::{
-    authoring::{Authored, Authoring, Definition, Json},
+    ability::{
+        Ability, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, TargetSpec,
+        TriggerCondition,
+    },
+    authoring::{Authored, Authoring, Definition, Json, Path as JsonPath},
     card::{
-        CardDefinition, EmblemDefinition, MeldResultDefinition, PrintedCharacteristics,
+        ActivatedAbilityDefinition, CardDefinition, EmblemDefinition, EntryCopyScope,
+        MeldResultDefinition, PrintedCharacteristics, ReplacementEffect, StaticAbility,
         TokenDefinition,
     },
+    cost_modification::CostSubject,
+    mana::{ManaRestriction, SpendEffect},
+    permission::PlayScope,
 };
 
 /// The canonical text of one data file; `key` orders the rows when given.
@@ -85,4 +93,122 @@ fn copied_faces_match_their_cards() {
         .find(|token| token.key == "token.tarmogoyf")
         .expect("the Tarmogoyf token");
     assert_eq!(&token.printed, card("fut.tarmogoyf"));
+}
+
+fn read<T: Authoring>(value: &Json) -> Result<(), String> {
+    T::from_json(value.clone(), &mut JsonPath::default())
+        .map(drop)
+        .map_err(|error| format!("{}: {error}", std::any::type_name::<T>()))
+}
+
+type Read = fn(&Json) -> Result<(), String>;
+
+/// The tag key a value holds names its type.
+const TAGGED: [(&str, Read); 11] = [
+    ("effect", read::<Effect>),
+    ("select", read::<ObjectSelector>),
+    ("when", read::<TriggerCondition>),
+    ("if", read::<Condition>),
+    ("value", read::<EffectValue>),
+    ("cost", read::<PaymentCost>),
+    ("replace", read::<ReplacementEffect>),
+    ("static", read::<StaticAbility>),
+    ("subject", read::<CostSubject>),
+    ("spend", read::<SpendEffect>),
+    ("scope", read::<PlayScope>),
+];
+
+/// What an untagged documented value may be.
+const UNTAGGED: [Read; 10] = [
+    read::<PrintedCharacteristics>,
+    read::<TargetSpec>,
+    read::<ActivatedAbilityDefinition>,
+    read::<Ability>,
+    read::<StaticAbility>,
+    read::<TriggerCondition>,
+    read::<EntryCopyScope>,
+    read::<ManaRestriction>,
+    read::<ObjectSelector>,
+    read::<EffectValue>,
+];
+
+fn check_documented(value: &Json) -> Result<(), String> {
+    if let Json::Object(entries) = value {
+        let has = |name: &str| entries.iter().any(|(key, _)| key == name);
+        if has("key") {
+            return read::<CardDefinition>(value);
+        }
+        if let Some((_, read)) = TAGGED.iter().find(|(tag, _)| has(tag)) {
+            return read(value);
+        }
+    }
+    let mut errors = Vec::new();
+    for read in UNTAGGED {
+        match read(value) {
+            Ok(()) => return Ok(()),
+            Err(error) => errors.push(error),
+        }
+    }
+    Err(errors.join("\n  "))
+}
+
+/// Every JSON value in the authoring reference reads as the engine's types.
+#[test]
+fn engine_doc_json_snippets_parse() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/engine.md");
+    let doc = fs::read_to_string(&path).expect("docs/engine.md");
+    let mut lines = doc.lines().enumerate();
+    assert!(
+        lines.any(|(_, line)| line == "## Cards as programs"),
+        "docs/engine.md has no \"Cards as programs\" section"
+    );
+
+    let mut failures = Vec::new();
+    let mut values = 0;
+    while let Some((start, line)) = lines.next() {
+        if line.starts_with("## ") {
+            break;
+        }
+        let Some(language) = line.trim_start().strip_prefix("```") else {
+            continue;
+        };
+        let mut block = String::new();
+        for (_, line) in lines.by_ref() {
+            if line.trim_start().starts_with("```") {
+                break;
+            }
+            // A blanked comment keeps later values on their doc lines.
+            if !line.trim_start().starts_with("//") {
+                block.push_str(line);
+            }
+            block.push('\n');
+        }
+        if !matches!(language, "json" | "jsonc") {
+            continue;
+        }
+        let mut stream = serde_json::Deserializer::from_str(&block).into_iter::<Json>();
+        loop {
+            let rest = &block[stream.byte_offset()..];
+            let skipped = &block[..block.len() - rest.trim_start().len()];
+            // The fence is doc line `start + 1`.
+            let at = start + 2 + skipped.matches('\n').count();
+            let Some(value) = stream.next() else {
+                break;
+            };
+            match value {
+                Ok(value) => {
+                    values += 1;
+                    if let Err(error) = check_documented(&value) {
+                        failures.push(format!("docs/engine.md:{at}: {error}"));
+                    }
+                }
+                Err(error) => {
+                    failures.push(format!("docs/engine.md:{at}: {error}"));
+                    break;
+                }
+            }
+        }
+    }
+    assert!(values > 0, "no JSON values in the authoring reference");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
