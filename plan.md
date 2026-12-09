@@ -454,3 +454,7 @@ For `card-perf` (`managym/examples/bench_states/dft_third.rs`, measuring `action
 - Then item 8 handoff.
 
 - Pass 35 (this commit): AttackedThisCombat/PermanentsEnteredThisTurn/CounterPresence built; authored Ox, Lagorin, Back on Track, Coordinator, Defend the Rider, Diver, Swashbuckler (4 witnesses; Back on Track, Defend, Diver untested). Remaining 4: Skyseer's Chariot (NameFilter), Radiant Lotus, Winter, Basri. Then item 8 handoff (fixtures/printings/rulings refresh). Pre-existing: tests/cards/stx.rs `copy.spell` compile error in s_z target (not ours).
+
+## Pass 36 result
+- Built slice 4: `How::Exerted` + `EffectDuration::YourNextUntapStep` (code 11; binds only on record controller's untap step) + Basri + 3 exert witnesses + Basri cycling untested. Added witnesses for Dracosaur, Lynx (+Diver saddle bonus), Sunmare, Back on Track, Defend the Rider. dft:: 239/239.
+- Remaining: Slice 2 Skyseer's Chariot (NameFilter::Nonland, cost increases), Slice 3 Radiant Lotus + Winter (one_or_more sacrifice, ExileFromGraveyardX), then item 8 handoff.
