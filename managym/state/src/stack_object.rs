@@ -5,7 +5,7 @@ use crate::binding::ObjectBinding;
 use crate::card::SpellProfile;
 use crate::payment::PaymentReceipt;
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct SpellOnStack {
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub leave_stack: crate::permission::LeaveStack,
@@ -73,7 +73,7 @@ pub fn serialize_spell_modes<S: serde::Serializer>(
 }
 
 /// The choices and face to copy if the triggering spell has left the stack.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct CopiableSpell {
     pub spell: SpellOnStack,
     pub values: super::game_object::CopiableValues,
@@ -82,7 +82,7 @@ pub struct CopiableSpell {
 /// What a trigger's copy effect copies once its triggering stack object has
 /// left the stack: the final spell face and choices, or the ability as it
 /// last was (CR 707.10, 608.2h).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 #[serde(untagged)]
 pub enum Departed {
     Spell(CopiableSpell),
@@ -102,7 +102,7 @@ impl Departed {
 /// "its controller", "the mana spent to cast that spell" and "its mana value"
 /// read after the spell is countered, resolves or otherwise leaves. Copies of
 /// spells are spells too (CR 707.10); one cast without paying mana spent none.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct SpellLki {
     #[serde(serialize_with = "super::game_object::exact")]
     pub object: ObjectId,
@@ -127,7 +127,7 @@ pub struct SpellLki {
     pub targets: Vec<Target>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct ActivatedAbilityOnStack {
     /// Chosen effects, captured before costs; resolution never re-reads a source.
     pub effects: Vec<Effect>,
@@ -194,7 +194,7 @@ fn serialize_activation_source<S: serde::Serializer>(
     map.end()
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct TriggeredAbilityOnStack {
     /// Captured characteristics if the catalog row alone cannot identify the
     /// triggering face. Forks and copied abilities share this immutable value.
@@ -262,7 +262,7 @@ pub struct TriggeredAbilityOnStack {
     pub acquired: Option<super::ability::GrantKey>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub enum StackObject {
     Spell(SpellOnStack),
     ActivatedAbility(ActivatedAbilityOnStack),
