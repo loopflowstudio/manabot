@@ -1070,18 +1070,15 @@ impl PaymentProgress {
             .is_none()
     }
 
-    /// The permission bundle for the mana still owed, if the current cost is mana.
-    pub(crate) fn mana_permissions(&self) -> Option<CostPermissionContext> {
-        match self.current() {
-            Some(CostComponent::Mana { cost, help }) => Some(CostPermissionContext {
-                stage: if self.mana_abilities_open() {
-                    CostStage::ManaAbilities
-                } else {
-                    CostStage::Costs
-                },
-                ..CostPermissionContext::for_receipt(*help, cost, &self.receipt)
-            }),
-            _ => None,
+    /// The permission bundle for the mana `cost` still owes.
+    pub(crate) fn mana_permissions(&self, help: Help, cost: &ManaCost) -> CostPermissionContext {
+        CostPermissionContext {
+            stage: if self.mana_abilities_open() {
+                CostStage::ManaAbilities
+            } else {
+                CostStage::Costs
+            },
+            ..CostPermissionContext::for_receipt(help, cost, &self.receipt)
         }
     }
 }
@@ -3535,10 +3532,9 @@ impl Game {
         player: PlayerId,
         tapped: PermanentId,
         cost: &mut ManaCost,
-        help: Help,
+        permissions: CostPermissionContext,
         receipt: &mut PaymentReceipt,
     ) -> Result<(), AgentError> {
-        let permissions = CostPermissionContext::for_receipt(help, cost, receipt);
         let paid = self
             .waterbend_candidates(player)
             .contains(&tapped)

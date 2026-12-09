@@ -3017,13 +3017,7 @@ impl Game {
                                 .is_some()
                     }
                     Some(CostComponent::Mana { cost, help }) => {
-                        let permissions = payment.mana_permissions().unwrap_or_else(|| {
-                            crate::flow::payment::CostPermissionContext::for_receipt(
-                                *help,
-                                cost,
-                                &payment.receipt,
-                            )
-                        });
+                        let permissions = payment.mana_permissions(*help, cost);
                         if self.automatic_mana_payment(player)
                             && payment.can_decline()
                             && !self.offers_life_for_mana(player, cost)
@@ -4070,14 +4064,21 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("cannot pay remaining resolution cost".into()));
                 }
-                let tapped = match payment.owed.first_mut() {
-                    Some(CostComponent::Mana { cost, help }) => self.resolution_help_tap(
-                        payment.player,
-                        *permanent,
-                        cost,
-                        *help,
-                        &mut payment.receipt,
-                    ),
+                let permissions = match payment.owed.first() {
+                    Some(CostComponent::Mana { cost, help }) => {
+                        Some(payment.mana_permissions(*help, cost))
+                    }
+                    _ => None,
+                };
+                let tapped = match (payment.owed.first_mut(), permissions) {
+                    (Some(CostComponent::Mana { cost, .. }), Some(permissions)) => self
+                        .resolution_help_tap(
+                            payment.player,
+                            *permanent,
+                            cost,
+                            permissions,
+                            &mut payment.receipt,
+                        ),
                     _ => Err(AgentError("no waterbend payment is pending".into())),
                 };
                 *self.state.suspended_decision_mut() = Some(suspended);

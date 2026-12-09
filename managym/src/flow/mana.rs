@@ -4715,9 +4715,7 @@ impl Game {
                 Decision::Payment(progress) if !progress.can_decline() => {
                     if let Some(CostComponent::Mana { cost, help }) = progress.owed.first() {
                         if coupled {
-                            let permissions = progress.mana_permissions().unwrap_or_else(|| {
-                                CostPermissionContext::for_receipt(*help, cost, &progress.receipt)
-                            });
+                            let permissions = progress.mana_permissions(*help, cost);
                             result.extend(self.cost_obligations(
                                 player,
                                 cost,
@@ -5389,9 +5387,7 @@ impl Game {
         if let Some(CostComponent::Mana { cost, help }) = payment.current() {
             if self.can_pay_remaining_tail(payment, frame) {
                 let player = payment.player;
-                let permissions = payment.mana_permissions().unwrap_or_else(|| {
-                    CostPermissionContext::for_receipt(*help, cost, &payment.receipt)
-                });
+                let permissions = payment.mana_permissions(*help, cost);
                 if let Some(choice) = self
                     .resolution_life_payments(
                         payment,
@@ -5439,9 +5435,7 @@ impl Game {
                 self.cost_obligations(
                     player,
                     cost,
-                    payment.mana_permissions().unwrap_or_else(|| {
-                        CostPermissionContext::for_receipt(help, cost, &payment.receipt)
-                    }),
+                    payment.mana_permissions(help, cost),
                     payment.tail_life_cost(),
                     model.coupled.is_some(),
                 )
