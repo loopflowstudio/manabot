@@ -1514,7 +1514,7 @@ impl Game {
         let needs_finalization = board.needs_finalization();
         ids.filter_map(move |id| {
             let raw = board.objects.get(id.0).and_then(Clone::clone)?;
-            let view = if !needs_finalization || raw.activated_abilities.is_empty() {
+            let view = if !needs_finalization || !raw.has_activations() {
                 #[cfg(debug_assertions)]
                 {
                     debug_assert_eq!(
