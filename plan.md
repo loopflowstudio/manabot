@@ -37,26 +37,51 @@ CounterUnlessPays {
 
 **Engine consumers:**
 - `managym/state/src/ability.rs`:
+  - Update the doc comment on `Effect::CounterUnlessPays` (lines 4103–4112) to document explicit `what: ObjectSelector`, single-target resolution (empty or multi-target does nothing), inferred targeting, and Ward's `ObjectSelector::Triggering`; also drop the stale "reached only as the clause's chosen target" caveat on `Effect::Counter` (lines 3895–3897) once `Counter` shares `select_stack_targets`.
   - `Ability::ward(cost)` sets `what: ObjectSelector::Triggering`.
   - `Effect::find_selector` moves `Effect::CounterUnlessPays { what: selector, .. }` from the `None` arm into the `f(selector)` arm alongside `Effect::Counter`. This automatically wires `Effect::reads()`, `Effect::target_spec()`, and `Effect::chosen()`.
   - `Effect::reads_directly` keeps `cost.reads(read) || (read == ContextRead::AnnouncedX && x.is_none() && cost.has_x())`.
   - Update unit tests around lines 7588–7616 and add explicit assertions for `Ability::ward` reading `ContextRead::TriggeringObject` and targeted `CounterUnlessPays` inferring `target_spec()` without reading `TriggeringObject`.
-- `managym/src/flow/resolution.rs` (around line 5017):
-  - Resolve the target strictly from `what`, matching `Effect::Counter` / `Effect::CopySpell` for stack abilities and spells:
+- `managym/src/flow/resolution.rs`:
+  - Introduce a single stack-target resolution helper pair on `Game` (parallel to `selected_players` / `selected_player` from `29ab1f4cb2`) and route `CounterUnlessPays`, `Counter`, `CopySpell`, and `ChangeTarget` through it instead of maintaining four divergent inline lookups:
     ```rust
-    let target = match what {
-        ObjectSelector::Triggering => frame.context?,
-        _ => match frame.slots(what) {
-            Some(mut slots) => slots.next()?.target,
-            None => Target::StackSpell(self.select(what, frame).into_iter().next()?),
-        },
-    };
-    let index = self.stack_index_of(target)?;
+    fn select_stack_targets(&self, what: &ObjectSelector, frame: &EffectFrame) -> Vec<Target> {
+        match what {
+            ObjectSelector::Triggering => frame
+                .context
+                .filter(|t| matches!(t, Target::StackSpell(_) | Target::StackAbility(_)))
+                .into_iter()
+                .collect(),
+            _ => match frame.slots(what) {
+                Some(slots) => slots
+                    .map(|slot| slot.target)
+                    .filter(|t| matches!(t, Target::StackSpell(_) | Target::StackAbility(_)))
+                    .collect(),
+                None => self
+                    .select(what, frame)
+                    .into_iter()
+                    .filter(|&id| self.stack_index_of(Target::StackSpell(id)).is_some())
+                    .map(Target::StackSpell)
+                    .collect(),
+            },
+        }
+    }
+
+    fn select_stack_target(&self, what: &ObjectSelector, frame: &EffectFrame) -> Option<Target> {
+        let targets = self.select_stack_targets(what, frame);
+        let [target] = targets.as_slice() else {
+            return None;
+        };
+        Some(*target)
+    }
     ```
-  - Absent/illegal/departed stack target returns `None` (no payment decision; effect does nothing). No fallback from empty `frame.targets` to `frame.context`.
+  - `Effect::CounterUnlessPays` (line 5017): `let target = self.select_stack_target(what, frame)?; let index = self.stack_index_of(target)?;`. Absent, illegal, departed, or multi-target selections return `None` (no payment decision; no fallback from empty `frame.targets` to `frame.context`; never silently drops targets 2..N).
+  - `Effect::Counter` (line 4073): iterate `self.select_stack_targets(what, frame)` to dispatch `Target::StackAbility` to `counter_ability` and collect `Target::StackSpell` for `counter_spells` (also fixes `Counter` on a triggering `StackAbility`).
+  - `Effect::CopySpell` (line 3309): `let original = self.select_stack_target(what, frame)?;` (preserves departed-spell LKI for `Triggering` because `select_stack_targets` does not pre-filter `Triggering` by `stack_index_of`).
+  - `Effect::ChangeTarget` (line 3263): `let object = self.select_stack_target(what, frame).filter(|t| self.stack_index_of(*t).is_some())?;` (honors `ClauseTarget(i)` instead of hardcoding `present_primary_target`).
   - Ward's `TriggerCondition::BecomesTargeted` continues to receive `Some(*by)` from `triggers.rs:2098` (left unchanged so unrelated `BecomesTargeted` triggers keep their `trigger_event_label` stack text in `observation.rs`).
-- `managym/src/flow/external_position/ability_match.rs` & `managym/src/agent/effect_execution.rs:1958`:
-  - No code edits needed; both read `TriggerRule::reads(ContextRead::TriggeringObject)` and now automatically see Ward's triggering-object dependency (rejecting incomplete provenance and projecting departed pending targets).
+- `managym/src/flow/external_position/ability_match.rs` & `managym/src/agent/effect_execution.rs:1928,1960`:
+  - No code edits needed; all three read `ContextRead::TriggeringObject` and now automatically see Ward's triggering-object dependency (rejecting incomplete provenance and projecting departed triggering spells for both stacked and pending Ward triggers).
 - `managym/src/permanent_details.rs` (line 137):
   - Match `what: ObjectSelector::Triggering` in the Ward recognition arm so only Ward triggers format as `Ward ...`.
 - `managym/src/agent/heuristic/knowledge.rs` (line 430):
@@ -80,7 +105,7 @@ CounterUnlessPays {
 **Tests & docs:**
 - `managym/cards/tests/cards/observability.rs:1266`: add `what: ObjectSelector::Target(TargetSpec::spell())`.
 - `managym/cards/tests/cards/definitions.rs`: remove the obsolete Ward-fallback audit special cases (see **What goes**).
-- `docs/engine.md:2043`: remove the bullet reserving the `CounterUnlessPays` triggering-context fallback for Ward.
+- `docs/engine.md` (updated in `write-docs`): removed the bullet reserving the `CounterUnlessPays` triggering-context fallback for Ward and documented stack-object verb selection (`CounterUnlessPays`, `Counter`, `CopySpell`, `ChangeTarget`, and `Ability::ward`) with a Spell Pierce example.
 
 **Downstream digests & checkpoint compatibility (probe findings):**
 - **No `token_renames.rs` changes needed.** Probing `managym/src/cards/tokens.rs` and `manabot/policy/binding.py` confirmed:
@@ -105,8 +130,8 @@ CounterUnlessPays {
 ## Passes
 
 ### Pass 1: Core AST, resolution, consumers, catalog migration, and Rust tests
-1. Add `what: ObjectSelector` to `Effect::CounterUnlessPays`, update `Ability::ward`, move `CounterUnlessPays` into `Effect::find_selector`, and update unit tests in `managym/state/src/ability.rs` (including Ward `ContextRead::TriggeringObject` and targeted `target_spec()` assertions).
-2. Update `managym/src/flow/resolution.rs` to resolve `CounterUnlessPays` from `what` and remove the fallback; add a resolution test verifying an optional-target triggered ability with `CounterUnlessPays { what: ObjectSelector::Target(TargetSpec::spell()), .. }` does nothing when declined rather than countering `frame.context`.
+1. Add `what: ObjectSelector` to `Effect::CounterUnlessPays`, update doc comments on `CounterUnlessPays` and `Counter`, update `Ability::ward`, move `CounterUnlessPays` into `Effect::find_selector`, and update unit tests in `managym/state/src/ability.rs` (including Ward `ContextRead::TriggeringObject` and targeted `target_spec()` assertions).
+2. Add `select_stack_targets` / `select_stack_target` in `managym/src/flow/resolution.rs`, route `CounterUnlessPays`, `Counter`, `CopySpell`, and `ChangeTarget` through them, and remove the `CounterUnlessPays` fallback. Add resolution tests verifying: (a) an optional-target triggered ability with `CounterUnlessPays { what: ObjectSelector::Target(TargetSpec::spell()), .. }` does nothing when declined rather than countering `frame.context`, and (b) a multi-target `CounterUnlessPays` selection does nothing rather than silently dropping extra targets.
 3. Update `managym/src/permanent_details.rs`, `managym/src/agent/heuristic/knowledge.rs`, and `managym/src/agent/ability_description.rs` (`CounterUnlessPays` wording + `triggering_noun` for `BecomesTargeted`), with a unit test covering Ward and targeted counter-tax descriptions.
 4. Migrate all 10 catalog spells across `tla.rs`, `ody.rs`, `zen.rs`, `vow.rs`, `fin.rs`, `dft.rs`, `msh.rs`, `fra.rs`, `hob.rs`, update `observability.rs`, delete the obsolete fallback audit code/tests in `definitions.rs`, and remove the stale bullet from `docs/engine.md`.
 5. Run the Pass 1 `cargo nextest` acceptance command plus `cargo check -p managym --features python`.

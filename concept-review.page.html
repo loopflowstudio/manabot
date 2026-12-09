@@ -1,0 +1,210 @@
+<header>
+  <h1>Concept Review: Explicit <code>what: ObjectSelector</code> on <code>Effect::CounterUnlessPays</code></h1>
+  <p>
+    <strong>Area &amp; setup:</strong> Stack-acting effects, trigger-context provenance, and counter-tax card definitions in
+    <code>managym</code> (plan review before code exists on Task <code>3ad017</code>), serving deterministic rules execution,
+    external-position provenance checks, native heuristics, Academy observations, and neural checkpoint token binding across
+    local dev and CI.
+  </p>
+</header>
+
+<section>
+  <h2>Review targets</h2>
+  <p>
+    Plan review before code exists — <code>.lf/scratch/plan.md</code> has no <code>## Review targets</code> section yet.
+    Clear conceptual fixes from this review have been applied directly to <code>.lf/scratch/plan.md</code> so Pass 1 can
+    execute immediately.
+  </p>
+</section>
+
+<section>
+  <h2>Domain vs. code concepts</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Domain concept</th>
+        <th>Current / planned code</th>
+        <th>Alignment</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Every counter-tax instruction names the stack spell or ability it acts on (a chosen target or Ward's triggering object).</td>
+        <td><code>Effect::CounterUnlessPays</code> has no selector; <code>resolution.rs</code> falls back from <code>frame.primary_target()</code> to <code>frame.context</code> when <code>frame.targets</code> is empty, hiding Ward's <code>TriggeringObject</code> read and forcing 10 spells to duplicate targeting wrappers.</td>
+        <td><strong>Fixed by core plan:</strong> adding <code>what: ObjectSelector</code> and wiring <code>Effect::find_selector</code> aligns AST, <code>reads()</code>, <code>target_spec()</code>, and catalog authoring.</td>
+      </tr>
+      <tr>
+        <td>One rule resolves an <code>ObjectSelector</code> to stack items (<code>Target::StackSpell</code> or <code>Target::StackAbility</code>), and single-target suspending verbs act only on a unique match.</td>
+        <td><strong>Mismatch in plan:</strong> <code>Counter</code>, <code>CopySpell</code>, and <code>ChangeTarget</code> already hand-roll three divergent stack lookups in <code>resolution.rs</code>, and the plan proposes a fourth inline copy in <code>CounterUnlessPays</code> that uses <code>.next()?</code> (silently dropping extra targets on multi-target selectors).</td>
+        <td><strong>Biggest mismatch — fixed in <code>plan.md</code>:</strong> introduce shared <code>select_stack_targets</code> / <code>select_stack_target</code> helpers parallel to <code>selected_players</code> / <code>selected_player</code>.</td>
+      </tr>
+      <tr>
+        <td><code>Counter</code> (immediate, multi-target) vs. <code>CounterUnlessPays</code> (suspending payment decision, single-target).</td>
+        <td>Two distinct <code>Effect</code> variants.</td>
+        <td><strong>Aligned:</strong> distinct cardinality and execution lifecycle; folding would churn <code>PROGRAM_VOCABULARY</code> and 30+ hard counters for no gain.</td>
+      </tr>
+      <tr>
+        <td><code>token_renames.rs</code> classifies retired vocabulary keys for historical checkpoints.</td>
+        <td>Task brief anticipated new <code>token_renames.rs</code> entries; actual code asserts every entry is absent from <code>PROGRAM_VOCABULARY</code>, and all emitted keys remain live.</td>
+        <td><strong>Challenged brief premise — verified:</strong> zero <code>token_renames.rs</code> entries belong here; Pass 2 verifies via <code>test_checkpoint_binding.py</code> and <code>test_pinned_pilot.py</code>.</td>
+      </tr>
+      <tr>
+        <td><code>TargetAudit</code> enforces target provenance generically through selector reads.</td>
+        <td><code>definitions.rs</code> carries bespoke <code>has_one_stack_target</code> / <code>Placement::Trigger</code> guards purely to police the old implicit fallback.</td>
+        <td><strong>Aligned with plan:</strong> deleting those special cases lets generic selector auditing cover <code>CounterUnlessPays</code> like <code>Counter</code>.</td>
+      </tr>
+      <tr>
+        <td>All trigger-context consumers gate provenance and departed-target LKI on <code>reads(ContextRead::TriggeringObject)</code>.</td>
+        <td><code>ability_match.rs:287</code>, <code>effect_execution.rs:1928</code> (stacked triggers), and <code>effect_execution.rs:1960</code> (pending triggers) all check <code>reads(TriggeringObject)</code>; <code>triggers.rs:2098</code> keeps unconditional capture for <code>trigger_event_label</code>.</td>
+        <td><strong>Aligned (plan updated):</strong> added missing citation to <code>effect_execution.rs:1928</code> alongside <code>1960</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Biggest mismatch &amp; recommendation</h2>
+  <p>
+    Because <code>StackAbility</code> is identified by a <code>PublicId</code> rather than an <code>ObjectId</code>,
+    <code>Game::select</code> cannot return stack abilities. Every stack-acting verb in <code>managym/src/flow/resolution.rs</code>
+    has worked around this inline in a different, partially broken way:
+  </p>
+  <ul>
+    <li><code>Effect::Counter</code> misses <code>ObjectSelector::Triggering</code> when <code>frame.context</code> is a <code>Target::StackAbility</code>.</li>
+    <li><code>Effect::ChangeTarget</code> bypasses <code>frame.slots(what)</code> and reads <code>present_primary_target(frame)</code>, ignoring <code>ClauseTarget(i)</code>.</li>
+    <li><code>Effect::CopySpell</code> runs a bespoke ability pre-scan before falling back to <code>select</code>.</li>
+    <li>The plan's draft for <code>Effect::CounterUnlessPays</code> adds a fourth inline copy whose <code>slots.next()?</code> silently drops extra targets instead of requiring a unique stack target (the invariant commit <code data-no-check>29ab1f4cb2</code> established via <code>selected_player</code>).</li>
+  </ul>
+
+  <lf-component name="before-after">
+    <div slot="before">
+      <h4>Before: four inline stack-target lookups (three existing + one planned)</h4>
+      <lf-file path="managym/src/flow/resolution.rs" lines="3263-3276"></lf-file>
+      <lf-file path="managym/src/flow/resolution.rs" lines="3309-3329"></lf-file>
+      <lf-file path="managym/src/flow/resolution.rs" lines="4073-4096"></lf-file>
+      <lf-file path="managym/src/flow/resolution.rs" lines="5017-5030"></lf-file>
+    </div>
+    <div slot="after">
+      <h4>After (recommended, now in plan.md): one stack-target resolver pair</h4>
+      <pre><code>// Proposed in managym/src/flow/resolution.rs
+fn select_stack_targets(&amp;self, what: &amp;ObjectSelector, frame: &amp;EffectFrame) -&gt; Vec&lt;Target&gt; {
+    match what {
+        ObjectSelector::Triggering =&gt; frame
+            .context
+            .filter(|t| matches!(t, Target::StackSpell(_) | Target::StackAbility(_)))
+            .into_iter()
+            .collect(),
+        _ =&gt; match frame.slots(what) {
+            Some(slots) =&gt; slots
+                .map(|slot| slot.target)
+                .filter(|t| matches!(t, Target::StackSpell(_) | Target::StackAbility(_)))
+                .collect(),
+            None =&gt; self
+                .select(what, frame)
+                .into_iter()
+                .filter(|&amp;id| self.stack_index_of(Target::StackSpell(id)).is_some())
+                .map(Target::StackSpell)
+                .collect(),
+        },
+    }
+}
+
+fn select_stack_target(&amp;self, what: &amp;ObjectSelector, frame: &amp;EffectFrame) -&gt; Option&lt;Target&gt; {
+    let targets = self.select_stack_targets(what, frame);
+    let [target] = targets.as_slice() else {
+        return None;
+    };
+    Some(*target)
+}
+
+// Callers:
+// - CounterUnlessPays: let target = self.select_stack_target(what, frame)?;
+//                      let index = self.stack_index_of(target)?;
+// - Counter:           iterate select_stack_targets(what, frame) -&gt; counter_ability / counter_spells
+// - CopySpell:         let original = self.select_stack_target(what, frame)?; // keeps departed Triggering LKI
+// - ChangeTarget:      let object = self.select_stack_target(what, frame)
+//                          .filter(|t| self.stack_index_of(*t).is_some())?;</code></pre>
+    </div>
+  </lf-component>
+</section>
+
+<section>
+  <h2>Current AST &amp; audit context</h2>
+  <lf-file path="managym/state/src/ability.rs" lines="4103-4121"></lf-file>
+  <lf-file path="managym/cards/tests/cards/definitions.rs" lines="908-924"></lf-file>
+</section>
+
+<section>
+  <h2>Findings &amp; open questions</h2>
+
+  <lf-component name="decision" id="f1" title="Unify stack-target selection in resolution.rs (select_stack_targets / select_stack_target)" recommendation="Fix here">
+    <p><strong>Scope:</strong> <em>this work</em> (small — ~30 lines in <code>managym/src/flow/resolution.rs</code> + targeted unit tests; applied to <code>plan.md</code>).</p>
+    <p>
+      Closes the 4-way split across <code>CounterUnlessPays</code>, <code>Counter</code>, <code>CopySpell</code>, and
+      <code>ChangeTarget</code>, enforces unique-target cardinality on suspending <code>CounterUnlessPays</code> (matching
+      <code>selected_player</code>), lets <code>Counter</code> handle triggering stack abilities, and fixes
+      <code>ChangeTarget</code> on <code>ClauseTarget(i)</code>. Preserves departed-spell LKI for <code>CopySpell</code>
+      because <code>Triggering</code> and <code>slots</code> do not pre-filter by <code>stack_index_of</code>.
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f2" title="Rewrite stale doc comments on CounterUnlessPays and Counter in ability.rs" recommendation="Fix here">
+    <p><strong>Scope:</strong> <em>this work</em> (trivial — 2 doc comments in <code>managym/state/src/ability.rs</code>; applied to <code>plan.md</code>).</p>
+    <p>
+      <code>ability.rs:4103-4112</code> still documents the removed implicit fallback and "Reports no target spec of its own",
+      and <code>ability.rs:3895-3897</code> states a stack ability is reachable only as a chosen target (no longer true once
+      <code>Counter</code> shares <code>select_stack_targets</code>).
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f3" title="Track stacked Ward projection (effect_execution.rs:1928) alongside pending Ward (1960)" recommendation="Fix here">
+    <p><strong>Scope:</strong> <em>this work</em> (documentation / verification accuracy in <code>plan.md</code>; no extra code edits needed).</p>
+    <p>
+      <code>project_stack_object</code> (<code>effect_execution.rs:1928</code>) also gates <code>retained_target</code> on
+      <code>ContextRead::TriggeringObject</code>, so both stacked and pending Ward triggers now automatically project departed
+      triggering spells.
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f4" title="Challenged brief constraint: zero token_renames.rs entries needed" recommendation="Drop">
+    <p><strong>Scope:</strong> <em>this work</em> (already resolved in <code>plan.md</code> and <code>.lf/scratch/questions.md</code> #1).</p>
+    <p>
+      The Task brief anticipated <code>token_renames.rs</code> mappings, but <code>token_renames.rs</code> tests assert every
+      entry has left <code>PROGRAM_VOCABULARY</code>, and all tokens emitted by <code>CounterUnlessPays</code> (plus
+      <code>targeting</code> / <code>TargetClause</code> across the remaining catalog) stay live. No wire or checkpoint break;
+      Pass 2 proves this against real checkpoints via <code>test_checkpoint_binding.py</code> and <code>test_pinned_pilot.py</code>.
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f5" title="Fold Effect::CopyTriggeringObject into Effect::CopySpell { what: Triggering, .. }" recommendation="File Task">
+    <p><strong>Scope:</strong> <em>separate outcome</em> (medium — ~12 card definitions + 1 <code>token_renames.rs</code> retirement entry + fixture refresh).</p>
+    <p>
+      <code>Effect::CopyTriggeringObject</code> (<code>ability.rs:4080</code>, <code>resolution.rs:3259</code>) is identical to
+      <code>Effect::CopySpell { what: ObjectSelector::Triggering, exceptions: vec![], targets: CopyTargets::MayChooseNew }</code>.
+      Unlike <code>CounterUnlessPays</code>, removing it retires a vocabulary token and touches ~12 unrelated cards, so it belongs
+      in its own follow-up Task rather than <code>3ad017</code>.
+    </p>
+  </lf-component>
+
+  <h3>Notes (verified non-issues)</h3>
+  <ul>
+    <li>
+      <strong>Modal heuristic targeting is safe:</strong> Dropping single-mode <code>TargetClause</code> wrappers on
+      <code>fra.icy_reception</code>, <code>fra.theorix_charm</code>, and <code>hob.confusticate_and_bebother</code> keeps
+      <code>heuristic/impact.rs:849-864</code> working because <code>heuristic/priority.rs:401-403</code> unwraps
+      <code>effects.modes.get(f.mode?)</code> before scoring targets (matching mode 1 on those cards, which already omits
+      <code>TargetClause</code>).
+    </li>
+    <li>
+      <strong><code>BecomesTargeted</code> <code>triggering_noun</code> has zero regressions:</strong> None of the 5 other
+      catalog cards using <code>TriggerCondition::BecomesTargeted</code> read <code>ObjectSelector::Triggering</code>, so
+      fixing <code>triggering_noun</code> improves Ward wording without shifting unrelated card descriptions.
+    </li>
+    <li>
+      <strong><code>triggers.rs:2098</code> context capture stays unguarded:</strong> Provenance (<code>ability_match.rs:287</code>)
+      and departed-target projection (<code>effect_execution.rs:1928,1960</code>) gate on <code>reads(TriggeringObject)</code>,
+      so keeping unconditional <code>Some(*by)</code> preserves <code>trigger_event_label</code> stack text for triggers like
+      Stormchaser Drake.
+    </li>
+  </ul>
+</section>
