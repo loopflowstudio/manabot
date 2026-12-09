@@ -5117,6 +5117,23 @@ mod batch_c_activation {
     }
 
     #[test]
+    fn sita_varma_declining_the_set_leaves_other_creatures_unchanged() {
+        let mut s = five_color_unfunded_setup(&["Sita Varma, Masked Racer", "Hill Giant"]);
+        let sita = s.force_permanent_on_battlefield(0, "Sita Varma, Masked Racer");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.set_player_mana_pool(0, "2GGU");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, sita, 0);
+        choose_mode(&mut s, 2);
+        s.pass_priority();
+        s.pass_priority();
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        let o = observed(&s, giant).characteristics;
+        assert_eq!((counters(&s, sita), o.power, o.toughness), (2, 3, 3));
+    }
+
+    #[test]
     fn riverchurn_monument_mills_chosen_players() {
         let mut s = five_color_unfunded_setup(&["Riverchurn Monument", "Forest"]);
         let monument = s.force_permanent_on_battlefield(0, "Riverchurn Monument");
