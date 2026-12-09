@@ -1,0 +1,21 @@
+at: 245c3928b7721916c3a946f590dce125fb1e8e1d
+first:
+  - path: docs/engine.md
+    why: documents the explicit what selector
+  - path: managym/state/src/effect.rs
+    why: CounterUnlessPays gains what field
+  - path: managym/state/src/ability.rs
+    why: Ward and reads wiring
+  - path: managym/src/flow/resolution.rs
+    why: removes implicit target fallback
+  - path: managym/src/flow/resolution_tests.rs
+    why: new resolution tests
+  - path: managym/cards/src/
+    why: counter-tax spells drop targeting wrappers
+hide:
+  - path: conformance/
+    why: re-recorded witnesses
+  - path: managym/academy/fixtures/
+    why: regenerated fixtures
+  - path: manabot/tactics/admitted.json
+    why: regenerated digests
