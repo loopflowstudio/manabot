@@ -473,3 +473,9 @@ For `card-perf` (`managym/examples/bench_states/dft_third.rs`, measuring `action
 ## Pass 39 result
 - Built: fixed `{T}: Add` tax. `Game::tax_fixed_mana` (statics.rs, in `finalize_characteristics`) probes `price_activation_cost` on a synthetic tap ability; if taxed, the raw `mana_abilities` become one priced activated mana ability in the finalized view. `Characteristics::has_activations` gates finalization; `payment_sources` and `producible_mana` read the finalized view. Tests: `dft::skyseers_chariot` 5 (Elves either player producible, pool pays {2} tax); dft:: 248, catalog 38, engine lib `mana` 206+26.
 - Remaining: increase-before-reduction test (needs a reducer card), Winter ward-grant witness (6e6281d45489), nonland projection decision, item 8 handoff (build extension, refresh_card_fixture, refresh_printings, rulings census, Python checks). Pit Automaton already an activated ability (priced already).
+
+## Pass 41 result (handoff)
+- Extension rebuilt; printings (+19 dft rows) and Scryfall fixture refreshed; ledger gained 67 rulings + 6 zero-ruling cards; new witnesses `winter_as_an_artifact_has_a_second_ward_and_each_instance_triggers` (two wards -> OrderTriggers) and `dynamite_diver_keeps_its_own_power_while_it_saddles_and_crews`; Swashbuckler 976b4526819c is `needs: pirate-vehicle-card` (no Pirate Vehicle in catalog).
+- Green: conformance, printings::, catalog scryfall::, oracle_rulings, mechanic_rulings, state_edit, dft:: 250, Python census/scryfall/text/input_scales/state_edits, pinned pilot.
+- Nonland name filter not projected into frozen v11 tensor/observation JSON: skipped by default.
+- Still deferred: test_record_coverage[76] (msh Teamwork bug Task), Molt Tender+Delve, Caradora 21894eb501f6, clippy 1.98, stx.rs s_z compile error, increase-before-reduction test.
