@@ -156,8 +156,7 @@ Audited all 64 cards against `managym/state/src/` and `managym/src/flow/` (not l
 All card tests live in `managym/cards/tests/cards/dft.rs` (Cargo target `--test d_g`, filter `dft::`). Run Cargo serially with `CARGO_BUILD_JOBS=2` and `--test-threads 2`.
 
 ### Slice 0 — Fix `HEAD` compile regression (0 cards)
-- Add `| Self::EndOfCombat => false` to `EffectDuration::reads_source` in `managym/state/src/effect.rs:882`.
-- **Checks:** `cargo check -p managym-state` and `cargo test -p managym-engine --lib`.
+- DONE in 7f7eccf1f3 (`cargo check -p managym-state` clean). Next: Slice 1 (M1 Molt Tender, M2 Pit Automaton).
 
 ### Slice 1 — Batch D closure: M1 (`Molt Tender`) & M2 (`Pit Automaton`) (2 cards)
 - Implement M1 (graveyard-exile mana abilities in `card.rs`, `mana.rs`, `payment.rs`) and M2 (`AbilityActivated.stack_ability`, `ActivatesAbility.nonmana_only`, `trigger_context`, stack-ability copy LKI).
