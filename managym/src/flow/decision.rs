@@ -7045,21 +7045,35 @@ mod payment_tests {
         }
     }
 
+    /// Attach a payment-relevant mana-reading static so `profile.stateful_tap()`
+    /// forces the coupled payment model (payment-inert keywords alone do not).
+    fn put_stateful_tap_creature(game: &mut Game, player: PlayerId) -> PermanentId {
+        use crate::state::{
+            ability::Condition,
+            card::{Keyword, Keywords, StaticAbility, StaticKeywordGrant, StaticScope},
+        };
+        let creature = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let object = game.live_permanent(creature).object;
+        game.state[object]
+            .statics
+            .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::This,
+                condition: Some(Condition::UnspentManaAtLeast { count: 6 }),
+                keywords: Keywords::of(&[Keyword::Haste]),
+            }));
+        creature
+    }
+
     #[test]
     fn coupled_resolution_waterbend_offers_fixed_taps_until_a_waterbend_tap_closes_them() {
         use crate::state::player::ManaPayment;
         let player = PlayerId(0);
-        let deck = || {
-            BTreeMap::from([
-                ("Swamp".into(), 20),
-                ("Gray Ogre".into(), 20),
-                ("Ozai, the Phoenix King".into(), 1),
-            ])
-        };
+        let deck = || BTreeMap::from([("Swamp".into(), 20), ("Gray Ogre".into(), 20)]);
         for mode in [ManaPayment::Auto, ManaPayment::Manual] {
             let mut game = payment_game_with_deck(PaymentCost::waterbend(2), deck());
-            game.scenario_force_battlefield(player, "Ozai, the Phoenix King", true)
-                .unwrap();
+            put_stateful_tap_creature(&mut game, player);
             let swamp = game
                 .scenario_force_battlefield(player, "Swamp", true)
                 .unwrap();
@@ -7113,19 +7127,13 @@ mod payment_tests {
     fn coupled_resolution_waterbend_needing_a_land_pays_and_unpayable_declines() {
         use crate::state::player::ManaPayment;
         let player = PlayerId(0);
-        let deck = || {
-            BTreeMap::from([
-                ("Swamp".into(), 20),
-                ("Gray Ogre".into(), 20),
-                ("Ozai, the Phoenix King".into(), 1),
-            ])
-        };
+        let deck = || BTreeMap::from([("Swamp".into(), 20), ("Gray Ogre".into(), 20)]);
         for mode in [ManaPayment::Auto, ManaPayment::Manual] {
-            // Ozai and one Ogre cover waterbend {3} only with the Swamp.
+            // Two creatures cover waterbend {3} only with the Swamp.
             let mut game = payment_game_with_deck(PaymentCost::waterbend(3), deck());
-            for name in ["Ozai, the Phoenix King", "Gray Ogre"] {
-                game.scenario_force_battlefield(player, name, true).unwrap();
-            }
+            put_stateful_tap_creature(&mut game, player);
+            game.scenario_force_battlefield(player, "Gray Ogre", true)
+                .unwrap();
             let swamp = game
                 .scenario_force_battlefield(player, "Swamp", true)
                 .unwrap();
@@ -7150,7 +7158,8 @@ mod payment_tests {
 
             // Waterbend {5} with three sources is unpayable: only declining remains.
             let mut game = payment_game_with_deck(PaymentCost::waterbend(5), deck());
-            for name in ["Ozai, the Phoenix King", "Gray Ogre", "Swamp"] {
+            put_stateful_tap_creature(&mut game, player);
+            for name in ["Gray Ogre", "Swamp"] {
                 game.scenario_force_battlefield(player, name, true).unwrap();
             }
             game.mana_payment[0] = mode;

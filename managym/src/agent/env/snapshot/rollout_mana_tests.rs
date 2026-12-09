@@ -176,19 +176,17 @@ fn rollout_auto_mana_resumes_a_committed_payment_from_its_color_choice() {
 
 #[test]
 fn rollout_auto_mana_pays_a_coupled_waterbend_restored_mid_payment() {
-    use crate::state::ability::{Effect, EffectValue, PaymentCost};
+    use crate::state::{
+        ability::{Condition, Effect, EffectValue, PaymentCost},
+        card::{Keyword, Keywords, StaticAbility, StaticKeywordGrant, StaticScope},
+    };
     let mut env = Env::new(23, false, false);
     env.reset(GameSetup {
         mana_floats: [ManaFloats::Off; 2],
         ..vec![
             PlayerConfig::new(
                 "payer",
-                [
-                    ("Swamp".into(), 20),
-                    ("Gray Ogre".into(), 19),
-                    ("Ozai, the Phoenix King".into(), 1),
-                ]
-                .into(),
+                [("Swamp".into(), 20), ("Gray Ogre".into(), 20)].into(),
             ),
             PlayerConfig::new("opponent", [("Plains".into(), 40)].into()),
         ]
@@ -198,14 +196,24 @@ fn rollout_auto_mana_pays_a_coupled_waterbend_restored_mid_payment() {
     let game = env.game.as_mut().unwrap();
     game.keep_opening_hands();
     let player = crate::state::game_object::PlayerId(0);
-    let mut swamp = None;
-    for name in ["Ozai, the Phoenix King", "Swamp", "Gray Ogre", "Gray Ogre"] {
-        let id = game.scenario_force_battlefield(player, name, true).unwrap();
-        if name == "Swamp" {
-            swamp = Some(id);
-        }
+    let stateful = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let object = game.state.permanents[stateful].as_ref().unwrap().object;
+    game.state[object]
+        .statics
+        .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+            scope: StaticScope::This,
+            condition: Some(Condition::UnspentManaAtLeast { count: 6 }),
+            keywords: Keywords::of(&[Keyword::Haste]),
+        }));
+    let swamp = game
+        .scenario_force_battlefield(player, "Swamp", true)
+        .unwrap();
+    for _ in 0..2 {
+        game.scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
     }
-    let swamp = swamp.unwrap();
     game.run_frame(EffectFrame::new(
         player,
         vec![Effect::OptionalPayment {

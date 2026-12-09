@@ -2324,25 +2324,28 @@ fn convoke_pip(pip: CostPip) {
     assert!(game.state.permanents[creature].as_ref().unwrap().tapped);
 }
 
-/// Ozai makes every tap stateful (the coupled model), which empties the help
-/// actions while a fixed land is still needed. Every waterbend still has an
-/// action: `Auto` and `Manual` with floats off both finish the payment.
+/// A payment-relevant mana-reading static makes every tap stateful (the
+/// coupled model), which empties the help actions while a fixed land is still
+/// needed. Every waterbend still has an action: `Auto` and `Manual` with
+/// floats off both finish the payment.
 #[test]
 fn coupled_announced_waterbend_always_offers_a_legal_action() {
     for (generic, creatures) in [(3u8, 1usize), (6, 4)] {
         for mode in [ManaPayment::Auto, ManaPayment::Manual] {
-            let mut game = payment_game(
-                371,
-                [
-                    ("Swamp", 20),
-                    ("Gray Ogre", 20),
-                    ("Ozai, the Phoenix King", 1),
-                ],
-            );
+            let mut game = payment_game(371, [("Swamp", 20), ("Gray Ogre", 20)]);
             game.keep_opening_hands();
             game.mana_payment[PAYER.0] = mode;
             game.mana_floats[PAYER.0] = ManaFloats::Off;
-            put(&mut game, "Ozai, the Phoenix King");
+            let stateful = put(&mut game, "Gray Ogre");
+            let object = game.live_permanent(stateful).object;
+            game.state[object]
+                .statics
+                .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+                    scope: StaticScope::This,
+                    condition: Some(Condition::UnspentManaAtLeast { count: 6 }),
+                    keywords: Keywords::of(&[Keyword::Haste]),
+                }));
+            assert!(game.with_layer_board(|board| board.arithmetic.stateful_tap()));
             let swamp = put(&mut game, "Swamp");
             for _ in 0..creatures {
                 put(&mut game, "Gray Ogre");
@@ -2395,7 +2398,7 @@ fn coupled_announced_waterbend_always_offers_a_legal_action() {
                 on_stack(&game),
                 "{mode:?} waterbend {generic} finished casting"
             );
-            // Ozai and the Ogres alone fall one short, so the Swamp must have paid.
+            // The creatures alone fall one short, so the Swamp must have paid.
             assert!(
                 game.state.permanents[swamp].as_ref().unwrap().tapped,
                 "{mode:?} waterbend {generic} taps the Swamp"
