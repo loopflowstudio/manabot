@@ -224,6 +224,19 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
             },
         ),
         token(
+            "token.treefolk_3_4_g_reach",
+            "82e01706-ab45-4e52-9ee1-7070567234fd",
+            PrintedCharacteristics {
+                keywords: Keywords::of(&[Keyword::Reach]),
+                ..creature(
+                    face([CardType::Creature], &["Treefolk"], "Reach"),
+                    3,
+                    4,
+                    [Color::Green],
+                )
+            },
+        ),
+        token(
             "token.merfolk_1_1_u",
             "fb1b292b-2da6-4601-9f93-5eb273ce3a50",
             creature(

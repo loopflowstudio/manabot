@@ -21,7 +21,7 @@ use coupled::{CoupledPayment, HelpedCost, PaymentCandidate};
 use matcher::{CountedTaps, Demand, SupplyIndex};
 pub use preview::PaymentPreview;
 use profile::ActivationFacts;
-pub(super) use profile::BoardArithmeticProfile;
+pub(super) use profile::{keywords_payment_inert, BoardArithmeticProfile};
 use smallvec::SmallVec;
 
 use crate::state::player::{ManaFloats, ManaPayment};
@@ -4830,35 +4830,18 @@ impl Game {
             return Vec::new();
         }
         let pending_obligations = self.payment_obligations_for(player, base);
-        let independent = base
-            .coupled
-            .as_ref()
-            .filter(|coupled| coupled.taps_are_independent(&pending_obligations))
-            .map(|_| PaymentModel {
-                coupled: None,
-                ..base.clone()
-            });
-        let model = independent.as_ref().unwrap_or(base);
         let multiple = active_sources.next().is_some();
         let rules_reps = base
             .coupled
             .as_ref()
             .filter(|_| multiple)
             .and_then(|coupled| coupled.graveyard_source_reps(&base.sources, include_simple_taps));
-        let dedup = multiple && (model.coupled.is_none() || rules_reps.is_some());
+        let dedup = multiple && (base.coupled.is_none() || rules_reps.is_some());
         let pool = self.pooled_mana(player);
         let check_ability = |source_index, pos| {
-            let check = |model: &PaymentModel<'_>| {
-                model.payable(
-                    PaymentQuery::new(&pool, &pending_obligations).activating(source_index, pos),
-                )
-            };
-            let payable = check(model);
-            debug_assert!(
-                independent.is_none() || check(base) == payable,
-                "independent tap differs from native payment"
-            );
-            payable
+            base.payable(
+                PaymentQuery::new(&pool, &pending_obligations).activating(source_index, pos),
+            )
         };
         let mut cache = dedup.then(|| SourceClassCache::new(base, &pending_obligations, &[]));
         let mut actions = Vec::new();
@@ -6507,7 +6490,7 @@ impl Game {
             return false;
         }
         if self.offers_extra_payment_taps(player)
-            || self.with_layer_board(|board| board.arithmetic.reads.mana)
+            || self.with_layer_board(|board| board.arithmetic.reads().mana)
         {
             return false;
         }
@@ -7334,15 +7317,37 @@ impl Game {
         let mut triggers = Vec::new();
         for (seat, ids) in board.mana_trigger_sources.iter().enumerate() {
             for &id in ids {
-                let source = self.live_permanent(id).object;
+                let permanent = self.live_permanent(id);
+                let source = permanent.object;
                 for (index, ability) in board.view(id).triggered_mana_abilities.iter().enumerate() {
+                    let only_for = if ability.enchanted {
+                        let Some(host) = self.attached_permanent(id) else {
+                            continue;
+                        };
+                        Some(host)
+                    } else {
+                        None
+                    };
+                    let output = match &ability.output {
+                        TriggeredManaOutput::ChosenColor => {
+                            let Some(EntryChoice::Color(color)) = permanent.chosen.as_deref()
+                            else {
+                                continue;
+                            };
+                            let mut mana = Mana::default();
+                            mana.mana[*color as usize] = 1;
+                            Cow::Owned(TriggeredManaOutput::Fixed(mana))
+                        }
+                        output => Cow::Borrowed(output),
+                    };
                     triggers.push(ManaTrigger {
                         source,
                         controller: PlayerId(seat),
                         printed_index: Some(index),
                         who: ability.who,
+                        only_for,
                         predicate: &ability.predicate,
-                        output: Cow::Borrowed(&ability.output),
+                        output,
                     });
                 }
             }
@@ -7370,6 +7375,7 @@ impl Game {
                 controller: trigger.controller,
                 printed_index: None,
                 who: crate::state::ability::Actor::You,
+                only_for: None,
                 predicate,
                 output: Cow::Owned(TriggeredManaOutput::Fixed(mana.clone())),
             });
@@ -7392,6 +7398,7 @@ impl Game {
             .iter()
             .filter(|trigger| {
                 trigger.who.includes(trigger.controller, producer)
+                    && trigger.only_for.is_none_or(|host| host == tapped)
                     && self.with_layer_view(tapped, |view| {
                         let predicate = trigger.predicate;
                         let source =
@@ -7407,18 +7414,27 @@ impl Game {
     /// mana ability predicate on the board.
     fn tapped_for_mana(&self, producer: PlayerId, permanent: PermanentId) -> TappedForMana {
         let mut matched = Vec::new();
+        let mut attached = false;
         let board = self.layer_board();
         for trigger in self.mana_triggers(&board) {
+            if trigger.only_for.is_some_and(|host| host != permanent) {
+                continue;
+            }
             let predicate = trigger.predicate;
             // Production reuses one result per predicate across all trigger sources.
-            if !matched.contains(predicate)
-                && self.permanent_matches_predicate(permanent, predicate, Asker::SourceNotKept)
+            let already_matched = matched.contains(predicate);
+            if already_matched
+                || self.permanent_matches_predicate(permanent, predicate, Asker::SourceNotKept)
             {
-                matched.push(predicate.clone());
+                if !already_matched {
+                    matched.push(predicate.clone());
+                }
+                attached |= trigger.only_for == Some(permanent);
             }
         }
         TappedForMana {
             matched,
+            permanent: attached.then_some(permanent),
             multiplier: self.tap_multiplier(producer, permanent),
         }
     }
@@ -7492,6 +7508,9 @@ impl Game {
             .filter(|trigger| {
                 trigger.who.includes(trigger.controller, producer)
                     && tapped.matched.contains(trigger.predicate)
+                    && trigger
+                        .only_for
+                        .is_none_or(|host| tapped.permanent == Some(host))
             })
             .map(|trigger| PendingManaBonus {
                 source: trigger.source,
@@ -7521,9 +7540,10 @@ impl Game {
                 let face = self.coverage_face(bonus.source)?;
                 let index = bonus.printed_index?;
                 let row = default_content_pack().definition(face)?;
-                row.triggered_mana_abilities
-                    .get(index)
-                    .filter(|ability| ability.output == bonus.output)?;
+                row.triggered_mana_abilities.get(index).filter(|ability| {
+                    ability.output == bonus.output
+                        || ability.output == TriggeredManaOutput::ChosenColor
+                })?;
                 Some(CoverageKey(face, AbilityKind::TriggeredMana, index))
             });
             if choices.len() > 1 {
@@ -8279,6 +8299,8 @@ struct ManaTrigger<'a> {
     source: ObjectId,
     controller: PlayerId,
     who: crate::state::ability::Actor,
+    /// The permanent this trigger is attached to, when only its taps trigger it.
+    only_for: Option<PermanentId>,
     predicate: &'a CardPredicate,
     output: Cow<'a, TriggeredManaOutput>,
     printed_index: Option<usize>,

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::flow::payment::{GraveyardExile, LifePayment, TapPayment};
-use crate::state::card::{Keyword, Keywords, Restriction, StaticAbility};
+use crate::state::card::Restriction;
 use crate::state::effect::Modification;
 use crate::state::payment::Toward;
 use crate::state::predicate::GraveyardArrival;
@@ -100,7 +100,7 @@ fn coupling(
     reads_graveyard: bool,
     ability: &ManaActivation,
 ) -> PaymentCoupling {
-    if profile.reads.mana
+    if profile.reads().mana
         || reads_graveyard && ability.facts.sacrifices
         || profile.stateful_tap()
             && (ability.tap_source
@@ -189,31 +189,6 @@ impl<'a> CoupledPayment<'a> {
                 split: None,
             },
         )
-    }
-
-    /// Losing hexproof on tap cannot change a mana-only payment if no
-    /// mana ability reads the board. Check both seats, including inactive rules.
-    pub(super) fn taps_are_independent(&self, obligations: &[Obligation]) -> bool {
-        let game = self.game;
-        let hexproof = Keywords::of(&[Keyword::Hexproof]);
-        self.graveyard.is_none()
-            && self.tapped_return.is_none()
-            && obligations.iter().all(|owed| matches!(owed, Obligation::Pay { taps: Taps::None, .. }))
-            && game.state.suspended_decision.is_none()
-            && game.state.effects.is_empty()
-            && game.functioning_command_objects(None).next().is_none()
-            && game.state.permanents.iter().flatten().all(|permanent| {
-                let object = &game.state[permanent.object];
-                object.statics.iter().all(|ability| {
-                    matches!(ability, StaticAbility::KeywordGrant(grant) if grant.keywords == hexproof)
-                })
-                    && object.triggered_mana_abilities.is_empty()
-                    && object.activated_abilities.iter().all(|ability| {
-                        !ability.is_mana_ability()
-                            || ability.is_simple_mana_tap()
-                                && !profile::ability_reads_board(ability)
-                    })
-            })
     }
 
     pub(super) fn new(
@@ -1087,7 +1062,7 @@ impl CoupledSearch<'_, '_> {
                 (fixed, abilities)
             })
             .collect();
-        if !funding && !profile.reads.mana && !awaiting_return {
+        if !funding && !profile.reads().mana && !awaiting_return {
             if let Some(path) =
                 self.pure_finish(&game, &model, profile, &roles, pool.clone(), obligations)
             {
@@ -1385,7 +1360,7 @@ impl CoupledSearch<'_, '_> {
             if let Some(spell) = helped.permissions.help.delve {
                 let cards = game.graveyard_payers(player, spell);
                 let mut tried = FastHashSet::default();
-                for (object, key) in profile.reads.graveyard.payment_keys(game, &cards) {
+                for (object, key) in profile.reads().graveyard.payment_keys(game, &cards) {
                     if !tried.insert(key) {
                         continue;
                     }

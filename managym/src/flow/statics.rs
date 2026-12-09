@@ -1031,11 +1031,8 @@ impl Game {
                         &self.copiable_printed(permanent.object).replacement_effects,
                     ));
                     // A payment step may restore abilities suppressed by a
-                    // layer. Keep their zone dependencies in the search.
-                    arithmetic
-                        .reads
-                        .graveyard
-                        .merge(entry.seed.arithmetic.reads.graveyard);
+                    // layer. Keep their dependencies in the search.
+                    arithmetic.keep_suppressed(entry.seed.arithmetic);
                 }
                 if !entry.view.static_abilities.is_empty() {
                     let controller = entry.controller;
@@ -1131,11 +1128,13 @@ impl Game {
                     }
                 }
             }
-            arithmetic.reads.merge(evaluated.reads);
+            arithmetic.finish(evaluated.reads, evaluated.keyword_reads);
+            let mut reads = evaluated.reads;
+            reads.merge(evaluated.keyword_reads);
             LayerBoard {
                 player_modifications,
                 control_changes,
-                reads: evaluated.reads,
+                reads,
                 dynamic_activations,
                 arithmetic,
                 mana_trigger_sources,
@@ -2876,8 +2875,7 @@ impl Game {
                 || {
                     source
                         .and_then(|object| self.state.spell_entry(object))
-                        .and_then(|entry| entry.payment.as_ref())
-                        .is_some_and(|paid| paid.was_cast_with(*keyword))
+                        .is_some_and(|entry| entry.was_cast_with(*keyword))
                 },
                 |frame| frame.spent.was_cast_with(*keyword),
             ),

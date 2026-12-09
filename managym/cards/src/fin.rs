@@ -9324,6 +9324,7 @@ fn ultima_origin_of_oblivion() -> CardDefinition {
             }],
             triggered_mana_abilities: vec![TriggeredManaAbility {
                 who: Actor::You,
+                enchanted: false,
                 predicate: CardPredicate::card_type(CardType::Land),
                 output: TriggeredManaOutput::FixedIfProduced {
                     produced: Color::Colorless,

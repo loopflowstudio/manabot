@@ -178,6 +178,10 @@ pub struct TriggeredManaAbility {
     /// Who taps, relative to this ability's controller: `You` for
     /// "whenever you tap", `AnyPlayer` for "whenever a player taps".
     pub who: crate::ability::Actor,
+    /// Only the permanent this Aura enchants taps it ("whenever enchanted
+    /// land is tapped for mana"); `predicate` still filters it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub enchanted: bool,
     pub predicate: CardPredicate,
     pub output: TriggeredManaOutput,
 }
@@ -196,6 +200,10 @@ pub enum TriggeredManaOutput {
     /// triggering ability actually produced (CR 106.12a). The tapping player
     /// chooses when it produced more than one type.
     OneProducedType,
+    /// "add an additional one mana of the chosen color" (Shimmerwilds
+    /// Growth). The engine resolves it to `Fixed` from the source's entry
+    /// choice when the trigger is read; unresolved it adds nothing.
+    ChosenColor,
 }
 
 impl TriggeredManaOutput {
@@ -206,6 +214,7 @@ impl TriggeredManaOutput {
             return Vec::new();
         }
         match self {
+            Self::ChosenColor => Vec::new(),
             Self::Fixed(mana) => vec![mana.clone()],
             Self::FixedIfProduced {
                 produced: wanted,
@@ -279,6 +288,9 @@ macro_rules! for_each_keyword {
             /// CR 702.179a — If a player controls a permanent with start your
             /// engines! and has no speed, their speed becomes 1.
             StartYourEngines => start_your_engines,
+            /// CR 702.80a — Damage this deals to a creature is dealt as
+            /// `-1/-1` counters instead of being marked.
+            Wither => wither,
         }
     };
 }
@@ -1839,6 +1851,7 @@ impl ActivatedAbilityDefinition {
                 | PaymentCost::RemoveCountersX { .. }
                 | PaymentCost::RemoveCounters {
                     from: ObjectSelector::This,
+                    kind: Some(_),
                     ..
                 }
         )
@@ -2856,6 +2869,10 @@ pub enum AdditionalCost {
         cost: ManaCost,
         condition: Condition,
     },
+    /// Evoke (CR 702.74a): "You may cast this spell for its evoke cost."
+    /// Chosen like kicker; the spell is not marked kicked and its mana value
+    /// is unchanged. The sacrifice is `Ability::evoke()`.
+    Evoke(ManaCost),
     /// Web-slinging (CR 702.188a): "You may cast this spell by paying
     /// [cost] and returning a tapped creature you control to its owner's
     /// hand rather than paying its mana cost." Chosen like kicker; the spell
@@ -3329,6 +3346,8 @@ pub enum CastOption<'a> {
     FlashSurcharge(&'a ManaCost),
     /// This mana rather than the mana cost, while a condition holds.
     AlternativeMana(&'a ManaCost),
+    /// Evoke (CR 702.74a): this mana rather than the mana cost.
+    Evoke(&'a ManaCost),
     /// Exile a card from hand rather than pay the mana cost.
     ExileFromHand,
     /// This mana and a returned tapped creature rather than the mana cost
@@ -3352,6 +3371,7 @@ impl CastOption<'_> {
             Self::FlashSurcharge(_) => ("cast as though it had flash", "flash surcharge"),
             Self::Bargain => ("bargained", "bargain"),
             Self::Teamwork(_) => ("cast using teamwork", "teamwork"),
+            Self::Evoke(_) => ("evoked", "evoke"),
             Self::Sneak(_) => ("cast using sneak", "sneak"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),
             Self::AlternativeMana(_) | Self::ExileFromHand | Self::WebSlinging(_) => {
@@ -3440,6 +3460,7 @@ impl PrintedCharacteristics {
             | AdditionalCost::Gift(_)
             | AdditionalCost::AlternativeMana { .. }
             | AdditionalCost::WebSlinging(_)
+            | AdditionalCost::Evoke(_)
             | AdditionalCost::Cleave(_)
             | AdditionalCost::ExileFromHandAlternative { .. }
             | AdditionalCost::Pay(_) => None,
@@ -3473,12 +3494,16 @@ impl PrintedCharacteristics {
     /// 601.2b); see [`CastOption`]. An alternative cost is asked before an
     /// optional additional one.
     pub fn cast_option(&self) -> Option<CastOption<'_>> {
-        if self.exile_alternative().is_some() {
+        if self.additional_costs.is_empty() {
+            None
+        } else if self.exile_alternative().is_some() {
             Some(CastOption::ExileFromHand)
         } else if let Some(cost) = self.web_slinging() {
             Some(CastOption::WebSlinging(cost))
         } else if let Some((cost, _)) = self.alternative_mana() {
             Some(CastOption::AlternativeMana(cost))
+        } else if let Some(cost) = self.evoke_cost() {
+            Some(CastOption::Evoke(cost))
         } else if let Some(cost) = self.flash_surcharge() {
             Some(CastOption::FlashSurcharge(cost))
         } else if let Some(power) = self.teamwork() {
@@ -3534,6 +3559,14 @@ impl PrintedCharacteristics {
     /// Whether the spell has bargain.
     pub fn bargain(&self) -> bool {
         self.additional_costs.contains(&AdditionalCost::Bargain)
+    }
+
+    /// The printed evoke cost (CR 702.74a).
+    pub fn evoke_cost(&self) -> Option<&ManaCost> {
+        self.additional_costs.iter().find_map(|cost| match cost {
+            AdditionalCost::Evoke(cost) => Some(cost),
+            _ => None,
+        })
     }
 
     /// The mana that may be paid rather than the mana cost, and when.

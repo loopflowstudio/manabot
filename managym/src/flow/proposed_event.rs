@@ -2135,17 +2135,12 @@ impl Game {
             if batch.lifelink_proposed {
                 break;
             }
-            let gains = self.lifelink_gains(&batch.events);
-            if gains.is_empty() {
+            let consequences = self.damage_consequences(&batch.events);
+            if consequences.is_empty() {
                 break;
             }
             batch.lifelink_proposed = true;
-            for gain in gains {
-                let event = ProposedEvent::LifeChange {
-                    lifelink: Some(gain.source),
-                    player: gain.controller,
-                    delta: gain.amount,
-                };
+            for event in consequences {
                 if let Some(pending) = self.pending_event(batch.events.len(), event) {
                     batch.events.push(pending);
                 }
@@ -2696,7 +2691,7 @@ impl Game {
             .enumerate()
             .filter(|(_, cards)| !cards.is_empty())
         {
-            self.state.turn_history_mut(PlayerId(seat)).cards_discarded += cards.len() as u32;
+            self.state.turn_history_mut(PlayerId(seat)).cards_discarded += cards.len() as u16;
             self.emit_trigger_event(GameEvent::CardsDiscarded {
                 player: PlayerId(seat),
                 cards,

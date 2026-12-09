@@ -93,6 +93,21 @@ impl Ability {
         }
     }
 
+    /// Evoke's triggered ability (CR 702.74a): "When this permanent enters,
+    /// if its evoke cost was paid, its controller sacrifices it."
+    pub fn evoke() -> Self {
+        Self::Triggered {
+            condition: TriggerCondition::EntersTheBattlefield {
+                subject: TriggerSubject::This,
+                per: Per::Object,
+            },
+            intervening_if: Some(Condition::CastWithKeyword(
+                crate::permission::PlayKeyword::Evoke,
+            )),
+            program: vec![Effect::sacrifice_this()].into(),
+        }
+    }
+
     /// Vanishing's two triggered abilities (CR 702.63a): "At the beginning of
     /// your upkeep, if this permanent has a time counter on it, remove a time
     /// counter from it" and "When the last time counter is removed from this
@@ -2487,9 +2502,15 @@ pub enum PaymentCost {
     ExileFromGraveyardX {
         predicate: CardPredicate,
     },
-    /// Behold one matching card: choose a permanent you control or reveal
-    /// a card from your hand (CR 701.4a).
-    Behold(CardPredicate),
+    /// Behold `count` distinct matching cards: choose permanents you control
+    /// or reveal cards from your hand (CR 701.4a). With `exile`, each is
+    /// exiled as the cost is paid and stays linked to the permanent the spell
+    /// becomes (CR 607.2a).
+    Behold {
+        predicate: CardPredicate,
+        count: u8,
+        exile: bool,
+    },
     /// Blight N (CR 701.68a): put N -1/-1 counters on a creature you control.
     Blight(u16),
     /// Pay with one named object rather than a choice (CR 602.2b, 118.3):
@@ -2541,6 +2562,33 @@ pub enum PaymentCost {
 }
 
 impl PaymentCost {
+    /// "Behold a [predicate]".
+    pub fn behold(predicate: CardPredicate) -> Self {
+        Self::Behold {
+            predicate,
+            count: 1,
+            exile: false,
+        }
+    }
+
+    /// "Behold `count` [predicate]s", each a different object.
+    pub fn behold_n(predicate: CardPredicate, count: u8) -> Self {
+        Self::Behold {
+            predicate,
+            count,
+            exile: false,
+        }
+    }
+
+    /// "Behold a [predicate] and exile it".
+    pub fn behold_and_exile(predicate: CardPredicate) -> Self {
+        Self::Behold {
+            predicate,
+            count: 1,
+            exile: true,
+        }
+    }
+
     /// This cost with each `LifeValue` read as a fixed `Life` by `read`.
     pub fn with_life_read(&self, read: &mut impl FnMut(&EffectValue) -> i32) -> Self {
         match self {
@@ -2675,7 +2723,7 @@ impl PaymentCost {
             | Self::RemoveCounters { .. }
             | Self::RemoveCountersX { .. }
             | Self::Exile { .. }
-            | Self::Behold(_)
+            | Self::Behold { .. }
             | Self::Blight(_)
             | Self::Object { .. }
             | Self::Tap(..)
@@ -5179,7 +5227,9 @@ impl PaymentCost {
             | Self::AddCounters { .. }
             | Self::Loyalty(_)
             | Self::TapPower { .. } => read == ContextRead::SourceObject,
-            Self::Tap(_, toward) => *toward == Toward::Station && read == ContextRead::SourceObject,
+            Self::Tap(cost, toward) => {
+                (cost.another || *toward == Toward::Station) && read == ContextRead::SourceObject
+            }
             Self::Mana(_)
             | Self::Waterbend { .. }
             | Self::Life(_)
@@ -5188,7 +5238,7 @@ impl PaymentCost {
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
             | Self::Forage
-            | Self::Behold(_)
+            | Self::Behold { .. }
             | Self::Blight(_)
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardX { .. }
@@ -5216,7 +5266,7 @@ impl PaymentCost {
             | Self::Exile { .. }
             | Self::RemoveCountersX { .. }
             | Self::ExileFromGraveyardX { .. }
-            | Self::Behold(_)
+            | Self::Behold { .. }
             | Self::Blight(_)
             | Self::Object { .. }
             | Self::Tap(..)
@@ -7183,9 +7233,8 @@ impl EffectValue {
             | Self::LifeLostThisWay
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay
-            | Self::StationAmount
-            | Self::ManaSpentToCast { .. }
-            | Self::ColorsSpentToCast => Needs::FRAME,
+            | Self::StationAmount => Needs::FRAME,
+            Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => Needs::SOURCE,
         }
     }
 }

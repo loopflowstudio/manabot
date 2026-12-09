@@ -1663,6 +1663,7 @@ pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribut
         Toward::Forage => " to forage",
         Toward::GraveyardExile => " from your graveyard",
         Toward::Station => " to station",
+        Toward::LinkedExile => " to be exiled with this",
     };
     let game = visible.game;
     let object = Projection::label(visible.reference(paid.object));

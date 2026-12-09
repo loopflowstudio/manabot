@@ -913,6 +913,9 @@ pub enum ManaProduction {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct TappedForMana {
     pub matched: Vec<CardPredicate>,
+    /// The permanent tapped, when an attached mana trigger watches it (CR 603.2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub permanent: Option<PermanentId>,
     /// The product of the production replacements that applied to the tap
     /// (CR 614.1): the tapped permanent's mana is multiplied by it.
     #[serde(skip_serializing_if = "is_one")]
@@ -927,6 +930,7 @@ impl Default for TappedForMana {
     fn default() -> Self {
         Self {
             matched: Vec::new(),
+            permanent: None,
             multiplier: 1,
         }
     }
@@ -2495,6 +2499,7 @@ impl Game {
                                         .is_card()
                                         .then(|| frame.spent.clone()),
                                     cast_from,
+                                    cast_keyword: frame.spent.cast_keyword(),
                                 };
                                 (
                                     ZoneType::Battlefield,
@@ -3011,7 +3016,7 @@ impl Game {
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }
-                        | CostComponent::Behold(_)
+                        | CostComponent::Behold { .. }
                         | CostComponent::Blight(_),
                     ) => Some((
                         ActionSpaceKind::LookAndSelect,
@@ -4041,7 +4046,7 @@ impl Game {
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }
-                        | CostComponent::Behold(_)
+                        | CostComponent::Behold { .. }
                         | CostComponent::Blight(_)
                 )
             ) =>
