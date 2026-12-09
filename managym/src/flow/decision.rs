@@ -7025,6 +7025,10 @@ mod payment_tests {
                 apply_payment_action(&mut game, |a| matches!(a, Action::PayCost { .. }));
                 assert!(game.state.suspended_decision.is_none());
                 assert_eq!(game.state.zones.size(ZoneType::Hand, player), before + 5);
+                assert!(
+                    !game.state.permanents[swamp].as_ref().unwrap().tapped,
+                    "Auto waterbends with the creatures, not the Swamp"
+                );
                 continue;
             }
             let offers_swamp = |game: &Game| {
@@ -7035,6 +7039,15 @@ mod payment_tests {
             assert!(offers_swamp(&game));
             apply_payment_action(&mut game, |a| matches!(a, Action::WaterbendTap { .. }));
             assert!(!offers_swamp(&game), "CR 601.2h closed mana abilities");
+            assert!(
+                !game
+                    .action_space()
+                    .unwrap()
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, Action::PayCost { .. })),
+                "one waterbend tap leaves {{1}} owed"
+            );
             apply_payment_action(&mut game, |a| matches!(a, Action::WaterbendTap { .. }));
             apply_payment_action(&mut game, |a| matches!(a, Action::PayCost { .. }));
             assert!(game.state.suspended_decision.is_none());
@@ -7096,6 +7109,7 @@ mod payment_tests {
             let actions = &game.action_space().unwrap().actions;
             assert!(actions.contains(&Action::Decline { player }));
             assert!(!actions.iter().any(|a| matches!(a, Action::PayCost { .. })));
+            assert!(!actions.iter().any(|a| matches!(a, Action::TapForMana { .. })));
         }
     }
 
