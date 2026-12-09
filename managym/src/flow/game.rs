@@ -1239,7 +1239,7 @@ impl TrackedState {
         if new > old {
             history.life_gained += old.abs_diff(new);
             history.life_gains += 1;
-            Some(history.life_gains)
+            Some(u32::from(history.life_gains))
         } else {
             history.life_lost += old.abs_diff(new);
             None

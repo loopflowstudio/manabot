@@ -185,7 +185,8 @@ pub struct PlayerTurnHistory {
     pub speed_trigger_fired: bool,
     /// Permanents this player sacrificed (CR 701.21).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
-    pub permanents_sacrificed: u32,
+    #[schemars(with = "u32")]
+    pub permanents_sacrificed: u16,
     /// A land entered the battlefield under this player's control.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub land_entered: bool,
@@ -202,32 +203,40 @@ pub struct PlayerTurnHistory {
     pub life_lost: u32,
     /// Separate occurrences, independent of the amount gained.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
-    pub life_gains: u32,
+    #[schemars(with = "u32")]
+    pub life_gains: u16,
     /// Mana spent by this player to cast spells this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub mana_spent_casting: u32,
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub life_gained: u32,
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
-    pub creatures_died: u32,
+    #[schemars(with = "u32")]
+    pub creatures_died: u16,
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
-    pub permanents_left: u32,
+    #[schemars(with = "u32")]
+    pub permanents_left: u16,
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
-    pub nonland_permanents_left: u32,
+    #[schemars(with = "u32")]
+    pub nonland_permanents_left: u16,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub warped_this_turn: bool,
     /// Loyalty abilities this player activated (CR 606), wherever their
     /// sources are now.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
-    pub loyalty_abilities_activated: u32,
+    #[schemars(with = "u32")]
+    pub loyalty_abilities_activated: u16,
     /// Exhaust activations this player has begun this turn (CR 702.177b).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
-    pub exhaust_abilities_activated: u32,
+    #[schemars(with = "u32")]
+    pub exhaust_abilities_activated: u16,
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
-    pub cards_discarded: u32,
+    #[schemars(with = "u32")]
+    pub cards_discarded: u16,
     /// Committed library-to-graveyard moves, including moves other than mill.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
-    pub cards_from_library_to_graveyard: u32,
+    #[schemars(with = "u32")]
+    pub cards_from_library_to_graveyard: u16,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub scried: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -251,7 +260,8 @@ pub struct PlayerTurnHistory {
     /// Equip abilities this player activated (CR 702.6a, 602.2i), counted
     /// as each is put on the stack.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
-    pub equip_abilities_activated: u32,
+    #[schemars(with = "u32")]
+    pub equip_abilities_activated: u16,
     /// The greatest total power of the creatures this player declared as
     /// attackers in one declaration this turn (CR 508.1a).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
@@ -259,10 +269,12 @@ pub struct PlayerTurnHistory {
     /// Combat phases begun during this player's turn (CR 500.8, 500.11):
     /// a skipped phase never begins.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
-    pub combat_phases: u32,
+    #[schemars(with = "u32")]
+    pub combat_phases: u16,
     /// End steps begun during this player's turn (CR 500.8, 513.1).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
-    pub end_steps: u32,
+    #[schemars(with = "u32")]
+    pub end_steps: u16,
     /// This player has flipped a coin this turn (CR 705), whether or not
     /// their flip was replaced.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -270,7 +282,8 @@ pub struct PlayerTurnHistory {
     /// Lands played and spells cast this turn from anywhere other than
     /// their player's hand (CR 305.1, 601.2a).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
-    pub plays_outside_hand: u32,
+    #[schemars(with = "u32")]
+    pub plays_outside_hand: u16,
 }
 
 impl PlayerTurnHistory {
@@ -279,18 +292,20 @@ impl PlayerTurnHistory {
             TurnCount::SpellsCast => return None,
             TurnCount::LifeGained => self.life_gained,
             TurnCount::LifeLost => self.life_lost,
-            TurnCount::LoyaltyActivations => self.loyalty_abilities_activated,
-            TurnCount::EquipActivations => self.equip_abilities_activated,
-            TurnCount::CardsDiscarded => self.cards_discarded,
-            TurnCount::CardsFromLibraryToGraveyard => self.cards_from_library_to_graveyard,
-            TurnCount::CreaturesDied => self.creatures_died,
+            TurnCount::LoyaltyActivations => u32::from(self.loyalty_abilities_activated),
+            TurnCount::EquipActivations => u32::from(self.equip_abilities_activated),
+            TurnCount::CardsDiscarded => u32::from(self.cards_discarded),
+            TurnCount::CardsFromLibraryToGraveyard => {
+                u32::from(self.cards_from_library_to_graveyard)
+            }
+            TurnCount::CreaturesDied => u32::from(self.creatures_died),
             TurnCount::CardsDrawn => self.cards_drawn,
-            TurnCount::PermanentsSacrificed => self.permanents_sacrificed,
+            TurnCount::PermanentsSacrificed => u32::from(self.permanents_sacrificed),
             TurnCount::PlusOneCountersPutOnCreatures => self.plus_one_counters_put_on_creatures,
             TurnCount::DamageTaken => self.combat_damage_taken + self.noncombat_damage_taken,
             TurnCount::CombatDamageTaken => self.combat_damage_taken,
             TurnCount::NoncombatDamageTaken => self.noncombat_damage_taken,
-            TurnCount::PlaysOutsideHand => self.plays_outside_hand,
+            TurnCount::PlaysOutsideHand => u32::from(self.plays_outside_hand),
         })
     }
 

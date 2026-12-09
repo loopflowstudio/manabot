@@ -2252,7 +2252,7 @@ fn copied_island_death_uses_departure_type_for_morbid_and_delayed_watchers() {
         assert_eq!(branch.state.turn.creature_died_this_turn(), died);
         assert_eq!(branch.state.stack_objects.len(), usize::from(died));
         let hash = branch.state.deterministic_hash();
-        branch.state.turn.history[1].creatures_died = u32::from(!died);
+        branch.state.turn.history[1].creatures_died = u16::from(!died);
         assert_ne!(branch.state.deterministic_hash(), hash);
     }
 }
