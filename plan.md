@@ -147,18 +147,13 @@ Built: AST field, `select_stack_target` (CounterUnlessPays only; Counter/CopySpe
 
 ## Review targets
 
-1. **Split and fix `select_stack_targets` / `select_stack_target` in `managym/src/flow/resolution.rs`:** In the non-slot `None` arm, filter `self.select(what, frame)` by `self.stack_index_of(Target::StackSpell(id)).is_some()` before wrapping as `Target::StackSpell` so off-stack objects are never fabricated as stack spells or counted toward multi-target rejection.
-2. **Route `Effect::Counter`, `Effect::CopySpell`, and `Effect::ChangeTarget` through `select_stack_targets` / `select_stack_target` in `managym/src/flow/resolution.rs`:** Bring runtime resolution into agreement with `docs/engine.md` and `managym/state/src/ability.rs`:
-   - `Effect::Counter` iterates `select_stack_targets(what, frame)` so `ObjectSelector::Triggering` counters a triggering `Target::StackAbility` as well as spells.
-   - `Effect::CopySpell` uses `select_stack_target(what, frame)?`, returning no-op on absent or multi-target selections while preserving departed-spell LKI for `ObjectSelector::Triggering`.
-   - `Effect::ChangeTarget` uses `select_stack_target(what, frame).filter(|t| self.stack_index_of(*t).is_some())?`, honoring `ClauseTarget(i)` and returning no-op on absent, departed, non-stack, or multi-target selections.
-3. **Add missing resolution tests in `managym/src/flow/resolution_tests.rs`:**
-   - A triggered ability with an optional spell target (`TargetRequirement::up_to(1, TargetSpec::spell())`) and `Effect::CounterUnlessPays { what: ObjectSelector::Target(TargetSpec::spell()), .. }` does nothing when the target is declined instead of countering `frame.context`.
-   - A multi-target `Effect::CounterUnlessPays` selection does nothing rather than silently dropping targets 2..N.
-   - `Effect::Counter { what: ObjectSelector::Triggering, .. }` counters a triggering `Target::StackAbility`.
-   - `Effect::ChangeTarget` honors `ObjectSelector::ClauseTarget(1)` and does nothing on a multi-target selection; `Effect::CopySpell` does nothing on a multi-target selection.
-4. **Test Ward / `BecomesTargeted` description wording in `managym/src/agent/ability_description.rs`:** Assert `ability_description` on `Ability::ward(...)` (and `BecomesTargeted` spell-only / abilities-only variants) renders `"Counter that spell or ability unless its controller pays ..."` (and `"that spell"` / `"that ability"`), exercising the new `triggering_noun` arms instead of defaulting to `"permanent"`.
-5. **Re-run verification after fixes:** Run the targeted `cargo nextest` suite, `cargo check -p managym --features python`, rebuild the extension (`scripts/build_managym_extension.py`) if needed, and run `uv run --no-sync python scripts/verify_plan.py run`.
+(Pass 1 targets 1–2 met in `fc7aa6f089`: `select_stack_targets` / `select_stack_target` split, off-stack filtering fixed, and `Counter` / `CounterUnlessPays` / `CopySpell` / `ChangeTarget` unified. Remaining items from Pass 1 targets 3–5:)
+
+1. **Add the two remaining resolution tests in `managym/src/flow/resolution_tests.rs`:**
+   - A triggered ability with an optional spell target (`TargetRequirement::up_to(1, TargetSpec::spell())`), a live spell in `trigger.context`, and `Effect::CounterUnlessPays { what: ObjectSelector::Target(TargetSpec::spell()), .. }` does nothing (no suspended payment decision, triggering spell remains on the stack) when the target is declined instead of falling back to `frame.context`.
+   - `Effect::ChangeTarget { what: ObjectSelector::ClauseTarget(1), .. }` with distinct single targets in clause 0 and clause 1 opens retargeting for clause 1's stack object (not clause 0's).
+2. **Cover `BecomesTargeted { spell: Some(_) }` and `Ability::ward` in `managym/src/agent/ability_description.rs`:** Extend `ward_text_names_the_triggering_spell_or_ability` to also assert `BecomesTargeted { spell: Some(CardPredicate::default()), abilities_only: false, .. }` renders `"Counter that spell unless..."` (exercising `triggering_noun` line 242) and assert through `Ability::ward(PaymentCost::Mana(ManaCost::parse("{2}")))` directly.
+3. **Rebuild the extension and verify on HEAD:** Run the targeted `cargo nextest` suite, `uv run --no-sync python scripts/build_managym_extension.py` (current `_managym*.so` predates `fc7aa6f089`), and `uv run --no-sync python scripts/verify_plan.py run`.
 
 ## Deferred findings
 

@@ -1,11 +1,11 @@
 <header>
-  <h1>Concept review — Explicit <code>what: ObjectSelector</code> on <code>Effect::CounterUnlessPays</code></h1>
+  <h1>Concept review (Pass 2) — Explicit <code>what: ObjectSelector</code> on <code>Effect::CounterUnlessPays</code></h1>
   <p><strong>Area &amp; setup:</strong> Managym's stack-object effects and target/read-analysis pipeline (<code>managym/state/src/ability.rs</code>, <code>managym/src/flow/resolution.rs</code>, catalog audits, external-position provenance matching, heuristic polarity, and text/policy projections) serving one authoritative rules engine across local play, conformance replay, and policy binding.</p>
 </header>
 
 <section>
   <h2>Domain vs. code concepts</h2>
-  <p>In MTG rules and Managym's AST design, every stack-object verb — <code>Counter</code>, <code>CounterUnlessPays</code>, <code>CopySpell</code>, and <code>ChangeTarget</code> — names the spell or ability it acts on via an explicit <code>what: ObjectSelector</code>, and shares one stack-object resolution boundary distinguishing plural selection (<code>Counter</code>) from single-object selection (<code>CounterUnlessPays</code>, <code>CopySpell</code>, <code>ChangeTarget</code>).</p>
+  <p>Pass 2 commit <code>fc7aa6f089</code> closed the production-code split identified in Pass 1: all four stack-object verbs (<code>Counter</code>, <code>CounterUnlessPays</code>, <code>CopySpell</code>, and <code>ChangeTarget</code>) now share <code>select_stack_targets</code> / <code>select_stack_target</code>, matching <code>docs/engine.md</code> and <code>managym/state/src/ability.rs</code>. Production concepts are aligned; only targeted behavioral proof tests and a post-fix extension rebuild / <code>verify_plan.py run</code> remain unmet from Pass 1's review targets.</p>
 
   <table>
     <thead>
@@ -19,17 +19,22 @@
       <tr>
         <td>Explicit stack-object operand on <code>CounterUnlessPays</code></td>
         <td><code>what: ObjectSelector</code> wired into <code>Effect::find_selector</code>, <code>Ability::ward</code> (<code>ObjectSelector::Triggering</code>), 10 catalog spells (<code>ObjectSelector::Target</code>, no redundant <code>targeting</code> / <code>TargetClause</code>), <code>permanent_details.rs</code>, <code>heuristic/knowledge.rs</code>, and <code>definitions.rs</code> audit cleanup.</td>
-        <td><strong>Aligned.</strong> Ward's <code>ContextRead::TriggeringObject</code> read is now structurally visible to <code>ability_match.rs</code> and <code>effect_execution.rs</code>, and zero tokens leave <code>PROGRAM_VOCABULARY</code>.</td>
+        <td><strong>Aligned.</strong> Ward's <code>ContextRead::TriggeringObject</code> read is structurally visible to <code>ability_match.rs</code> and <code>effect_execution.rs</code>, and zero tokens leave <code>PROGRAM_VOCABULARY</code>.</td>
       </tr>
       <tr>
         <td>One stack-target selection boundary across stack-object verbs</td>
-        <td><code>docs/engine.md</code> and <code>ability.rs</code> already state that all four stack-object verbs honor <code>what</code> consistently (including <code>Counter</code> countering a triggering <code>StackAbility</code> and <code>CopySpell</code>/<code>ChangeTarget</code> no-oping on absent, departed, or multi-target selections). In <code>resolution.rs</code>, only <code>CounterUnlessPays</code> calls <code>select_stack_target</code>; <code>Counter</code>, <code>CopySpell</code>, and <code>ChangeTarget</code> keep three separate divergent inline lookups, and <code>select_stack_target</code> wraps non-stack objects as <code>Target::StackSpell</code> without checking stack presence.</td>
-        <td><strong>Mismatch (blocking).</strong> Code contradicts its own shipped docs, leaves a live split in the touched mechanism, and contains an off-stack wrapping bug.</td>
+        <td><code>select_stack_targets</code> / <code>select_stack_target</code> in <code>managym/src/flow/resolution.rs:2002-2025</code> filters non-slot <code>self.select()</code> IDs by <code>stack_index_of</code>, preserves departed-spell LKI for <code>Triggering</code>, and serves <code>ChangeTarget</code> (<code>:3306</code>), <code>CopySpell</code> (<code>:3353</code>), <code>Counter</code> (<code>:4100</code>), and <code>CounterUnlessPays</code> (<code>:5044</code>).</td>
+        <td><strong>Aligned (fixed in <code>fc7aa6f089</code>).</strong> Runtime resolution now matches <code>docs/engine.md:2056-2065</code> and <code>ability.rs:3918-3924, 4128-4133</code>; 159 targeted tests + 132 copy/retarget/observability tests pass.</td>
       </tr>
       <tr>
-        <td>Behavioral proof of declined optional target &amp; Ward wording</td>
-        <td><code>ability.rs</code> unit-tests <code>reads()</code> and <code>target_spec()</code>, and <code>ability_description.rs</code> tests <code>effects_description</code> without a <code>TriggerCondition</code> (rendering <code>"Counter that permanent..."</code>). Neither the declined-optional-target / multi-target resolution tests from the plan nor a <code>BecomesTargeted</code> / <code>Ability::ward</code> description test exist.</td>
-        <td><strong>Mismatch (blocking).</strong> The core bug prevented by removing the fallback and the new <code>triggering_noun</code> arms remain unverified by tests.</td>
+        <td>Behavioral proof of declined optional target, <code>ClauseTarget(1)</code> retarget, and Ward wording</td>
+        <td><code>fc7aa6f089</code> added multi-target rejection (<code>CounterUnlessPays</code>, <code>CopySpell</code>, <code>ChangeTarget</code>), <code>Counter { Triggering }</code> on a <code>StackAbility</code>, and two of three <code>BecomesTargeted</code> noun arms. Still missing: the declined-optional-target proof from <code>plan.md</code>'s <em>Outcome &amp; demo</em>, a positive <code>ChangeTarget { what: ClauseTarget(1) }</code> test, and the <code>BecomesTargeted { spell: Some(_) }</code> / <code>Ability::ward</code> description check.</td>
+        <td><strong>Partially unmet (blocks review-target closure).</strong> Deleting the <code>definitions.rs</code> fallback audit rule makes the declined-optional-target resolution test essential proof that empty targets never fall back to <code>frame.context</code>.</td>
+      </tr>
+      <tr>
+        <td>End-to-end verification against latest Rust code</td>
+        <td><code>managym/_managym.cpython-313-darwin.so</code> was last built at <code>01:12</code>, before <code>fc7aa6f089</code> (<code>01:24</code>), so Python tests and <code>scripts/verify_plan.py run</code> have not run against the unified <code>resolution.rs</code> code.</td>
+        <td><strong>Unmet (verification gap).</strong> Rebuild the extension and re-run <code>verify_plan.py run</code> after adding the remaining tests.</td>
       </tr>
       <tr>
         <td>No <code>&lt;Verb&gt;&lt;Object&gt;</code> duplicate for spell copying</td>
@@ -41,81 +46,51 @@
 </section>
 
 <section>
-  <h2>Review targets</h2>
-  <p>No prior <code>## Review targets</code> existed before Decision pass 1. Four concrete targets have been added to <code>.lf/scratch/plan.md</code> so the next <code>implement</code> pass closes the split and completes verification:</p>
+  <h2>Review targets (Pass 1 &rarr; Pass 2 status)</h2>
   <ol>
-    <li><strong>Fix off-stack wrapping &amp; split <code>select_stack_targets</code> / <code>select_stack_target</code></strong> in <code>managym/src/flow/resolution.rs</code> so the non-slot arm filters <code>self.select(what, frame)</code> by <code>self.stack_index_of(Target::StackSpell(id)).is_some()</code> before wrapping in <code>Target::StackSpell</code>.</li>
-    <li><strong>Route <code>Counter</code>, <code>CopySpell</code>, and <code>ChangeTarget</code> through the same helper</strong> so <code>resolution.rs</code> matches <code>docs/engine.md</code> and <code>ability.rs</code> (triggering <code>StackAbility</code> countered by <code>Counter</code>; single-stack-object rule and <code>ClauseTarget</code> honored by <code>CopySpell</code> and <code>ChangeTarget</code>; departed-spell LKI preserved for <code>CopySpell</code> with <code>ObjectSelector::Triggering</code>).</li>
-    <li><strong>Add directed resolution tests</strong> in <code>managym/src/flow/resolution_tests.rs</code> covering: (a) a triggered ability with optional spell target (<code>up_to(1)</code>) and targeted <code>CounterUnlessPays</code> doing nothing when declined instead of countering <code>frame.context</code>; (b) multi-target <code>CounterUnlessPays</code> doing nothing; (c) <code>Counter { what: ObjectSelector::Triggering, .. }</code> countering a triggering <code>StackAbility</code>; and (d) <code>ChangeTarget</code> honoring <code>ClauseTarget(1)</code> / returning no-op on multi-target, and <code>CopySpell</code> returning no-op on multi-target.</li>
-    <li><strong>Exercise <code>TriggerCondition::BecomesTargeted</code> / <code>Ability::ward</code> in <code>ability_description.rs</code></strong> so the new <code>triggering_noun</code> arms (<code>"spell or ability"</code>, <code>"spell"</code>, <code>"ability"</code>) are asserted instead of falling back to <code>"permanent"</code>.</li>
+    <li><strong>Split and fix <code>select_stack_targets</code> / <code>select_stack_target</code></strong> — <strong>MET.</strong> <code>managym/src/flow/resolution.rs:2002-2025</code> splits the plural/singular helpers and filters non-slot <code>self.select(what, frame)</code> results with <code>self.stack_index_of(*spell).is_some()</code>.</li>
+    <li><strong>Route <code>Counter</code>, <code>CopySpell</code>, and <code>ChangeTarget</code> through the shared helper</strong> — <strong>MET.</strong> <code>ChangeTarget</code> (<code>:3306-3308</code>), <code>CopySpell</code> (<code>:3353</code>), <code>Counter</code> (<code>:4100</code>), and <code>CounterUnlessPays</code> (<code>:5044</code>) all call <code>select_stack_targets</code> / <code>select_stack_target</code>; <code>sos::infusion_lumaret_s_favor_cast_trigger_retarget_and_countered_lki</code> confirms departed-spell LKI is preserved.</li>
+    <li><strong>Add missing resolution tests in <code>managym/src/flow/resolution_tests.rs</code></strong> — <strong>UNMET (2 of 4 cases missing).</strong> <code>single_stack_object_effects_do_nothing_on_several_targets</code> (<code>:1276</code>) and <code>counter_counters_a_triggering_stack_ability</code> (<code>:1341</code>) are present and passing, but two explicit cases remain missing:
+      <ul>
+        <li>Triggered ability with optional spell target (<code>up_to(1)</code>), live spell in <code>trigger.context</code>, and <code>CounterUnlessPays { what: ObjectSelector::Target(TargetSpec::spell()), .. }</code> doing nothing when the target is declined (named in <code>plan.md</code>'s <em>Outcome &amp; demo</em>).</li>
+        <li>Positive <code>Effect::ChangeTarget { what: ObjectSelector::ClauseTarget(1), .. }</code> test proving it retargets clause 1 rather than clause 0.</li>
+      </ul>
+    </li>
+    <li><strong>Test Ward / <code>BecomesTargeted</code> description wording in <code>managym/src/agent/ability_description.rs</code></strong> — <strong>UNMET (1 branch missing).</strong> <code>ward_text_names_the_triggering_spell_or_ability</code> (<code>:4069-4089</code>) tests <code>spell: None, abilities_only: false</code> and <code>abilities_only: true</code>, but skips <code>BecomesTargeted { spell: Some(_), .. } =&gt; "spell"</code> (<code>:242</code>) and hand-constructs the effect instead of passing <code>Ability::ward(...)</code>.</li>
+    <li><strong>Re-run verification after fixes</strong> — <strong>UNMET (Python rebuild &amp; <code>verify_plan.py</code> stale).</strong> Rust <code>cargo nextest</code> (159 + 132 tests) and <code>cargo check -p managym --features python</code> pass on <code>fc7aa6f089</code>, but <code>managym/_managym.cpython-313-darwin.so</code> predates <code>fc7aa6f089</code> (<code>01:12</code> vs <code>01:24</code>) and <code>scripts/verify_plan.py run</code> has not run on the final code.</li>
   </ol>
 </section>
 
 <section>
-  <h2>Biggest mismatch &amp; recommendation</h2>
-  <p><code>docs/engine.md</code> and <code>ability.rs</code> describe one unified stack-object selection contract across all four stack-object verbs, while <code>resolution.rs</code> keeps four separate implementations — and the new <code>select_stack_target</code> helper wraps non-stack <code>ObjectId</code>s in <code>Target::StackSpell</code> without checking whether they are on the stack.</p>
+  <h2>Biggest remaining gap &amp; recommendation</h2>
+  <p>The architectural unification in <code>resolution.rs</code> is now complete. The remaining gap is verification of the exact invariant that motivated removing the <code>definitions.rs</code> fallback audit rule: proving at runtime that a triggered ability with a declined optional spell target and a live spell in <code>trigger.context</code> does nothing rather than countering the triggering spell.</p>
 
-  <h3>What the branch currently documents</h3>
-  <lf-diff path="docs/engine.md" lines="2056-2065">
-    <lf-note line="2056">Claims <code>Effect::Counter</code> counters a triggering stack ability via <code>ObjectSelector::Triggering</code> — currently false in <code>resolution.rs:4108-4122</code>.</lf-note>
-    <lf-note line="2058">Claims <code>CopySpell</code> and <code>ChangeTarget</code> act only when <code>what</code> selects a single stack object — currently false in <code>resolution.rs:3298-3304</code> and <code>3349-3361</code>.</lf-note>
-  </lf-diff>
+  <h3>Unified resolution code (verified aligned)</h3>
+  <lf-file path="managym/src/flow/resolution.rs" lines="2000-2025"></lf-file>
 
-  <lf-diff path="managym/state/src/ability.rs" lines="3918-3924">
-    <lf-note line="3920">Updated doc comment claims a stack ability is reached through the triggering object, but <code>Effect::Counter</code> still falls into <code>self.select()</code> which drops <code>Target::StackAbility</code>.</lf-note>
-  </lf-diff>
-
-  <h3>What <code>resolution.rs</code> actually executes</h3>
-  <lf-diff path="managym/src/flow/resolution.rs" lines="2000-2018">
-    <lf-note line="2007">Bug: <code>self.select(what, frame)</code> returns <code>ObjectId</code>s from any zone (battlefield, graveyard, etc.). Wrapping every result in <code>Target::StackSpell</code> makes <code>targets.retain(on_stack)</code> a no-op here, corrupts mixed selectors, and leaks off-stack objects if reused by <code>CopySpell</code>.</lf-note>
-  </lf-diff>
-
-  <lf-file path="managym/src/flow/resolution.rs" lines="3298-3311"></lf-file>
-  <lf-file path="managym/src/flow/resolution.rs" lines="3344-3364"></lf-file>
-  <lf-file path="managym/src/flow/resolution.rs" lines="4108-4131"></lf-file>
+  <h3>Current test coverage in <code>ability_description.rs</code></h3>
+  <lf-file path="managym/src/agent/ability_description.rs" lines="4068-4089">
+    <lf-note line="4086">Exercises <code>None / false</code> and <code>None / true</code>; add a <code>Some(CardPredicate::default()) / false</code> assertion (covering line 242) and verify <code>Ability::ward(...)</code> directly.</lf-note>
+  </lf-file>
 
   <lf-component name="before-after">
     <div slot="before">
-      <h4>Current branch (4 divergent lookups + off-stack bug)</h4>
+      <h4>Current state after <code>fc7aa6f089</code></h4>
       <ul>
-        <li><code>select_stack_target</code> wraps non-slot <code>self.select()</code> IDs as <code>Target::StackSpell</code> without checking <code>stack_index_of</code>.</li>
-        <li><code>Counter</code> ignores <code>ObjectSelector::Triggering</code> when <code>frame.context</code> is <code>Target::StackAbility</code> (<code>select_triggering</code> returns <code>Vec::new()</code>).</li>
-        <li><code>CopySpell</code> silently takes <code>.first()</code> / prefers an ability on multi-target selections and wraps non-stack IDs as <code>StackSpell</code>.</li>
-        <li><code>ChangeTarget</code> hardcodes <code>present_primary_target(frame)</code> for every non-<code>Triggering</code> selector, ignoring <code>ClauseTarget(i)</code> and multi-target counts.</li>
+        <li><code>select_stack_targets</code> / <code>select_stack_target</code> unified across all four verbs (done).</li>
+        <li>No runtime test yet for declined optional spell target on a triggered <code>CounterUnlessPays</code> with a live spell in <code>trigger.context</code>.</li>
+        <li>No positive runtime test yet for <code>ChangeTarget { what: ObjectSelector::ClauseTarget(1) }</code> selecting clause 1 over clause 0.</li>
+        <li><code>triggering_noun</code> arm for <code>BecomesTargeted { spell: Some(_) }</code> untested; <code>_managym*.so</code> stale from before <code>fc7aa6f089</code>.</li>
       </ul>
     </div>
     <div slot="after">
-      <h4>Recommended (one shared <code>select_stack_targets</code> / <code>select_stack_target</code> pair)</h4>
-      <pre><code>fn select_stack_targets(&amp;self, what: &amp;ObjectSelector, frame: &amp;EffectFrame) -&gt; Vec&lt;Target&gt; {
-    match what {
-        ObjectSelector::Triggering =&gt; frame
-            .context
-            .filter(|t| matches!(t, Target::StackSpell(_) | Target::StackAbility(_)))
-            .into_iter()
-            .collect(),
-        _ =&gt; match frame.slots(what) {
-            Some(slots) =&gt; slots
-                .map(|slot| slot.target)
-                .filter(|t| matches!(t, Target::StackSpell(_) | Target::StackAbility(_)))
-                .collect(),
-            None =&gt; self
-                .select(what, frame)
-                .into_iter()
-                .filter(|&amp;id| self.stack_index_of(Target::StackSpell(id)).is_some())
-                .map(Target::StackSpell)
-                .collect(),
-        },
-    }
-}
-
-fn select_stack_target(&amp;self, what: &amp;ObjectSelector, frame: &amp;EffectFrame) -&gt; Option&lt;Target&gt; {
-    let targets = self.select_stack_targets(what, frame);
-    let [target] = targets.as_slice() else {
-        return None;
-    };
-    Some(*target)
-}</code></pre>
-      <p>Then route all four verbs through it: <code>Counter</code> iterates <code>select_stack_targets</code>; <code>CounterUnlessPays</code>, <code>CopySpell</code>, and <code>ChangeTarget</code> call <code>select_stack_target</code> (with <code>CounterUnlessPays</code> and <code>ChangeTarget</code> checking <code>stack_index_of</code>, and <code>CopySpell</code> passing through to <code>prepare_copy</code> so <code>Triggering</code> keeps departed-spell LKI).</p>
+      <h4>After Pass 3 (ready to advance)</h4>
+      <ul>
+        <li><code>resolution_tests.rs</code> proves declined optional spell target with live <code>trigger.context</code> leaves the triggering spell untouched and raises no payment decision.</li>
+        <li><code>resolution_tests.rs</code> proves <code>ChangeTarget { what: ClauseTarget(1) }</code> offers retargeting for clause 1's stack object (not clause 0's).</li>
+        <li><code>ward_text_names_the_triggering_spell_or_ability</code> also asserts <code>Ability::ward(...)</code> and <code>BecomesTargeted { spell: Some(_) }</code> (&rarr; <code>"Counter that spell unless..."</code>).</li>
+        <li><code>scripts/build_managym_extension.py</code> rebuilt and <code>scripts/verify_plan.py run</code> green on HEAD.</li>
+      </ul>
     </div>
   </lf-component>
 </section>
@@ -123,32 +98,29 @@ fn select_stack_target(&amp;self, what: &amp;ObjectSelector, frame: &amp;EffectF
 <section>
   <h2>Findings &amp; open questions</h2>
 
-  <lf-component name="decision" id="f1" title="Unify select_stack_targets / select_stack_target across all four stack-object verbs and filter non-slot IDs by stack presence" recommendation="Fix here">
-    <p><strong>Scope:</strong> <em>This work</em> (small — ~25 lines in <code>managym/src/flow/resolution.rs</code>, zero schema or digest changes).</p>
-    <p>Closes the live split between <code>CounterUnlessPays</code>, <code>Counter</code>, <code>CopySpell</code>, and <code>ChangeTarget</code>, fixes the off-stack <code>Target::StackSpell</code> wrapping bug in <code>select_stack_target</code>, and brings runtime behavior into agreement with <code>docs/engine.md:2056-2062</code> and <code>ability.rs:3918-3922</code>.</p>
+  <lf-component name="decision" id="f1" title="Add the two remaining resolution tests (declined optional target with live trigger.context; positive ChangeTarget ClauseTarget(1)) and the spell-only / Ability::ward description check" recommendation="Fix here">
+    <p><strong>Scope:</strong> <em>This work</em> (tiny — ~45 lines across <code>managym/src/flow/resolution_tests.rs</code> and <code>managym/src/agent/ability_description.rs</code>, zero production code changes).</p>
+    <p>Closes Pass 1 review targets 3 and 4 and directly proves the declined-optional-target guarantee stated in <code>plan.md</code> and <code>docs/engine.md:2064</code>.</p>
   </lf-component>
 
-  <lf-component name="decision" id="f2" title="Add missing resolution tests (declined optional target, multi-target, triggering ability counter, ClauseTarget retarget) and test Ward description through Ability::ward" recommendation="Fix here">
-    <p><strong>Scope:</strong> <em>This work</em> (small — ~80 lines of unit tests in <code>managym/src/flow/resolution_tests.rs</code> and <code>managym/src/agent/ability_description.rs</code>).</p>
-    <p>Currently <code>ability_description.rs:4050-4065</code> tests <code>ObjectSelector::Triggering</code> via <code>effects_description</code> (no <code>TriggerCondition</code>, so it renders <code>"Counter that permanent..."</code>), never testing the new <code>BecomesTargeted</code> arms in <code>triggering_noun</code>. And the core declined-optional-target proof named in <code>plan.md</code>'s <code>Outcome &amp; demo</code> has no test yet.</p>
-    <lf-diff path="managym/src/agent/ability_description.rs" lines="4048-4065">
-      <lf-note line="4062">Calls <code>effects_description</code> without a <code>TriggerCondition</code>, so <code>triggering_noun</code> defaults to <code>"permanent"</code> and the new <code>BecomesTargeted</code> arms at lines 242-247 are never executed.</lf-note>
-    </lf-diff>
+  <lf-component name="decision" id="f2" title="Rebuild managym Python extension and run scripts/verify_plan.py run on HEAD" recommendation="Fix here">
+    <p><strong>Scope:</strong> <em>This work</em> (verification only — run <code>scripts/build_managym_extension.py</code> and <code>scripts/verify_plan.py run</code>).</p>
+    <p>Ensures Python bindings, checkpoint binding, Academy fixtures, conformance witnesses, and tactics admissions are verified against the unified <code>resolution.rs</code> implementation.</p>
   </lf-component>
 
   <lf-component name="decision" id="f3" title="Retire Effect::CopyTriggeringObject into Effect::CopySpell { what: ObjectSelector::Triggering, .. }" recommendation="File Task">
-    <p><strong>Scope:</strong> <em>Separate outcome</em> (medium — touches ~15 catalog cards, <code>triggers.rs</code>, <code>observability.rs</code>, conformance digests, and requires <code>token_renames.rs</code> because <code>Effect::CopyTriggeringObject</code> leaves <code>PROGRAM_VOCABULARY</code>).</p>
-    <p><code>Effect::CopyTriggeringObject</code> (<code>managym/state/src/ability.rs:4105</code>, <code>resolution.rs:3294</code>) is a legacy <code>&lt;Verb&gt;&lt;Object&gt;</code> variant that duplicates <code>CopySpell { what: ObjectSelector::Triggering, exceptions: vec![], targets: CopyTargets::MayChooseNew }</code>. It is untouched by this Task and warrants its own cleanup Task.</p>
+    <p><strong>Scope:</strong> <em>Separate outcome</em> (medium — touches ~15 catalog cards, <code>triggers.rs</code>, <code>observability.rs</code>, conformance digests, and requires <code>token_renames.rs</code>).</p>
+    <p>Carried forward in <code>## Deferred findings</code> for <code>ship-review</code>.</p>
   </lf-component>
 
   <lf-component name="decision" id="f4" title="Drop redundant explicit TargetRequirement in definitions.rs counter_ability_unless_pays audit test" recommendation="File Task">
-    <p><strong>Scope:</strong> <em>Separate outcome</em> or opportunistic cleanup (trivial — 1 line in <code>managym/cards/tests/cards/definitions.rs:1314</code>).</p>
-    <p>Passing <code>&amp;[]</code> instead of <code>&amp;[TargetRequirement::one(TargetSpec::ability())]</code> exercises inferred ability targeting directly rather than the redundant explicit-targeting pattern removed from the catalog.</p>
+    <p><strong>Scope:</strong> <em>Separate outcome</em> (trivial — 1 line in <code>managym/cards/tests/cards/definitions.rs:1314</code>).</p>
+    <p>Carried forward in <code>## Deferred findings</code> for <code>ship-review</code>.</p>
   </lf-component>
 
   <h3>Speculative notes (no action required)</h3>
   <ul>
-    <li><strong><code>triggers.rs:2118</code> unconditional context capture on <code>BecomesTargeted</code>:</strong> Keeping <code>Some(*by)</code> on <code>PermanentTargeted | PlayerTargeted</code> regardless of <code>reads_triggering</code> preserves <code>trigger_event_label</code> stack text for unrelated triggers (e.g., Stormchaser Drake) at the minor cost of <code>retain_departed_spell</code> snapshotting departed targeting spells for those triggers too. Leaving this untouched (per <code>questions.md</code> #3) is the right call for this Task.</li>
-    <li><strong>No checkpoint or wire breaks:</strong> Confirmed via <code>PROGRAM_VOCABULARY</code> probe and checkpoint binding tests that all emitted fields/variants for <code>CounterUnlessPays</code> already exist in the vocabulary, so omitting <code>token_renames.rs</code> entries is sound.</li>
+    <li><strong><code>triggers.rs:2118</code> unconditional context capture on <code>BecomesTargeted</code>:</strong> Keeping <code>Some(*by)</code> preserves <code>trigger_event_label</code> stack text for unrelated triggers (e.g., Stormchaser Drake) per <code>questions.md</code> #3.</li>
+    <li><strong>No checkpoint or wire breaks:</strong> All emitted fields/variants for <code>CounterUnlessPays</code> already exist in <code>PROGRAM_VOCABULARY</code>; zero <code>token_renames.rs</code> entries needed.</li>
   </ul>
 </section>

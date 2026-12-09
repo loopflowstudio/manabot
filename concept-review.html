@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review — Explicit what: ObjectSelector on Effect::CounterUnlessPays</title>
+<title>Concept review (Pass 2) — Explicit what: ObjectSelector on Effect::CounterUnlessPays</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -1052,13 +1052,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <body>
 <main class="lf-page">
 <header>
-  <h1>Concept review — Explicit <code>what: ObjectSelector</code> on <code>Effect::CounterUnlessPays</code></h1>
+  <h1>Concept review (Pass 2) — Explicit <code>what: ObjectSelector</code> on <code>Effect::CounterUnlessPays</code></h1>
   <p><strong>Area &amp; setup:</strong> Managym's stack-object effects and target/read-analysis pipeline (<code>managym/state/src/ability.rs</code>, <code>managym/src/flow/resolution.rs</code>, catalog audits, external-position provenance matching, heuristic polarity, and text/policy projections) serving one authoritative rules engine across local play, conformance replay, and policy binding.</p>
 </header>
 
 <section>
   <h2>Domain vs. code concepts</h2>
-  <p>In MTG rules and Managym's AST design, every stack-object verb — <code>Counter</code>, <code>CounterUnlessPays</code>, <code>CopySpell</code>, and <code>ChangeTarget</code> — names the spell or ability it acts on via an explicit <code>what: ObjectSelector</code>, and shares one stack-object resolution boundary distinguishing plural selection (<code>Counter</code>) from single-object selection (<code>CounterUnlessPays</code>, <code>CopySpell</code>, <code>ChangeTarget</code>).</p>
+  <p>Pass 2 commit <code>fc7aa6f089</code> closed the production-code split identified in Pass 1: all four stack-object verbs (<code>Counter</code>, <code>CounterUnlessPays</code>, <code>CopySpell</code>, and <code>ChangeTarget</code>) now share <code>select_stack_targets</code> / <code>select_stack_target</code>, matching <code>docs/engine.md</code> and <code>managym/state/src/ability.rs</code>. Production concepts are aligned; only targeted behavioral proof tests and a post-fix extension rebuild / <code>verify_plan.py run</code> remain unmet from Pass 1's review targets.</p>
 
   <table>
     <thead>
@@ -1072,17 +1072,22 @@ button.lf-btn-quiet[aria-pressed="true"] {
       <tr>
         <td>Explicit stack-object operand on <code>CounterUnlessPays</code></td>
         <td><code>what: ObjectSelector</code> wired into <code>Effect::find_selector</code>, <code>Ability::ward</code> (<code>ObjectSelector::Triggering</code>), 10 catalog spells (<code>ObjectSelector::Target</code>, no redundant <code>targeting</code> / <code>TargetClause</code>), <code>permanent_details.rs</code>, <code>heuristic/knowledge.rs</code>, and <code>definitions.rs</code> audit cleanup.</td>
-        <td><strong>Aligned.</strong> Ward's <code>ContextRead::TriggeringObject</code> read is now structurally visible to <code>ability_match.rs</code> and <code>effect_execution.rs</code>, and zero tokens leave <code>PROGRAM_VOCABULARY</code>.</td>
+        <td><strong>Aligned.</strong> Ward's <code>ContextRead::TriggeringObject</code> read is structurally visible to <code>ability_match.rs</code> and <code>effect_execution.rs</code>, and zero tokens leave <code>PROGRAM_VOCABULARY</code>.</td>
       </tr>
       <tr>
         <td>One stack-target selection boundary across stack-object verbs</td>
-        <td><code>docs/engine.md</code> and <code>ability.rs</code> already state that all four stack-object verbs honor <code>what</code> consistently (including <code>Counter</code> countering a triggering <code>StackAbility</code> and <code>CopySpell</code>/<code>ChangeTarget</code> no-oping on absent, departed, or multi-target selections). In <code>resolution.rs</code>, only <code>CounterUnlessPays</code> calls <code>select_stack_target</code>; <code>Counter</code>, <code>CopySpell</code>, and <code>ChangeTarget</code> keep three separate divergent inline lookups, and <code>select_stack_target</code> wraps non-stack objects as <code>Target::StackSpell</code> without checking stack presence.</td>
-        <td><strong>Mismatch (blocking).</strong> Code contradicts its own shipped docs, leaves a live split in the touched mechanism, and contains an off-stack wrapping bug.</td>
+        <td><code>select_stack_targets</code> / <code>select_stack_target</code> in <code>managym/src/flow/resolution.rs:2002-2025</code> filters non-slot <code>self.select()</code> IDs by <code>stack_index_of</code>, preserves departed-spell LKI for <code>Triggering</code>, and serves <code>ChangeTarget</code> (<code>:3306</code>), <code>CopySpell</code> (<code>:3353</code>), <code>Counter</code> (<code>:4100</code>), and <code>CounterUnlessPays</code> (<code>:5044</code>).</td>
+        <td><strong>Aligned (fixed in <code>fc7aa6f089</code>).</strong> Runtime resolution now matches <code>docs/engine.md:2056-2065</code> and <code>ability.rs:3918-3924, 4128-4133</code>; 159 targeted tests + 132 copy/retarget/observability tests pass.</td>
       </tr>
       <tr>
-        <td>Behavioral proof of declined optional target &amp; Ward wording</td>
-        <td><code>ability.rs</code> unit-tests <code>reads()</code> and <code>target_spec()</code>, and <code>ability_description.rs</code> tests <code>effects_description</code> without a <code>TriggerCondition</code> (rendering <code>"Counter that permanent..."</code>). Neither the declined-optional-target / multi-target resolution tests from the plan nor a <code>BecomesTargeted</code> / <code>Ability::ward</code> description test exist.</td>
-        <td><strong>Mismatch (blocking).</strong> The core bug prevented by removing the fallback and the new <code>triggering_noun</code> arms remain unverified by tests.</td>
+        <td>Behavioral proof of declined optional target, <code>ClauseTarget(1)</code> retarget, and Ward wording</td>
+        <td><code>fc7aa6f089</code> added multi-target rejection (<code>CounterUnlessPays</code>, <code>CopySpell</code>, <code>ChangeTarget</code>), <code>Counter { Triggering }</code> on a <code>StackAbility</code>, and two of three <code>BecomesTargeted</code> noun arms. Still missing: the declined-optional-target proof from <code>plan.md</code>'s <em>Outcome &amp; demo</em>, a positive <code>ChangeTarget { what: ClauseTarget(1) }</code> test, and the <code>BecomesTargeted { spell: Some(_) }</code> / <code>Ability::ward</code> description check.</td>
+        <td><strong>Partially unmet (blocks review-target closure).</strong> Deleting the <code>definitions.rs</code> fallback audit rule makes the declined-optional-target resolution test essential proof that empty targets never fall back to <code>frame.context</code>.</td>
+      </tr>
+      <tr>
+        <td>End-to-end verification against latest Rust code</td>
+        <td><code>managym/_managym.cpython-313-darwin.so</code> was last built at <code>01:12</code>, before <code>fc7aa6f089</code> (<code>01:24</code>), so Python tests and <code>scripts/verify_plan.py run</code> have not run against the unified <code>resolution.rs</code> code.</td>
+        <td><strong>Unmet (verification gap).</strong> Rebuild the extension and re-run <code>verify_plan.py run</code> after adding the remaining tests.</td>
       </tr>
       <tr>
         <td>No <code>&lt;Verb&gt;&lt;Object&gt;</code> duplicate for spell copying</td>
@@ -1094,193 +1099,105 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </section>
 
 <section>
-  <h2>Review targets</h2>
-  <p>No prior <code>## Review targets</code> existed before Decision pass 1. Four concrete targets have been added to <code>.lf/scratch/plan.md</code> so the next <code>implement</code> pass closes the split and completes verification:</p>
+  <h2>Review targets (Pass 1 &rarr; Pass 2 status)</h2>
   <ol>
-    <li><strong>Fix off-stack wrapping &amp; split <code>select_stack_targets</code> / <code>select_stack_target</code></strong> in <code>managym/src/flow/resolution.rs</code> so the non-slot arm filters <code>self.select(what, frame)</code> by <code>self.stack_index_of(Target::StackSpell(id)).is_some()</code> before wrapping in <code>Target::StackSpell</code>.</li>
-    <li><strong>Route <code>Counter</code>, <code>CopySpell</code>, and <code>ChangeTarget</code> through the same helper</strong> so <code>resolution.rs</code> matches <code>docs/engine.md</code> and <code>ability.rs</code> (triggering <code>StackAbility</code> countered by <code>Counter</code>; single-stack-object rule and <code>ClauseTarget</code> honored by <code>CopySpell</code> and <code>ChangeTarget</code>; departed-spell LKI preserved for <code>CopySpell</code> with <code>ObjectSelector::Triggering</code>).</li>
-    <li><strong>Add directed resolution tests</strong> in <code>managym/src/flow/resolution_tests.rs</code> covering: (a) a triggered ability with optional spell target (<code>up_to(1)</code>) and targeted <code>CounterUnlessPays</code> doing nothing when declined instead of countering <code>frame.context</code>; (b) multi-target <code>CounterUnlessPays</code> doing nothing; (c) <code>Counter { what: ObjectSelector::Triggering, .. }</code> countering a triggering <code>StackAbility</code>; and (d) <code>ChangeTarget</code> honoring <code>ClauseTarget(1)</code> / returning no-op on multi-target, and <code>CopySpell</code> returning no-op on multi-target.</li>
-    <li><strong>Exercise <code>TriggerCondition::BecomesTargeted</code> / <code>Ability::ward</code> in <code>ability_description.rs</code></strong> so the new <code>triggering_noun</code> arms (<code>"spell or ability"</code>, <code>"spell"</code>, <code>"ability"</code>) are asserted instead of falling back to <code>"permanent"</code>.</li>
+    <li><strong>Split and fix <code>select_stack_targets</code> / <code>select_stack_target</code></strong> — <strong>MET.</strong> <code>managym/src/flow/resolution.rs:2002-2025</code> splits the plural/singular helpers and filters non-slot <code>self.select(what, frame)</code> results with <code>self.stack_index_of(*spell).is_some()</code>.</li>
+    <li><strong>Route <code>Counter</code>, <code>CopySpell</code>, and <code>ChangeTarget</code> through the shared helper</strong> — <strong>MET.</strong> <code>ChangeTarget</code> (<code>:3306-3308</code>), <code>CopySpell</code> (<code>:3353</code>), <code>Counter</code> (<code>:4100</code>), and <code>CounterUnlessPays</code> (<code>:5044</code>) all call <code>select_stack_targets</code> / <code>select_stack_target</code>; <code>sos::infusion_lumaret_s_favor_cast_trigger_retarget_and_countered_lki</code> confirms departed-spell LKI is preserved.</li>
+    <li><strong>Add missing resolution tests in <code>managym/src/flow/resolution_tests.rs</code></strong> — <strong>UNMET (2 of 4 cases missing).</strong> <code>single_stack_object_effects_do_nothing_on_several_targets</code> (<code>:1276</code>) and <code>counter_counters_a_triggering_stack_ability</code> (<code>:1341</code>) are present and passing, but two explicit cases remain missing:
+      <ul>
+        <li>Triggered ability with optional spell target (<code>up_to(1)</code>), live spell in <code>trigger.context</code>, and <code>CounterUnlessPays { what: ObjectSelector::Target(TargetSpec::spell()), .. }</code> doing nothing when the target is declined (named in <code>plan.md</code>'s <em>Outcome &amp; demo</em>).</li>
+        <li>Positive <code>Effect::ChangeTarget { what: ObjectSelector::ClauseTarget(1), .. }</code> test proving it retargets clause 1 rather than clause 0.</li>
+      </ul>
+    </li>
+    <li><strong>Test Ward / <code>BecomesTargeted</code> description wording in <code>managym/src/agent/ability_description.rs</code></strong> — <strong>UNMET (1 branch missing).</strong> <code>ward_text_names_the_triggering_spell_or_ability</code> (<code>:4069-4089</code>) tests <code>spell: None, abilities_only: false</code> and <code>abilities_only: true</code>, but skips <code>BecomesTargeted { spell: Some(_), .. } =&gt; "spell"</code> (<code>:242</code>) and hand-constructs the effect instead of passing <code>Ability::ward(...)</code>.</li>
+    <li><strong>Re-run verification after fixes</strong> — <strong>UNMET (Python rebuild &amp; <code>verify_plan.py</code> stale).</strong> Rust <code>cargo nextest</code> (159 + 132 tests) and <code>cargo check -p managym --features python</code> pass on <code>fc7aa6f089</code>, but <code>managym/_managym.cpython-313-darwin.so</code> predates <code>fc7aa6f089</code> (<code>01:12</code> vs <code>01:24</code>) and <code>scripts/verify_plan.py run</code> has not run on the final code.</li>
   </ol>
 </section>
 
 <section>
-  <h2>Biggest mismatch &amp; recommendation</h2>
-  <p><code>docs/engine.md</code> and <code>ability.rs</code> describe one unified stack-object selection contract across all four stack-object verbs, while <code>resolution.rs</code> keeps four separate implementations — and the new <code>select_stack_target</code> helper wraps non-stack <code>ObjectId</code>s in <code>Target::StackSpell</code> without checking whether they are on the stack.</p>
+  <h2>Biggest remaining gap &amp; recommendation</h2>
+  <p>The architectural unification in <code>resolution.rs</code> is now complete. The remaining gap is verification of the exact invariant that motivated removing the <code>definitions.rs</code> fallback audit rule: proving at runtime that a triggered ability with a declined optional spell target and a live spell in <code>trigger.context</code> does nothing rather than countering the triggering spell.</p>
 
-  <h3>What the branch currently documents</h3>
-  <div class="lf-codeblock" data-path="docs/engine.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">docs/engine.md:2056-2065</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -2034,14 +2034,43 @@ applies the same rule to a player&#39;s graveyard cards. Retargeting emits</td></tr>
-<tr class="lf-add lf-code-row" data-line="2056"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2056</td><td class="lf-sign">+</td><td>`Effect::Counter` counters every live stack spell or ability that `what` names</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Claims <code>Effect::Counter</code> counters a triggering stack ability via <code>ObjectSelector::Triggering</code> — currently false in <code>resolution.rs:4108-4122</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="2057"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2057</td><td class="lf-sign">+</td><td>(including a triggering stack ability via `ObjectSelector::Triggering`).</td></tr>
-<tr class="lf-add lf-code-row" data-line="2058"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2058</td><td class="lf-sign">+</td><td>`Effect::CounterUnlessPays`, `Effect::CopySpell`, and `Effect::ChangeTarget`</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Claims <code>CopySpell</code> and <code>ChangeTarget</code> act only when <code>what</code> selects a single stack object — currently false in <code>resolution.rs:3298-3304</code> and <code>3349-3361</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="2059"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2059</td><td class="lf-sign">+</td><td>act only when `what` selects a single stack object; an absent, departed, or</td></tr>
-<tr class="lf-add lf-code-row" data-line="2060"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2060</td><td class="lf-sign">+</td><td>multi-target selection does nothing (with `CopySpell` keeping last known</td></tr>
-<tr class="lf-add lf-code-row" data-line="2061"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2061</td><td class="lf-sign">+</td><td>information when a triggering spell leaves the stack before copying). Ward</td></tr>
-<tr class="lf-add lf-code-row" data-line="2062"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2062</td><td class="lf-sign">+</td><td>(`Ability::ward`) uses `Effect::CounterUnlessPays` with</td></tr>
-<tr class="lf-add lf-code-row" data-line="2063"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2063</td><td class="lf-sign">+</td><td>`what: ObjectSelector::Triggering` rather than falling back from empty targets,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2064"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2064</td><td class="lf-sign">+</td><td>so its triggering-object read is visible to `Effect::reads()` and a declined</td></tr>
-<tr class="lf-add lf-code-row" data-line="2065"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2065</td><td class="lf-sign">+</td><td>optional spell target never falls back to trigger context.</td></tr>
-</tbody></table></div></div>
-
-  <div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/ability.rs:3918-3924</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -3917,8 +3918,8 @@ pub enum Effect {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3917" data-line="3918"><td class="lf-ln lf-ln-old">3917</td><td class="lf-ln lf-ln-new">3918</td><td class="lf-sign"> </td><td>    /// Counter each spell or ability `what` names (CR 701.6): a countered</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3918" data-line="3919"><td class="lf-ln lf-ln-old">3918</td><td class="lf-ln lf-ln-new">3919</td><td class="lf-sign"> </td><td>    /// spell goes to its owner&#39;s graveyard (or exile); a countered ability</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3919" data-line="3920"><td class="lf-ln lf-ln-old">3919</td><td class="lf-ln lf-ln-new">3920</td><td class="lf-sign"> </td><td>    /// leaves the stack and does nothing (CR 701.6b). A stack ability is no</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Updated doc comment claims a stack ability is reached through the triggering object, but <code>Effect::Counter</code> still falls into <code>self.select()</code> which drops <code>Target::StackAbility</code>.</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3920"><td class="lf-ln lf-ln-old">3920</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// card object, so it is reached only as the clause&#39;s chosen target; the</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3921"><td class="lf-ln lf-ln-old">3921</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// target spec says what may be countered.</td></tr>
-<tr class="lf-add lf-code-row" data-line="3921"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3921</td><td class="lf-sign">+</td><td>    /// card object, so it is reached through a chosen target or the</td></tr>
-<tr class="lf-add lf-code-row" data-line="3922"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3922</td><td class="lf-sign">+</td><td>    /// triggering object; the target spec says what may be countered.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3922" data-line="3923"><td class="lf-ln lf-ln-old">3922</td><td class="lf-ln lf-ln-new">3923</td><td class="lf-sign"> </td><td>    Counter {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3923" data-line="3924"><td class="lf-ln lf-ln-old">3923</td><td class="lf-ln lf-ln-new">3924</td><td class="lf-sign"> </td><td>        what: ObjectSelector,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3924" data-line="3925"><td class="lf-ln lf-ln-old">3924</td><td class="lf-ln lf-ln-new">3925</td><td class="lf-sign"> </td><td>        /// &quot;If [a matching] spell is countered this way, exile it instead</td></tr>
+  <h3>Unified resolution code (verified aligned)</h3>
+  <div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:2000-2025</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2000"><td class="lf-ln lf-ln-single">2000</td><td>    /// The spells and abilities `what` names that are on the stack: chosen</td></tr>
+<tr class="lf-code-row" data-line="2001"><td class="lf-ln lf-ln-single">2001</td><td>    /// targets or the triggering object. Anything else is not selected.</td></tr>
+<tr class="lf-code-row" data-line="2002"><td class="lf-ln lf-ln-single">2002</td><td>    fn select_stack_targets(&amp;self, what: &amp;ObjectSelector, frame: &amp;EffectFrame) -&gt; Vec&lt;Target&gt; {</td></tr>
+<tr class="lf-code-row" data-line="2003"><td class="lf-ln lf-ln-single">2003</td><td>        let on_stack = |t: &amp;Target| matches!(t, Target::StackSpell(_) | Target::StackAbility(_));</td></tr>
+<tr class="lf-code-row" data-line="2004"><td class="lf-ln lf-ln-single">2004</td><td>        let mut targets: Vec&lt;Target&gt; = match (what, frame.slots(what)) {</td></tr>
+<tr class="lf-code-row" data-line="2005"><td class="lf-ln lf-ln-single">2005</td><td>            (ObjectSelector::Triggering, _) =&gt; frame.context.into_iter().collect(),</td></tr>
+<tr class="lf-code-row" data-line="2006"><td class="lf-ln lf-ln-single">2006</td><td>            (_, Some(slots)) =&gt; slots.map(|slot| slot.target).collect(),</td></tr>
+<tr class="lf-code-row" data-line="2007"><td class="lf-ln lf-ln-single">2007</td><td>            (_, None) =&gt; self</td></tr>
+<tr class="lf-code-row" data-line="2008"><td class="lf-ln lf-ln-single">2008</td><td>                .select(what, frame)</td></tr>
+<tr class="lf-code-row" data-line="2009"><td class="lf-ln lf-ln-single">2009</td><td>                .into_iter()</td></tr>
+<tr class="lf-code-row" data-line="2010"><td class="lf-ln lf-ln-single">2010</td><td>                .map(Target::StackSpell)</td></tr>
+<tr class="lf-code-row" data-line="2011"><td class="lf-ln lf-ln-single">2011</td><td>                .filter(|spell| self.stack_index_of(*spell).is_some())</td></tr>
+<tr class="lf-code-row" data-line="2012"><td class="lf-ln lf-ln-single">2012</td><td>                .collect(),</td></tr>
+<tr class="lf-code-row" data-line="2013"><td class="lf-ln lf-ln-single">2013</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="2014"><td class="lf-ln lf-ln-single">2014</td><td>        targets.retain(on_stack);</td></tr>
+<tr class="lf-code-row" data-line="2015"><td class="lf-ln lf-ln-single">2015</td><td>        targets</td></tr>
+<tr class="lf-code-row" data-line="2016"><td class="lf-ln lf-ln-single">2016</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="2017"><td class="lf-ln lf-ln-single">2017</td><td></td></tr>
+<tr class="lf-code-row" data-line="2018"><td class="lf-ln lf-ln-single">2018</td><td>    /// The one spell or ability `what` names on the stack; several select nothing.</td></tr>
+<tr class="lf-code-row" data-line="2019"><td class="lf-ln lf-ln-single">2019</td><td>    fn select_stack_target(&amp;self, what: &amp;ObjectSelector, frame: &amp;EffectFrame) -&gt; Option&lt;Target&gt; {</td></tr>
+<tr class="lf-code-row" data-line="2020"><td class="lf-ln lf-ln-single">2020</td><td>        let targets = self.select_stack_targets(what, frame);</td></tr>
+<tr class="lf-code-row" data-line="2021"><td class="lf-ln lf-ln-single">2021</td><td>        let [target] = targets.as_slice() else {</td></tr>
+<tr class="lf-code-row" data-line="2022"><td class="lf-ln lf-ln-single">2022</td><td>            return None;</td></tr>
+<tr class="lf-code-row" data-line="2023"><td class="lf-ln lf-ln-single">2023</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="2024"><td class="lf-ln lf-ln-single">2024</td><td>        Some(*target)</td></tr>
+<tr class="lf-code-row" data-line="2025"><td class="lf-ln lf-ln-single">2025</td><td>    }</td></tr>
 </tbody></table></div></div>
 
-  <h3>What <code>resolution.rs</code> actually executes</h3>
-  <div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:2000-2018</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1997,6 +1997,26 @@ impl Game {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2000"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2000</td><td class="lf-sign">+</td><td>    /// The one spell or ability `what` names on the stack: a chosen target or</td></tr>
-<tr class="lf-add lf-code-row" data-line="2001"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2001</td><td class="lf-sign">+</td><td>    /// the triggering object. Anything else, or several, selects nothing.</td></tr>
-<tr class="lf-add lf-code-row" data-line="2002"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2002</td><td class="lf-sign">+</td><td>    fn select_stack_target(&amp;self, what: &amp;ObjectSelector, frame: &amp;EffectFrame) -&gt; Option&lt;Target&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2003"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2003</td><td class="lf-sign">+</td><td>        let on_stack = |t: &amp;Target| matches!(t, Target::StackSpell(_) | Target::StackAbility(_));</td></tr>
-<tr class="lf-add lf-code-row" data-line="2004"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2004</td><td class="lf-sign">+</td><td>        let mut targets: Vec&lt;Target&gt; = match (what, frame.slots(what)) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2005"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2005</td><td class="lf-sign">+</td><td>            (ObjectSelector::Triggering, _) =&gt; frame.context.into_iter().collect(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="2006"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2006</td><td class="lf-sign">+</td><td>            (_, Some(slots)) =&gt; slots.map(|slot| slot.target).collect(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="2007"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2007</td><td class="lf-sign">+</td><td>            (_, None) =&gt; self</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Bug: <code>self.select(what, frame)</code> returns <code>ObjectId</code>s from any zone (battlefield, graveyard, etc.). Wrapping every result in <code>Target::StackSpell</code> makes <code>targets.retain(on_stack)</code> a no-op here, corrupts mixed selectors, and leaks off-stack objects if reused by <code>CopySpell</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="2008"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2008</td><td class="lf-sign">+</td><td>                .select(what, frame)</td></tr>
-<tr class="lf-add lf-code-row" data-line="2009"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2009</td><td class="lf-sign">+</td><td>                .into_iter()</td></tr>
-<tr class="lf-add lf-code-row" data-line="2010"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2010</td><td class="lf-sign">+</td><td>                .map(Target::StackSpell)</td></tr>
-<tr class="lf-add lf-code-row" data-line="2011"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2011</td><td class="lf-sign">+</td><td>                .collect(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="2012"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2012</td><td class="lf-sign">+</td><td>        };</td></tr>
-<tr class="lf-add lf-code-row" data-line="2013"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2013</td><td class="lf-sign">+</td><td>        targets.retain(on_stack);</td></tr>
-<tr class="lf-add lf-code-row" data-line="2014"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2014</td><td class="lf-sign">+</td><td>        let [target] = targets.as_slice() else {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2015"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2015</td><td class="lf-sign">+</td><td>            return None;</td></tr>
-<tr class="lf-add lf-code-row" data-line="2016"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2016</td><td class="lf-sign">+</td><td>        };</td></tr>
-<tr class="lf-add lf-code-row" data-line="2017"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2017</td><td class="lf-sign">+</td><td>        Some(*target)</td></tr>
-<tr class="lf-add lf-code-row" data-line="2018"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2018</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2000" data-line="2020"><td class="lf-ln lf-ln-old">2000</td><td class="lf-ln lf-ln-new">2020</td><td class="lf-sign"> </td><td>    /// Both seats fit on the stack. A missing frame leaves frame-dependent selectors</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2001" data-line="2021"><td class="lf-ln lf-ln-old">2001</td><td class="lf-ln lf-ln-new">2021</td><td class="lf-sign"> </td><td>    /// unavailable, while an absent target in a bound frame selects nobody.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2002" data-line="2022"><td class="lf-ln lf-ln-old">2002</td><td class="lf-ln lf-ln-new">2022</td><td class="lf-sign"> </td><td>    pub(super) fn players_for_selector(</td></tr>
-</tbody></table></div></div>
-
-  <div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:3298-3311</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="3298"><td class="lf-ln lf-ln-single">3298</td><td>            Effect::ChangeTarget { what, may_keep } =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="3299"><td class="lf-ln lf-ln-single">3299</td><td>                let object = match what {</td></tr>
-<tr class="lf-code-row" data-line="3300"><td class="lf-ln lf-ln-single">3300</td><td>                    ObjectSelector::Triggering =&gt; frame</td></tr>
-<tr class="lf-code-row" data-line="3301"><td class="lf-ln lf-ln-single">3301</td><td>                        .context</td></tr>
-<tr class="lf-code-row" data-line="3302"><td class="lf-ln lf-ln-single">3302</td><td>                        .filter(|spell| self.stack_index_of(*spell).is_some())?,</td></tr>
-<tr class="lf-code-row" data-line="3303"><td class="lf-ln lf-ln-single">3303</td><td>                    _ =&gt; self.present_primary_target(frame)?,</td></tr>
-<tr class="lf-code-row" data-line="3304"><td class="lf-ln lf-ln-single">3304</td><td>                };</td></tr>
-<tr class="lf-code-row" data-line="3305"><td class="lf-ln lf-ln-single">3305</td><td>                self.next_retarget(</td></tr>
-<tr class="lf-code-row" data-line="3306"><td class="lf-ln lf-ln-single">3306</td><td>                    frame.controller,</td></tr>
-<tr class="lf-code-row" data-line="3307"><td class="lf-ln lf-ln-single">3307</td><td>                    super::retarget::Retargeted::Stack(object),</td></tr>
-<tr class="lf-code-row" data-line="3308"><td class="lf-ln lf-ln-single">3308</td><td>                    Vec::new(),</td></tr>
-<tr class="lf-code-row" data-line="3309"><td class="lf-ln lf-ln-single">3309</td><td>                    *may_keep,</td></tr>
-<tr class="lf-code-row" data-line="3310"><td class="lf-ln lf-ln-single">3310</td><td>                )</td></tr>
-<tr class="lf-code-row" data-line="3311"><td class="lf-ln lf-ln-single">3311</td><td>            }</td></tr>
-</tbody></table></div></div>
-  <div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:3344-3364</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="3344"><td class="lf-ln lf-ln-single">3344</td><td>            Effect::CopySpell {</td></tr>
-<tr class="lf-code-row" data-line="3345"><td class="lf-ln lf-ln-single">3345</td><td>                what,</td></tr>
-<tr class="lf-code-row" data-line="3346"><td class="lf-ln lf-ln-single">3346</td><td>                exceptions,</td></tr>
-<tr class="lf-code-row" data-line="3347"><td class="lf-ln lf-ln-single">3347</td><td>                targets,</td></tr>
-<tr class="lf-code-row" data-line="3348"><td class="lf-ln lf-ln-single">3348</td><td>            } =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="3349"><td class="lf-ln lf-ln-single">3349</td><td>                // A targeted ability is not an object, so only its slot names it.</td></tr>
-<tr class="lf-code-row" data-line="3350"><td class="lf-ln lf-ln-single">3350</td><td>                let ability = frame.slots(what).and_then(|mut slots| {</td></tr>
-<tr class="lf-code-row" data-line="3351"><td class="lf-ln lf-ln-single">3351</td><td>                    slots.find_map(|slot| {</td></tr>
-<tr class="lf-code-row" data-line="3352"><td class="lf-ln lf-ln-single">3352</td><td>                        matches!(slot.target, Target::StackAbility(_)).then_some(slot.target)</td></tr>
-<tr class="lf-code-row" data-line="3353"><td class="lf-ln lf-ln-single">3353</td><td>                    })</td></tr>
-<tr class="lf-code-row" data-line="3354"><td class="lf-ln lf-ln-single">3354</td><td>                });</td></tr>
-<tr class="lf-code-row" data-line="3355"><td class="lf-ln lf-ln-single">3355</td><td>                let original = match what {</td></tr>
-<tr class="lf-code-row" data-line="3356"><td class="lf-ln lf-ln-single">3356</td><td>                    ObjectSelector::Triggering =&gt; frame.context?,</td></tr>
-<tr class="lf-code-row" data-line="3357"><td class="lf-ln lf-ln-single">3357</td><td>                    _ =&gt; match ability {</td></tr>
-<tr class="lf-code-row" data-line="3358"><td class="lf-ln lf-ln-single">3358</td><td>                        Some(ability) =&gt; ability,</td></tr>
-<tr class="lf-code-row" data-line="3359"><td class="lf-ln lf-ln-single">3359</td><td>                        None =&gt; Target::StackSpell(*self.select(what, frame).first()?),</td></tr>
-<tr class="lf-code-row" data-line="3360"><td class="lf-ln lf-ln-single">3360</td><td>                    },</td></tr>
-<tr class="lf-code-row" data-line="3361"><td class="lf-ln lf-ln-single">3361</td><td>                };</td></tr>
-<tr class="lf-code-row" data-line="3362"><td class="lf-ln lf-ln-single">3362</td><td>                if !matches!(original, Target::StackSpell(_) | Target::StackAbility(_)) {</td></tr>
-<tr class="lf-code-row" data-line="3363"><td class="lf-ln lf-ln-single">3363</td><td>                    return None;</td></tr>
-<tr class="lf-code-row" data-line="3364"><td class="lf-ln lf-ln-single">3364</td><td>                }</td></tr>
-</tbody></table></div></div>
-  <div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:4108-4131</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="4108"><td class="lf-ln lf-ln-single">4108</td><td>            Effect::Counter { what, exile_if } =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="4109"><td class="lf-ln lf-ln-single">4109</td><td>                let by = frame.source();</td></tr>
-<tr class="lf-code-row" data-line="4110"><td class="lf-ln lf-ln-single">4110</td><td>                let spells = if let Some(slots) = frame.slots(what) {</td></tr>
-<tr class="lf-code-row" data-line="4111"><td class="lf-ln lf-ln-single">4111</td><td>                    let mut spells = Vec::new();</td></tr>
-<tr class="lf-code-row" data-line="4112"><td class="lf-ln lf-ln-single">4112</td><td>                    for slot in slots {</td></tr>
-<tr class="lf-code-row" data-line="4113"><td class="lf-ln lf-ln-single">4113</td><td>                        match slot.target {</td></tr>
-<tr class="lf-code-row" data-line="4114"><td class="lf-ln lf-ln-single">4114</td><td>                            Target::StackAbility(ability) =&gt; self.counter_ability(ability, by),</td></tr>
-<tr class="lf-code-row" data-line="4115"><td class="lf-ln lf-ln-single">4115</td><td>                            Target::StackSpell(object) =&gt; spells.push(object),</td></tr>
-<tr class="lf-code-row" data-line="4116"><td class="lf-ln lf-ln-single">4116</td><td>                            _ =&gt; {}</td></tr>
-<tr class="lf-code-row" data-line="4117"><td class="lf-ln lf-ln-single">4117</td><td>                        }</td></tr>
-<tr class="lf-code-row" data-line="4118"><td class="lf-ln lf-ln-single">4118</td><td>                    }</td></tr>
-<tr class="lf-code-row" data-line="4119"><td class="lf-ln lf-ln-single">4119</td><td>                    spells</td></tr>
-<tr class="lf-code-row" data-line="4120"><td class="lf-ln lf-ln-single">4120</td><td>                } else {</td></tr>
-<tr class="lf-code-row" data-line="4121"><td class="lf-ln lf-ln-single">4121</td><td>                    self.select(what, frame)</td></tr>
-<tr class="lf-code-row" data-line="4122"><td class="lf-ln lf-ln-single">4122</td><td>                };</td></tr>
-<tr class="lf-code-row" data-line="4123"><td class="lf-ln lf-ln-single">4123</td><td>                if !spells.is_empty() {</td></tr>
-<tr class="lf-code-row" data-line="4124"><td class="lf-ln lf-ln-single">4124</td><td>                    frame.batch = Some(self.counter_spells(spells, by, |object| {</td></tr>
-<tr class="lf-code-row" data-line="4125"><td class="lf-ln lf-ln-single">4125</td><td>                        exile_if.as_ref().is_some_and(|predicate| {</td></tr>
-<tr class="lf-code-row" data-line="4126"><td class="lf-ln lf-ln-single">4126</td><td>                            self.object_matches_predicate(object, predicate, Asker::Frame(frame))</td></tr>
-<tr class="lf-code-row" data-line="4127"><td class="lf-ln lf-ln-single">4127</td><td>                        })</td></tr>
-<tr class="lf-code-row" data-line="4128"><td class="lf-ln lf-ln-single">4128</td><td>                    }));</td></tr>
-<tr class="lf-code-row" data-line="4129"><td class="lf-ln lf-ln-single">4129</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="4130"><td class="lf-ln lf-ln-single">4130</td><td>                None</td></tr>
-<tr class="lf-code-row" data-line="4131"><td class="lf-ln lf-ln-single">4131</td><td>            }</td></tr>
+  <h3>Current test coverage in <code>ability_description.rs</code></h3>
+  <div class="lf-codeblock" data-path="managym/src/agent/ability_description.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/ability_description.rs:4068-4089</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="4068"><td class="lf-ln lf-ln-single">4068</td><td>    #[test]</td></tr>
+<tr class="lf-code-row" data-line="4069"><td class="lf-ln lf-ln-single">4069</td><td>    fn ward_text_names_the_triggering_spell_or_ability() {</td></tr>
+<tr class="lf-code-row" data-line="4070"><td class="lf-ln lf-ln-single">4070</td><td>        let becomes_targeted = |spell, abilities_only| TriggerCondition::BecomesTargeted {</td></tr>
+<tr class="lf-code-row" data-line="4071"><td class="lf-ln lf-ln-single">4071</td><td>            subject: TriggerSubject::This,</td></tr>
+<tr class="lf-code-row" data-line="4072"><td class="lf-ln lf-ln-single">4072</td><td>            by: Actor::Opponent,</td></tr>
+<tr class="lf-code-row" data-line="4073"><td class="lf-ln lf-ln-single">4073</td><td>            spell,</td></tr>
+<tr class="lf-code-row" data-line="4074"><td class="lf-ln lf-ln-single">4074</td><td>            players: false,</td></tr>
+<tr class="lf-code-row" data-line="4075"><td class="lf-ln lf-ln-single">4075</td><td>            abilities_only,</td></tr>
+<tr class="lf-code-row" data-line="4076"><td class="lf-ln lf-ln-single">4076</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="4077"><td class="lf-ln lf-ln-single">4077</td><td>        let ward = [Effect::CounterUnlessPays {</td></tr>
+<tr class="lf-code-row" data-line="4078"><td class="lf-ln lf-ln-single">4078</td><td>            what: ObjectSelector::Triggering,</td></tr>
+<tr class="lf-code-row" data-line="4079"><td class="lf-ln lf-ln-single">4079</td><td>            cost: PaymentCost::Mana(ManaCost::parse(&quot;{2}&quot;)),</td></tr>
+<tr class="lf-code-row" data-line="4080"><td class="lf-ln lf-ln-single">4080</td><td>            x: None,</td></tr>
+<tr class="lf-code-row" data-line="4081"><td class="lf-ln lf-ln-single">4081</td><td>            exile_if: None,</td></tr>
+<tr class="lf-code-row" data-line="4082"><td class="lf-ln lf-ln-single">4082</td><td>        }];</td></tr>
+<tr class="lf-code-row" data-line="4083"><td class="lf-ln lf-ln-single">4083</td><td>        let text = |condition: TriggerCondition| {</td></tr>
+<tr class="lf-code-row" data-line="4084"><td class="lf-ln lf-ln-single">4084</td><td>            effects_description_in(TriggerText::symbolic(triggering_noun(&amp;condition)), &amp;ward)</td></tr>
+<tr class="lf-code-row" data-line="4085"><td class="lf-ln lf-ln-single">4085</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="4086"><td class="lf-ln lf-ln-single">4086</td><td>        assert!(text(becomes_targeted(None, false))</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="2">Exercises <code>None / false</code> and <code>None / true</code>; add a <code>Some(CardPredicate::default()) / false</code> assertion (covering line 242) and verify <code>Ability::ward(...)</code> directly.</td></tr>
+<tr class="lf-code-row" data-line="4087"><td class="lf-ln lf-ln-single">4087</td><td>            .starts_with(&quot;Counter that spell or ability unless its controller pays&quot;),);</td></tr>
+<tr class="lf-code-row" data-line="4088"><td class="lf-ln lf-ln-single">4088</td><td>        assert!(text(becomes_targeted(None, true)).starts_with(&quot;Counter that ability unless&quot;));</td></tr>
+<tr class="lf-code-row" data-line="4089"><td class="lf-ln lf-ln-single">4089</td><td>    }</td></tr>
 </tbody></table></div></div>
 
   <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-      <h4>Current branch (4 divergent lookups + off-stack bug)</h4>
+      <h4>Current state after <code>fc7aa6f089</code></h4>
       <ul>
-        <li><code>select_stack_target</code> wraps non-slot <code>self.select()</code> IDs as <code>Target::StackSpell</code> without checking <code>stack_index_of</code>.</li>
-        <li><code>Counter</code> ignores <code>ObjectSelector::Triggering</code> when <code>frame.context</code> is <code>Target::StackAbility</code> (<code>select_triggering</code> returns <code>Vec::new()</code>).</li>
-        <li><code>CopySpell</code> silently takes <code>.first()</code> / prefers an ability on multi-target selections and wraps non-stack IDs as <code>StackSpell</code>.</li>
-        <li><code>ChangeTarget</code> hardcodes <code>present_primary_target(frame)</code> for every non-<code>Triggering</code> selector, ignoring <code>ClauseTarget(i)</code> and multi-target counts.</li>
+        <li><code>select_stack_targets</code> / <code>select_stack_target</code> unified across all four verbs (done).</li>
+        <li>No runtime test yet for declined optional spell target on a triggered <code>CounterUnlessPays</code> with a live spell in <code>trigger.context</code>.</li>
+        <li>No positive runtime test yet for <code>ChangeTarget { what: ObjectSelector::ClauseTarget(1) }</code> selecting clause 1 over clause 0.</li>
+        <li><code>triggering_noun</code> arm for <code>BecomesTargeted { spell: Some(_) }</code> untested; <code>_managym*.so</code> stale from before <code>fc7aa6f089</code>.</li>
       </ul>
     
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-      <h4>Recommended (one shared <code>select_stack_targets</code> / <code>select_stack_target</code> pair)</h4>
-      <pre><code>fn select_stack_targets(&amp;self, what: &amp;ObjectSelector, frame: &amp;EffectFrame) -&gt; Vec&lt;Target&gt; {
-    match what {
-        ObjectSelector::Triggering =&gt; frame
-            .context
-            .filter(|t| matches!(t, Target::StackSpell(_) | Target::StackAbility(_)))
-            .into_iter()
-            .collect(),
-        _ =&gt; match frame.slots(what) {
-            Some(slots) =&gt; slots
-                .map(|slot| slot.target)
-                .filter(|t| matches!(t, Target::StackSpell(_) | Target::StackAbility(_)))
-                .collect(),
-            None =&gt; self
-                .select(what, frame)
-                .into_iter()
-                .filter(|&amp;id| self.stack_index_of(Target::StackSpell(id)).is_some())
-                .map(Target::StackSpell)
-                .collect(),
-        },
-    }
-}
-
-fn select_stack_target(&amp;self, what: &amp;ObjectSelector, frame: &amp;EffectFrame) -&gt; Option&lt;Target&gt; {
-    let targets = self.select_stack_targets(what, frame);
-    let [target] = targets.as_slice() else {
-        return None;
-    };
-    Some(*target)
-}</code></pre>
-      <p>Then route all four verbs through it: <code>Counter</code> iterates <code>select_stack_targets</code>; <code>CounterUnlessPays</code>, <code>CopySpell</code>, and <code>ChangeTarget</code> call <code>select_stack_target</code> (with <code>CounterUnlessPays</code> and <code>ChangeTarget</code> checking <code>stack_index_of</code>, and <code>CopySpell</code> passing through to <code>prepare_copy</code> so <code>Triggering</code> keeps departed-spell LKI).</p>
+      <h4>After Pass 3 (ready to advance)</h4>
+      <ul>
+        <li><code>resolution_tests.rs</code> proves declined optional spell target with live <code>trigger.context</code> leaves the triggering spell untouched and raises no payment decision.</li>
+        <li><code>resolution_tests.rs</code> proves <code>ChangeTarget { what: ClauseTarget(1) }</code> offers retargeting for clause 1's stack object (not clause 0's).</li>
+        <li><code>ward_text_names_the_triggering_spell_or_ability</code> also asserts <code>Ability::ward(...)</code> and <code>BecomesTargeted { spell: Some(_) }</code> (&rarr; <code>"Counter that spell unless..."</code>).</li>
+        <li><code>scripts/build_managym_extension.py</code> rebuilt and <code>scripts/verify_plan.py run</code> green on HEAD.</li>
+      </ul>
     
   </div>
 </div>
@@ -1292,14 +1209,14 @@ fn select_stack_target(&amp;self, what: &amp;ObjectSelector, frame: &amp;EffectF
 
   <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Unify select_stack_targets / select_stack_target across all four stack-object verbs and filter non-slot IDs by stack presence</span>
+    <span class="lf-decision-title">Add the two remaining resolution tests (declined optional target with live trigger.context; positive ChangeTarget ClauseTarget(1)) and the spell-only / Ability::ward description check</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-    <p><strong>Scope:</strong> <em>This work</em> (small — ~25 lines in <code>managym/src/flow/resolution.rs</code>, zero schema or digest changes).</p>
-    <p>Closes the live split between <code>CounterUnlessPays</code>, <code>Counter</code>, <code>CopySpell</code>, and <code>ChangeTarget</code>, fixes the off-stack <code>Target::StackSpell</code> wrapping bug in <code>select_stack_target</code>, and brings runtime behavior into agreement with <code>docs/engine.md:2056-2062</code> and <code>ability.rs:3918-3922</code>.</p>
+    <p><strong>Scope:</strong> <em>This work</em> (tiny — ~45 lines across <code>managym/src/flow/resolution_tests.rs</code> and <code>managym/src/agent/ability_description.rs</code>, zero production code changes).</p>
+    <p>Closes Pass 1 review targets 3 and 4 and directly proves the declined-optional-target guarantee stated in <code>plan.md</code> and <code>docs/engine.md:2064</code>.</p>
   </div>
-  <div data-choice="f1" data-label="Unify select_stack_targets / select_stack_target across all four stack-object verbs and filter non-slot IDs by stack presence">
+  <div data-choice="f1" data-label="Add the two remaining resolution tests (declined optional target with live trigger.context; positive ChangeTarget ClauseTarget(1)) and the spell-only / Ability::ward description check">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1309,36 +1226,14 @@ fn select_stack_target(&amp;self, what: &amp;ObjectSelector, frame: &amp;EffectF
 
   <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Add missing resolution tests (declined optional target, multi-target, triggering ability counter, ClauseTarget retarget) and test Ward description through Ability::ward</span>
+    <span class="lf-decision-title">Rebuild managym Python extension and run scripts/verify_plan.py run on HEAD</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-    <p><strong>Scope:</strong> <em>This work</em> (small — ~80 lines of unit tests in <code>managym/src/flow/resolution_tests.rs</code> and <code>managym/src/agent/ability_description.rs</code>).</p>
-    <p>Currently <code>ability_description.rs:4050-4065</code> tests <code>ObjectSelector::Triggering</code> via <code>effects_description</code> (no <code>TriggerCondition</code>, so it renders <code>"Counter that permanent..."</code>), never testing the new <code>BecomesTargeted</code> arms in <code>triggering_noun</code>. And the core declined-optional-target proof named in <code>plan.md</code>'s <code>Outcome &amp; demo</code> has no test yet.</p>
-    <div class="lf-codeblock" data-path="managym/src/agent/ability_description.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/ability_description.rs:4048-4065</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -4040,6 +4046,25 @@ pub(crate) mod value_tests;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="4042" data-line="4048"><td class="lf-ln lf-ln-old">4042</td><td class="lf-ln lf-ln-new">4048</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="4049"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4049</td><td class="lf-sign">+</td><td>    #[test]</td></tr>
-<tr class="lf-add lf-code-row" data-line="4050"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4050</td><td class="lf-sign">+</td><td>    fn counter_unless_pays_names_what_it_counters() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="4051"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4051</td><td class="lf-sign">+</td><td>        let counter = |what| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="4052"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4052</td><td class="lf-sign">+</td><td>            effects_description(&amp;[Effect::CounterUnlessPays {</td></tr>
-<tr class="lf-add lf-code-row" data-line="4053"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4053</td><td class="lf-sign">+</td><td>                what,</td></tr>
-<tr class="lf-add lf-code-row" data-line="4054"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4054</td><td class="lf-sign">+</td><td>                cost: PaymentCost::Mana(ManaCost::parse(&quot;{1}&quot;)),</td></tr>
-<tr class="lf-add lf-code-row" data-line="4055"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4055</td><td class="lf-sign">+</td><td>                x: None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="4056"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4056</td><td class="lf-sign">+</td><td>                exile_if: None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="4057"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4057</td><td class="lf-sign">+</td><td>            }])</td></tr>
-<tr class="lf-add lf-code-row" data-line="4058"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4058</td><td class="lf-sign">+</td><td>        };</td></tr>
-<tr class="lf-add lf-code-row" data-line="4059"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4059</td><td class="lf-sign">+</td><td>        let targeted = counter(ObjectSelector::Target(TargetSpec::spell()));</td></tr>
-<tr class="lf-add lf-code-row" data-line="4060"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4060</td><td class="lf-sign">+</td><td>        assert!(</td></tr>
-<tr class="lf-add lf-code-row" data-line="4061"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4061</td><td class="lf-sign">+</td><td>            targeted.starts_with(&quot;Counter target spell unless its controller pays&quot;),</td></tr>
-<tr class="lf-add lf-code-row" data-line="4062"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4062</td><td class="lf-sign">+</td><td>            &quot;{targeted}&quot;</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Calls <code>effects_description</code> without a <code>TriggerCondition</code>, so <code>triggering_noun</code> defaults to <code>"permanent"</code> and the new <code>BecomesTargeted</code> arms at lines 242-247 are never executed.</td></tr>
-<tr class="lf-add lf-code-row" data-line="4063"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4063</td><td class="lf-sign">+</td><td>        );</td></tr>
-<tr class="lf-add lf-code-row" data-line="4064"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4064</td><td class="lf-sign">+</td><td>        let triggering = counter(ObjectSelector::Triggering);</td></tr>
-<tr class="lf-add lf-code-row" data-line="4065"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4065</td><td class="lf-sign">+</td><td>        assert!(triggering.starts_with(&quot;Counter that&quot;), &quot;{triggering}&quot;);</td></tr>
-</tbody></table></div></div>
+    <p><strong>Scope:</strong> <em>This work</em> (verification only — run <code>scripts/build_managym_extension.py</code> and <code>scripts/verify_plan.py run</code>).</p>
+    <p>Ensures Python bindings, checkpoint binding, Academy fixtures, conformance witnesses, and tactics admissions are verified against the unified <code>resolution.rs</code> implementation.</p>
   </div>
-  <div data-choice="f2" data-label="Add missing resolution tests (declined optional target, multi-target, triggering ability counter, ClauseTarget retarget) and test Ward description through Ability::ward">
+  <div data-choice="f2" data-label="Rebuild managym Python extension and run scripts/verify_plan.py run on HEAD">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1352,8 +1247,8 @@ fn select_stack_target(&amp;self, what: &amp;ObjectSelector, frame: &amp;EffectF
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-    <p><strong>Scope:</strong> <em>Separate outcome</em> (medium — touches ~15 catalog cards, <code>triggers.rs</code>, <code>observability.rs</code>, conformance digests, and requires <code>token_renames.rs</code> because <code>Effect::CopyTriggeringObject</code> leaves <code>PROGRAM_VOCABULARY</code>).</p>
-    <p><code>Effect::CopyTriggeringObject</code> (<code>managym/state/src/ability.rs:4105</code>, <code>resolution.rs:3294</code>) is a legacy <code>&lt;Verb&gt;&lt;Object&gt;</code> variant that duplicates <code>CopySpell { what: ObjectSelector::Triggering, exceptions: vec![], targets: CopyTargets::MayChooseNew }</code>. It is untouched by this Task and warrants its own cleanup Task.</p>
+    <p><strong>Scope:</strong> <em>Separate outcome</em> (medium — touches ~15 catalog cards, <code>triggers.rs</code>, <code>observability.rs</code>, conformance digests, and requires <code>token_renames.rs</code>).</p>
+    <p>Carried forward in <code>## Deferred findings</code> for <code>ship-review</code>.</p>
   </div>
   <div data-choice="f3" data-label="Retire Effect::CopyTriggeringObject into Effect::CopySpell { what: ObjectSelector::Triggering, .. }">
     <button type="button" data-value="Fix here">Fix here</button>
@@ -1369,8 +1264,8 @@ fn select_stack_target(&amp;self, what: &amp;ObjectSelector, frame: &amp;EffectF
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-    <p><strong>Scope:</strong> <em>Separate outcome</em> or opportunistic cleanup (trivial — 1 line in <code>managym/cards/tests/cards/definitions.rs:1314</code>).</p>
-    <p>Passing <code>&amp;[]</code> instead of <code>&amp;[TargetRequirement::one(TargetSpec::ability())]</code> exercises inferred ability targeting directly rather than the redundant explicit-targeting pattern removed from the catalog.</p>
+    <p><strong>Scope:</strong> <em>Separate outcome</em> (trivial — 1 line in <code>managym/cards/tests/cards/definitions.rs:1314</code>).</p>
+    <p>Carried forward in <code>## Deferred findings</code> for <code>ship-review</code>.</p>
   </div>
   <div data-choice="f4" data-label="Drop redundant explicit TargetRequirement in definitions.rs counter_ability_unless_pays audit test">
     <button type="button" data-value="Fix here">Fix here</button>
@@ -1382,12 +1277,12 @@ fn select_stack_target(&amp;self, what: &amp;ObjectSelector, frame: &amp;EffectF
 
   <h3>Speculative notes (no action required)</h3>
   <ul>
-    <li><strong><code>triggers.rs:2118</code> unconditional context capture on <code>BecomesTargeted</code>:</strong> Keeping <code>Some(*by)</code> on <code>PermanentTargeted | PlayerTargeted</code> regardless of <code>reads_triggering</code> preserves <code>trigger_event_label</code> stack text for unrelated triggers (e.g., Stormchaser Drake) at the minor cost of <code>retain_departed_spell</code> snapshotting departed targeting spells for those triggers too. Leaving this untouched (per <code>questions.md</code> #3) is the right call for this Task.</li>
-    <li><strong>No checkpoint or wire breaks:</strong> Confirmed via <code>PROGRAM_VOCABULARY</code> probe and checkpoint binding tests that all emitted fields/variants for <code>CounterUnlessPays</code> already exist in the vocabulary, so omitting <code>token_renames.rs</code> entries is sound.</li>
+    <li><strong><code>triggers.rs:2118</code> unconditional context capture on <code>BecomesTargeted</code>:</strong> Keeping <code>Some(*by)</code> preserves <code>trigger_event_label</code> stack text for unrelated triggers (e.g., Stormchaser Drake) per <code>questions.md</code> #3.</li>
+    <li><strong>No checkpoint or wire breaks:</strong> All emitted fields/variants for <code>CounterUnlessPays</code> already exist in <code>PROGRAM_VOCABULARY</code>; zero <code>token_renames.rs</code> entries needed.</li>
   </ul>
 </section>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"3ad017"},"directory":"/Users/jack/.lf/workspaces/manabot-c912e343/3ad017-add-explicit-what","base":"8580b5079cee8391411baa3a61a9611714326d92","head":"150d928c9a","path":".lf/scratch/concept-review.html","build_id":"2f5d8263a985023d","protocol":{"revision":26,"min_revision":26}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"3ad017"},"directory":"/Users/jack/.lf/workspaces/manabot-c912e343/3ad017-add-explicit-what","base":"8580b5079cee8391411baa3a61a9611714326d92","head":"fc7aa6f089","path":".lf/scratch/concept-review.html","build_id":"9431db11e896b8b3","protocol":{"revision":26,"min_revision":26}}</script>
 <script>
 (function () {
   "use strict";
