@@ -7908,6 +7908,40 @@ fn watery_grasp_waterbend_on_an_uncoupled_board_still_offers_creature_taps() {
 }
 
 #[test]
+fn avatar_kuruk_waterbend_completes_on_a_coupled_board_with_distinct_creatures() {
+    use managym::state::player::ManaPayment;
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        let mut s = coupled_waterbend_board(
+            &[
+                "The Legend of Kuruk",
+                "Ozai, the Phoenix King",
+                "Air Nomad Legacy",
+                "Wind Drake",
+                "Gray Ogre",
+            ],
+            12,
+            3,
+        );
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, "Wind Drake");
+        }
+        let kuruk = transformed_saga(&mut s, "The Legend of Kuruk");
+        s.set_player_mana_pool(0, "");
+        s.game_mut().mana_payment[0] = mode;
+        for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+            permanent.tapped = false;
+        }
+        activate(&mut s, kuruk, 0);
+        finish_coupled_waterbend(&mut s, 20);
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.turn.extra_turns,
+            vec![managym::flow::turn::ExtraTurn::plain(PlayerId(0))]
+        );
+    }
+}
+
+#[test]
 fn katara_announces_x_before_paying_with_mana_and_artifact_taps() {
     let mut s = five_color_unfunded_setup(&[
         "Katara, Water Tribe's Hope",
