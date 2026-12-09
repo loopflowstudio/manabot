@@ -2677,6 +2677,52 @@ fn evoked_catharsis_spends_only_the_evoke_cost() {
     assert_eq!(pool_before - s.game().state.players[0].mana_pool.total(), 2);
 }
 
+/// CR 702.74a: a creature spell cast from exile through Reckless Impulse's
+/// play permission can still be evoked ({W}{W} is all that is affordable).
+#[test]
+fn catharsis_cast_from_exile_can_be_evoked() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{now, top_spell, zone_of},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Reckless Impulse", "Catharsis"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let catharsis = pin_top(&mut s, &["Catharsis"])[0];
+    s.set_player_mana_pool(0, "1R");
+    let impulse = force_new_card_in_hand(&mut s, 0, "Reckless Impulse");
+    cast_card(&mut s, impulse);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, catharsis), Some(ZoneType::Exile));
+    let catharsis = now(&s, catharsis);
+    s.set_player_mana_pool(0, "WW");
+    cast_card(&mut s, catharsis);
+    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert!(s.game().state.players[0].mana_pool.total() == 0);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Kithkin Token").len(), 2);
+    assert!(s.battlefield_permanents_named(0, "Catharsis").is_empty());
+}
+
+/// CR 118.9a: an alternative cost can't combine with another alternative cost,
+/// so a Catharsis cast free through Omniscience is never offered evoke and
+/// stays on the battlefield.
+#[test]
+fn omniscience_free_cast_declines_evoke() {
+    let mut s = five_color_unfunded_setup(&["Omniscience", "Catharsis"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Omniscience");
+    s.set_player_mana_pool(0, "");
+    let catharsis = force_new_card_in_hand(&mut s, 0, "Catharsis");
+    cast_card(&mut s, catharsis);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Catharsis").len(), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Kithkin Token")
+        .is_empty());
+}
+
 /// CR 603.4: the white trigger needs {W}{W} among the mana spent; a hybrid
 /// cost paid with red and white produces neither.
 #[test]
@@ -4698,6 +4744,46 @@ fn wither_damage_doubled_by_collective_inferno_places_doubled_counters() {
         s.game().state.permanents[blocker].as_ref().unwrap().damage,
         0
     );
+}
+
+/// CR 614.16 + 702.80a: wither counters from noncombat damage are placed by
+/// an effect, so Doubling Season doubles them; combat wither damage (a
+/// combat-damage event, not an effect) is not doubled.
+#[test]
+fn noncombat_wither_damage_is_doubled_by_doubling_season() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+    let mut s = five_color_setup(&["Bite Down", "Gray Ogre", "Gigantosaurus", "Doubling Season"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Wither])),
+    );
+    let victim = s.force_permanent_on_battlefield(1, "Gigantosaurus");
+    s.force_permanent_on_battlefield(1, "Doubling Season");
+    let bite = force_new_card_in_hand(&mut s, 0, "Bite Down");
+    cast_card(&mut s, bite);
+    s.choose_target_named("Gray Ogre");
+    s.choose_target_named("Gigantosaurus");
+    settle(&mut s);
+    assert_eq!(counters_of(&s, victim, CounterKind::MinusOneMinusOne), 4);
+    assert_eq!(
+        s.game().state.permanents[victim].as_ref().unwrap().damage,
+        0
+    );
+}
+
+#[test]
+fn combat_wither_damage_is_not_doubled_by_doubling_season() {
+    let (s, _, blocker) = wither_clash_after(&[], "Gigantosaurus", false, &["Doubling Season"], |s| {
+        s.force_permanent_on_battlefield(1, "Doubling Season");
+    });
+    assert_eq!(counters_of(&s, blocker, CounterKind::MinusOneMinusOne), 2);
 }
 
 /// CR 510.4: a first-strike wither attacker shrinks the blocker before the
