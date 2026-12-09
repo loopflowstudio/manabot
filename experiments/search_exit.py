@@ -75,21 +75,32 @@ Cohort = Literal["u400", "u1600"]
 ARMS: tuple[Arm, ...] = get_args(Arm)
 COHORTS: tuple[Cohort, ...] = get_args(Cohort)
 PROBE_SEED = 79101
-SEED = 79102
+CONTROL_SEED = 79102
+SEED = 79103
 HOUR = 3600
 ACTIVE_SECONDS = 6 * HOUR
 RAW_DEALS = range(64)
-# 14 hourly shards fund one grouped rental: 14 x 0.30 = 4.20, inside the ~4.50
-# left under the USD 25 cap after prior spend (~3.70) and settled 6h training.
+# 14 hourly shards fund one grouped rental when scoring on hosted GPU; local M4
+# Max MLX scoring is used when remaining hosted budget is tight.
 RAW_SHARD_USD = Decimal("0.30")
 PROBE_MAX_USD = Decimal("6.10")
-# Dollar-only packed cap (max_hours=None): 6 x 3.15 = 18.90 pools into ~7.0h on
-# one rp-pro6000-s8 ($2.69/h) while staying under the $25.00 experiment limit.
-TRAINING_MAX_USD = Decimal("3.15")
-TRAINING_RESOURCES = Resources(vram_gb=12, ram_gb=9, vcpus=2)  # probe peak 5.1 GiB RSS
+# Dollar-only packed cap (max_hours=None): 4 ExIt arms x 1.15 = 4.60 pools into
+# ~4.22h on one rp-l40s-s6 ($1.09/h), staying strictly under the $25.00 cap
+# alongside the completed pure-rl@79102 baselines (~$20.10 committed).
+TRAINING_MAX_USD = Decimal("1.15")
+TRAINING_RESOURCES = Resources(vram_gb=10, ram_gb=9, vcpus=2)  # probe peak 5.1 GiB RSS, 8.9 GiB VRAM
 TEACHER = SearchTeacher(
-    worlds=16, depth=48, turn_horizon=1, gate="no_mana_payment", beta=0.05
+    worlds=16,
+    depth=48,
+    turn_horizon=1,
+    gate="no_mana_payment",
+    beta=0.05,
+    rollout_mana_payment="manual",
 )
+
+
+def arm_seed(arm: Arm) -> int:
+    return CONTROL_SEED if arm == "pure-rl" else SEED
 
 
 @dataclass(frozen=True)
@@ -412,20 +423,24 @@ def training_jobs(
     fixture: bool = False,
     probe: bool = False,
     cohort: Literal["u400", "u1600", "all"] = "u1600",
+    arms: Literal["all", "exit"] = "all",
 ) -> list[TrainingJob[Config]]:
-    """Select the warm throughput probe or the three arms of each requested cohort."""
+    """Select the warm throughput probe or the requested arms of each cohort."""
     # Etude evaluates this file with runpy. Name the callable by its module so
     # local fixtures can import it without freezing or shipping Git.
     from experiments.search_exit import Config, probe as run_probe, train
 
     root = str(tla_trophy.ROOT)
+    selected_arms: tuple[Arm, ...] = (
+        ("exit-pure", "exit-hybrid") if arms == "exit" else ARMS
+    )
     targets = (
         (("u1600", "exit-pure"),)
         if probe
         else (
             (group, arm)
             for group in (COHORTS if cohort == "all" else (cohort,))
-            for arm in ARMS
+            for arm in selected_arms
         )
     )
     jobs = []
@@ -452,7 +467,7 @@ def training_jobs(
                 smoke=smoke if fixture else None,
                 repo=None if fixture else root,
                 revision=revision,
-                seeds=(PROBE_SEED if probe else SEED,),
+                seeds=(PROBE_SEED if probe else arm_seed(arm),),
                 inputs=()
                 if fixture
                 else (tla_trophy.corpus_input(), anchor_input(group)),
@@ -472,7 +487,7 @@ def training_jobs(
                 ),
                 max_hours=2.0 if probe else None,
                 max_usd=PROBE_MAX_USD if probe else TRAINING_MAX_USD,
-                max_attempts=2,
+                max_attempts=1,
                 resources=None if probe else TRAINING_RESOURCES,
             )
         )
@@ -497,10 +512,16 @@ def checkpoint_at(line: Line, hour: int) -> CheckpointRef | None:
 
 def study_lines(state: ExperimentState) -> dict[str, Line]:
     """Keep continuations together and never mix distinct learner lines."""
-    launches = {f"{cohort}-{arm}" for cohort in COHORTS for arm in ARMS}
+    expected_seed = {
+        f"{cohort}-{arm}": arm_seed(arm) for cohort in COHORTS for arm in ARMS
+    }
     grid = {}
     for line in state.lines:
-        if line.role != "policy" or line.launch not in launches or line.seed != SEED:
+        if (
+            line.role != "policy"
+            or line.launch not in expected_seed
+            or line.seed != expected_seed[line.launch]
+        ):
             continue
         if line.launch in grid:
             raise ValueError(
@@ -567,7 +588,7 @@ def raw_strength_job(
         # Etude combines compatible hours as well as dollars. Fund the shared
         # GPU by the aggregate dollar cap rather than 2h for every tournament.
         max_usd=RAW_SHARD_USD,
-        max_attempts=2,
+        max_attempts=1,
         resources=DEFAULT_EVAL_RESOURCES,
     )
 

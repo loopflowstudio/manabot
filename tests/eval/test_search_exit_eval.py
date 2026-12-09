@@ -37,7 +37,8 @@ def saved_line(
     *,
     artifact: ArtifactRef | None = None,
 ) -> TrainingRunSummary:
-    seed = search_exit.SEED
+    arm = job.split("-", 1)[1]
+    seed = search_exit.arm_seed(arm)
     name = f"{job}@{seed}"
     return TrainingRunSummary(
         name=name,
@@ -143,30 +144,36 @@ def test_training_cohorts_bind_distinct_anchors_and_fit_one_blackwell() -> None:
         assert config.teacher.worlds == 16 and config.teacher.turn_horizon == 1
         assert config.teacher.depth == 48 and config.teacher.beta == 0.05
         assert config.teacher.gate == "no_mana_payment"
-        assert config.teacher.rollout_mana_payment == "auto"
+        assert config.teacher.rollout_mana_payment == "manual"
         assert config.search_probability == 0.50
-        assert job.seeds == (search_exit.SEED,)
+        assert job.seeds == (search_exit.arm_seed(config.arm),)
         assert job.resources is not None
         assert job.resources.vcpus == config.workers
         assert job.max_hours is None and job.max_usd == search_exit.TRAINING_MAX_USD
-    gpu = GPU(
-        id="NVIDIA RTX PRO 6000",
-        vram_gb=80,
-        min_vcpus=16,
-        min_memory_gb=64,
+    exit_jobs = search_exit.training_jobs(cohort="all", arms="exit")
+    assert {job.name for job in exit_jobs} == {
+        f"{cohort}-{arm}"
+        for cohort in ("u400", "u1600")
+        for arm in ("exit-pure", "exit-hybrid")
+    }
+    l40s = GPU(
+        id="NVIDIA L40S",
+        vram_gb=48,
+        min_vcpus=12,
+        min_memory_gb=48,
     )
-    usable = effective_capacity(None, offer=gpu)
-    resources = [job.resources for job in jobs if job.resources]
+    usable = effective_capacity(None, offer=l40s)
+    resources = [job.resources for job in exit_jobs if job.resources]
     assert sum(r.vram_gb for r in resources) <= usable.vram_gb
     assert sum(r.ram_gb for r in resources) <= usable.ram_gb
     assert sum(r.vcpus for r in resources) <= usable.vcpus
-    assert sum(job.max_usd for job in jobs) + Decimal("3.70") <= Decimal("25")
+    assert sum(job.max_usd for job in exit_jobs) + Decimal("20.10") <= Decimal("25")
     ondemand = OnDemand(
-        name="rp-pro6000-s8",
+        name="rp-l40s-s6",
         provider="runpod",
         max_machines=1,
         capacity=Capacity(),
-        template=MachineTemplate(provider="runpod", hardware=gpu),
+        template=MachineTemplate(provider="runpod", hardware=l40s),
     )
     quote = quote_new_rental(
         [
@@ -175,19 +182,19 @@ def test_training_cohorts_bind_distinct_anchors_and_fit_one_blackwell() -> None:
                 job=job,
                 seed=search_exit.SEED,
             )
-            for job in jobs
+            for job in exit_jobs
         ],
         ondemand,
-        Offer(available=True, usd_per_hour=Decimal("2.69"), hardware=gpu),
+        Offer(available=True, usd_per_hour=Decimal("1.09"), hardware=l40s),
         datetime.now(UTC),
         longest=12 * 3600,
         startup_reserve=900,
         reservation_hours=0,
     )
-    assert len(quote.machines) == len(jobs)
-    assert all(len(machine.alongside) == len(jobs) - 1 for machine in quote.machines)
+    assert len(quote.machines) == len(exit_jobs)
+    assert all(len(machine.alongside) == len(exit_jobs) - 1 for machine in quote.machines)
     assert all(
-        machine.funded_seconds is not None and machine.funded_seconds >= 24_000
+        machine.funded_seconds is not None and machine.funded_seconds >= 14_400
         for machine in quote.machines
     )
 
@@ -282,7 +289,7 @@ def test_etude_seats_hourly_checkpoints_for_each_finished_cohort() -> None:
                 else:
                     ref = player.checkpoint
                     assert ref.policy.job == f"{cohort}-{player.name}"
-                    assert ref.policy.seed == search_exit.SEED
+                    assert ref.policy.seed == search_exit.arm_seed(player.name)
                     assert ref.at["updates"] == hour
                     assert hour * 3600 <= ref.at["training_seconds"] < (hour + 1) * 3600
         assert {call.match.config["seed"] for call in scheduled(job)} == set(

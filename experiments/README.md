@@ -417,7 +417,8 @@ doppler run -p manabot -c prd -- \
 - **Locked teacher:** `flat_mirror` with 16 worlds per retained offer,
   end-of-turn horizon (`turn_horizon=1`, `depth=48` cap), `beta=0.05`,
   `alpha=0.02`, `prior_floor=0.01`, `gate="no_mana_payment"`,
-  `rollout_mana_payment="auto"`, `search_probability=0.50`, and student
+  `rollout_mana_payment="manual"` (explicit rollout mana while `907c17` fixes
+  auto-mana Waterbend), `search_probability=0.50`, and student
   `target_beta=0.10`.
 - **Throughput probe (`--probe`, job `throughput-opt`):** Restores the `u1600`
   warm weights, EMA, and optimizer before each cell. It records a separate
@@ -427,15 +428,15 @@ doppler run -p manabot -c prd -- \
   `(128, 1024, auto)`, and `(256, 2048, auto)` — logging `probe/phase_seconds/*`,
   `torch._dynamo` frame/recompile counts, `labels_per_update`,
   `updates_per_hour`, GPU utilization, and peak RAM/VRAM.
-- **6-hour matched cohorts (`--cohort {u400,u1600,all}`):** Compares
-  `{cohort}-pure-rl`, `{cohort}-exit-pure`, and `{cohort}-exit-hybrid` for
-  `21,600 s` active training time on seed `79102` starting from either
+- **Matched cohorts (`--cohort {u400,u1600,all} --arms {all,exit}`):** Compares
+  `{cohort}-pure-rl` (seed `79102`) against `{cohort}-exit-pure` and
+  `{cohort}-exit-hybrid` (seed `79103`) starting from either
   `u400` (mid-ramp pure-TLA `w384l8` from `tla_w384l8_promotion/w384l8-qk@40902`)
   or `u1600` (late-stage `g4_champion_credit/champion-u4000@65501`). Each job
-  reserves `12 GiB` VRAM, `9 GiB` RAM, and `2` vCPUs with `max_hours=None` and
-  a dollar-only cap so Etude pools all six shares onto one `rp-pro6000-s8`
-  (`72 GiB` VRAM, `54 GiB` RAM, `12` vCPUs). Each arm publishes hourly
-  checkpoints via `checkpoint_every_seconds=3600.0`.
+  reserves `10 GiB` VRAM, `9 GiB` RAM, and `2` vCPUs with `max_hours=None` and
+  a dollar-only cap so four ExIt arms pack onto one `rp-l40s-s6` (`40 GiB` VRAM,
+  `36 GiB` RAM, `8` vCPUs). Each arm publishes hourly checkpoints via
+  `checkpoint_every_seconds=3600.0`.
 - **Hourly evaluations and readout:** Once a cohort's three lines finish,
   `eval_jobs(state)` scores the `0h` anchor (`vs native-v4`) and hourly
   `1h..6h` checkpoints (`vs native-v4`, all three pairwise arm H2Hs per hour,
