@@ -4897,7 +4897,7 @@ fn sabotage_strategist() -> CardDefinition {
                     nth: None,
                 },
                 intervening_if: None,
-                program: vec![Effect::until_end_of_turn(ObjectSelector::Triggering, Modification::pump(-1, 0))].into(),
+                program: vec![Effect::until_end_of_turn(ObjectSelector::Remembered, Modification::pump(-1, 0))].into(),
             }];
             p.activated_abilities = vec![exhaust_ability("{5}{U}{U}", put_counters_on_this(3))];
         })

@@ -4940,4 +4940,84 @@ mod batch_c_activation {
         assert_eq!(s.zone_size(1, ZoneType::Library), library - 2);
         assert_eq!(s.zone_size(1, ZoneType::Graveyard), graveyard + 2);
     }
+
+    fn bolt_player(s: &mut crate::support::game::Scenario, caster: usize, victim: usize) {
+        let bolt = force_new_card_in_hand(s, caster, "Lightning Bolt");
+        s.set_player_mana_pool(caster, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::cast_card(s, bolt);
+        choose(s, |a| matches!(a, Action::ChooseTarget { target: managym::state::target::Target::Player(p), .. } if p.0 == victim));
+    }
+
+    #[test]
+    fn adrenaline_jockey_hurts_a_caster_only_off_their_own_turn() {
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_unfunded_setup(&["Adrenaline Jockey", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Adrenaline Jockey");
+        // Jockey's controller casts on the opponent's turn: 4 damage to them, then the Bolt.
+        s.advance_to_active_step(1, StepKind::Main);
+        s.pass_priority();
+        bolt_player(&mut s, 0, 1);
+        settle(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (16, 17));
+        // The opponent casting on their own turn is not punished.
+        let mut t = five_color_unfunded_setup(&["Adrenaline Jockey", "Lightning Bolt"]);
+        t.force_permanent_on_battlefield(0, "Adrenaline Jockey");
+        t.advance_to_active_step(1, StepKind::Main);
+        bolt_player(&mut t, 1, 0);
+        settle(&mut t);
+        assert_eq!((t.life(0), t.life(1)), (17, 20));
+    }
+
+    #[test]
+    fn sabotage_strategist_shrinks_every_attacker_in_the_batch() {
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_unfunded_setup(&["Sabotage Strategist", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Sabotage Strategist");
+        let a = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let b = s.force_permanent_on_battlefield(1, "Hill Giant");
+        crate::support::game::clear_summoning_sickness(&mut s, a);
+        crate::support::game::clear_summoning_sickness(&mut s, b);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        crate::support::play::attack_with_group(&mut s, &[a, b]);
+        settle(&mut s);
+        let power = |id| observed(&s, id).characteristics.power;
+        assert_eq!((power(a), power(b)), (2, 2));
+    }
+
+    #[test]
+    fn riverchurn_monument_exhaust_mills_a_graveyards_worth() {
+        let mut s = five_color_unfunded_setup(&["Riverchurn Monument", "Forest"]);
+        let monument = s.force_permanent_on_battlefield(0, "Riverchurn Monument");
+        for _ in 0..3 {
+            let card = force_new_card_in_hand(&mut s, 1, "Forest");
+            crate::support::play::move_and_settle(&mut s, card, ZoneType::Graveyard);
+        }
+        s.set_player_mana_pool(0, "2UU");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let library = s.zone_size(1, ZoneType::Library);
+        activate(&mut s, monument, 1);
+        choose(&mut s, |a| matches!(a, Action::ChooseTarget { target: managym::state::target::Target::Player(p), .. } if p.0 == 1));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        s.pass_priority();
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Library), library - 3);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 6);
+    }
+
+    #[test]
+    fn diversion_unit_counters_an_instant_unless_its_controller_pays() {
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_unfunded_setup(&["Diversion Unit", "Lightning Bolt"]);
+        let unit = s.force_permanent_on_battlefield(0, "Diversion Unit");
+        s.advance_to_active_step(1, StepKind::Main);
+        bolt_player(&mut s, 1, 0);
+        s.pass_priority();
+        s.set_player_mana_pool(0, "U");
+        activate(&mut s, unit, 0);
+        settle(&mut s);
+        assert_eq!(s.life(0), 20, "the Bolt was countered");
+        assert!(s.battlefield_permanents_named(0, "Diversion Unit").is_empty());
+    }
 }
