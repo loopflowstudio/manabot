@@ -2623,6 +2623,28 @@ pub enum PaymentCost {
 }
 
 impl PaymentCost {
+    /// What bargain sacrifices: an artifact, enchantment or token (CR 702.166a).
+    pub fn bargain() -> Self {
+        Self::Sacrifice(crate::card::SacrificeCost {
+            count: 1,
+            predicate: CardPredicate {
+                any_of: vec![
+                    CardPredicate {
+                        card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+                        ..Default::default()
+                    },
+                    CardPredicate {
+                        token: true,
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+            another: false,
+            attached_to_source: false,
+        })
+    }
+
     /// "Behold a [predicate]".
     pub fn behold(predicate: CardPredicate) -> Self {
         Self::Behold {

@@ -29,8 +29,8 @@ use crate::{
         knowledge::Announcement,
         modes::ModeSelection,
         payment::{
-            bargain_cost, forage_food_cost, CostComponent, CostPermissionContext, GraveyardExile,
-            Help, Operation, Payment, TappedReturn, FORAGE_CARDS,
+            forage_food_cost, CostComponent, CostPermissionContext, GraveyardExile, Help,
+            Operation, Payment, TappedReturn, FORAGE_CARDS,
         },
         proposed_event::{EntryFace, EventBinding, LibraryDeparture, ZoneEntry},
         statics::{Asker, CastProhibition, PlayerPlayRules},
@@ -984,7 +984,9 @@ impl Game {
             .chain(extra)
             .chain(life.as_ref());
         let bargain = (cast.kicked && spell.bargain())
-            .then(|| CostComponent::Sacrifice(bargain_cost(), Toward::Bargain));
+            .then(crate::state::ability::PaymentCost::bargain)
+            .into_iter()
+            .flat_map(|cost| CostComponent::resolving_toward(&cost, Toward::Bargain));
         let components: Vec<_> = self
             .cast_nonmana(object, cast)
             .into_iter()

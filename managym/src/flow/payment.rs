@@ -25,7 +25,7 @@ use crate::{
     },
     state::{
         ability::{Effect, ObjectProperty, ObjectSelector, PaymentCost, PropertyValue},
-        card::{ActivatedAbilityDefinition, CardType, SacrificeCost, TapCost},
+        card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
         game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
         mana::{Color, ManaCost, SpendingContext},
         payment::{How, PaymentReceipt, Toward},
@@ -317,6 +317,7 @@ impl CostComponent {
             .into_iter()
             .map(|component| match component {
                 Self::ReturnToHand(cost, Toward::Printed) => Self::ReturnToHand(cost, toward),
+                Self::Sacrifice(cost, Toward::Printed) => Self::Sacrifice(cost, toward),
                 other => other,
             })
             .collect()
@@ -3670,28 +3671,6 @@ pub(super) fn forage_food_cost() -> SacrificeCost {
         count: 1,
         predicate: CardPredicate {
             subtype: Some("Food".into()),
-            ..Default::default()
-        },
-        another: false,
-        attached_to_source: false,
-    }
-}
-
-/// What bargain sacrifices: an artifact, enchantment or token (CR 702.166a).
-pub(super) fn bargain_cost() -> SacrificeCost {
-    SacrificeCost {
-        count: 1,
-        predicate: CardPredicate {
-            any_of: vec![
-                CardPredicate {
-                    card_types_any: vec![CardType::Artifact, CardType::Enchantment],
-                    ..Default::default()
-                },
-                CardPredicate {
-                    token: true,
-                    ..Default::default()
-                },
-            ],
             ..Default::default()
         },
         another: false,
