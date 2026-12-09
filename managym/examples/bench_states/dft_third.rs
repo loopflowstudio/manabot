@@ -133,9 +133,8 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
             "2"
         }
         "dft-radiant-lotus-sac" => {
-            let names: Vec<_> = artifacts(n);
-            for name in &names {
-                distinguish(env, name);
+            for name in artifacts(n) {
+                distinguish(env, &name);
             }
             ""
         }
@@ -168,7 +167,10 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Points {
                 let g = env.fixture_game_mut();
                 g.state
                     .zones
-                    .zone_objects(managym::state::zone::ZoneType::Hand, managym::state::game_object::PlayerId(0))
+                    .zone_objects(
+                        managym::state::zone::ZoneType::Hand,
+                        managym::state::game_object::PlayerId(0),
+                    )
                     .iter()
                     .map(|&o| g.state[o].name.clone())
                     .find(|n| n != "Lightning Bolt")
@@ -202,9 +204,8 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Points {
         }
         "dft-pit-automaton-exhaust" => {
             activate(&mut env, AUTOMATON, 1);
-            let armed = settle(before_resolution(env, false));
+            let mut armed = settle(before_resolution(env, false));
             points.push(("armed".into(), armed.fork().unwrap()));
-            let mut armed = armed;
             activate(&mut armed, LAUNCHER, 0);
             points.push(("exhaust".into(), armed));
         }
