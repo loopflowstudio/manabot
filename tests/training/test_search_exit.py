@@ -224,6 +224,52 @@ def test_zero_label_generation_finishes_without_adam_or_ema(
     assert not any(key.startswith(("labels/", "exit/loss")) for key in row)
 
 
+def test_search_exit_blends_ema_on_the_forked_ema_clock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    base = settings()
+    ex = base.model_copy(
+        update={
+            "self_play": base.self_play.model_copy(
+                update={
+                    "learning": base.self_play.learning.model_copy(update={"ema": 0.99})
+                }
+            )
+        }
+    )
+    decays: list[float] = []
+    update_ema = exit_loop.update_ema
+    monkeypatch.setattr(
+        exit_loop,
+        "update_ema",
+        lambda ema, agent, decay: (decays.append(decay), update_ema(ema, agent, decay))[
+            1
+        ],
+    )
+    checks = 0
+
+    def bounded() -> None:
+        nonlocal checks
+        checks += 1
+        assert checks < 2000, "fixture should finish its quota and drain"
+
+    counts = Counts(ema_update_offset=1000)
+    with device_settings(ex.self_play):
+        learner, ema = create(ex.self_play, seed=17)
+        exit_loop.search_exit_step(
+            ex,
+            learner,
+            ema,
+            counts,
+            np.random.default_rng(79101),
+            seed=4,
+            check=bounded,
+            game_errors=GameErrorState(),
+        )
+    assert decays == [0.99]
+    assert counts.updates == 1 and counts.ema_updates() == 1001
+
+
 def test_real_closed_deck_rollouts_learn_and_reopen(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

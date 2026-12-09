@@ -187,7 +187,7 @@ class DampedPolicyLearning(Strict):
     max_log_ratio: float | None = Field(default=None, gt=0)
     minibatch_rows: int | None = Field(default=None, ge=1, strict=True)
     epochs: int = Field(default=1, ge=1)
-    ema: float | None = Field(default=0.95, ge=0, lt=1)
+    ema: float | None = Field(default=0.99, ge=0, lt=1)
     ema_warmup: bool = True
     iteration_schedule: IterationSchedule | None = None
     decision_schedule: LearnerDecisionSchedule | None = None

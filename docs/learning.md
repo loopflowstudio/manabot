@@ -647,9 +647,9 @@ damping decay with the fraction of a declared `horizon` completed
 Training keeps two sets of weights. The **raw** weights are the learner, and
 they play the next batch. The **EMA** is an average updated once per outer
 iteration, including iterations the filter emptied. `DampedPolicyLearning`
-defaults to `ema=0.95` (~13.5-update half-life, 20-update effective window)
-with `ema_warmup=True`, ramping from `0.1` on update 1 to `0.95` once 170
-outer updates have completed ([schedules and clocks](training.md#schedules-and-clocks)).
+defaults to `ema=0.99` (~69-update half-life, 100-update effective window)
+with `ema_warmup=True`, ramping from `0.1` on update 1 (the window stays near
+10% of training age) to `0.99` once 890 outer updates have completed ([schedules and clocks](training.md#schedules-and-clocks)).
 Discovery batches with zero sample weight skip both Adam and EMA. A recipe can
 collect with the EMA by setting `behavior="ema-self"`; otherwise it is only an
 evaluation output.
@@ -812,7 +812,7 @@ outputs are selected explicitly at arena registration.
 | Optimizer damping, Table S7 | Adam, clip=.2, collection KL=.1, max norm=.267, value weight=1 | Adam betas .9/.999, epsilon 1e-5 (source unspecified) |
 | Schedules, Table S7 | LR clip(.5 / iteration^1.1, 5e-6, 1e-4); tau=.05 / iteration^.3 | One-based iterations; no elapsed-budget substitution; optional LR warmup for trained weights |
 | Batch reuse, S3.4 | One epoch, increasing timestep batches, no shuffle | CPU streams replace 202-step GPU batches of 1536 |
-| EMA, S3.4 | `ema=0.95` and `ema_warmup=True` by default on `DampedPolicyLearning` (`min(ema, (1 + n) / (10 + n))` per outer iteration, including empty filter); parameters averaged, buffers copied | Departure from .999 to match per-update cadence (~13.5-update half-life, 20-update window); initialized from learner, warm forks inherit EMA age; evaluation output by default, `behavior="ema-self"` opts in |
+| EMA, S3.4 | `ema=0.99` and `ema_warmup=True` by default on `DampedPolicyLearning` (`min(ema, (1 + n) / (10 + n))` per outer iteration, including empty filter); parameters averaged, buffers copied | Departure from .999 to match per-update cadence (~69-update half-life, 100-update window); initialized from learner, warm forks inherit EMA age; evaluation output by default, `behavior="ema-self"` opts in |
 | S3.3 setup learning | Not implemented | MTG has no learned setup |
 | S3.5 belief, S3.7 search | Outside this trainer | See [beside the loop](../README.md#beside-the-loop) |
 | S3.6 network scale | Semantic Agent, small width, float32 on CPU or one GPU | The paper uses an 8-layer width-384 network on GPUs |

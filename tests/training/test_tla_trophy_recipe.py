@@ -69,6 +69,7 @@ def test_standing_settings_use_stabilized_w384l8(
         steps=4000, reference_steps=10_000
     )
     assert medium.learning.logit_z_loss == 1e-4
+    assert (medium.learning.ema, medium.learning.ema_warmup) == (0.99, True)
     assert medium.observation.max_facts == 2048
     assert medium.observation.max_stack_objects == 32
     assert medium.observation.max_permanents_per_player == 96

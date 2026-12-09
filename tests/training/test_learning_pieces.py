@@ -133,7 +133,9 @@ def test_gradient_step_clips_steps_and_records_when_observed() -> None:
     assert health["optimizer_steps"] == 1 and health["sampled_steps"] == 1
 
 
-@pytest.mark.parametrize("readouts", [("value_head", "value_readout"), ("value", "value_node")])
+@pytest.mark.parametrize(
+    "readouts", [("value_head", "value_readout"), ("value", "value_node")]
+)
 @pytest.mark.parametrize("separate_critic_clip", [False, True])
 def test_critic_clipping_preserves_the_shared_gradient_budget(
     readouts: tuple[str, str], separate_critic_clip: bool
@@ -248,12 +250,13 @@ def test_damped_policy_ema_defaults_and_decay_ramp():
     from manabot.training.learning import DampedPolicyLearning, Learning, ema_decay
 
     damped = DampedPolicyLearning(gradient="damped_policy", min_advantage=0)
-    assert (damped.ema, damped.ema_warmup) == (0.95, True)
+    assert (damped.ema, damped.ema_warmup) == (0.99, True)
     assert ema_decay(damped, 0) == pytest.approx(0.1)
     assert ema_decay(damped, 2) == pytest.approx(3 / 12)
-    assert ema_decay(damped, 1000) == 0.95
+    assert ema_decay(damped, 1000) == 0.99
+    assert ema_decay(damped, 500) == pytest.approx(501 / 510)
     flat = damped.model_copy(update={"ema_warmup": False})
-    assert ema_decay(flat, 0) == 0.95
+    assert ema_decay(flat, 0) == 0.99
     with pytest.raises(ValueError):
         ema_decay(Learning(), 0)
 
@@ -267,3 +270,23 @@ def test_counts_ema_age_includes_fork_offset_and_stays_off_the_wire():
     forked = Counts(updates=2, ema_update_offset=1000)
     assert forked.ema_updates() == 1002
     assert "ema_update_offset" not in forked.coordinates()
+
+
+def test_default_ema_tracks_a_moved_policy_within_fifty_updates() -> None:
+    from manabot.training.learning import DampedPolicyLearning, ema_decay
+
+    damped = DampedPolicyLearning(gradient="damped_policy")
+    flat = damped.model_copy(update={"ema_warmup": False})
+
+    def retained(learning: DampedPolicyLearning, updates: int) -> float:
+        """Weight the initial parameters keep in the average after `updates` blends."""
+        kept = 1.0
+        for completed in range(updates):
+            kept *= ema_decay(learning, completed)
+        return kept
+
+    assert retained(damped, 50) < 1e-9
+    assert retained(flat, 50) == pytest.approx(0.605, abs=1e-3)
+    assert retained(flat.model_copy(update={"ema": 0.999}), 50) == pytest.approx(
+        0.951, abs=1e-3
+    )

@@ -655,24 +655,25 @@ evaluation output with its own clock. The selection rule is
 
 ### Schedules and clocks
 
-`DampedPolicyLearning` defaults to `ema=0.95` (~13.5-update half-life,
-20-update effective window) with `ema_warmup=True`, while the PPO `Learning`
+`DampedPolicyLearning` defaults to `ema=0.99` (~69-update half-life,
+100-update effective window) with `ema_warmup=True`, while the PPO `Learning`
 control keeps `ema=None` and `ema_warmup=False`. With `ema_warmup=True` and
 `n` completed EMA updates (`counts.ema_updates()`), `ema_decay(learning, n)`
 returns `min(learning.ema, (1 + n) / (10 + n))`, ramping from 10% on the first
-blend to `0.95` once 170 outer updates have completed. Set `ema_warmup=False`
+blend to `0.99` once 890 outer updates have completed (the window stays near 10% of
+training age until then). Set `ema_warmup=False`
 to use a flat decay from update 1, or `ema=None` to disable EMA.
 
 ```python
 from manabot.training.learning import DampedPolicyLearning, ema_decay
 
 learning = DampedPolicyLearning(gradient="damped_policy")
-for completed in (0, 10, 50, 170):
+for completed in (0, 10, 50, 890):
     print(completed, ema_decay(learning, completed))
 # 0 0.1
 # 10 0.55
 # 50 0.85
-# 170 0.95
+# 890 0.99
 ```
 
 Resuming uses the saved `counts.updates` and optional `counts.ema_update_offset`.
@@ -682,10 +683,10 @@ A warm fork from a learner milestone with EMA weights inherits the parent's
 overwrite restored EMA weights. A fresh run, cold start from a published
 policy, or fork from a milestone without EMA keeps `ema_update_offset=None`
 and ramps from 10%. If a fork changes `ema`, it still inherits the parent's
-averaged weights and blends them out at the new rate — at `ema=0.95`, the
-inherited parent average makes up 60% of the fork's EMA at update 10, 7.7% at
-update 50, and 0.6% at update 100. Forks of `0.999` champions therefore
-publish EMA checkpoints weaker than raw for their first ~50 updates.
+averaged weights and blends them out at the new rate — at `ema=0.99`, the
+inherited parent average makes up 60.5% of the fork's EMA at update 50, 36.6% at
+update 100, and 4.9% at update 300. Forks of `0.999` champions therefore
+publish EMA checkpoints weaker than raw for their first ~300 updates.
 
 The target (`updates`, or `--until updates=N` on a new, resumed or continued run) says where
 training stops and nothing else. Rates are set by the learning record, so the

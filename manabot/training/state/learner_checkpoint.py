@@ -300,7 +300,9 @@ def read_pretrained_learner(
             parent_learning, settings.learning.model_dump(mode="json")
         ),
     )
-    return AdmittedLearner(pretrained, checkpoint, tensors.ema, adam, learning, ema_updates)
+    return AdmittedLearner(
+        pretrained, checkpoint, tensors.ema, adam, learning, ema_updates
+    )
 
 
 def restore_pretrained_learner(
