@@ -1951,13 +1951,6 @@ impl Game {
         }
     }
 
-    /// Put library cards into their owners' graveyards as one simultaneous
-    /// move (CR 701.17a), bound as the frame's `CardsThisWay`.
-    fn mill_objects(&mut self, frame: &mut EffectFrame, object_ids: Vec<ObjectId>) {
-        frame.this_way.clear();
-        frame.batch = Some(self.graveyard_batch(EventBinding::Milled, object_ids));
-    }
-
     /// `player` flips a coin (CR 705.1) and returns whether they won. The
     /// only authority for coin flips: one fair bit from the game's random
     /// source, so replays and forks agree on every outcome.
@@ -2937,19 +2930,13 @@ impl Game {
                 None
             }
             Effect::MillCards { count, player } => {
-                let count = self.effect_value(count, frame).max(0) as usize;
-                let object_ids = self
+                let count = self.effect_value(count, frame).max(0);
+                let events: Vec<_> = self
                     .selected_players(player, frame)
-                    .flat_map(|player| {
-                        let count = if count == 0 {
-                            0
-                        } else {
-                            self.modified_mill_count(player, count)
-                        };
-                        self.library_top_objects(player, count)
-                    })
+                    .map(|player| ProposedEvent::Mill { player, count })
                     .collect();
-                self.mill_objects(frame, object_ids);
+                frame.this_way.clear();
+                frame.batch = Some(self.event_batch(EventBinding::Milled, events));
                 None
             }
             Effect::MillUntil { player, predicate } => {
@@ -2971,7 +2958,8 @@ impl Game {
                     }
                     self.remember_decklist(player, &object_ids[start..]);
                 }
-                self.mill_objects(frame, object_ids);
+                frame.this_way.clear();
+                frame.batch = Some(self.graveyard_batch(EventBinding::Milled, object_ids));
                 None
             }
             Effect::SelectCards {

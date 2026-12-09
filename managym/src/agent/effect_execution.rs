@@ -205,6 +205,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "damaged player",
     "discard from hand",
     "draw",
+    "mill",
     "discards remaining",
     "effect execution",
     "end batch",
@@ -1338,6 +1339,13 @@ impl<'a> Projection<'a> {
                 ProposedEvent::Draw { player, draw_step } => {
                     self.field("draw", &(player, draw_step));
                     self.summary(|| format!("Pending: player {} draws a card.", player.0));
+                }
+                ProposedEvent::Mill { player, count } => {
+                    self.field("mill", &(player, count));
+                    self.summary(|| {
+                        let noun = if *count == 1 { "card" } else { "cards" };
+                        format!("Pending: player {} mills {count} {noun}.", player.0)
+                    });
                 }
                 ProposedEvent::Connive {
                     conniver,

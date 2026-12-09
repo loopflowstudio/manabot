@@ -483,6 +483,15 @@ pub(crate) enum ProposedEvent {
         conniver: ObjectId,
         controller: PlayerId,
     },
+    /// `player` mills `count` cards (CR 701.17a), proposed so a "would mill"
+    /// replacement can apply (CR 614.1a). It never commits: once every mill
+    /// in the batch has finished its replacements it expands into
+    /// library-to-graveyard moves (CR 616.1g), so no library card is
+    /// identified while a mill replacement choice is pending.
+    Mill {
+        player: PlayerId,
+        count: i32,
+    },
 }
 
 impl ProposedEvent {
@@ -640,6 +649,13 @@ impl serde::Serialize for ProposedEvent {
                     serializer.serialize_struct_variant("ProposedEvent", 9, "Connive", 2)?;
                 variant.serialize_field("conniver", &RecordedExact(&Some(*conniver)))?;
                 variant.serialize_field("controller", controller)?;
+                variant.end()
+            }
+            Self::Mill { player, count } => {
+                let mut variant =
+                    serializer.serialize_struct_variant("ProposedEvent", 10, "Mill", 2)?;
+                variant.serialize_field("player", player)?;
+                variant.serialize_field("count", count)?;
                 variant.end()
             }
         }
@@ -805,7 +821,13 @@ impl ReplacementCandidate {
                 multiplier,
                 additional,
                 ..
-            } => format!("Mill {multiplier} times as many cards, plus {additional}"),
+            } => match (*multiplier, *additional) {
+                (1, additional) => format!("Mill {additional} additional cards"),
+                (multiplier, 0) => format!("Mill {multiplier} times as many cards"),
+                (multiplier, additional) => {
+                    format!("Mill {multiplier} times as many cards plus {additional}")
+                }
+            },
             ReplacementEffect::SkipExtraTurn { .. } => "Skip the extra turn".into(),
             ReplacementEffect::DiscardedInstead { to, .. } => {
                 format!("Discard into {to:?} instead")
@@ -990,6 +1012,8 @@ impl PendingEvent {
 pub(crate) struct EventBatch {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub lifelink_proposed: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_mill: bool,
     pub events: Vec<PendingEvent>,
     pub cursor: usize,
     pub binding: EventBinding,
@@ -1426,6 +1450,10 @@ enum DuplicateFoldKey {
         multiplier: i32,
         additional: i32,
     },
+    Mill {
+        multiplier: i32,
+        additional: i32,
+    },
     Tokens(i32),
     Counters {
         kind: Option<CounterKind>,
@@ -1464,6 +1492,17 @@ fn duplicate_fold_key(
                 ..
             },
         ) => Some(DuplicateFoldKey::LifeGain {
+            multiplier: *multiplier,
+            additional: *additional,
+        }),
+        (
+            ProposedEvent::Mill { .. },
+            ReplacementEffect::ModifyMill {
+                multiplier,
+                additional,
+                ..
+            },
+        ) => Some(DuplicateFoldKey::Mill {
             multiplier: *multiplier,
             additional: *additional,
         }),
@@ -1536,6 +1575,9 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<Replace
         ProposedEvent::LifeChange { .. } => candidates
             .iter()
             .all(|c| matches!(c.effect, ReplacementEffect::ModifyLifeGain { .. })),
+        ProposedEvent::Mill { .. } => candidates
+            .iter()
+            .all(|c| matches!(c.effect, ReplacementEffect::ModifyMill { .. })),
         ProposedEvent::CreateTokens { .. } => candidates.iter().all(|c| {
             matches!(
                 c.effect,
@@ -1649,13 +1691,20 @@ impl Game {
         binding: EventBinding,
         events: impl IntoIterator<Item = ProposedEvent>,
     ) -> EventBatch {
+        let mut has_mill = false;
+        let events = events
+            .into_iter()
+            .enumerate()
+            .filter_map(|(ordinal, event)| {
+                let pending = self.pending_event(ordinal, event)?;
+                has_mill |= matches!(pending.event, ProposedEvent::Mill { .. });
+                Some(pending)
+            })
+            .collect();
         EventBatch {
             lifelink_proposed: false,
-            events: events
-                .into_iter()
-                .enumerate()
-                .filter_map(|(ordinal, event)| self.pending_event(ordinal, event))
-                .collect(),
+            has_mill,
+            events,
             cursor: 0,
             binding,
         }
@@ -1732,43 +1781,81 @@ impl Game {
         batch: &mut EventBatch,
         effect_controller: Option<PlayerId>,
     ) -> Option<Decision> {
-        let mut questions = Vec::new();
-        while let Some(pending) = batch.events.get_mut(batch.cursor) {
-            let member = batch.cursor;
-            if let Some(question) = self.member_question(
-                member,
-                pending,
-                &batch.binding,
-                effect_controller,
-                |_, _| true,
-            ) {
-                questions.push(question);
-            } else if let ProposedEvent::CreateTokens {
-                definition,
-                controller,
-                count,
-                added,
-                entry,
-            } = &pending.event
-            {
-                // CR 616.1g: replace the creation with its entries only after
-                // its own replacements finish. Earlier question indices stay valid.
-                let ordinal = pending.ordinal;
-                let mut entries = self.allocate_tokens(definition, *controller, *count, entry);
-                for (source, extra) in added.as_deref().into_iter().flatten() {
-                    entries.extend(self.allocate_tokens(source, *controller, *extra, entry));
+        loop {
+            let mut questions = Vec::new();
+            while let Some(pending) = batch.events.get_mut(batch.cursor) {
+                let member = batch.cursor;
+                if let Some(question) = self.member_question(
+                    member,
+                    pending,
+                    &batch.binding,
+                    effect_controller,
+                    |_, _| true,
+                ) {
+                    questions.push(question);
+                } else if let ProposedEvent::CreateTokens {
+                    definition,
+                    controller,
+                    count,
+                    added,
+                    entry,
+                } = &pending.event
+                {
+                    // CR 616.1g: replace the creation with its entries only after
+                    // its own replacements finish. Earlier question indices stay valid.
+                    let ordinal = pending.ordinal;
+                    let mut entries = self.allocate_tokens(definition, *controller, *count, entry);
+                    for (source, extra) in added.as_deref().into_iter().flatten() {
+                        entries.extend(self.allocate_tokens(source, *controller, *extra, entry));
+                    }
+                    batch.events.splice(
+                        member..=member,
+                        entries
+                            .into_iter()
+                            .filter_map(|event| self.pending_event(ordinal, event)),
+                    );
+                    continue;
                 }
-                batch.events.splice(
-                    member..=member,
-                    entries
-                        .into_iter()
-                        .filter_map(|event| self.pending_event(ordinal, event)),
-                );
-                continue;
+                batch.cursor += 1;
             }
-            batch.cursor += 1;
+            if !questions.is_empty() {
+                return self.next_question(batch, questions);
+            }
+            if !batch.has_mill {
+                return None;
+            }
+            self.expand_mills(batch);
         }
-        self.next_question(batch, questions)
+    }
+
+    /// CR 616.1g: once no member of the batch has a mill replacement left to
+    /// choose, each mill becomes the moves of the top cards of its library, and
+    /// those moves get their own replacements. Reading the libraries only now
+    /// keeps every unseen card out of the batch while a choice is pending.
+    #[cold]
+    #[inline(never)]
+    fn expand_mills(&mut self, batch: &mut EventBatch) {
+        batch.has_mill = false;
+        let events = std::mem::take(&mut batch.events);
+        for pending in events {
+            let ProposedEvent::Mill { player, count } = pending.event else {
+                batch.events.push(pending);
+                continue;
+            };
+            let count = if pending.prevented {
+                0
+            } else {
+                count.max(0) as usize
+            };
+            for object in self.library_top_objects(player, count) {
+                let event =
+                    self.zone_move_proposal(object, ZoneType::Graveyard, ZoneEntry::default());
+                batch
+                    .events
+                    .extend(self.pending_event(pending.ordinal, event));
+            }
+        }
+        batch.cursor = 0;
     }
 
     /// Inspect the unfiltered round before choosing or applying a replacement.
@@ -3030,7 +3117,8 @@ impl Game {
             ProposedEvent::CreateTokens { controller, .. } => *controller,
             ProposedEvent::LifeChange { player, .. }
             | ProposedEvent::PlayerCounterChange { player, .. }
-            | ProposedEvent::Draw { player, .. } => *player,
+            | ProposedEvent::Draw { player, .. }
+            | ProposedEvent::Mill { player, .. } => *player,
             ProposedEvent::Connive { controller, .. } => *controller,
             ProposedEvent::Destroy { target }
             | ProposedEvent::Sacrifice { target }
@@ -3141,6 +3229,12 @@ impl Game {
             ProposedEvent::Draw { player, .. } => self.state.players.get(player.0).is_some(),
             ProposedEvent::Connive { controller, .. } => {
                 self.state.players.get(controller.0).is_some()
+            }
+            // CR 701.17b, 614.7: a player cannot mill an empty library.
+            ProposedEvent::Mill { player, count } => {
+                *count > 0
+                    && self.state.players.get(player.0).is_some()
+                    && self.library_from_top(*player).next().is_some()
             }
         }
     }
@@ -3341,27 +3435,6 @@ impl Game {
         matching_sources(self.functioning_replacements(controller), applies)
     }
 
-    /// The number of cards `player` mills when `count` are proposed: every
-    /// functioning `ModifyMill` multiplies and adds in turn (CR 614.1a).
-    pub(super) fn modified_mill_count(&self, player: PlayerId, count: usize) -> usize {
-        let count = self
-            .matching_replacements(None, |_, controller, effect| {
-                matches!(effect, ReplacementEffect::ModifyMill { who, .. }
-                    if who.includes(controller, player))
-            })
-            .fold(count as i64, |count, candidate| match candidate.effect {
-                ReplacementEffect::ModifyMill {
-                    multiplier,
-                    additional,
-                    ..
-                } => count
-                    .saturating_mul(i64::from(multiplier))
-                    .saturating_add(i64::from(additional)),
-                _ => count,
-            });
-        count.max(0) as usize
-    }
-
     /// Whether `player` skips an extra turn that would begin (CR 614.10):
     /// some functioning `SkipExtraTurn` names them.
     pub(super) fn skips_extra_turn(&self, player: PlayerId) -> bool {
@@ -3438,6 +3511,12 @@ impl Game {
                 })
                 .collect()
             }
+            ProposedEvent::Mill { player, count } if *count > 0 => self
+                .matching_replacements(None, |_, controller, effect| {
+                    matches!(effect, ReplacementEffect::ModifyMill { who, .. }
+                        if who.includes(controller, *player))
+                })
+                .collect(),
             ProposedEvent::CreateTokens {
                 controller,
                 count,
@@ -4201,6 +4280,19 @@ impl Game {
                     .saturating_add(*additional);
             }
             (
+                ProposedEvent::Mill { count, .. },
+                ReplacementEffect::ModifyMill {
+                    multiplier,
+                    additional,
+                    ..
+                },
+            ) => {
+                *count = count
+                    .saturating_mul(*multiplier)
+                    .saturating_add(*additional)
+                    .max(0);
+            }
+            (
                 ProposedEvent::ZoneMove {
                     object_id, entry, ..
                 },
@@ -4499,6 +4591,7 @@ impl Game {
                 return EventResult::from_transition(self.commit_draw(player, draw_step));
             }
             ProposedEvent::Connive { .. } => true,
+            ProposedEvent::Mill { .. } => unreachable!("mill expands into graveyard moves"),
         };
         result
     }
@@ -5987,6 +6080,132 @@ mod tests {
             assert_eq!(first, offered, "{effects:?}");
             assert_eq!(found, outcomes.iter().copied().collect(), "{effects:?}");
         }
+    }
+
+    fn mill_fixture(
+        effects: &[(i32, i32)],
+        players: &[PlayerId],
+        count: i32,
+    ) -> (Game, EventBatch) {
+        let (mut game, ogre) = game_with_ogre();
+        let object = game.permanent_object(ogre).unwrap();
+        game.state[object].replacement_effects = effects
+            .iter()
+            .map(|&(multiplier, additional)| ReplacementEffect::ModifyMill {
+                who: Actor::You,
+                multiplier,
+                additional,
+            })
+            .collect();
+        let batch = game.event_batch(
+            EventBinding::Milled,
+            players
+                .iter()
+                .map(|&player| ProposedEvent::Mill { player, count }),
+        );
+        (game, batch)
+    }
+
+    #[test]
+    fn mill_modifiers_fold_equal_copies_and_keep_distinct_orders() {
+        let read = |_: &Game, event: &ProposedEvent| match event {
+            ProposedEvent::Mill { count, .. } => *count,
+            _ => panic!("expected mill"),
+        };
+        for (effects, offered, outcomes) in [
+            (&[(1, 4), (1, 4)][..], 0, &[10][..]),
+            (&[(1, 1), (1, 4)], 2, &[7]),
+            (&[(1, 4), (1, 4), (2, 0)], 2, &[12, 16, 20]),
+            (&[(2, 0), (2, 0), (1, 4)], 2, &[12, 16, 24]),
+        ] {
+            let (game, batch) = mill_fixture(effects, &[PlayerId(0)], 2);
+            let (found, first) = explored_outcomes(&game, &batch, &read);
+            assert_eq!(first, offered, "{effects:?}");
+            assert_eq!(found, outcomes.iter().copied().collect(), "{effects:?}");
+        }
+    }
+
+    #[test]
+    fn mill_replacements_order_before_graveyard_moves() {
+        let graveyard = |game: &Game, player| {
+            game.state
+                .zones
+                .zone_objects(ZoneType::Graveyard, player)
+                .len()
+        };
+        let (game, batch) = mill_fixture(&[(2, 0), (1, 4)], &[PlayerId(0), PlayerId(1)], 2);
+        let mut asked = game.clone();
+        let mut asked_batch = batch.clone();
+        let super::BatchProgress::Decision(decision) =
+            asked.advance_event_batch(&mut asked_batch, None)
+        else {
+            panic!("competing mill modifiers must prompt");
+        };
+        let Decision::OrderReplacement { player, candidates } = *decision else {
+            panic!("expected replacement order");
+        };
+        assert_eq!(player, PlayerId(0));
+        assert_eq!(candidates.len(), 2);
+        // No library card is named while any seat's order is pending.
+        assert!(asked_batch
+            .events
+            .iter()
+            .all(|pending| matches!(pending.event, ProposedEvent::Mill { .. })));
+
+        let mut milled = BTreeSet::new();
+        for choice in &candidates {
+            let mut branch = game.clone();
+            let mut batch = batch.clone();
+            branch.choose_replacement(&mut batch, choice);
+            let progress = branch.advance_event_batch(&mut batch, None);
+            assert!(matches!(progress, super::BatchProgress::Complete { .. }));
+            assert_eq!(graveyard(&branch, PlayerId(1)), 2);
+            milled.insert(graveyard(&branch, PlayerId(0)));
+        }
+        // Only the ogre's controller is modified: (2 + 4) * 2 or 2 * 2 + 4.
+        assert_eq!(milled, BTreeSet::from([8, 12]));
+
+        // A zero count proposes nothing; so does an empty library.
+        let (_, batch) = mill_fixture(&[(2, 0)], &[PlayerId(0)], 0);
+        assert!(batch.events.is_empty());
+        let (mut game, _) = mill_fixture(&[(2, 0)], &[PlayerId(0)], 1);
+        let library = game.library_top_objects(PlayerId(0), usize::MAX);
+        for object in library {
+            let _ = game.move_object_with_entry(
+                game.latest_appearance(object).unwrap(),
+                ZoneType::Graveyard,
+                ZoneEntry::default(),
+            );
+        }
+        assert!(game
+            .event_batch(
+                EventBinding::Milled,
+                [ProposedEvent::Mill {
+                    player: PlayerId(0),
+                    count: 3
+                }]
+            )
+            .events
+            .is_empty());
+    }
+
+    #[test]
+    fn mill_reduced_to_zero_stays_zero() {
+        let read = |_: &Game, event: &ProposedEvent| match event {
+            ProposedEvent::Mill { count, .. } => *count,
+            _ => panic!("expected mill"),
+        };
+        // CR 614.7: a mill replaced down to nothing cannot be revived by +4.
+        let (game, batch) = mill_fixture(&[(0, 0), (1, 4)], &[PlayerId(0)], 2);
+        let (found, _) = explored_outcomes(&game, &batch, &read);
+        assert_eq!(found, BTreeSet::from([0]));
+        // A negative adjustment clamps to zero, which then ends the mill.
+        let (game, batch) = mill_fixture(&[(1, -2), (1, 4)], &[PlayerId(0)], 2);
+        let (found, _) = explored_outcomes(&game, &batch, &read);
+        assert_eq!(found, BTreeSet::from([0, 4]));
+        let (game, batch) = mill_fixture(&[(1, -5)], &[PlayerId(0)], 2);
+        let (found, _) = explored_outcomes(&game, &batch, &read);
+        assert_eq!(found, BTreeSet::from([0]));
     }
 
     fn token_fixture(effects: Vec<ReplacementEffect>) -> (Game, EventBatch) {
