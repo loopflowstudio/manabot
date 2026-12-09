@@ -218,7 +218,9 @@ fn sourceless_predicate_slot(path: &[String], key: &str, parent: &Value, cda: bo
         ("SpellGainsKeyword" | "CopySpell", "spell") => true,
         // Only zone selectors store their predicate for selection sampling.
         ("SelectCards", "predicate") => parent.get("from").is_some_and(|from| {
-            from.get("Zone").is_some() || from.get("TargetPlayersZone").is_some()
+            ["Zone", "ZoneOf", "LibraryTop", "LibraryTopOf"]
+                .into_iter()
+                .any(|domain| from.get(domain).is_some())
         }),
         // Retained printings evaluate characteristic-defining power without an appearance.
         (_, "SetBasePt") => cda,
@@ -856,8 +858,20 @@ impl TargetAudit {
                 | Effect::EachPlayerChooses { effects, .. }
                 | Effect::EachPlayerMay { effects }
                 | Effect::RevealUntil { effects, .. }
+                | Effect::ExileUntil { effects, .. }
                 | Effect::MayOnceEachTurn { effects } => children("effects", effects),
-                Effect::TakeExtraTurn { during, .. } => children("during", during),
+                // The extra turn's program runs from a fresh, targetless frame.
+                Effect::TakeExtraTurn { during, .. } => {
+                    body.as_object_mut().unwrap().remove("during");
+                    let targetless = TargetScope {
+                        clauses: &[],
+                        per_target: false,
+                        ..scope
+                    };
+                    for (i, child) in during.iter().enumerate() {
+                        self.effect(child, targetless, false, &format!("{path}/during/{i}"));
+                    }
+                }
                 Effect::OwnerPutsIntoLibrary { if_top, .. } => children("if_top", if_top),
                 Effect::MayCast(CastWindow { if_none_cast, .. }) => {
                     children("if_none_cast", if_none_cast)
@@ -908,7 +922,95 @@ impl TargetAudit {
                         "a non-triggered counter tax needs one mandatory stack target",
                     )
                 }
-                _ => {}
+                Effect::PutCounters { .. }
+                | Effect::Train
+                | Effect::PutCountersFrom { .. }
+                | Effect::Sacrifice { .. }
+                | Effect::Tap { .. }
+                | Effect::Prepare { .. }
+                | Effect::Unprepare { .. }
+                | Effect::Unattach { .. }
+                | Effect::SetClassLevel(_)
+                | Effect::Harness { .. }
+                | Effect::Suspect { .. }
+                | Effect::Untap { .. }
+                | Effect::RemoveAllCounters { .. }
+                | Effect::CumulativeUpkeep { .. }
+                | Effect::ExchangeLifeTotals { .. }
+                | Effect::RevealTopCrossLoseLife { .. }
+                | Effect::DrainLife { .. }
+                | Effect::MillCards { .. }
+                | Effect::MillUntil { .. }
+                | Effect::SelectTargetRequirement { .. }
+                | Effect::Discard { .. }
+                | Effect::DiscardHand { .. }
+                | Effect::Destroy { .. }
+                | Effect::Airbend { .. }
+                | Effect::AdditionalCombatPhase { .. }
+                | Effect::AdditionalEndStep
+                | Effect::PayLifeBid { .. }
+                | Effect::NameAndExileFromTargetPlayer { .. }
+                | Effect::ExileNamed { .. }
+                | Effect::SearchAndExileNamed { .. }
+                | Effect::MayExileTriggeringWithSource
+                | Effect::ChooseExiledWithSource { .. }
+                | Effect::HaveAbilitiesOf { .. }
+                | Effect::EndTheTurn
+                | Effect::LoseGame
+                | Effect::WinGame
+                | Effect::ControlPlayer { .. }
+                | Effect::Transform { .. }
+                | Effect::SetDayNight(_)
+                | Effect::ExileMeldPair { .. }
+                | Effect::MeldExiled { .. }
+                | Effect::GainControl { .. }
+                | Effect::ExchangeControl { .. }
+                | Effect::GrantPlay { .. }
+                | Effect::MayLookAtWhileExiled { .. }
+                | Effect::Remember { .. }
+                | Effect::RecordSourceChoice { .. }
+                | Effect::ExileLinked { .. }
+                | Effect::ShuffleGraveyardIntoLibrary
+                | Effect::Reveal { .. }
+                | Effect::RevealHandDiscardChosen { .. }
+                | Effect::Counter { .. }
+                | Effect::DrawCards { .. }
+                | Effect::Connive { .. }
+                | Effect::LoseLife { .. }
+                | Effect::CreateEmblem { .. }
+                | Effect::CreateToken { .. }
+                | Effect::Amass { .. }
+                | Effect::Attach { .. }
+                | Effect::DistributeCountersToTappedOpponentCreatures { .. }
+                | Effect::RestoreController(_)
+                | Effect::GainLife { .. }
+                | Effect::ChangeSpeed { .. }
+                | Effect::Scry { .. }
+                | Effect::ManifestDread
+                | Effect::SeparatePiles { .. }
+                | Effect::Surveil { .. }
+                | Effect::Proliferate
+                | Effect::AddCounterOfEachKind { .. }
+                | Effect::FlipCoin
+                | Effect::RevealLibraryTop
+                | Effect::PutTopCardsInHand { .. }
+                | Effect::CopyTriggeringObject
+                | Effect::ChangeTarget { .. }
+                | Effect::Learn
+                | Effect::CounterUnlessPays { .. }
+                | Effect::Earthbend { .. }
+                | Effect::AddMana { .. }
+                | Effect::AddOneColorManaValue { .. }
+                | Effect::AddManaCombination { .. }
+                | Effect::Fight { .. }
+                | Effect::ShuffleLibrary
+                | Effect::ShuffleAndPlace { .. }
+                | Effect::ShuffleIntoLibrary { .. }
+                | Effect::RemoveCounters { .. }
+                | Effect::AddManaPerColor { .. }
+                | Effect::AddSpellEntryCounters { .. }
+                | Effect::MoveCounters { .. }
+                | Effect::DealDamage { .. } => {}
             }
             self.reads(body, scope, &path);
         }
@@ -930,6 +1032,18 @@ impl TargetAudit {
                         && (body.get("Target").is_some() || body.get("TargetClause").is_some())
                     {
                         self.reject(&path, "targeted players must use Target or ClauseTarget");
+                    }
+                    if matches!(tag.as_str(), "ZoneOf" | "LibraryTopOf")
+                        && body.get("player").is_some_and(|player| player == "You")
+                    {
+                        self.reject(
+                            &path,
+                            if tag == "ZoneOf" {
+                                "own zone must use Zone"
+                            } else {
+                                "own library top must use LibraryTop"
+                            },
+                        );
                     }
                     if tag == "TargetClause" && !body.is_number() {
                         self.reject(&path, "TargetClause must be at placement");
@@ -967,7 +1081,6 @@ impl TargetAudit {
                     | "AllTargets"
                     | "AllTargetsLegal"
                     | "TargetAndSameName"
-                    | "TargetPlayersZone"
                     | "TargetPlayer"
                     | "TargetController"
                     | "TargetOwner"
@@ -1009,6 +1122,49 @@ fn damage_from_the_resolving_source_omits_the_source_selector() {
     assert_eq!(
         audit.0,
         ["/damage/effects/0: damage from the resolving source must omit by"]
+    );
+}
+
+#[test]
+fn exile_until_and_extra_turn_programs_get_the_effect_audit() {
+    use managym::state::ability::PlayerSelector;
+
+    let bad = || Effect::DealDamage {
+        amount: 1.into(),
+        what: ObjectSelector::you(),
+        by: Some(ObjectSelector::This),
+    };
+    let reads_target = || Effect::destroy(ObjectSelector::ClauseTarget(0));
+    let clause = TargetRequirement::one(managym::state::ability::TargetSpec::creature());
+    let exile_until = |effects| Effect::ExileUntil {
+        player: PlayerSelector::You,
+        predicate: CardPredicate::default(),
+        effects,
+        linked: false,
+    };
+    let mut audit = TargetAudit::default();
+    audit.program(&[exile_until(vec![bad()])], &[], Placement::Spell, "/x");
+    assert_eq!(
+        audit.0,
+        ["/x/effects/0/ExileUntil/effects/0: damage from the resolving source must omit by"]
+    );
+    // The extra turn's program has a fresh frame: the spell's targets are gone.
+    let mut audit = TargetAudit::default();
+    audit.program(
+        &[Effect::TakeExtraTurn {
+            during: vec![reads_target()],
+        }],
+        &[clause],
+        Placement::Spell,
+        "/x",
+    );
+    assert!(
+        audit
+            .0
+            .iter()
+            .any(|f| f.ends_with("target clause index is out of bounds")),
+        "{:?}",
+        audit.0
     );
 }
 
@@ -1800,5 +1956,58 @@ fn rejects_cost_modification_at_the_wrong_pricing_stage() {
             "/activated_abilities/0/cost_modifications/0",
             "/statics/0/CostModification"
         ]
+    );
+}
+
+#[test]
+fn own_player_zone_selectors_must_use_the_frame_free_variants() {
+    use managym::state::ability::PlayerSelector;
+
+    let from = |from| Effect::SelectCards {
+        may: false,
+        distinct_names: false,
+        random: false,
+        from,
+        predicate: CardPredicate::default(),
+        max_total_mana_value: None,
+        slots: Vec::new(),
+        max_mana_value: None,
+        min: 0,
+        max: 1.into(),
+        effects: vec![],
+        if_declined: vec![],
+    };
+    let reject = |selector, clauses: &[TargetRequirement], fragment: &str| {
+        let mut audit = TargetAudit::default();
+        audit.program(&[from(selector)], clauses, Placement::Spell, "/x");
+        assert!(
+            audit.0.iter().any(|f| f.contains(fragment)),
+            "{fragment}: {:?}",
+            audit.0
+        );
+    };
+    reject(
+        ObjectSelector::ZoneOf {
+            player: PlayerSelector::You,
+            zone: ZoneType::Hand,
+        },
+        &[],
+        "own zone must use Zone",
+    );
+    reject(
+        ObjectSelector::LibraryTopOf {
+            player: PlayerSelector::You,
+            count: Box::new(1.into()),
+        },
+        &[],
+        "own library top must use LibraryTop",
+    );
+    reject(
+        ObjectSelector::ZoneOf {
+            player: PlayerSelector::TargetClause(0),
+            zone: ZoneType::Hand,
+        },
+        &[],
+        "target clause index is out of bounds",
     );
 }
