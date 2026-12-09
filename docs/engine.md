@@ -406,7 +406,8 @@ Public hand minima and exact viewer-known library positions reserve distinct
 definition witnesses. A library card whose identity is committed to the viewer
 by a pending effect keeps its printing and stays in the library. When a
 pending move holds an unseen card, it draws a subject from the move's source
-zone. A move that takes the library's top card keeps its position in the deal.
+zone. A sequential top-of-library move (such as a draw or mill) keeps its
+top-prefix rank in the deal.
 A pending face-up battlefield entry is visible, including when the card is
 leaving face-down exile. A pending face-down entry follows the visibility of
 its source zone until it enters. Foretold slots that need a new printing draw
@@ -476,8 +477,23 @@ covers the mode contracts, replay limits and Academy Watch import.
 Native knowledge retains public hand minima and exact card definitions at
 library positions counted from the top. Each player has an opponent-visible
 and an owner-visible position map. Inspection and chosen ordering record only
-what that viewer sees. A draw shifts known positions; a known top card drawn
-into hand becomes a hand minimum. A card whose printing is public as it enters
+what that viewer sees.
+
+Sequential departures from the top of a library — draws, mills (both counted
+mills and mill-until effects such as Consuming Aberration), sequential
+top-of-library exiles (such as Etali, Primal Storm, exile-until effects, and
+the exile step of cascade), and top-of-library casts or plays — shift
+remaining remembered positions up by the number of cards removed instead of
+clearing library order. For example, if you scry 2 and keep an Island at
+position `0` and an Opt at position `1`, then mill one card, Island leaves the
+top and Opt shifts from position `1` to position `0` in your `known_library`
+while staying hidden from your opponent; a card publicly placed at position
+`2` shifts to position `1` for both seats. A known top card drawn into hand
+also becomes a hand minimum. Replacement effects that redirect a milled card
+to exile still shift known positions, while a replacement that shuffles the
+library clears positional order as usual.
+
+A card whose printing is public as it enters
 a hidden zone likewise keeps that knowledge at its destination: bouncing a
 face-up creature or a manifested permanent (CR 708.9) to hand increments its
 owner's `known_hand` minimum by one, and putting it into a library records its
