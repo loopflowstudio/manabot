@@ -409,7 +409,7 @@ impl Game {
         target: Option<AttackTarget>,
     ) -> Option<AttackCompletion> {
         if self.attack_needs_completion(attacker, target) {
-            self.fork_observed().complete_attack_declaration(attacker, target)
+            self.fork_unobserved().complete_attack_declaration(attacker, target)
         } else {
             Some(AttackCompletion::new())
         }

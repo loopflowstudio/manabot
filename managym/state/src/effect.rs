@@ -1185,19 +1185,21 @@ impl EffectRecords {
         let Some(shared) = self.inner.as_ref() else {
             return;
         };
-        let kept: Vec<bool> = shared.records.iter().map(&mut keep).collect();
-        if kept.iter().all(|&k| k) {
+        let Some(first_drop) = shared.records.iter().position(|record| !keep(record)) else {
             return;
-        }
-        if !kept.iter().any(|&k| k) {
-            self.inner = None;
-            return;
-        }
+        };
         let mut rebuilt = EffectRecordsInner::default();
-        for (record, keep) in shared.records.iter().zip(kept) {
-            if keep {
+        for record in &shared.records[..first_drop] {
+            rebuilt.push(record.clone());
+        }
+        for record in &shared.records[first_drop + 1..] {
+            if keep(record) {
                 rebuilt.push(record.clone());
             }
+        }
+        if rebuilt.records.is_empty() {
+            self.inner = None;
+            return;
         }
         self.inner = Some(Arc::new(rebuilt));
     }

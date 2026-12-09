@@ -1570,7 +1570,7 @@ fn complete_upfront(game: &mut Game, caller: SuspendedResolution) -> Option<()> 
 fn fork_for_payment(game: &Game) -> Game {
     #[cfg(feature = "benchmark")]
     crate::benchmark_payments::coupled_fork();
-    game.fork_observed()
+    game.fork_unobserved()
 }
 
 fn prepend(step: PaymentStep, mut path: Vec<PaymentStep>) -> Vec<PaymentStep> {

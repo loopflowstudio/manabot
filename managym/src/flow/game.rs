@@ -1747,7 +1747,7 @@ pub struct Game {
     /// hashing like other projections. Ordinary observation reads share it.
     pub(crate) decision_memory_enabled: bool,
     pub(crate) decision_memory_include_own: bool,
-    /// Only the private, winner-only Monte Carlo playout may omit viewer history.
+    /// Cleared on unobserved forks and playouts, which never show a viewer.
     pub(crate) record_viewer_history: bool,
     /// Viewer who supplied the opponent deck for this hypothesized branch.
     pub(crate) hypothesized_for: crate::known_decklist::HypothesisSeat,
@@ -1836,6 +1836,8 @@ impl Game {
     pub(crate) fn enter_unobserved_playout(&mut self) {
         self.record_viewer_history = false;
         self.seen = None;
+        self.state.observation_events_mut().clear();
+        *self.semantic_object_candidates.get_mut() = Default::default();
     }
 
     fn clone_branch(&self, mode: BranchClone) -> Self {

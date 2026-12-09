@@ -334,8 +334,26 @@ impl Game {
                 }
             }
         } else if opponent_chooses {
-            let current = self.published_decision.clone().expect("active chooser");
-            self.publish_folded_action_space(current.space.clone(), current.aliases.clone());
+            self.assert_library_knowledge();
+            self.decision_epoch = self
+                .decision_epoch
+                .checked_add(1)
+                .expect("decision epoch exhausted");
+            let player = self
+                .published_decision
+                .as_ref()
+                .expect("active chooser")
+                .space
+                .actions
+                .first()
+                .map(|action| action.player())
+                .map(|player| self.decision_controller(player));
+            self.remember_player_information(self.state.suspended_decision.is_some());
+            if let Some(decision) = self.published_decision.as_mut() {
+                if decision.space.player != player {
+                    std::sync::Arc::make_mut(decision).space.player = player;
+                }
+            }
         }
     }
 

@@ -1011,14 +1011,18 @@ impl TurnState {
     }
 
     fn end_control_interval(&mut self, ended: StepKind) {
-        self.player_controls.retain(|control| {
-            !control.active
-                || ended
-                    != match control.duration {
+        let ends = |control: &PlayerControl| {
+            control.active
+                && ended
+                    == match control.duration {
                         PlayerControlDuration::NextCombat => StepKind::EndOfCombat,
                         PlayerControlDuration::NextTurn => StepKind::Cleanup,
                     }
-        });
+        };
+        // Probe first so a shared log is never copied for an unrelated step.
+        if self.player_controls.iter().any(ends) {
+            self.player_controls.retain(|control| !ends(control));
+        }
     }
 
     /// CR 725.1d and 514.3a both start a new cleanup step of this turn.
@@ -1056,13 +1060,19 @@ impl TurnState {
     /// Begin pending intervals only after the game commits to taking this step.
     pub(super) fn start_control_interval(&mut self) {
         let started = self.current_step_kind();
-        for control in self.player_controls.make_mut() {
-            if control.player == self.active_player && !control.active {
-                control.active = started
+        let active_player = self.active_player;
+        let begins = |control: &PlayerControl| {
+            control.player == active_player
+                && !control.active
+                && started
                     == match control.duration {
                         PlayerControlDuration::NextCombat => StepKind::BeginningOfCombat,
                         PlayerControlDuration::NextTurn => StepKind::Untap,
-                    };
+                    }
+        };
+        if self.player_controls.iter().any(begins) {
+            for control in self.player_controls.make_mut() {
+                control.active |= begins(control);
             }
         }
     }

@@ -429,7 +429,7 @@ impl Game {
     }
 
     /// Keep exact printing evidence from temporary visibility while it holds.
-    fn remember_player_information(&mut self, inspections: bool) {
+    pub(crate) fn remember_player_information(&mut self, inspections: bool) {
         let temporary_visibility = inspections
             || self
                 .state

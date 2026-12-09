@@ -158,6 +158,12 @@ fn forks_drop_projections_without_touching_the_parent() {
     assert!(!unobserved.record_viewer_history && unobserved.seen.is_none());
     assert!(game.fork_observed().record_viewer_history);
 
+    let mut playout = game.clone();
+    playout.enter_unobserved_playout();
+    assert!(playout.state.observation_events.is_empty());
+    assert!(playout.semantic_object_candidates.borrow().keys().next().is_none());
+    assert!(!playout.record_viewer_history && playout.seen.is_none());
+
     let exact = game.clone();
     assert_eq!(exact.state.observation_events.len(), events);
     assert!(exact.semantic_object_candidates.borrow().keys().next().is_some());
