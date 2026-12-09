@@ -6075,36 +6075,35 @@ impl Game {
             });
             return self.payable_with_help(player, &self.pooled_mana(player), cost, permissions);
         }
-        if !ability.announces_x()
-            && !ability.waterbend
-            && ability.costs.iter().all(|cost| {
-                // The announced model holds life, {T}, loyalty and the
-                // source's counters; crew and saddle feasibility is checked
-                // with their offers.
-                matches!(
-                    cost,
-                    PaymentCost::Life(_)
-                        | PaymentCost::Loyalty(_)
-                        | PaymentCost::Object {
-                            what: ObjectSelector::This,
-                            how: How::Tapped,
-                        }
-                        | PaymentCost::AddCounters { .. }
-                        | PaymentCost::TapPower { .. }
-                        | PaymentCost::RemoveCounters {
-                            from: ObjectSelector::This,
-                            ..
-                        }
-                )
-            })
+        // The announced model holds life, {T}, loyalty and the source's
+        // counters; crew and saddle feasibility is checked with their offers.
+        let held_by_model = |cost: &PaymentCost| {
+            matches!(
+                cost,
+                PaymentCost::Life(_)
+                    | PaymentCost::Loyalty(_)
+                    | PaymentCost::Object {
+                        what: ObjectSelector::This,
+                        how: How::Tapped,
+                    }
+                    | PaymentCost::AddCounters { .. }
+                    | PaymentCost::TapPower { .. }
+                    | PaymentCost::RemoveCounters {
+                        from: ObjectSelector::This,
+                        ..
+                    }
+            )
+        };
+        // With no mana or life owed there is no competition for payment
+        // sources.
+        let owes_no_sources = cost.mana_value == 0
+            && ability.life_cost() == 0
+            && self.pending_choice.is_none()
+            && self.state.suspended_decision.is_none();
+        if !ability.announces_x() && !ability.waterbend && ability.costs.iter().all(held_by_model)
         {
-            // The offer already checked its tap, counters and crew. With no
-            // mana or life owed there is no competition for payment sources.
-            if cost.mana_value == 0
-                && ability.life_cost() == 0
-                && self.pending_choice.is_none()
-                && self.state.suspended_decision.is_none()
-            {
+            // The offer already checked its tap, counters and crew.
+            if owes_no_sources {
                 return true;
             }
             let operation = Operation::activation(source, ability_index, ability, i32::from(x));
@@ -6116,13 +6115,64 @@ impl Game {
         }
         let operation =
             Operation::activation(source, ability_index, ability.as_ref(), i32::from(x));
-        let Ok(owed) = self.cost_components(player, &operation) else {
+        let counted_tap = || {
+            let mut taps = ability
+                .costs
+                .iter()
+                .filter_map(|cost| match cost {
+                    PaymentCost::Tap(cost, toward) => Some((cost, *toward)),
+                    _ => None,
+                });
+            let tap = taps.next().filter(|_| taps.next().is_none())?;
+            let competing = |cost: &PaymentCost| {
+                !held_by_model(cost) || matches!(cost, PaymentCost::TapPower { .. })
+            };
+            (owes_no_sources
+                && !ability.announces_x()
+                && !ability.waterbend
+                && x == 0
+                && !self.activation_priced_by_targets(player, &ability)
+                && ability
+                    .costs
+                    .iter()
+                    .all(|cost| matches!(cost, PaymentCost::Tap(..)) || !competing(cost)))
+            .then_some(tap)
+        };
+        if let Some((tap, toward)) = counted_tap() {
+            // Only the taps are owed: enough candidates other than a tapped
+            // source must remain untapped.
+            let source = match source {
+                ActivationSource::Permanent(permanent) if ability.taps_source() => Some(permanent),
+                _ => None,
+            };
+            let answer = self
+                .tap_component_candidate_iter(player, &operation, tap, toward)
+                .filter(|&id| Some(id) != source)
+                .take(tap.count)
+                .count()
+                == tap.count;
+            debug_assert_eq!(
+                answer,
+                self.counted_activation_payable(player, &operation),
+                "a {{0}} tap-only activation differs from the matcher"
+            );
+            return answer;
+        }
+        self.counted_activation_payable(player, &operation)
+    }
+
+    fn counted_activation_payable(
+        &self,
+        player: PlayerId,
+        operation: &Operation<impl Borrow<ActivatedAbilityDefinition> + Clone>,
+    ) -> bool {
+        let Ok(owed) = self.cost_components(player, operation) else {
             return false;
         };
         let payment = Payment {
             stage: Default::default(),
             owed,
-            operation,
+            operation: operation.clone(),
             receipt: Default::default(),
         };
         self.activation_payment_possible(player, &payment, None)
