@@ -7047,6 +7047,59 @@ mod payment_tests {
     }
 
     #[test]
+    fn coupled_resolution_waterbend_needing_a_land_pays_and_unpayable_declines() {
+        use crate::state::player::ManaPayment;
+        let player = PlayerId(0);
+        let deck = || {
+            BTreeMap::from([
+                ("Swamp".into(), 20),
+                ("Gray Ogre".into(), 20),
+                ("Ozai, the Phoenix King".into(), 1),
+            ])
+        };
+        for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+            // Ozai and one Ogre cover waterbend {3} only with the Swamp.
+            let mut game = payment_game_with_deck(PaymentCost::waterbend(3), deck());
+            for name in ["Ozai, the Phoenix King", "Gray Ogre"] {
+                game.scenario_force_battlefield(player, name, true).unwrap();
+            }
+            let swamp = game
+                .scenario_force_battlefield(player, "Swamp", true)
+                .unwrap();
+            game.mana_payment[0] = mode;
+            game.mana_floats = [ManaFloats::Off; 2];
+            game.publish_action_space(game.suspended_decision_action_space().unwrap());
+            assert!(!game.action_space().unwrap().actions.is_empty());
+            let before = game.state.zones.size(ZoneType::Hand, player);
+            if mode == ManaPayment::Manual {
+                apply_payment_action(
+                    &mut game,
+                    |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == swamp),
+                );
+                for _ in 0..2 {
+                    apply_payment_action(&mut game, |a| matches!(a, Action::WaterbendTap { .. }));
+                }
+            }
+            apply_payment_action(&mut game, |a| matches!(a, Action::PayCost { .. }));
+            assert!(game.state.suspended_decision.is_none());
+            assert_eq!(game.state.zones.size(ZoneType::Hand, player), before + 5);
+            assert!(game.state.permanents[swamp].as_ref().unwrap().tapped);
+
+            // Waterbend {5} with three sources is unpayable: only declining remains.
+            let mut game = payment_game_with_deck(PaymentCost::waterbend(5), deck());
+            for name in ["Ozai, the Phoenix King", "Gray Ogre", "Swamp"] {
+                game.scenario_force_battlefield(player, name, true).unwrap();
+            }
+            game.mana_payment[0] = mode;
+            game.mana_floats = [ManaFloats::Off; 2];
+            game.publish_action_space(game.suspended_decision_action_space().unwrap());
+            let actions = &game.action_space().unwrap().actions;
+            assert!(actions.contains(&Action::Decline { player }));
+            assert!(!actions.iter().any(|a| matches!(a, Action::PayCost { .. })));
+        }
+    }
+
+    #[test]
     fn auto_payment_keeps_optional_acceptance_and_funds_the_nested_color() {
         let player = PlayerId(0);
         for accept in [false, true] {
@@ -7209,9 +7262,12 @@ mod payment_tests {
             vec![sources[0]]
         );
         assert!(!payment.can_decline());
-        assert!(!branch.action_space().unwrap().actions.iter().any(|a| {
-            matches!(a, Action::Decline { .. } | Action::ActivateAbility { .. })
-        }));
+        assert!(!branch
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .any(|a| { matches!(a, Action::Decline { .. } | Action::ActivateAbility { .. }) }));
         for source in [waterbend, prism] {
             assert!(branch.state.permanents[source].as_ref().unwrap().tapped);
         }

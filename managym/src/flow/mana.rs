@@ -4006,9 +4006,9 @@ impl Game {
     /// Whether `player`'s pending payment has left CR 601.2g for CR 601.2h,
     /// announced or made during resolution (CR 608.2g).
     pub(crate) fn mana_abilities_closed(&self, player: PlayerId) -> bool {
-        let announced = self
-            .paying()
-            .is_some_and(|(payer, payment, _)| payer == player && !payment.stage.mana_abilities_open());
+        let announced = self.paying().is_some_and(|(payer, payment, _)| {
+            payer == player && !payment.stage.mana_abilities_open()
+        });
         let resolving = self.state.suspended_decision.as_ref().is_some_and(|s| {
             s.decisions().any(|decision| {
                 matches!(decision, Decision::Payment(progress)
@@ -5421,16 +5421,15 @@ impl Game {
         options: TapOptions,
     ) -> PaymentTaps<'a> {
         let obligations = || {
-            let optional = if help != Help::default()
-                || LifePayment::available(cost, model.life_colors)
-            {
-                match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
-                    Some(Decision::Payment(payment)) if payment.can_decline() => Some(payment),
-                    _ => None,
-                }
-            } else {
-                None
-            };
+            let optional =
+                if help != Help::default() || LifePayment::available(cost, model.life_colors) {
+                    match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
+                        Some(Decision::Payment(payment)) if payment.can_decline() => Some(payment),
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
             if let Some(payment) = optional {
                 self.cost_obligations(
                     player,
@@ -5439,9 +5438,7 @@ impl Game {
                     payment.tail_life_cost(),
                     model.coupled.is_some(),
                 )
-            } else if help != Help::default()
-                || LifePayment::available(cost, model.life_colors)
-            {
+            } else if help != Help::default() || LifePayment::available(cost, model.life_colors) {
                 self.payment_obligations_for(player, model)
             } else {
                 let mut obligations = vec![Obligation::mana(cost.clone())];
