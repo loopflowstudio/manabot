@@ -2836,6 +2836,7 @@ fn every_triggered_mana_output_and_actor_reaches_the_learning_tokens() {
                 name: "Gray Ogre".into(),
                 triggered_mana_abilities: vec![TriggeredManaAbility {
                     who,
+                    attached: false,
                     predicate: CardPredicate::default(),
                     output: output.clone(),
                 }],

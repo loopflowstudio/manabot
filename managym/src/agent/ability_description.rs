@@ -3717,6 +3717,7 @@ fn continuous_description_in(
                 .collect::<Vec<_>>()
                 .join(" and ")
         ),
+        Modification::SetChosenColor => format!("{subject} becomes the chosen color{until}"),
         Modification::AddColors(colors) => format!(
             "{subject} is also {}{until}",
             colors

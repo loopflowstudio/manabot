@@ -178,6 +178,9 @@ pub struct TriggeredManaAbility {
     /// Who taps, relative to this ability's controller: `You` for
     /// "whenever you tap", `AnyPlayer` for "whenever a player taps".
     pub who: crate::ability::Actor,
+    /// Only the permanent this one is attached to taps it ("whenever
+    /// enchanted land is tapped for mana"); `predicate` still filters it.
+    pub attached: bool,
     pub predicate: CardPredicate,
     pub output: TriggeredManaOutput,
 }
@@ -196,6 +199,10 @@ pub enum TriggeredManaOutput {
     /// triggering ability actually produced (CR 106.12a). The tapping player
     /// chooses when it produced more than one type.
     OneProducedType,
+    /// "add an additional one mana of the chosen color" (Shimmerwilds
+    /// Growth). The engine resolves it to `Fixed` from the source's entry
+    /// choice when the trigger is read; unresolved it adds nothing.
+    ChosenColor,
 }
 
 impl TriggeredManaOutput {
@@ -206,6 +213,7 @@ impl TriggeredManaOutput {
             return Vec::new();
         }
         match self {
+            Self::ChosenColor => Vec::new(),
             Self::Fixed(mana) => vec![mana.clone()],
             Self::FixedIfProduced {
                 produced: wanted,

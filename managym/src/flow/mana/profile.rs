@@ -194,6 +194,7 @@ impl BoardArithmeticProfile {
             | SetTypes { .. }
             | SetColors(_)
             | AddColors(_)
+            | SetChosenColor
             | GrantActivated(_)
             | GrantStatic(_)
             | AddSubtypes(_)

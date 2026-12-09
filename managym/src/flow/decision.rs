@@ -909,6 +909,8 @@ pub enum ManaProduction {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct TappedForMana {
     pub matched: Vec<CardPredicate>,
+    /// The permanent tapped, for triggers attached to it (CR 603.2).
+    pub permanent: Option<PermanentId>,
     /// The product of the production replacements that applied to the tap
     /// (CR 614.1): the tapped permanent's mana is multiplied by it.
     #[serde(skip_serializing_if = "is_one")]
@@ -923,6 +925,7 @@ impl Default for TappedForMana {
     fn default() -> Self {
         Self {
             matched: Vec::new(),
+            permanent: None,
             multiplier: 1,
         }
     }

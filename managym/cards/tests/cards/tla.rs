@@ -12168,6 +12168,7 @@ fn waterbend_and_mana_floats_have_distinct_bonus_accounting() {
             .triggered_mana_abilities
             .push(TriggeredManaAbility {
                 who: Actor::You,
+                attached: false,
                 predicate: CardPredicate::creature(),
                 output: TriggeredManaOutput::Fixed(Mana::parse("G")),
             });

@@ -7270,13 +7270,32 @@ impl Game {
             for &id in ids {
                 let source = self.live_permanent(id).object;
                 for (index, ability) in board.view(id).triggered_mana_abilities.iter().enumerate() {
+                    let permanent = self.live_permanent(id);
+                    let only_for = if ability.attached {
+                        let Some(host) = self.attached_permanent(id) else {
+                            continue;
+                        };
+                        Some(host)
+                    } else {
+                        None
+                    };
+                    let output = match (&ability.output, permanent.chosen.as_deref()) {
+                        (TriggeredManaOutput::ChosenColor, Some(EntryChoice::Color(color))) => {
+                            let mut mana = Mana::default();
+                            mana.mana[*color as usize] = 1;
+                            Cow::Owned(TriggeredManaOutput::Fixed(mana))
+                        }
+                        (TriggeredManaOutput::ChosenColor, _) => continue,
+                        (output, _) => Cow::Borrowed(output),
+                    };
                     triggers.push(ManaTrigger {
                         source,
                         controller: PlayerId(seat),
                         printed_index: Some(index),
                         who: ability.who,
+                        only_for,
                         predicate: &ability.predicate,
-                        output: Cow::Borrowed(&ability.output),
+                        output,
                     });
                 }
             }
@@ -7304,6 +7323,7 @@ impl Game {
                 controller: trigger.controller,
                 printed_index: None,
                 who: crate::state::ability::Actor::You,
+                only_for: None,
                 predicate,
                 output: Cow::Owned(TriggeredManaOutput::Fixed(mana.clone())),
             });
@@ -7326,6 +7346,7 @@ impl Game {
             .iter()
             .filter(|trigger| {
                 trigger.who.includes(trigger.controller, producer)
+                    && trigger.only_for.is_none_or(|host| host == tapped)
                     && self.with_layer_view(tapped, |view| {
                         let predicate = trigger.predicate;
                         let source =
@@ -7353,6 +7374,7 @@ impl Game {
         }
         TappedForMana {
             matched,
+            permanent: Some(permanent),
             multiplier: self.tap_multiplier(producer, permanent),
         }
     }
@@ -7426,6 +7448,7 @@ impl Game {
             .filter(|trigger| {
                 trigger.who.includes(trigger.controller, producer)
                     && tapped.matched.contains(trigger.predicate)
+                    && trigger.only_for.is_none_or(|host| tapped.permanent == Some(host))
             })
             .map(|trigger| PendingManaBonus {
                 source: trigger.source,
@@ -8212,6 +8235,8 @@ struct ManaTrigger<'a> {
     source: ObjectId,
     controller: PlayerId,
     who: crate::state::ability::Actor,
+    /// The permanent this trigger is attached to, when only its taps trigger it.
+    only_for: Option<PermanentId>,
     predicate: &'a CardPredicate,
     output: Cow<'a, TriggeredManaOutput>,
     printed_index: Option<usize>,

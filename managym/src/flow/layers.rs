@@ -1693,7 +1693,7 @@ impl<N> Operation<N> {
                 Modification::AddTypes(_) | Modification::BecomeCreature => CARD_TYPES,
                 Modification::SetTypes { .. } => CARD_TYPES | SUBTYPES,
                 Modification::Nonlegendary | Modification::Legendary => SUPERTYPES,
-                Modification::SetColors(_) | Modification::AddColors(_) => COLORS,
+                Modification::SetColors(_) | Modification::AddColors(_) | Modification::SetChosenColor => COLORS,
                 Modification::LoseKeywords(keywords) if keywords.has(Keyword::Hexproof) => {
                     ABILITIES | KEYWORDS
                 }
@@ -1905,7 +1905,7 @@ fn layer<N>(modification: &Modification<N>) -> Option<Layer> {
         | Modification::BecomeCreature
         | Modification::Nonlegendary
         | Modification::Legendary => Layer::Type,
-        Modification::SetColors(_) | Modification::AddColors(_) => Layer::Color,
+        Modification::SetColors(_) | Modification::AddColors(_) | Modification::SetChosenColor => Layer::Color,
         Modification::AddKeywords(_)
         | Modification::LoseNonManaAbilities
         | Modification::LoseAllAbilities
@@ -4492,13 +4492,20 @@ fn build_source_plan(
                     layer(m).is_some(),
                     "continuous static modification {m:?} has no layer"
                 );
-                if let Some(l) = layer(m) {
+                let m = match (m, chosen) {
+                    (Modification::SetChosenColor, Some(EntryChoice::Color(c))) => {
+                        Modification::SetColors([*c].into_iter().collect())
+                    }
+                    (Modification::SetChosenColor, _) => continue,
+                    (m, _) => m.clone(),
+                };
+                if let Some(l) = layer(&m) {
                     let layer = if plan.cda && l == Layer::BasePower {
                         Layer::CharacteristicPower
                     } else {
                         l
                     };
-                    add(layer, m.clone());
+                    add(layer, m);
                 }
             }
         }

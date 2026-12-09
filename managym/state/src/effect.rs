@@ -67,6 +67,9 @@ pub enum Modification<N = i32> {
     /// Layer 5 color replacement or addition.
     SetColors(Colors),
     AddColors(Colors),
+    /// Layer 5: the color the source's "as enters, choose a color" chose
+    /// (Shimmerwilds Growth: "Enchanted land is the chosen color").
+    SetChosenColor,
     /// Layer 6 abilities granted by a continuous effect.
     GrantActivated(Box<ActivatedAbilityDefinition>),
     GrantTriggered(Box<Ability>),
@@ -316,6 +319,7 @@ impl<N> Modification<N> {
             },
             Self::SetColors(colors) => Modification::SetColors(colors.clone()),
             Self::AddColors(colors) => Modification::AddColors(colors.clone()),
+            Self::SetChosenColor => Modification::SetChosenColor,
             Self::GrantActivated(ability) => Modification::GrantActivated(ability.clone()),
             Self::GrantTriggered(ability) => Modification::GrantTriggered(ability.clone()),
             Self::GrantStatic(ability) => Modification::GrantStatic(ability.clone()),
