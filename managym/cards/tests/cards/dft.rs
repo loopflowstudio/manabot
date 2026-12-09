@@ -3565,6 +3565,59 @@ mod activation_costs {
             "+2/+0 for each of the two discarded cards"
         );
     }
+
+    /// Howler's delayed draw belongs to the targeted creature only: another
+    /// creature connecting beside it draws nothing, and the target connecting
+    /// draws once.
+    #[test]
+    fn captain_howler_draws_only_for_the_targeted_creature() {
+        use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
+        use managym::{flow::turn::StepKind, state::zone::ZoneType};
+        for (attackers, draws) in [(&["goblin", "ogre"][..], 1usize), (&["ogre"][..], 0)] {
+            let mut s = five_color_unfunded_setup(&[
+                "Captain Howler, Sea Scourge",
+                "Greasewrench Goblin",
+                "Gray Ogre",
+                "Hill Giant",
+            ]);
+            put_onto_battlefield(&mut s, 0, "Captain Howler, Sea Scourge");
+            let goblin = put_onto_battlefield(&mut s, 0, "Greasewrench Goblin");
+            let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+            crate::support::game::move_to_hand(&mut s, "Hill Giant");
+            clear_summoning_sickness(&mut s, goblin);
+            clear_summoning_sickness(&mut s, ogre);
+            s.game_mut().mana_payment[0] = ManaPayment::Auto;
+            s.set_player_mana_pool(0, "2R");
+            activate(&mut s, goblin, 0);
+            for _ in 0..40 {
+                if s.action_space().kind == ActionSpaceKind::Priority
+                    && s.game().state.stack_objects.is_empty()
+                {
+                    break;
+                }
+                if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+                    assert!(s.choose_target(managym::state::target::Target::Permanent(goblin)));
+                    continue;
+                }
+                let index = s
+                    .action_space()
+                    .actions
+                    .iter()
+                    .position(|a| !matches!(a, managym::agent::action::Action::PassPriority { .. }))
+                    .unwrap_or(0);
+                s.step_action(index);
+            }
+            let before = s.zone_size(0, ZoneType::Hand);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            let chosen: Vec<_> = attackers
+                .iter()
+                .map(|name| if *name == "goblin" { goblin } else { ogre })
+                .collect();
+            attack_with_group(&mut s, &chosen);
+            s.advance_to_active_step(0, StepKind::PostcombatMain);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), before + draws, "{attackers:?}");
+        }
+    }
 }
 
 mod lands_speed_and_pricing {
