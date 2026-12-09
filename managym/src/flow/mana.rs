@@ -4607,8 +4607,9 @@ impl Game {
     /// Colors whose pips `player` may pay two life for, from every
     /// functioning rule and effect.
     pub(super) fn life_payment_colors_on(&self, board: &LayerBoard, player: PlayerId) -> u8 {
-        let color = |modification: &crate::state::effect::Modification| match modification {
-            crate::state::effect::Modification::PayLifeForMana(color) => color.bit(),
+        use crate::state::effect::Modification;
+        let color = |modification: &Modification| match modification {
+            Modification::PayLifeForMana(color) => color.bit(),
             _ => 0,
         };
         let from_rules = board.player_modifications[player.0]
