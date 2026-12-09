@@ -337,7 +337,7 @@ impl<'a> GameValueEnv<'a> {
 
     fn matches(&self, object: ObjectId, predicate: &CardPredicate) -> bool {
         self.game
-            .object_matches_predicate(object, predicate, self.asker)
+            .recorded_object_matches_predicate(object, predicate, self.asker)
     }
 
     /// Departures use their battlefield LKI. An arrival of the same card

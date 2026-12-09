@@ -3034,3 +3034,134 @@ fn restricted_mana_pays_only_for_its_allowed_uses() {
     );
     assert!(!castable(&mut s, opt), "but not for a nonartifact spell");
 }
+
+mod activation_costs {
+    //! Exhaust payoffs, graveyard recursion and sacrifice costs (CR 702.177, 601.2h).
+    use crate::support::{
+        game::{
+            clear_hand, clear_summoning_sickness, five_color_unfunded_setup, plant_in_graveyard, put_onto_battlefield,
+        },
+        inspect::{counters_of, keywords, zone_of},
+        play::{activate, activate_card, offers_ability, settle},
+    };
+    use managym::state::{card::Keyword, permanent::CounterKind, player::ManaPayment, zone::ZoneType};
+
+    #[test]
+    fn scurryfoot_exhaust_grows_and_makes_an_elephant_once() {
+        let mut s = five_color_unfunded_setup(&["Stampeding Scurryfoot"]);
+        let mouse = put_onto_battlefield(&mut s, 0, "Stampeding Scurryfoot");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "3G");
+        activate(&mut s, mouse, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, mouse, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Elephant Token").len(), 1);
+        s.set_player_mana_pool(0, "3G");
+        assert!(!offers_ability(&mut s, mouse, 0), "exhaust is once only");
+    }
+
+    /// Greasewrench's counter does not depend on discarding (Wizards ruling).
+    #[test]
+    fn greasewrench_goblin_exhaust_with_no_cards_still_adds_a_counter() {
+        let mut s = five_color_unfunded_setup(&["Greasewrench Goblin"]);
+        let goblin = put_onto_battlefield(&mut s, 0, "Greasewrench Goblin");
+        clear_hand(&mut s, 0);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2R");
+        activate(&mut s, goblin, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, goblin, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    /// Two independent exhaust abilities: each activates once.
+    #[test]
+    fn draconautics_engineer_has_two_independent_exhaust_abilities() {
+        let mut s = five_color_unfunded_setup(&["Draconautics Engineer", "Gray Ogre"]);
+        let engineer = put_onto_battlefield(&mut s, 0, "Draconautics Engineer");
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "R");
+        activate(&mut s, engineer, 0);
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Haste));
+        assert!(!keywords(&s, engineer).has(Keyword::Haste), "other creatures only");
+        assert_eq!(counters_of(&s, engineer, CounterKind::PlusOnePlusOne), 1);
+        s.set_player_mana_pool(0, "R");
+        assert!(!offers_ability(&mut s, engineer, 0));
+        s.set_player_mana_pool(0, "3R");
+        activate(&mut s, engineer, 1);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Dinosaur Dragon Token").len(), 1);
+    }
+
+    #[test]
+    fn autarch_mammoth_makes_an_elephant_on_entering() {
+        let mut s = crate::support::game::five_color_setup(&["Autarch Mammoth"]);
+        crate::support::play::enter_and_settle(&mut s, "Autarch Mammoth");
+        assert_eq!(s.battlefield_permanents_named(0, "Elephant Token").len(), 1);
+    }
+
+    #[test]
+    fn deathless_pilot_returns_from_the_graveyard_for_four_mana() {
+        let mut s = five_color_unfunded_setup(&["Deathless Pilot"]);
+        let pilot = plant_in_graveyard(&mut s, 0, "Deathless Pilot");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "3B");
+        activate_card(&mut s, pilot, 0);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, pilot), Some(ZoneType::Hand));
+    }
+
+    #[test]
+    fn district_mascot_enters_with_a_counter_and_pays_two_to_destroy_an_artifact() {
+        let mut s = crate::support::game::five_color_setup(&["District Mascot", "Rangers' Refueler"]);
+        crate::support::play::enter_and_settle(&mut s, "District Mascot");
+        let mascot = s.battlefield_permanents_named(0, "District Mascot")[0];
+        put_onto_battlefield(&mut s, 0, "Rangers' Refueler");
+        assert_eq!(counters_of(&s, mascot, CounterKind::PlusOnePlusOne), 1, "enters with a counter");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "1G");
+        clear_summoning_sickness(&mut s, mascot);
+        assert!(!offers_ability(&mut s, mascot, 0), "needs two counters");
+        crate::support::game::set_counters(&mut s, mascot, CounterKind::PlusOnePlusOne, 2);
+        assert!(offers_ability(&mut s, mascot, 0));
+        activate(&mut s, mascot, 0);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Rangers' Refueler").is_empty());
+        assert!(
+            s.battlefield_permanents_named(0, "District Mascot").is_empty(),
+            "0/0 without counters"
+        );
+    }
+
+    #[test]
+    fn hellish_sideswipe_draws_only_when_the_sacrifice_was_a_vehicle() {
+        use crate::support::{
+            game::five_color_setup,
+            inspect::card_of,
+            play::{cast, select_card, spend_colorless},
+        };
+        use managym::state::target::Target;
+        for (fodder_name, draws) in [("Rangers' Refueler", true), ("Hill Giant", false)] {
+            let mut s = five_color_setup(&[
+                "Hellish Sideswipe",
+                "Rangers' Refueler",
+                "Hill Giant",
+                "Gray Ogre",
+            ]);
+            let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let refueler = s.force_permanent_on_battlefield(0, "Rangers' Refueler");
+            let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+            let fodder = card_of(&s, if draws { refueler } else { giant });
+            cast(&mut s, "Hellish Sideswipe");
+            assert!(s.choose_target(Target::Permanent(victim)));
+            select_card(&mut s, fodder);
+            spend_colorless(&mut s);
+            let before = s.zone_size(0, ZoneType::Hand);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, fodder), Some(ZoneType::Graveyard), "{fodder_name}");
+            assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+            assert_eq!(s.zone_size(0, ZoneType::Hand), before + usize::from(draws), "{fodder_name}");
+        }
+    }
+}

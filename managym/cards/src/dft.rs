@@ -8,7 +8,7 @@ use managym_state::{
         TriggerSubject, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CardDefinition, EntryChoiceKind, EntryScope, EntryUnless,
+        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, SacrificeCost, ActivationZone, CardDefinition, EntryChoiceKind, EntryScope, EntryUnless,
         CardType, CardTypes, CombatRule, Keyword, Keywords, PrintedCharacteristics,
         ReplacementEffect, Restriction, StaticAbility, StaticRestriction, StaticScope,
     },
@@ -137,6 +137,13 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         rides_end(),
         roadside_blowout(),
         run_over(),
+        stampeding_scurryfoot(),
+        greasewrench_goblin(),
+        draconautics_engineer(),
+        autarch_mammoth(),
+        deathless_pilot(),
+        district_mascot(),
+        hellish_sideswipe(),
     ]
 }
 
@@ -3379,6 +3386,222 @@ fn run_over() -> CardDefinition {
                     per_counter: None,
                 })
                 .into()];
+        },
+    )
+}
+
+fn plus_one_counter(on: ObjectSelector) -> Effect {
+    Effect::put_counters(on, CounterKind::PlusOnePlusOne, 1)
+}
+
+fn stampeding_scurryfoot() -> CardDefinition {
+    card(
+        "dft.stampeding_scurryfoot",
+        "7fc713d7-4a7e-4f1f-b461-e89bb1457d7d",
+        "Stampeding Scurryfoot",
+        "{G}",
+        &[CardType::Creature],
+        &["Mouse"],
+        Some((1, 1)),
+        "Exhaust — {3}{G}: Put a +1/+1 counter on this creature. Create a 3/3 green Elephant creature token. (Activate each exhaust ability only once.)",
+        |p| {
+            p.activated_abilities = vec![exhaust_ability(
+                "{3}{G}",
+                vec![
+                    plus_one_counter(ObjectSelector::This),
+                    Effect::create_tokens("token.elephant_3_3_g", 1),
+                ],
+            )];
+        },
+    )
+}
+
+fn greasewrench_goblin() -> CardDefinition {
+    card(
+        "dft.greasewrench_goblin",
+        "c8f0b123-fdb0-4f3e-ba78-fa155c227e20",
+        "Greasewrench Goblin",
+        "{R}",
+        &[CardType::Creature],
+        &["Goblin", "Artificer"],
+        Some((2, 1)),
+        "Exhaust — {2}{R}: Discard up to two cards, then draw that many cards. Put a +1/+1 counter on this creature. (Activate each exhaust ability only once.)",
+        |p| {
+            p.activated_abilities = vec![exhaust_ability(
+                "{2}{R}",
+                vec![
+                    Effect::discard_draw(2, 1),
+                    plus_one_counter(ObjectSelector::This),
+                ],
+            )];
+        },
+    )
+}
+
+fn draconautics_engineer() -> CardDefinition {
+    card(
+        "dft.draconautics_engineer",
+        "c44440be-e611-4e70-9919-b08e2354b7ad",
+        "Draconautics Engineer",
+        "{1}{R}",
+        &[CardType::Creature],
+        &["Goblin", "Artificer"],
+        Some((2, 2)),
+        "Exhaust — {R}: Other creatures you control gain haste until end of turn. Put a +1/+1 counter on this creature. (Activate each exhaust ability only once.)\nExhaust — {3}{R}: Create a 4/4 red Dinosaur Dragon creature token with flying.",
+        |p| {
+            p.activated_abilities = vec![
+                exhaust_ability(
+                    "{R}",
+                    vec![
+                        Effect::until_end_of_turn(
+                            ObjectSelector::each_other_you_control(CardPredicate::creature()),
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                        ),
+                        plus_one_counter(ObjectSelector::This),
+                    ],
+                ),
+                exhaust_ability(
+                    "{3}{R}",
+                    vec![Effect::create_tokens("token.dinosaur_dragon_4_4_r_flying", 1)],
+                ),
+            ];
+        },
+    )
+}
+
+fn saddled_attack_trigger(program: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        intervening_if: None,
+        condition: TriggerCondition::ActiveIf {
+            active_if: Condition::SourceSaddled,
+            condition: Box::new(TriggerCondition::attacks(TriggerSubject::This, Per::Object)),
+        },
+        program: program.into(),
+    }
+}
+
+fn autarch_mammoth() -> CardDefinition {
+    card(
+        "dft.autarch_mammoth",
+        "4d313ea7-2456-48f3-8b12-97d8e8c2a5b3",
+        "Autarch Mammoth",
+        "{4}{G}{G}",
+        &[CardType::Creature],
+        &["Elephant", "Mount"],
+        Some((5, 5)),
+        "When this creature enters and whenever it attacks while saddled, create a 3/3 green Elephant creature token.\nSaddle 5 (Tap any number of other creatures you control with total power 5 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)",
+        |p| {
+            let make = || vec![Effect::create_tokens("token.elephant_3_3_g", 1)];
+            p.abilities = vec![Ability::enters(make()), saddled_attack_trigger(make())];
+            p.activated_abilities = vec![ActivatedAbilityDefinition::saddle(5)];
+        },
+    )
+}
+
+fn deathless_pilot() -> CardDefinition {
+    card(
+        "dft.deathless_pilot",
+        "e704fb95-17b7-432a-831c-18abe7d9cc73",
+        "Deathless Pilot",
+        "{1}{B}",
+        &[CardType::Creature],
+        &["Zombie", "Pilot"],
+        Some((2, 2)),
+        "This creature saddles Mounts and crews Vehicles as though its power were 2 greater.\n{3}{B}: Return this card from your graveyard to your hand.",
+        |p| {
+            p.statics = vec![StaticAbility::CombatRule {
+                scope: StaticScope::This,
+                rule: CombatRule::CrewSaddlePowerBonus(2),
+                condition: None,
+            }];
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                mana_cost: ManaCost::parse("{3}{B}"),
+                effects: vec![Effect::return_to_hand(ObjectSelector::This)],
+                ..Default::default()
+            }];
+        },
+    )
+}
+
+fn district_mascot() -> CardDefinition {
+    card(
+        "dft.district_mascot",
+        "3171b16f-cd67-416d-be5e-5d9cccb8d0a0",
+        "District Mascot",
+        "{G}",
+        &[CardType::Creature],
+        &["Dog", "Mount"],
+        Some((0, 0)),
+        "This creature enters with a +1/+1 counter on it.\n{1}{G}, Remove two +1/+1 counters from this creature: Destroy target artifact.\nWhenever this creature attacks while saddled, put a +1/+1 counter on it.\nSaddle 1 (Tap any number of other creatures you control with total power 1 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)",
+        |p| {
+            p.replacement_effects = vec![ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                kind: CounterKind::PlusOnePlusOne,
+                count: 1.into(),
+                condition: None,
+            }];
+            p.abilities = vec![saddled_attack_trigger(vec![plus_one_counter(
+                ObjectSelector::This,
+            )])];
+            p.activated_abilities = vec![
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{1}{G}"),
+                    costs: vec![PaymentCost::RemoveCounters {
+                        from: ObjectSelector::This,
+                        kind: Some(CounterKind::PlusOnePlusOne),
+                        count: 2,
+                    }],
+                    effects: vec![Effect::destroy(ObjectSelector::Target(
+                        TargetSpec::permanent(CardPredicate::card_type(CardType::Artifact)),
+                    ))],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition::saddle(1),
+            ];
+        },
+    )
+}
+
+fn hellish_sideswipe() -> CardDefinition {
+    card(
+        "dft.hellish_sideswipe",
+        "7a9db650-47f9-46d7-ac17-8d19fef6d6b0",
+        "Hellish Sideswipe",
+        "{B}",
+        &[CardType::Sorcery],
+        &[],
+        None,
+        "As an additional cost to cast this spell, sacrifice an artifact or creature.\nDestroy target creature or Vehicle. If the sacrificed permanent was a Vehicle, draw a card.",
+        |p| {
+            let artifact_or_creature = CardPredicate {
+                any_of: vec![CardPredicate::card_type(CardType::Artifact), CardPredicate::creature()],
+                ..Default::default()
+            };
+            p.additional_costs = vec![AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
+                count: 1,
+                predicate: artifact_or_creature,
+                another: false,
+                attached_to_source: false,
+            }))];
+            p.targeting = vec![TargetRequirement::one(TargetSpec::permanent(CardPredicate {
+                any_of: vec![CardPredicate::creature(), CardPredicate::subtype("Vehicle")],
+                ..Default::default()
+            }))];
+            p.spell_effects = vec![
+                Effect::destroy(ObjectSelector::ClauseTarget(0)),
+                Effect::If {
+                    condition: Condition::compare(
+                        ObjectSelector::Paid(How::Sacrificed)
+                            .matching(CardPredicate::subtype("Vehicle"))
+                            .count(),
+                        CompareOp::Gt,
+                        EffectValue::from(0),
+                    ),
+                    then: vec![Effect::draw_cards(1.into())],
+                    otherwise: vec![],
+                },
+            ];
         },
     )
 }
