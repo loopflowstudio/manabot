@@ -4700,3 +4700,52 @@ fn flitterwing_nuisance_draws_when_a_creature_deals_combat_damage_to_a_player() 
     resolve_everything(&mut s);
     assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
 }
+
+/// CR 118.9c: an evoked spell keeps its printed mana value (6 for Catharsis),
+/// so Spell Snare, which counters a spell of mana value 2, cannot target it
+/// even though only two mana was spent.
+#[test]
+fn evoked_incarnation_keeps_its_printed_mana_value_against_spell_snare() {
+    let mut s = five_color_setup(&["Catharsis", "Spell Snare"]);
+    cast_incarnation(&mut s, "Catharsis", true, "WW");
+    s.set_player_mana_pool(0, "U");
+    let snare = crate::support::game::move_to_hand(&mut s, "Spell Snare");
+    assert!(!castable(&mut s, snare));
+}
+
+/// Flashback's behold cost asks for three picks across hand and battlefield;
+/// no object may be chosen twice, and the picks are not exiled (plain behold).
+#[test]
+fn kindle_the_inner_flame_flashback_beholds_three_distinct_elementals() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_unfunded_setup(&["Kindle the Inner Flame", "Changeling Wayfinder"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let kindle = plant_in_graveyard(&mut s, 0, "Kindle the Inner Flame");
+    let board = s.force_permanent_on_battlefield(0, "Changeling Wayfinder");
+    let hand_a = force_new_card_in_hand(&mut s, 0, "Changeling Wayfinder");
+    let hand_b = force_new_card_in_hand(&mut s, 0, "Changeling Wayfinder");
+    s.set_player_mana_pool(0, "RR");
+    cast_card(&mut s, kindle);
+    let mut picked = Vec::new();
+    while picked.len() < 3 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+            continue;
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let offered = crate::support::inspect::offered_cards(&s);
+        assert!(picked.iter().all(|p| !offered.contains(p)), "no repeats");
+        let pick = offered[0];
+        picked.push(pick);
+        select_card(&mut s, pick);
+    }
+    let _ = (board, hand_a, hand_b);
+    assert_eq!(picked.len(), 3);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(
+        crate::support::inspect::hand(&s, 0).len(),
+        2,
+        "beholding exiles nothing"
+    );
+}
