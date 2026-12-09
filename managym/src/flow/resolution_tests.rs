@@ -4238,7 +4238,43 @@ fn manifest_dread_suspended_replacement_guards_sampling_and_clears_public_prefix
             "choice {index}"
         );
         assert_eq!(game.determinize(opponent, 3).unwrap_err().0, expected);
+        let known = game.known_decklist(opponent).unwrap();
+        let deck = crate::state::deck::Deck::new(
+            BTreeMap::from([("Hill Giant".into(), 20)]),
+            BTreeMap::new(),
+        );
+        assert!(matches!(
+            game.hypothesize_decklist(&known, &deck, 3),
+            Err(crate::known_decklist::HypothesisError::Agent(error)) if error.0 == expected
+        ));
+        let space = crate::possible_worlds::PossibleWorldSpace::for_viewer(&game, opponent);
+        assert!(space
+            .materialize_index(
+                &game,
+                0,
+                3,
+                crate::possible_worlds::MaterializeMode::PreserveViewerRoot,
+            )
+            .is_err());
         let graveyard_card = objects[1 - index];
+        let space = crate::possible_worlds::PossibleWorldSpace::for_viewer(&game, you);
+        let materialized = space
+            .materialize_index(
+                &game,
+                0,
+                9,
+                crate::possible_worlds::MaterializeMode::PreserveViewerRoot,
+            )
+            .unwrap();
+        assert_eq!(
+            materialized.state[graveyard_card].definition_id,
+            game.state[graveyard_card].definition_id,
+            "choice {index}"
+        );
+        assert_eq!(
+            materialized.state.zones.zone_of(graveyard_card),
+            Some(ZoneType::Library)
+        );
         for seed in 0..6 {
             let mut branch = game.clone();
             branch.determinize(you, seed).unwrap();
