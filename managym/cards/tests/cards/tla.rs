@@ -7878,6 +7878,36 @@ fn watery_grasp_waterbend_completes_on_a_coupled_board_under_both_payment_modes(
 }
 
 #[test]
+fn watery_grasp_waterbend_on_an_uncoupled_board_still_offers_creature_taps() {
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_unfunded_setup(&["Watery Grasp", "Gray Ogre"]);
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Island");
+    }
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+    }
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let grasp = enchant(&mut s, "Watery Grasp", "U", theirs);
+    let card = card_of(&s, theirs);
+    s.set_player_mana_pool(0, "");
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = false;
+    }
+    activate(&mut s, grasp, 0);
+    let space = s.action_space();
+    assert_eq!(space.kind, ActionSpaceKind::Waterbend);
+    assert!(space
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::WaterbendTap { .. })));
+    finish_coupled_waterbend(&mut s, 5);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+}
+
+#[test]
 fn katara_announces_x_before_paying_with_mana_and_artifact_taps() {
     let mut s = five_color_unfunded_setup(&[
         "Katara, Water Tribe's Hope",
