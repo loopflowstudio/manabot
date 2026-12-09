@@ -438,3 +438,6 @@ For `card-perf` (`managym/examples/bench_states/dft_third.rs`, measuring `action
 
 ## Pass 29
 - Item 6 started: gastal_blockbuster_declining_the_sacrifice_destroys_nothing committed. Still owed from review item 5: Sita Varma edge cases, Agonasaur/Howler cycling counter independence, batch discard 2+ (Cryptcaller/Skyray), Roadside cleanup, Broodheart upkeep surveil. Then slices 2,3,4,6a (19 cards), slice 7 handoff.
+
+## Pass 30
+- Sita Varma decline witness added (sita_varma_declining_the_set_leaves_other_creatures_unchanged, passes). Still owed from item 5: Agonasaur/Howler cycling counter independence, batch discard 2+ (Cryptcaller/Skyray), Roadside cleanup, Broodheart upkeep surveil. Then item 7 (19 cards), item 8 handoff + full dft:: rerun.
