@@ -2016,21 +2016,41 @@ impl Game {
     fn concerns_remembered(
         condition: &TriggerCondition,
         event: &GameEvent,
+        member: &TriggerMember,
         remembered: &[ObjectBinding],
     ) -> bool {
-        match (condition, event) {
+        let captured = |object: ObjectId| remembered.iter().any(|binding| binding.object == object);
+        match (condition, event, member) {
             (
                 TriggerCondition::ControlChanged {
                     subject: TriggerSubject::Remembered,
                     ..
                 },
                 GameEvent::ControlChanged { object, .. },
-            ) => remembered.iter().any(|binding| binding.object == *object),
+                _,
+            ) => captured(*object),
             (
                 TriggerCondition::ControlChanged {
                     subject: TriggerSubject::Remembered,
                     ..
                 },
+                _,
+                _,
+            ) => false,
+            (
+                TriggerCondition::DealsCombatDamage {
+                    subject: TriggerSubject::Remembered,
+                    ..
+                },
+                _,
+                TriggerMember::CombatHit(hit),
+            ) => captured(hit.source),
+            (
+                TriggerCondition::DealsCombatDamage {
+                    subject: TriggerSubject::Remembered,
+                    ..
+                },
+                _,
                 _,
             ) => false,
             _ => true,
@@ -2499,9 +2519,6 @@ impl Game {
                     ));
                 }
                 (DelayedTriggerEvent::Whenever(condition), _) => {
-                    if !Self::concerns_remembered(condition, event, &trigger.remembered) {
-                        continue;
-                    }
                     let source_object = trigger.source_object();
                     let Some((leaf, _once, entry_filter)) = self.match_trigger_wrappers(
                         condition,
@@ -2541,6 +2558,10 @@ impl Game {
                         },
                         training_attackers,
                         &mut |leaf, member| {
+                            if !Self::concerns_remembered(leaf, event, &member, &trigger.remembered)
+                            {
+                                return;
+                            }
                             fired.push(FiredDelayedTrigger {
                                 trigger: trigger.clone(),
                                 context: self.trigger_context(

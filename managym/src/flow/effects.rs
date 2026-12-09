@@ -679,8 +679,20 @@ impl Game {
 
     /// CR 514.2: "until end of turn" effects end in the cleanup step.
     pub(crate) fn end_turn_effects(&mut self) {
-        if self.end_effects(|effect| effect.duration == EffectDuration::EndOfTurn) {
+        if self.end_effects(|effect| {
+            matches!(
+                effect.duration,
+                EffectDuration::EndOfTurn | EffectDuration::EndOfCombat
+            )
+        }) {
             self.refresh_control_with(Some(true), Some(PresentationRule::Cleanup));
+        }
+    }
+
+    /// CR 511.3: "until end of combat" effects end as that step ends.
+    pub(crate) fn end_combat_effects(&mut self) {
+        if self.end_effects(|effect| effect.duration == EffectDuration::EndOfCombat) {
+            self.refresh_control_with(Some(true), None);
         }
     }
 

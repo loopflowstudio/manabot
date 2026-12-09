@@ -423,6 +423,7 @@ impl Game {
             }
             self.finish_combat_capture();
             self.state.combat = None;
+            self.end_combat_effects();
         }
         self.remember_player_information(false);
     }

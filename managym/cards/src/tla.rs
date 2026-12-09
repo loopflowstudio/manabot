@@ -8532,6 +8532,7 @@ fn swampsnare_trap() -> CardDefinition {
             statics: vec![
                 CostModification::reduce(CostSubject::This, 1)
                     .if_targets(CostTarget::Matching {
+                        whose: Default::default(),
                         predicate: CardPredicate {
                             keyword: Some(Keyword::Flying),
                             card_type: Some(CardType::Creature),
