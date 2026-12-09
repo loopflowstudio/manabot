@@ -3,7 +3,7 @@
 use std::{any::Any, sync::LazyLock};
 
 use crate::{
-    cards::content_pack::default_content_pack,
+    cards::content_pack::{default_content_pack, SpentManaRead},
     flow::{statics::Characteristics, turn::TurnState},
     state::{
         ability::{
@@ -321,6 +321,40 @@ impl HistoryReads {
     }
 }
 
+/// How a definition's rules read the mana spent to cast: by color or amount.
+pub(crate) fn spent_mana_read(program: &impl Walk) -> Option<SpentManaRead> {
+    #[derive(Default)]
+    struct Spent {
+        colors: bool,
+        amount: bool,
+    }
+    impl Visitor for Spent {
+        fn field(&mut self, owner: &'static str, field: &'static str, value: &dyn Any) {
+            self.colors |= owner.ends_with("::ManaSpentToCast")
+                && field == "color"
+                && value
+                    .downcast_ref::<Option<crate::state::mana::Color>>()
+                    .is_some_and(Option::is_some);
+        }
+        fn variant(&mut self, _ty: &'static str, name: &'static str) {
+            match name {
+                "ColorsSpentToCast" | "ColorsSpent" => self.colors = true,
+                "ManaSpentToCast" => self.amount = true,
+                _ => {}
+            }
+        }
+    }
+    let mut spent = Spent::default();
+    program.walk(&mut spent);
+    if spent.colors {
+        Some(SpentManaRead::Colors)
+    } else if spent.amount {
+        Some(SpentManaRead::Amount)
+    } else {
+        None
+    }
+}
+
 /// Reads the facts a program's nodes ask about. Each handler downcasts one
 /// AST node type or names one variant or field; everything else is ignored.
 struct Reader<F> {
@@ -630,6 +664,70 @@ mod tests {
         }
         let forest = pack.definition_id("Forest").unwrap();
         assert_eq!(HistoryReads::definition(forest), HistoryReads::default());
+    }
+
+    /// Every key `Serialize` writes for a catalog row must be a field or
+    /// variant the walk visited, so a type with a hand-written `Serialize`
+    /// that forgets its `Walk` mirror fails here instead of hiding reads.
+    #[test]
+    fn walk_visits_what_serialize_names() {
+        use std::collections::BTreeSet;
+
+        #[derive(Default)]
+        struct Names(BTreeSet<&'static str>);
+        impl Visitor for Names {
+            fn field(&mut self, _: &'static str, field: &'static str, _: &dyn Any) {
+                self.0.insert(field);
+            }
+            fn variant(&mut self, _: &'static str, name: &'static str) {
+                self.0.insert(name);
+            }
+        }
+        fn keys<'a>(value: &'a serde_json::Value, out: &mut BTreeSet<&'a str>) {
+            match value {
+                serde_json::Value::Object(fields) => {
+                    for (key, value) in fields {
+                        out.insert(key);
+                        keys(value, out);
+                    }
+                }
+                serde_json::Value::Array(items) => items.iter().for_each(|v| keys(v, out)),
+                _ => {}
+            }
+        }
+
+        // Keys a serializer renames or derives: `Exact` object ids,
+        // `TriggerRuleBody`'s `effects` for its `program`, and the row wire
+        // shape's inset-spell and kind keys (their payloads are walked).
+        const SERIALIZE_ONLY: &[&str] = &[
+            "entity",
+            "incarnation",
+            "effects",
+            "adventure",
+            "omen",
+            "prepared",
+            "cleave",
+            "is_token",
+            "is_emblem",
+        ];
+        let pack = default_content_pack();
+        let mut missing = std::collections::BTreeMap::new();
+        for definition in pack.definitions() {
+            let mut walked = Names::default();
+            definition.walk(&mut walked);
+            let value = serde_json::to_value(definition).unwrap();
+            let mut written = BTreeSet::new();
+            keys(&value, &mut written);
+            for key in written {
+                if !walked.0.contains(key) && !SERIALIZE_ONLY.contains(&key) {
+                    missing.entry(key.to_string()).or_insert(definition.key);
+                }
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "Serialize names not walked: {missing:#?}"
+        );
     }
 
     #[test]
