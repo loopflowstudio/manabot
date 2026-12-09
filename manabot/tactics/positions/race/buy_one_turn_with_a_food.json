@@ -1,0 +1,52 @@
+{
+  "name": "buy_one_turn_with_a_food",
+  "category": "race",
+  "note": "Send the Kids twice. Keep the Merchant to chump the Cavalry and cash in its Food to survive the Inspector's unblocked menace damage.",
+  "decks": {
+    "hero": {"Forest": 38, "Glider Kids": 1, "Unlucky Cabbage Merchant": 1},
+    "villain": {"Callous Inspector": 1, "Plains": 38, "Rough Rhino Cavalry": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Unlucky Cabbage Merchant"],
+      "battlefield": [
+        {"name": "Glider Kids"},
+        {"name": "Forest"},
+        {"name": "Forest"},
+        {"name": "Forest"},
+        {"name": "Forest"}
+      ]
+    },
+    "villain": {
+      "life": 4,
+      "battlefield": [
+        {"name": "Rough Rhino Cavalry", "tapped": true},
+        {"name": "Callous Inspector", "tapped": true, "counters": {"plus_one_plus_one": 1}}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "cast", "card": "Unlucky Cabbage Merchant"},
+    {"kind": "pass"}, {"kind": "pass"}
+  ],
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "activate", "card": "Food Token"},
+    {"kind": "mode", "mode": 1},
+    {"kind": "pass"},
+    {"kind": "decline"},
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "play_land", "card": "Forest"},
+    {"kind": "attack", "card": "Unlucky Cabbage Merchant"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "decline"},
+    {"kind": "decline"}
+  ],
+  "traps": [
+    [{"kind": "decline"}]
+  ],
+  "win_by": 3
+}

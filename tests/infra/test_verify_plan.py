@@ -1719,16 +1719,88 @@ def test_snapshot_edits_select_native_divergence_and_python_snapshot_checks(
     assert plan.python == ("tests/env/test_game_snapshot.py",)
 
 
-@pytest.mark.parametrize("name", ("reprints.tsv", "boosters.tsv"))
+@pytest.mark.parametrize("name", ("msh.tsv", "sources.rs"))
 def test_card_printings_data_selects_catalog_without_a_python_build(
     card_checkout: Path, name: str
 ) -> None:
-    plan = verify_plan.build_plan(card_checkout, (f"managym/cards/src/{name}",))
+    path = f"managym/cards/src/printings/{name}"
+    plan = verify_plan.build_plan(card_checkout, (path,))
     assert selected_cards(plan).selections == (
         card_tests.CardTestSelection(
             "catalog", ("definitions", "scryfall"), whole=True
         ),
     )
+    assert verify_plan.PRINTING_CHECK in plan.rust
+    assert verify_plan.ORACLE_LEDGER in plan.rust
+    assert plan.gate_jobs == {path: ("rust", "integration")}
+    assert plan.extension_command() is None
+
+
+def test_oracle_classification_selects_the_offline_guard(
+    card_checkout: Path,
+) -> None:
+    paths = (
+        "managym/tests/fixtures/oracle_rulings/msh.jsonl",
+        "managym/tests/fixtures/oracle_rulings/msh.none.txt",
+    )
+    plan = verify_plan.build_plan(card_checkout, paths)
+    (check,) = plan.rust
+    assert check.command().argv[-1] == (
+        "test(=rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid)"
+    )
+    assert plan.gate_jobs == dict.fromkeys(paths, ("rust",))
+    assert plan.cargo_metadata is None
+    assert plan.extension_command() is None
+
+
+def test_mechanic_rulings_shard_selects_its_offline_guard() -> None:
+    path = "managym/tests/fixtures/mechanic_rulings/msh.jsonl"
+    plan = verify_plan.build_plan(ROOT, (path,))
+    assert plan.rust == (verify_plan.MECHANIC_LEDGER,)
+    assert plan.gate_jobs == {path: ("rust",)}
+    assert plan.cargo_metadata is None
+    assert plan.extension_command() is None
+
+
+@pytest.mark.parametrize(
+    ("path", "python"),
+    [
+        (
+            "managym/tests/fixtures/judge_qa.jsonl",
+            ("tests/infra/test_judge_qa_census.py",),
+        ),
+        ("managym/tests/rules/judge_qa_ledger.rs", ()),
+    ],
+)
+def test_judge_qa_ledger_selects_focused_offline_checks(path, python):
+    plan = verify_plan.build_plan(ROOT, (path,))
+    assert plan.rust == (verify_plan.JUDGE_QA_LEDGER,)
+    assert plan.python == python
+    assert plan.cargo_metadata is None
+    assert plan.extension_command() is None
+
+
+@pytest.mark.parametrize(
+    ("path", "other_tests"),
+    [
+        ("managym/tests/fixtures/judge_qa_index.json", ()),
+        ("scripts/judge_qa_census.py", ()),
+        (
+            "scripts/external_census.py",
+            (
+                "tests/infra/test_external_census.py",
+                "tests/infra/test_rulings_census.py",
+            ),
+        ),
+    ],
+)
+def test_judge_qa_inputs_select_the_census_without_native_build(path, other_tests):
+    plan = verify_plan.build_plan(ROOT, (path,))
+    assert plan.python == tuple(
+        sorted(("tests/infra/test_judge_qa_census.py", *other_tests))
+    )
+    assert not plan.rust
+    assert plan.gate_jobs == {path: ("python_unit",)}
     assert plan.extension_command() is None
 
 
@@ -1736,6 +1808,8 @@ def test_card_printings_data_selects_catalog_without_a_python_build(
     ("path", "academy_tests"),
     [
         ("managym/cards/tests/cards/check_scryfall.py", ()),
+        ("managym/tests/fixtures/scryfall_exceptions.json", ()),
+        ("scripts/refresh_card_fixture.py", ()),
         ("managym/academy/card_faces.py", ("tests/academy/test_card_faces.py",)),
     ],
 )
@@ -1745,6 +1819,16 @@ def test_printed_face_checks_select_focused_python_tests(
     plan = verify_plan.build_plan(ROOT, (path,))
     assert plan.python == (*academy_tests, "tests/infra/test_check_scryfall.py")
     assert not plan.rust
+    assert plan.cargo_metadata is None
+    assert plan.extension_command() is not None
+
+
+def test_scryfall_snapshot_selects_both_offline_verifiers() -> None:
+    path = "managym/tests/fixtures/scryfall_cards/msh.jsonl"
+    plan = verify_plan.build_plan(ROOT, (path,))
+    assert plan.python == ("tests/infra/test_check_scryfall.py",)
+    assert plan.rust == (verify_plan.rust_binary("conformance_tests"),)
+    assert plan.gate_jobs == {path: ("rust", "python_unit", "semantic_conformance")}
     assert plan.cargo_metadata is None
     assert plan.extension_command() is not None
 
@@ -2417,3 +2501,30 @@ def test_unknown_base_names_the_revision() -> None:
     )
     assert result.returncode == 1
     assert "'no-such-rev' names no commit" in result.stderr
+
+
+def test_build_managym_extension_falls_back_to_uv_extra_play(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scripts import build_managym_extension
+
+    monkeypatch.setattr(build_managym_extension, "which", lambda _: None)
+    macos_cmd = build_managym_extension.maturin_command(
+        tmp_path, tmp_path / "wheels", platform="darwin"
+    )
+    assert macos_cmd[:6] == [
+        "uv",
+        "run",
+        "--project",
+        str(tmp_path),
+        "--extra",
+        "play",
+    ]
+    assert macos_cmd[6] == "maturin"
+    assert "--compatibility" not in macos_cmd
+
+    linux_cmd = build_managym_extension.maturin_command(
+        tmp_path, tmp_path / "wheels", platform="linux", maturin="/venv/bin/maturin"
+    )
+    assert linux_cmd[0] == "/venv/bin/maturin"
+    assert "--compatibility" in linux_cmd

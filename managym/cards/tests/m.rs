@@ -34,6 +34,8 @@ mod mh3;
 mod mid;
 #[path = "cards/mir.rs"]
 mod mir;
+#[path = "cards/mkc.rs"]
+mod mkc;
 #[path = "cards/mkm.rs"]
 mod mkm;
 #[path = "cards/mmq.rs"]

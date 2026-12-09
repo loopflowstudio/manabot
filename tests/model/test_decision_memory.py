@@ -511,9 +511,7 @@ def test_decision_memory_distinguishes_previously_colliding_bindings(
         return model.decision_memory(
             prepared.memory,
             model.semantic_cards.token_embedding,
-            model.name_candidates.public_definitions(
-                state.programs, bucketed=prepared.bucket_needs is not None
-            ),
+            model.name_candidates.public_definitions(state.programs),
             model.name_candidates.embedding,
         )
 
@@ -649,9 +647,7 @@ def test_bound_references_and_groups_distinguish_equal_additive_totals(
         return model.decision_memory(
             prepared.memory,
             model.semantic_cards.token_embedding,
-            model.name_candidates.public_definitions(
-                state.programs, bucketed=prepared.bucket_needs is not None
-            ),
+            model.name_candidates.public_definitions(state.programs),
             model.name_candidates.embedding,
         )
 

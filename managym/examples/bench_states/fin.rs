@@ -2,7 +2,7 @@
 use super::{
     actions, advance_to, combat, follow,
     hob::{distinct_cards, vanilla_creatures},
-    settle, Recipe, Seat,
+    settle, Recipe, Seat, State,
 };
 use managym::{
     agent::{
@@ -17,21 +17,44 @@ use managym::{
     },
 };
 
-pub(super) const STATES: &[(&str, &str)] = &[
-    ("choco-bird-flock-and-memories-pool", "N attacking Birds including Choco look at N lands and spells; Memories Returning alternates picks from five revealed cards on the same board"),
-    ("zodiark-large-board-half-sacrifice", "Zodiark enters facing another Zodiark with N distinct non-Gods per seat; both choose half before the sacrifice"),
-    ("garnet-saga-subset-selection", "Garnet attacks beside N distinguishable Sagas with lore; choose through the last counter removal"),
-    ("opera-love-song-exile-grants-and-end-steps", "Opera Love Songs grant N distinct artifacts until the next end step beside Y'shtola and N untapped Mountains"),
-    ("vivi-high-power-payment", "Vivi Ornitier with N +1/+1 counters beside N Islands and Mountains and a mixed hand; X = N combinations of {U} and {R}"),
-    ("yshtola-end-steps-and-genji-combats", "Y'shtola Rhul, a Genji Glove-equipped attacker and N Dragoon's Wyverns; double-strike attack, then the end-step blink target among N + 2 creatures"),
-    ("balthier-fran-vehicles-and-crew", "Balthier and Fran beside N Cargo Ships and N Gray Ogres; crew payment, then an attack of every crewed Vehicle"),
-    ("cargo-freya-restricted-mana-pricing", "Cargo Ship and Freya Crescent beside N Genji Gloves, N/2 Instant Ramens and Bender's Waterskins and two Gray Ogres; restricted mana prices equip and artifact activations"),
-    ("blitzball-legendary-combat-and-realm-reborn", "A Realm Reborn and Blitzball beside N distinct legendary creatures and N Towns and Instant Ramens, each tapping for any color; legendary combat damage unlocks Blitzball"),
+pub(super) const STATES: &[State] = &[
+    State::new(
+        "choco-bird-flock-and-memories-pool",
+        "N attacking Birds including Choco look at N lands and spells; Memories Returning alternates picks from five revealed cards on the same board",
+    ),
+    State::new(
+        "zodiark-large-board-half-sacrifice",
+        "Zodiark enters facing another Zodiark with N distinct non-Gods per seat; both choose half before the sacrifice",
+    ),
+    State::new(
+        "garnet-saga-subset-selection",
+        "Garnet attacks beside N distinguishable Sagas with lore; choose through the last counter removal",
+    ),
+    State::new(
+        "opera-love-song-exile-grants-and-end-steps",
+        "Opera Love Songs grant N distinct artifacts until the next end step beside Y'shtola and N untapped Mountains",
+    ),
+    State::new(
+        "vivi-high-power-payment",
+        "Vivi Ornitier with N +1/+1 counters beside N Islands and Mountains and a mixed hand; X = N combinations of {U} and {R}",
+    ),
+    State::new(
+        "yshtola-end-steps-and-genji-combats",
+        "Y'shtola Rhul, a Genji Glove-equipped attacker and N Dragoon's Wyverns with distinct counter totals; double-strike attack, then the end-step blink target among N + 2 creatures",
+    ),
+    State::new(
+        "balthier-fran-vehicles-and-crew",
+        "Balthier and Fran beside N Cargo Ships and N Gray Ogres; crew payment, then an attack of every crewed Vehicle",
+    ),
+    State::new(
+        "cargo-freya-restricted-mana-pricing",
+        "Cargo Ship and Freya Crescent beside N Genji Gloves, N/2 Instant Ramens and Bender's Waterskins and two Gray Ogres; restricted mana prices equip and artifact activations",
+    ),
+    State::new(
+        "blitzball-legendary-combat-and-realm-reborn",
+        "A Realm Reborn and Blitzball beside N distinct legendary creatures and N Towns and Instant Ramens, each tapping for any color; legendary combat damage unlocks Blitzball",
+    ),
 ];
-
-pub(super) fn contains(name: &str) -> bool {
-    STATES.iter().any(|&(state, _)| state == name)
-}
 
 const HAND: [&str; 4] = ["Lightning Bolt", "Gray Ogre", "Iron Giant", "Syncopate"];
 
@@ -166,6 +189,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
         }
         "yshtola-end-steps-and-genji-combats" => {
             let glove = named("Genji Glove")[0];
+            let wyverns = named("Dragoon's Wyvern");
             let ogre = battlefield
                 .iter()
                 .copied()
@@ -174,6 +198,12 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                 .unwrap();
             game.state.permanents[glove].as_mut().unwrap().attached_to =
                 Some(AttachmentTarget::Permanent(ogre));
+            for (i, wyvern) in wyverns.into_iter().enumerate() {
+                game.state.permanents[wyvern]
+                    .as_mut()
+                    .unwrap()
+                    .change_counters(CounterKind::PlusOnePlusOne, i as i32);
+            }
         }
         "blitzball-legendary-combat-and-realm-reborn" => {
             game.state.players[0].mana_pool.add(&Mana::parse("C"), None);
@@ -184,9 +214,10 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
     env.fixture_game_mut().state.players[1].life = 1000;
 }
 
-pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
+pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     let size = recipe.size;
-    match recipe.state.as_str() {
+    let mut points = vec![("priority".into(), root.fork().unwrap())];
+    let following: Vec<(String, Env)> = match recipe.state.as_str() {
         "choco-bird-flock-and-memories-pool" => {
             let mut attack = combat(root, false).unwrap();
             for _ in 1..size {
@@ -372,7 +403,9 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
             vec![("postcombat".into(), postcombat)]
         }
         _ => unreachable!(),
-    }
+    };
+    points.extend(following);
+    points
 }
 
 fn pick_first_card(env: &mut Env) {
@@ -396,7 +429,7 @@ fn offer(env: &mut Env, name: &str, ability: usize) -> Option<usize> {
 }
 
 /// The decision after activating ability `ability` of a permanent named `name`.
-fn activate(root: &Env, name: &str, ability: usize) -> Env {
+pub(super) fn activate(root: &Env, name: &str, ability: usize) -> Env {
     let mut env = root.fork().unwrap();
     let index = offer(&mut env, name, ability)
         .unwrap_or_else(|| panic!("{name} offers no ability {ability}"));

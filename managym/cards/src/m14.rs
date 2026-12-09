@@ -1,7 +1,7 @@
 //! Magic 2014.
 use managym_state::ability::{
-    Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec,
-    TriggerCondition, TriggerSubject,
+    Ability, Actor, Effect, ObjectSelector, PlayerSelector, TargetSpec, TriggerCondition,
+    TriggerSubject,
 };
 use managym_state::card::{
     CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
@@ -9,7 +9,6 @@ use managym_state::card::{
 use managym_state::mana::{Color, ManaCost};
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
-use managym_state::zone::ZoneType;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
@@ -43,11 +42,10 @@ fn mindsparker() -> CardDefinition {
                     },
                 ),
                 intervening_if: None,
-                program: vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::TriggeringPlayer,
-                    amount: EffectValue::Fixed(2),
-                }]
+                program: vec![Effect::deal_damage(
+                    2,
+                    ObjectSelector::Players(PlayerSelector::TriggeringPlayer),
+                )]
                 .into(),
             }],
             text_box: text_box.into(),
@@ -111,12 +109,7 @@ fn rise_of_the_dark_realms() -> CardDefinition {
             // One move of every card: the creatures enter together and see
             // each other enter (CR 603.6a).
             spell_effects: vec![Effect::put_onto_battlefield(
-                ObjectSelector::ZoneMatching {
-                    except: None,
-                    zone: ZoneType::Graveyard,
-                    owner: Actor::AnyPlayer,
-                    predicate: CardPredicate::creature(),
-                },
+                ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::creature()),
                 false,
             )],
             text_box: text_box.into(),

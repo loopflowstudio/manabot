@@ -19,6 +19,7 @@ fn dark_depths_becomes_marit_lage_when_its_last_ice_counter_is_removed() {
     s.game_mut().scenario_refresh_priority().unwrap();
     let depths = permanent_of(&s, object).unwrap();
     assert_eq!(counters_of(&s, depths, CounterKind::Ice), 10);
+    assert!(s.game().characteristics(depths).mana_abilities.is_empty());
     activate(&mut s, depths, 0);
     settle(&mut s);
     assert_eq!(counters_of(&s, depths, CounterKind::Ice), 9);
@@ -46,17 +47,69 @@ fn foundations_5e_deathmark() {
     use crate::support::play::{cast, settle};
     use managym::state::game_object::Target;
     use managym::state::zone::ZoneType;
-    let mut s = five_color_setup(&["Deathmark", "Savannah Lions", "Llanowar Elves", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Deathmark",
+        "Savannah Lions",
+        "Llanowar Elves",
+        "Gray Ogre",
+        "Lathril, Blade of the Elves",
+    ]);
     let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
     let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let card = card_of(&s, lions);
+    let lathril = s.force_permanent_on_battlefield(1, "Lathril, Blade of the Elves");
+    let card = card_of(&s, lathril);
     cast(&mut s, "Deathmark");
     let offers = offered_targets(&s);
     assert!(offers.contains(&Target::Permanent(lions)));
     assert!(offers.contains(&Target::Permanent(elves)));
     assert!(!offers.contains(&Target::Permanent(ogre)));
-    assert!(s.choose_target(Target::Permanent(lions)));
+    assert!(s.choose_target(Target::Permanent(lathril)));
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn dark_depths_retriggers_after_a_counter_but_cannot_sacrifice_a_departed_land() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card},
+        inspect::card_of,
+        play::{cast_card, choose_mode, resolve_top},
+    };
+    use managym::state::{game_object::Target, stack_object::StackObject};
+
+    let mut s = five_color_setup(&["Dark Depths", "Consign to Memory"]);
+    let depths = s.force_permanent_on_battlefield(0, "Dark Depths");
+    let object = card_of(&s, depths);
+    set_counters(&mut s, depths, CounterKind::Ice, 1);
+    activate(&mut s, depths, 0);
+    crate::support::play::spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let stack = &s.game().state.stack_objects;
+    assert!(matches!(
+        stack.as_slice(),
+        [StackObject::TriggeredAbility(_)]
+    ));
+    let first = stack[0].id();
+
+    let consign = force_new_card_in_hand(&mut s, 1, "Consign to Memory");
+    s.pass_priority();
+    cast_card(&mut s, consign);
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::StackAbility(first)));
+    resolve_top(&mut s);
+    let stack = &s.game().state.stack_objects;
+    assert!(matches!(
+        stack.as_slice(),
+        [StackObject::TriggeredAbility(_)]
+    ));
+    assert_ne!(stack[0].id(), first);
+
+    let mut stays = s.clone();
+    settle(&mut stays);
+    assert_eq!(stays.battlefield_permanents_named(0, "Marit Lage").len(), 1);
+    move_card(&mut s, object, ZoneType::Exile);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Marit Lage").is_empty());
 }

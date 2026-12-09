@@ -1,7 +1,7 @@
 //! Dominaria.
 use std::sync::Arc;
 
-use managym_state::ability::{Actor, EffectValue, Scope};
+use managym_state::ability::{Actor, EffectValue, ObjectClause};
 use managym_state::permission::{PlayLimit, PlayScope, PlayTerms, StaticPlay};
 use managym_state::zone::ZoneType;
 use managym_state::{
@@ -21,6 +21,8 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         tempest_djinn(),
+        danitha_capashen_paragon(),
+        traxos_scourge_of_kroog(),
         tetsuko_umezawa_fugitive(),
         knight_of_malice(),
         knight_of_grace(),
@@ -54,7 +56,7 @@ fn grow_from_the_ashes() -> CardDefinition {
             name: "Grow from the Ashes".into(),
             mana_cost: Some(ManaCost::parse("{2}{G}")),
             types: CardTypes::new([CardType::Sorcery]),
-            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{2}"))],
+            additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{2}"))],
             spell_effects: vec![Effect::If {
                 condition: Condition::Kicked,
                 then: search(2),
@@ -131,7 +133,7 @@ fn lyra_dawnbringer() -> CardDefinition {
         scryfall_id: "93be6799-7b9d-44d4-84dc-2961692b5a85",
         printed: PrintedCharacteristics {
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate::subtype("Angel")),
+                StaticScope::other_you_control(CardPredicate::subtype("Angel")),
                 None,
                 vec![
                     Modification::pump(1, 1),
@@ -260,13 +262,10 @@ fn knight_of_grace() -> CardDefinition {
                 StaticAbility::continuous(
                     StaticScope::This,
                     Some(Condition::at_least(
-                        ObjectSelector::each(
-                            Scope::BATTLEFIELD,
-                            CardPredicate {
-                                colors_any: vec![Color::Black],
-                                ..Default::default()
-                            },
-                        )
+                        ObjectSelector::each(ObjectClause::permanent(CardPredicate {
+                            colors_any: vec![Color::Black],
+                            ..Default::default()
+                        }))
                         .count(),
                         1,
                     )),
@@ -298,13 +297,10 @@ fn knight_of_malice() -> CardDefinition {
                 StaticAbility::continuous(
                     StaticScope::This,
                     Some(Condition::at_least(
-                        ObjectSelector::each(
-                            Scope::BATTLEFIELD,
-                            CardPredicate {
-                                colors_any: vec![Color::White],
-                                ..Default::default()
-                            },
-                        )
+                        ObjectSelector::each(ObjectClause::permanent(CardPredicate {
+                            colors_any: vec![Color::White],
+                            ..Default::default()
+                        }))
                         .count(),
                         1,
                     )),
@@ -381,7 +377,7 @@ fn tetsuko_umezawa_fugitive() -> CardDefinition {
             power: Some(1),
             toughness: Some(3),
             statics: vec![StaticAbility::Restriction(StaticRestriction {
-                scope: StaticScope::YouControl(CardPredicate {
+                scope: StaticScope::you_control(CardPredicate {
                     any_of: vec![
                         CardPredicate {
                             max_power: Some(1),
@@ -399,6 +395,80 @@ fn tetsuko_umezawa_fugitive() -> CardDefinition {
             })],
             text_box: "Creatures you control with power or toughness 1 or less can't be blocked."
                 .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn danitha_capashen_paragon() -> CardDefinition {
+    use managym_state::cost_modification::{CostModification, CostSubject};
+    let text_box = "First strike, vigilance, lifelink\nAura and Equipment spells you cast cost {1} less to cast.";
+    CardDefinition {
+        key: "dom.danitha_capashen_paragon",
+        scryfall_id: "b2a2b53c-0bf2-4d3d-91c2-57a484ae4f6b",
+        printed: PrintedCharacteristics {
+            name: "Danitha Capashen, Paragon".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Knight".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::FirstStrike, Keyword::Vigilance, Keyword::Lifelink]),
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate {
+                    subtypes_any: vec!["Aura".into(), "Equipment".into()],
+                    ..Default::default()
+                }),
+                1,
+            )
+            .into()],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn traxos_scourge_of_kroog() -> CardDefinition {
+    use managym_state::{ability::TriggerCondition, card::ReplacementEffect};
+    let text_box = "Trample\nTraxos enters tapped and doesn't untap during your untap step.\nWhenever you cast a historic spell, untap Traxos. (Artifacts, legendaries, and Sagas are historic.)";
+    let historic = CardPredicate {
+        any_of: vec![
+            CardPredicate::card_type(CardType::Artifact),
+            CardPredicate {
+                supertype: Some("Legendary".into()),
+                ..Default::default()
+            },
+            CardPredicate::subtype("Saga"),
+        ],
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "dom.traxos_scourge_of_kroog",
+        scryfall_id: "dab80216-3df7-4e4f-8732-16dd6cac6bcf",
+        printed: PrintedCharacteristics {
+            name: "Traxos, Scourge of Kroog".into(),
+            mana_cost: Some(ManaCost::parse("{4}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Dragon".into(), "Construct".into()],
+            power: Some(7),
+            toughness: Some(7),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::DoesntUntap,
+                unless: None,
+            })],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, historic),
+                intervening_if: None,
+                program: vec![Effect::untap(ObjectSelector::This)].into(),
+            }],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

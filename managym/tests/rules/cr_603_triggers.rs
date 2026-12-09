@@ -411,6 +411,9 @@ fn trigger_mode_needs_as_many_legal_targets_as_its_clause_minimum() {
             min: 0,
             up_to: None,
             unchosen: false,
+            unchosen_this_turn: false,
+            when_kicked: None,
+            costs: Vec::new(),
         }),
     }];
     s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -452,6 +455,9 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
             min: 0,
             up_to: None,
             unchosen: false,
+            unchosen_this_turn: false,
+            when_kicked: None,
+            costs: Vec::new(),
         }),
     }];
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -640,6 +646,9 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
             min: 0,
             up_to: None,
             unchosen: false,
+            unchosen_this_turn: false,
+            when_kicked: None,
+            costs: Vec::new(),
         })),
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::ThisTurn,
@@ -866,8 +875,8 @@ fn attack_trigger_with_no_chosen_target_does_not_fall_back_to_attacker() {
         agent::action::ActionType,
         state::{
             ability::{
-                Ability, Condition, Effect, EffectValue, ObjectSelector, Per, PlayerSelector,
-                TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+                Ability, Condition, Effect, ObjectSelector, Per, PlayerSelector, TargetRequirement,
+                TargetSpec, TriggerCondition, TriggerSubject,
             },
             predicate::CardPredicate,
         },
@@ -885,15 +894,14 @@ fn attack_trigger_with_no_chosen_target_does_not_fall_back_to_attacker() {
                 requirement: TargetRequirement::up_to(1, spec.clone()),
                 effects: vec![
                     Effect::If {
-                        condition: Condition::TargetMatches(CardPredicate::creature()),
+                        condition: Condition::target_matches(CardPredicate::creature()),
                         then: vec![Effect::gain_life(4)],
                         otherwise: vec![],
                     },
-                    Effect::DealDamageToPlayer {
-                        by: None,
-                        player: PlayerSelector::TargetController,
-                        amount: EffectValue::Fixed(3),
-                    },
+                    Effect::deal_damage(
+                        3,
+                        ObjectSelector::Players(PlayerSelector::TargetController),
+                    ),
                     Effect::exile(ObjectSelector::Target(spec)),
                 ],
             }]
@@ -918,4 +926,214 @@ fn attack_trigger_with_no_chosen_target_does_not_fall_back_to_attacker() {
             assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre"), vec![ogre]);
         }
     }
+}
+
+#[test]
+fn blight_priest_and_conqueror_chain_until_opponent_loses() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle, target_opponent},
+    };
+
+    let mut s = five_color_setup(&[
+        "Bloodthirsty Conqueror",
+        "Marauding Blight-Priest",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Bloodthirsty Conqueror");
+    s.force_permanent_on_battlefield(0, "Marauding Blight-Priest");
+    s.game_mut().state.players[1].life = 6;
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().winner_index(), Some(0));
+    s.assert_life(1, 0);
+    s.assert_life(0, 25);
+}
+
+#[test]
+fn driver_of_the_dead_can_target_a_creature_that_died_alongside_it() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, pass_until, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Driver of the Dead", "Diregraf Ghoul", "Day of Judgment"]);
+    s.game_mut().skip_trivial = false;
+    let driver = s.force_permanent_on_battlefield(0, "Driver of the Dead");
+    let ghoul = s.force_permanent_on_battlefield(0, "Diregraf Ghoul");
+    let driver_card = card_of(&s, driver);
+    let ghoul_card = card_of(&s, ghoul);
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert_eq!(zone_of(&s, driver_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ghoul_card), Some(ZoneType::Graveyard));
+    assert!(
+        s.choose_target(Target::GraveyardCard(crate::support::inspect::now(
+            &s, ghoul_card
+        )))
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ghoul_card), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn doubling_season_doubles_a_familiars_return_with_revival_counters() {
+    use crate::support::{
+        game::{five_color_setup, move_card, set_counters},
+        inspect::{card_of, counters_of, permanent_of},
+        play::{resolve_until_priority, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{permanent::CounterKind::Revival, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Nine-Lives Familiar", "Doubling Season"]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    let familiar = s.force_permanent_on_battlefield(0, "Nine-Lives Familiar");
+    set_counters(&mut s, familiar, Revival, 5);
+    let card = card_of(&s, familiar);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    resolve_until_priority(&mut s);
+    settle(&mut s);
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, permanent_of(&s, card).unwrap(), Revival), 8);
+}
+
+#[test]
+fn a_transferred_chandra_token_is_sacrificed_by_its_new_controller() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent,
+        play::{activate, settle, target_opponent},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+    };
+
+    let mut s = five_color_setup(&["Chandra, Flameshaper", "Humble Defector"]);
+    let chandra = s.force_permanent_on_battlefield(0, "Chandra, Flameshaper");
+    let original = s.force_permanent_on_battlefield(0, "Humble Defector");
+    activate(&mut s, chandra, 1);
+    assert!(s.choose_target(Target::Permanent(original)));
+    settle(&mut s);
+    let copy = s
+        .battlefield_permanents_named(0, "Humble Defector")
+        .into_iter()
+        .find(|&id| id != original)
+        .unwrap();
+    assert!(s
+        .game()
+        .characteristics(copy)
+        .keywords
+        .has(managym::state::card::Keyword::Haste));
+    activate(&mut s, copy, 0);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(permanent(&s, copy).controller, PlayerId(1));
+
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Humble Defector")
+        .is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Humble Defector"),
+        [original]
+    );
+}
+
+#[test]
+fn demonic_pact_keeps_three_used_modes_when_harmless_offering_gives_it_away() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent,
+        play::{cast, choose_mode, settle, spend_colorless, target_opponent},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+    };
+
+    let mut s = five_color_setup(&["Demonic Pact", "Harmless Offering"]);
+    let pact = s.force_permanent_on_battlefield(0, "Demonic Pact");
+    for mode in 0..3 {
+        if mode != 0 {
+            s.advance_to_active_step(1, StepKind::Upkeep);
+        }
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        choose_mode(&mut s, mode);
+        if mode < 2 {
+            target_opponent(&mut s);
+        }
+        settle(&mut s);
+    }
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Harmless Offering");
+    target_opponent(&mut s);
+    assert!(s.choose_target(Target::Permanent(pact)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(permanent(&s, pact).controller, PlayerId(1));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(s.game().winner_index(), Some(0));
+}
+
+#[test]
+fn erudite_wizard_triggers_once_when_arcane_epiphany_draws_cards_two_through_four() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind::PlusOnePlusOne};
+
+    let mut s = five_color_setup(&["Erudite Wizard", "Arcane Epiphany"]);
+    let wizard = s.force_permanent_on_battlefield(0, "Erudite Wizard");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "2UU");
+    cast(&mut s, "Arcane Epiphany");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, wizard, PlusOnePlusOne), 1);
+}
+
+#[test]
+fn ordeal_of_nylea_checks_counters_only_when_its_attack_trigger_resolves() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::zone_of,
+        play::{attack_with, cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind::PlusOnePlusOne, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Heroes' Bane", "Ordeal of Nylea"]);
+    let bane = s.force_permanent_on_battlefield(0, "Heroes' Bane");
+    set_counters(&mut s, bane, PlusOnePlusOne, 4);
+    clear_summoning_sickness(&mut s, bane);
+    let ordeal = cast(&mut s, "Ordeal of Nylea");
+    assert!(s.choose_target(Target::Permanent(bane)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ordeal), Some(ZoneType::Battlefield));
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, bane);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, ordeal), Some(ZoneType::Graveyard));
 }

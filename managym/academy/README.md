@@ -389,12 +389,15 @@ step. `ReplayedViews` re-executes it with `managym.replay.RecordWalker` as far
 as a read asks, so opening a long game costs nothing up front and each step
 forward adds one or two projections. [Guide](../../docs/academy.md#inspect-a-replay)
 
-A played game has no state digests, so the walk checks itself against the
-stored track: each step's acting-seat board and action description must equal
-what was stored, and the final board and result must too. At the first
-difference the walk stops; replayed views are used up to it and the stored
-track after it, and the read's `views_stopped` says how far the view was
-replayed. A game from another world or card set is not walked. The stored
+Each event stores its pre-decision `Env.state_digest()` in `digest`. Each
+save stores the current digest in `final_digest`. Through `record_of`, the
+walker verifies these digests and the recorded result. Review checks the
+action descriptions and, within the same catalog, the saved boards. Across
+catalogs the boards can contain different numeric IDs for the same card.
+
+At the first mismatch, Review falls back to the stored track and reports its
+progress in `views_stopped`. If any step predates digest recording, replay
+still requires the original `card_digest`. The stored
 boards stay the authority for what the person saw; replayed views are never
 written back. Narration of the opponent's moves reads the stored track.
 

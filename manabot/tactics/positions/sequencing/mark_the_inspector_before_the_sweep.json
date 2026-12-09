@@ -1,0 +1,58 @@
+{
+  "name": "mark_the_inspector_before_the_sweep",
+  "category": "sequencing",
+  "note": "Mark a defender before the sweep resolves. Its death animates a land for the final four damage. Using the single-target blast on the Inspector leaves reach to block the new attacker.",
+  "decks": {
+    "hero": {"Fatal Fissure": 1, "Fire Nation Raider": 1, "Iroh's Demonstration": 1, "Mountain": 35, "Swamp": 2},
+    "villain": {"Callous Inspector": 1, "Plains": 38, "Walltop Sentries": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Fatal Fissure", "Iroh's Demonstration"],
+      "battlefield": [
+        {"name": "Fire Nation Raider", "counters": {"plus_one_plus_one": 2}},
+        {"name": "Mountain"},
+        {"name": "Mountain"},
+        {"name": "Swamp"},
+        {"name": "Swamp"},
+        {"name": "Mountain"}
+      ]
+    },
+    "villain": {
+      "life": 10,
+      "battlefield": [
+        {"name": "Callous Inspector"},
+        {"name": "Walltop Sentries", "damage": 2}
+      ]
+    }
+  },
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "cast", "card": "Fatal Fissure"},
+    {"kind": "target", "side": "villain", "card": "Callous Inspector"},
+    {"kind": "pay", "card": "Mountain"},
+    {"kind": "cast", "card": "Iroh's Demonstration"},
+    {"kind": "mode", "mode": 0},
+    {"kind": "pay", "card": "Mountain"},
+    {"kind": "pay", "card": "Swamp"},
+    {"kind": "target", "side": "hero", "card": "Mountain", "index": 1},
+    {"kind": "attack", "card": "Mountain"},
+    {"kind": "attack", "card": "Fire Nation Raider"}
+  ],
+  "allow_prefixes": [
+    [{"kind": "cast", "card": "Iroh's Demonstration"}],
+    [
+      {"kind": "cast", "card": "Fatal Fissure"},
+      {"kind": "target", "card": "Walltop Sentries", "side": "villain"}
+    ]
+  ],
+  "traps": [
+    [
+      {"kind": "cast", "card": "Iroh's Demonstration"},
+      {"kind": "mode", "mode": 1},
+      {"kind": "target", "card": "Callous Inspector", "side": "villain"}
+    ]
+  ],
+  "win_by": 1
+}

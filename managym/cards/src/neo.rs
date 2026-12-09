@@ -2,16 +2,16 @@
 use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
 use managym_state::{
-    ability::Effect,
+    ability::{Ability, Effect, ObjectSelector, PlayerSelector, TriggerSubject},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryChoiceKind,
         ManaAbility, PrintedCharacteristics, ReplacementEffect,
     },
-    mana::{CreatureManaPurpose, Mana},
+    mana::{CreatureManaPurpose, Mana, ManaCost},
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![secluded_courtyard(), uncharted_haven()]
+    vec![secluded_courtyard(), uncharted_haven(), virus_beetle()]
 }
 
 fn uncharted_haven() -> CardDefinition {
@@ -23,7 +23,7 @@ fn uncharted_haven() -> CardDefinition {
             name: "Uncharted Haven".into(),
             types: CardTypes::new([CardType::Land]),
             replacement_effects: vec![
-                ReplacementEffect::EntersTapped,
+                ReplacementEffect::enters_tapped(),
                 ReplacementEffect::AsEntersChoose {
                     kind: EntryChoiceKind::Color,
                     look_at_opponent_hand: false,
@@ -75,6 +75,31 @@ fn secluded_courtyard() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn virus_beetle() -> CardDefinition {
+    CardDefinition {
+        key: "neo.virus_beetle",
+        scryfall_id: "488ee202-0d28-4cc0-8a7d-644d9878e952",
+        printed: PrintedCharacteristics {
+            name: "Virus Beetle".into(),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            subtypes: vec!["Insect".into()],
+            power: Some(1),
+            toughness: Some(1),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::This,
+                vec![Effect::Discard {
+                    what: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                    count: 1.into(),
+                }],
+            )],
+            text_box: "When this creature enters, each opponent discards a card.".into(),
             ..Default::default()
         },
         ..Default::default()

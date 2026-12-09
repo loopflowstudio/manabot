@@ -1,0 +1,45 @@
+{
+  "name": "counter_ward_not_the_spell",
+  "category": "stack",
+  "note": "Stifle the Spirit's ward trigger. The Island can fund Stifle but falls one short of the ward cost.",
+  "decks": {
+    "hero": {"Cat-Owl": 1, "First-Time Flyer": 1, "Glider Kids": 1, "Island": 34, "Lightning Bolt": 1, "Mountain": 1, "Stifle": 1},
+    "villain": {"Benevolent River Spirit": 1, "Plains": 38, "Rough Rhino Cavalry": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Lightning Bolt", "Stifle"],
+      "battlefield": [
+        {"name": "Glider Kids", "counters": {"plus_one_plus_one": 2}},
+        {"name": "First-Time Flyer", "counters": {"plus_one_plus_one": 2}},
+        {"name": "Cat-Owl"},
+        {"name": "Mountain"},
+        {"name": "Island"}
+      ]
+    },
+    "villain": {
+      "life": 10,
+      "battlefield": [
+        {"name": "Benevolent River Spirit", "damage": 2},
+        {"name": "Rough Rhino Cavalry", "tapped": true}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "cast", "card": "Lightning Bolt"},
+    {"kind": "target", "side": "villain", "card": "Benevolent River Spirit"}
+  ],
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "cast", "card": "Stifle"},
+    {"kind": "attack", "card": "Cat-Owl"},
+    {"kind": "attack", "card": "First-Time Flyer"},
+    {"kind": "attack", "card": "Glider Kids"},
+    {"kind": "target", "side": "hero", "card": "Glider Kids"}
+  ],
+  "traps": [
+    [{"kind": "pass"}]
+  ],
+  "win_by": 1
+}

@@ -17,6 +17,7 @@ use managym::{
     },
     state::{
         ability::{Effect, ObjectSelector, TargetSpec},
+        card::SpellProfile,
         game_object::{ObjectId, PermanentId, PlayerId},
         payment::{How, Toward},
         player::ManaPayment,
@@ -154,7 +155,7 @@ impl Scenario {
         let direct = |action: &Action| matches!(action, Action::ChooseTarget { target: t, .. } if *t == target);
         let alias_object = match target {
             Target::Permanent(id) => self.game.state.permanents[id].as_ref().map(|p| p.object),
-            Target::GraveyardCard(obj) => Some(obj),
+            Target::GraveyardCard(obj) | Target::ExiledCard(obj) => Some(obj),
             _ => None,
         };
         let index = match alias_object {
@@ -378,6 +379,36 @@ pub fn choose_entry_value(s: &mut Scenario, value: &str) {
     }
 }
 
+/// Follow the published labels through a (possibly grouped) life payment.
+pub fn pay_life(s: &mut Scenario, amount: u32) {
+    loop {
+        let frame = s.game().semantic_decision_frame().unwrap();
+        if let Some(index) = frame
+            .offers
+            .iter()
+            .position(|offer| offer.label == format!("Pay {amount} life"))
+        {
+            s.step_action(index);
+            return;
+        }
+        let group = frame
+            .offers
+            .iter()
+            .position(|offer| {
+                offer
+                    .label
+                    .strip_prefix("Pay ")
+                    .and_then(|r| r.strip_suffix(" life"))
+                    .and_then(|r| r.split_once(" through "))
+                    .is_some_and(|(lo, hi)| {
+                        lo.parse::<u32>().unwrap() <= amount && amount <= hi.parse::<u32>().unwrap()
+                    })
+            })
+            .unwrap_or_else(|| panic!("missing {amount} in {:?}", frame.offers));
+        s.step_action(group);
+    }
+}
+
 /// Submit a native spending offer matching its public description. A color
 /// predicate must not accidentally select an "Add" offer during production.
 pub fn spend_named(s: &mut Scenario, predicate: impl Fn(&str) -> bool) {
@@ -516,11 +547,23 @@ pub fn tap_for_mana(s: &mut Scenario, source: PermanentId) {
 }
 
 /// Finish a manual payment whose remaining choices do not matter: pay, then
-/// spend the first unit offered until the spell is cast.
+/// spend the first unit offered until the spell is cast (CR 601.2i) or the
+/// ability is put onto the stack. A spell is on the stack from its
+/// announcement (CR 601.2a), so a cast is read from the turn's casts. Does
+/// nothing when automatic payment already finished.
 pub fn pay_rest(s: &mut Scenario) {
-    let stack = s.game().state.stack_objects.len();
+    let progress = |s: &Scenario| {
+        let turn = &s.game().state.turn;
+        let casts: usize = turn.casts.this_turn.iter().map(Vec::len).sum();
+        (s.game().state.stack_objects.len(), casts)
+    };
+    let (stack, casts) = progress(s);
     for _ in 0..32 {
-        if s.game().state.stack_objects.len() > stack {
+        if s.game().pending_choice.is_none() && s.game().state.suspended_decision.is_none() {
+            return;
+        }
+        let (now_stack, now_casts) = progress(s);
+        if now_stack > stack || now_casts > casts {
             return;
         }
         let pay = s
@@ -552,7 +595,7 @@ pub fn target_opponent(s: &mut Scenario) {
 
 /// Move player 0's library copy into the hand through the zone-change
 /// authority and cast that copy. Returns the card's object once the action
-/// returns: the spell, or the hand card while a casting choice is pending.
+/// returns: the spell, including while a casting choice is pending.
 pub fn cast(s: &mut Scenario, name: &str) -> ObjectId {
     let id = move_to_hand(s, name);
     let actual = cast_card_returning(s, id);
@@ -611,6 +654,28 @@ pub fn castable(s: &mut Scenario, id: ObjectId) -> bool {
 /// Play player 0's library copy of a land with the ordinary land action.
 pub fn play_land(s: &mut Scenario, name: &str) -> PermanentId {
     let id = move_to_hand(s, name);
+    let i = find_object_action(
+        s,
+        id,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == id),
+        |a| matches!(a, Action::PlayLand { .. }),
+    );
+    let actual = match s.action_space().actions[i] {
+        Action::PlayLand { object, .. } => object,
+        _ => id,
+    };
+    s.step_action(i);
+    s.game()
+        .state
+        .permanent_of(now(s, actual))
+        .expect("land entered")
+}
+
+/// Play `player`'s library copy of a land with the ordinary land action;
+/// the player must hold priority in their own main phase.
+pub fn play_land_as(s: &mut Scenario, player: usize, name: &str) -> PermanentId {
+    let id = crate::game::force_new_card_in_hand(s, player, name);
+    s.game_mut().scenario_refresh_priority().unwrap();
     let i = find_object_action(
         s,
         id,
@@ -1121,12 +1186,26 @@ pub fn counter_stacked_ability(s: &mut Scenario) {
     settle(s);
 }
 
+/// Refresh priority and collect the offered spell profiles for this card.
+pub fn cast_profiles(s: &mut Scenario, object: ObjectId) -> Vec<SpellProfile> {
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let object = now(s, object);
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::CastSpell {
+                object: offered,
+                profile,
+                ..
+            } if *offered == object => Some(*profile),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Select a printed spell on the card's current appearance.
-pub fn cast_profile(
-    s: &mut Scenario,
-    object: ObjectId,
-    profile: managym::state::card::SpellProfile,
-) {
+pub fn cast_profile(s: &mut Scenario, object: ObjectId, profile: SpellProfile) {
     s.game_mut().scenario_refresh_priority().unwrap();
     let object = now(s, object);
     let i = find_object_action(
@@ -1139,4 +1218,12 @@ pub fn cast_profile(
         |action| matches!(action, Action::CastSpell { profile: offered, .. } if *offered == profile),
     );
     s.step_action(i);
+}
+
+/// Flush real zone-move triggers from a constructed position before passing.
+pub fn stack_departures(s: &mut Scenario) {
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if !s.game().state.pending_triggers.is_empty() {
+        s.pass_priority();
+    }
 }

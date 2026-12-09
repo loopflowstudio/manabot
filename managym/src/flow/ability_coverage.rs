@@ -15,7 +15,7 @@ use crate::{
     agent::action::Action,
     cards::content_pack::default_content_pack,
     state::{
-        ability::GrantKey,
+        ability::{Effect, EffectValue, GrantKey},
         card::{
             AbilityRating, ActivatedAbilityDefinition, CardDefId, PrintedCharacteristics,
             SpellProfile,
@@ -143,6 +143,7 @@ impl AbilityCoverageSink {
                 FrameCompletion::Spell { object, .. } => break self.spells.remove(object),
                 FrameCompletion::Frame(parent)
                 | FrameCompletion::Selection(parent)
+                | FrameCompletion::Connive { frame: parent, .. }
                 | FrameCompletion::Pass(parent) => completion = &parent.completion,
                 _ => break None,
             }
@@ -284,9 +285,34 @@ impl Game {
         let face = self.coverage_face(source)?;
         let printed = default_content_pack().definition(face)?;
         // The viewed index is primary when it identifies the printed program.
-        // Dynamic prices are irrelevant to the catalog program.
+        // Layers specialize fixed mana outputs using the permanent's entry
+        // choice. Compare the same specialization, not just the raw effects.
         let same_program = |entry: &ActivatedAbilityDefinition| {
-            entry.effects == ability.effects && entry.costs == ability.costs
+            if entry.costs != ability.costs {
+                return false;
+            }
+            if entry.effects == ability.effects {
+                return true;
+            }
+            if !matches!(
+                entry.effects.first(),
+                Some(Effect::AddOneColorManaValue {
+                    amount: EffectValue::Fixed(_),
+                    ..
+                })
+            ) {
+                return false;
+            }
+            let Some(permanent) = self.state.permanent_of(source) else {
+                return false;
+            };
+            let mut specialized = entry.clone();
+            specialized.resolve_fixed_entry_mana(
+                self.state.permanents[permanent]
+                    .as_ref()
+                    .and_then(|row| row.chosen.as_deref()),
+            );
+            specialized.effects == ability.effects
         };
         let index = if printed
             .activated_abilities
@@ -357,10 +383,9 @@ impl Game {
             }
             StackObject::TriggeredAbility(ability) => match ability.acquired {
                 Some(grant) => self.coverage_grant(grant),
-                None if ability.inline.is_none() => Some(printed_trigger_key(
-                    ability.source_definition_id,
-                    ability.ability_index,
-                )),
+                None if ability.inline.is_none() => ability
+                    .source_definition_id
+                    .map(|id| printed_trigger_key(id, ability.ability_index)),
                 None => None,
             },
             StackObject::ActivatedAbility(_) => self.coverage_sink().stacked_key(stack),
@@ -477,11 +502,12 @@ mod tests {
         });
         let id = game.state.id_gen_mut().next_id();
         game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+            follows_departure: false,
             inherited_from: None,
             id,
             controller: player,
-            source_identity: AbilitySource::exact(source),
-            source_definition_id: face,
+            source_identity: Some(AbilitySource::exact(source)),
+            source_definition_id: Some(face),
             source_face: Some(Arc::new(printing)),
             source_lki: None,
             program: true,
@@ -537,11 +563,12 @@ mod tests {
             });
             let id = game.state.id_gen_mut().next_id();
             game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+                follows_departure: false,
                 inherited_from: None,
                 id,
                 controller: player,
-                source_identity: AbilitySource::exact(source),
-                source_definition_id: face,
+                source_identity: Some(AbilitySource::exact(source)),
+                source_definition_id: Some(face),
                 source_face: Some(Arc::new(printing)),
                 source_lki: None,
                 program: true,

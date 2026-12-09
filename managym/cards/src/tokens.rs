@@ -3,26 +3,29 @@
 //! the same type a card prints, so copy effects treat tokens and cards alike. Effects
 //! create a token by its key, and each carries the Scryfall id of its first
 //! token printing, or `None` when it has none.
-use managym_cards_shared::tarmogoyf_printed;
+use managym_cards_shared::{food_ability, tarmogoyf_printed};
 use managym_state::{
     ability::{
         Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, Per, PlayerSelector,
-        TriggerCondition, TriggerSubject,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
-        default_token_name, ActivatedAbilityDefinition, BlockRestriction, CardType, CardTypes,
-        Keyword, Keywords, ManaAbility, PrintedCharacteristics, Restriction, StaticAbility,
-        StaticScope, TokenDefinition,
+        default_token_name, ActivatedAbilityDefinition, ActivationRestrictions, BlockRestriction,
+        CardType, CardTypes, CombatRule, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
+        Restriction, StaticAbility, StaticRestriction, StaticScope, TokenDefinition,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
     payment::How,
+    permanent::CounterKind,
     predicate::CardPredicate,
 };
 
 pub(super) fn tokens() -> Vec<TokenDefinition> {
     vec![
         ally(),
+        zabu(),
+        moloid(),
         axe(),
         bird_soldier_4_4_w_flying(),
         ballistic_boulder(),
@@ -41,10 +44,17 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         elf(),
         food(),
         goblin(),
+        goblin_1_1_br(),
+        faerie_1_1_ub_flying(),
         human(),
         human_soldier(),
         human_soldier_training(),
         boar_3_1_g(),
+        mutagen(),
+        mutant_2_2_r(),
+        ninja_turtle_spirit_1_1_w(),
+        ninja_1_1_b(),
+        insect_warrior_1_1_b_flying(),
         komas_coil(),
         marit_lage(),
         monk(),
@@ -58,6 +68,18 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         scion_of_the_deep(),
         soldier(),
         soldier_haste(),
+        alien_1_1_r_haste(),
+        hero_3_2_w_vigilance(),
+        robot_1_1(),
+        robot_2_2(),
+        drone(),
+        dinosaur_soldier_2_2_w(),
+        robot_villain_2_2(),
+        robot_1_1_flying(),
+        robot_warrior_3_3_u(),
+        horror_2_2_b(),
+        doombot(),
+        the_tiger_god(),
         white_soldier(),
         spirit(),
         treasure(),
@@ -65,6 +87,8 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         knight_2_2_w(),
         wizard_0_1_b(),
         bird_2_2_g_landfall(),
+        angelo(),
+        darkstar(),
         dragon_4_4_r_flying(),
         dragon_5_5_r_flying(),
         dragon_6_6_r_flying(),
@@ -74,18 +98,28 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         soldier_1_1_w(),
         elf_warrior_1_1_g(),
         insect_1_1_bg_flying(),
+        pilot_1_1_c_crew_saddle(),
         faerie_1_1_u_flying(),
         zombie_2_2_b(),
         slug_1_1_b(),
         vampire_2_3_b_flying_lifelink(),
         dragon_illusion_x_r_flying_haste(),
         human_1_1_r(),
+        human_citizen_1_1_gw(),
+        illusion_villain_3_3_u(),
         dog_1_1_w(),
         beast_3_3_g(),
         beast_4_4_g(),
         beast_4_4_g_trample(),
         leviathan_8_8_u_hexproof(),
+        leviathan_6_5_u_hexproof(),
         villain(),
+        redwing(),
+        galactus(),
+        the_void(),
+        sturdy_shield(),
+        wall_0_4_defender(),
+        squirrel_1_1_g(),
         zeppelin(),
         zombie(),
         cadet(),
@@ -95,9 +129,11 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         lotus(),
         angel_3_3_u_flying(),
         fractal(),
+        black_green_pest_attack(),
         heartwood(),
         forest_tentacle(),
         blue_red_elemental(),
+        all_colors_elemental(),
         inkling(),
         red_white_spirit(),
         rat(),
@@ -106,6 +142,16 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
             "token.hero",
             "d0657ce1-bf75-4007-ac1b-0623eb263357",
             creature(face([CardType::Creature], &["Hero"], ""), 1, 1, []),
+        ),
+        token(
+            "token.frog",
+            "e3c84944-23b8-40d7-9b25-c746b08b4dc4",
+            creature(
+                face([CardType::Creature], &["Frog"], ""),
+                1,
+                1,
+                [Color::Green],
+            ),
         ),
         token(
             "token.moogle",
@@ -159,6 +205,76 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
                 1,
                 [Color::Green],
             ),
+        ),
+        token(
+            "token.spider_2_1_g_reach",
+            "4a40f6e1-3545-4503-af3e-f0acfb735e3a",
+            PrintedCharacteristics {
+                keywords: Keywords::of(&[Keyword::Reach]),
+                ..creature(
+                    face([CardType::Creature], &["Spider"], "Reach"),
+                    2,
+                    1,
+                    [Color::Green],
+                )
+            },
+        ),
+        token(
+            "token.merfolk_1_1_u",
+            "fb1b292b-2da6-4601-9f93-5eb273ce3a50",
+            creature(
+                face([CardType::Creature], &["Merfolk"], ""),
+                1,
+                1,
+                [Color::Blue],
+            ),
+        ),
+        token(
+            "token.merfolk_1_1_wu",
+            "4c5ad4e1-b489-4023-88ab-1200c5f26ffc",
+            creature(
+                face([CardType::Creature], &["Merfolk"], ""),
+                1,
+                1,
+                [Color::White, Color::Blue],
+            ),
+        ),
+        token(
+            "token.kithkin_1_1_gw",
+            "2ed11e1b-2289-48d2-8d96-ee7e590ecfd4",
+            creature(
+                face([CardType::Creature], &["Kithkin"], ""),
+                1,
+                1,
+                [Color::Green, Color::White],
+            ),
+        ),
+        token(
+            "token.elf_2_2_bg",
+            "39b36f22-21f9-44fe-8a49-bdc859503342",
+            creature(
+                face([CardType::Creature], &["Elf"], ""),
+                2,
+                2,
+                [Color::Black, Color::Green],
+            ),
+        ),
+        token(
+            "token.shapeshifter_1_1_changeling",
+            "1a7d89ca-8611-4bda-b5c8-0350ce091102",
+            PrintedCharacteristics {
+                keywords: Keywords::of(&[Keyword::Changeling]),
+                ..creature(
+                    face(
+                        [CardType::Creature],
+                        &["Shapeshifter"],
+                        "Changeling (This token is every creature type.)",
+                    ),
+                    1,
+                    1,
+                    [],
+                )
+            },
         ),
         token(
             "token.ninja_2_1_u",
@@ -341,7 +457,7 @@ fn jace() -> TokenDefinition {
             loyalty: Some(0),
             color_override: Some(Colors::from_iter([Color::Blue])),
             activated_abilities: vec![
-                loyalty(-1, vec![Effect::Surveil { count: 1 }]),
+                loyalty(-1, vec![Effect::surveil(1)]),
                 loyalty(-3, vec![Effect::draw_cards(1.into())]),
             ],
             ..face([CardType::Planeswalker], &["Jace"], text_box)
@@ -359,6 +475,35 @@ fn goblin() -> TokenDefinition {
             1,
             [Color::Red],
         ),
+    )
+}
+
+fn goblin_1_1_br() -> TokenDefinition {
+    token(
+        "token.goblin_1_1_br",
+        "6139a45d-ebc7-4bca-8c13-73c85ea5fe0d",
+        creature(
+            face([CardType::Creature], &["Goblin"], ""),
+            1,
+            1,
+            [Color::Black, Color::Red],
+        ),
+    )
+}
+
+fn faerie_1_1_ub_flying() -> TokenDefinition {
+    token(
+        "token.faerie_1_1_ub_flying",
+        "01524db2-c96f-4902-8394-bc7a7128e573",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            ..creature(
+                face([CardType::Creature], &["Faerie"], "Flying"),
+                1,
+                1,
+                [Color::Blue, Color::Black],
+            )
+        },
     )
 }
 
@@ -558,15 +703,7 @@ fn food() -> TokenDefinition {
         "token.food",
         "bf36408d-ed85-497f-8e68-d3a922c388a0",
         PrintedCharacteristics {
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                mana_cost: ManaCost::parse("{2}"),
-                costs: vec![
-                    PaymentCost::source(How::Tapped),
-                    PaymentCost::source(How::Sacrificed),
-                ],
-                effects: vec![Effect::gain_life(3)],
-                ..Default::default()
-            }],
+            activated_abilities: vec![food_ability()],
             ..face(
                 [CardType::Artifact],
                 &["Food"],
@@ -672,6 +809,24 @@ fn rabbit() -> TokenDefinition {
 }
 
 /// Frontline Heroism's Soldier has haste in its own characteristics.
+fn alien_1_1_r_haste() -> TokenDefinition {
+    let text_box = "Haste\nThis token attacks each combat if able.";
+    let base = face([CardType::Creature], &["Alien"], text_box);
+    TokenDefinition {
+        key: "token.alien_1_1_r_haste",
+        scryfall_id: Some("eca87cbb-5958-4775-93ce-b1d4c7ef3a99"),
+        printed: PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Haste]),
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                unless: None,
+                kind: Restriction::AttacksEachCombat,
+            })],
+            ..creature(base, 1, 1, [Color::Red])
+        },
+    }
+}
+
 fn soldier_haste() -> TokenDefinition {
     let base = face([CardType::Creature], &["Soldier"], "Haste");
     TokenDefinition {
@@ -790,14 +945,7 @@ fn zeppelin() -> TokenDefinition {
             toughness: Some(5),
             color_override: Some(Colors::default()),
             keywords: Keywords::of(&[Keyword::Flying]),
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::crew(3)],
-                effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::This,
-                    Modification::BecomeCreature,
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(3)],
             ..named_face(
                 "Zeppelin",
                 [CardType::Artifact],
@@ -870,11 +1018,10 @@ fn wizard_0_1_b() -> TokenDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 intervening_if: None,
-                program: vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::EachOpponent,
-                    amount: EffectValue::Fixed(1),
-                }]
+                program: vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::Players(PlayerSelector::EachOpponent),
+                )]
                 .into(),
             }],
             ..creature(base, 0, 1, [Color::Black])
@@ -898,6 +1045,48 @@ fn bird_2_2_g_landfall() -> TokenDefinition {
             )],
             ..creature(base, 2, 2, [Color::Green])
         },
+    )
+}
+
+fn legendary_dog(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    power: i32,
+    colors: [Color; 2],
+) -> TokenDefinition {
+    token(
+        key,
+        scryfall_id,
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            ..creature(
+                named_face(name, [CardType::Creature], &["Dog"], ""),
+                power,
+                power,
+                colors,
+            )
+        },
+    )
+}
+
+fn angelo() -> TokenDefinition {
+    legendary_dog(
+        "token.angelo",
+        "54347961-0a41-4f62-b47e-2afa0ca07b21",
+        "Angelo",
+        1,
+        [Color::Green, Color::White],
+    )
+}
+
+fn darkstar() -> TokenDefinition {
+    legendary_dog(
+        "token.darkstar",
+        "19faca08-0eef-4da4-ab6f-c3aed63ac77b",
+        "Darkstar",
+        2,
+        [Color::White, Color::Black],
     )
 }
 
@@ -969,6 +1158,30 @@ fn elf_warrior_1_1_g() -> TokenDefinition {
             1,
             [Color::Green],
         ),
+    )
+}
+
+fn pilot_1_1_c_crew_saddle() -> TokenDefinition {
+    token(
+        "token.pilot_1_1_c_crew_saddle",
+        "8672d795-04f9-4089-9c92-6d6ff628da12",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::CombatRule {
+                scope: StaticScope::This,
+                rule: CombatRule::CrewSaddlePowerBonus(2),
+                condition: None,
+            }],
+            ..creature(
+                face(
+                    [CardType::Creature],
+                    &["Pilot"],
+                    "This token saddles Mounts and crews Vehicles as though its power were 2 greater.",
+                ),
+                1,
+                1,
+                [],
+            )
+        },
     )
 }
 
@@ -1082,6 +1295,32 @@ fn human_1_1_r() -> TokenDefinition {
     )
 }
 
+fn human_citizen_1_1_gw() -> TokenDefinition {
+    token(
+        "token.human_citizen_1_1_gw",
+        "398fbcd8-fac7-4396-9c69-5c72695121a9",
+        creature(
+            face([CardType::Creature], &["Human", "Citizen"], ""),
+            1,
+            1,
+            [Color::Green, Color::White],
+        ),
+    )
+}
+
+fn illusion_villain_3_3_u() -> TokenDefinition {
+    token(
+        "token.illusion_villain_3_3_u",
+        "f67d6b6d-c57e-431f-ae80-a9658d628827",
+        creature(
+            face([CardType::Creature], &["Illusion", "Villain"], ""),
+            3,
+            3,
+            [Color::Blue],
+        ),
+    )
+}
+
 fn dog_1_1_w() -> TokenDefinition {
     token(
         "token.dog_1_1_w",
@@ -1124,6 +1363,22 @@ fn beast_4_4_g_trample() -> TokenDefinition {
     )
 }
 
+fn leviathan_6_5_u_hexproof() -> TokenDefinition {
+    token(
+        "token.leviathan_6_5_u_hexproof",
+        "71211c95-8698-4570-abf7-3579988a329e",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Hexproof]),
+            ..creature(
+                face([CardType::Creature], &["Leviathan"], "Hexproof"),
+                6,
+                5,
+                [Color::Blue],
+            )
+        },
+    )
+}
+
 fn leviathan_8_8_u_hexproof() -> TokenDefinition {
     token(
         "token.leviathan_8_8_u_hexproof",
@@ -1161,6 +1416,130 @@ fn villain() -> TokenDefinition {
             keywords: Keywords::of(&[Keyword::Menace]),
             ..creature(base, 2, 1, [Color::Black])
         },
+    )
+}
+
+fn redwing() -> TokenDefinition {
+    let text_box = "Flying\nWhenever Redwing attacks, surveil 1.";
+    let base = named_face(
+        "Redwing",
+        [CardType::Creature],
+        &["Bird", "Scout"],
+        text_box,
+    );
+    token(
+        "token.redwing",
+        "905bbfdf-17c4-4493-a842-3112947d8e13",
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                program: vec![Effect::surveil(1)].into(),
+            }],
+            ..creature(base, 1, 1, [Color::Blue])
+        },
+    )
+}
+
+fn galactus() -> TokenDefinition {
+    let text_box = "Flying, trample\nWhenever Galactus attacks, destroy target land.";
+    let base = named_face(
+        "Galactus",
+        [CardType::Creature],
+        &["Elder", "Alien"],
+        text_box,
+    );
+    token(
+        "token.galactus",
+        "d911f8c6-88a5-4f66-a400-4df72b49c351",
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Trample]),
+            abilities: vec![Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                program: vec![Effect::destroy(ObjectSelector::Target(
+                    TargetSpec::permanent(CardPredicate {
+                        card_type: Some(CardType::Land),
+                        ..Default::default()
+                    }),
+                ))]
+                .into(),
+            }],
+            ..creature(base, 16, 16, [Color::Black])
+        },
+    )
+}
+
+fn the_void() -> TokenDefinition {
+    let text_box = "Flying, indestructible\nThe Void attacks each combat if able.";
+    let base = named_face(
+        "The Void",
+        [CardType::Creature],
+        &["Horror", "Villain"],
+        text_box,
+    );
+    token(
+        "token.the_void",
+        "d656b085-fb86-4d2f-a4fc-b65f6ed9f001",
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Indestructible]),
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                unless: None,
+                kind: Restriction::AttacksEachCombat,
+            })],
+            ..creature(base, 5, 5, [Color::Black])
+        },
+    )
+}
+
+fn sturdy_shield() -> TokenDefinition {
+    let text_box = "Equipped creature gets +1/+2.\nEquip {2}";
+    token(
+        "token.sturdy_shield",
+        "da23a10f-7ac6-4cdc-a35c-ef6bba6b6b6f",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::pump(1, 2)],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
+            ..named_face(
+                "Sturdy Shield",
+                [CardType::Artifact],
+                &["Equipment"],
+                text_box,
+            )
+        },
+    )
+}
+
+fn wall_0_4_defender() -> TokenDefinition {
+    token(
+        "token.wall_0_4_defender",
+        "82d35a61-3c87-405d-b857-cf43067cb1c4",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Defender]),
+            ..creature(face([CardType::Creature], &["Wall"], "Defender"), 0, 4, [])
+        },
+    )
+}
+
+fn squirrel_1_1_g() -> TokenDefinition {
+    token(
+        "token.squirrel_1_1_g",
+        "abf24a09-0a54-4e1d-a515-ed5ae99294be",
+        creature(
+            face([CardType::Creature], &["Squirrel"], ""),
+            1,
+            1,
+            [Color::Green],
+        ),
     )
 }
 
@@ -1428,6 +1807,29 @@ fn angel_3_3_u_flying() -> TokenDefinition {
     )
 }
 
+fn all_colors_elemental() -> TokenDefinition {
+    token(
+        "token.all_colors_elemental",
+        "fe592a5c-5e6e-40ed-8818-f4651bcf2fe8",
+        creature(
+            face(
+                [CardType::Creature],
+                &["Elemental"],
+                "This token is all colors.",
+            ),
+            2,
+            2,
+            [
+                Color::White,
+                Color::Blue,
+                Color::Black,
+                Color::Red,
+                Color::Green,
+            ],
+        ),
+    )
+}
+
 fn blue_red_elemental() -> TokenDefinition {
     token(
         "token.blue_red_elemental",
@@ -1467,6 +1869,30 @@ fn fractal() -> TokenDefinition {
             0,
             [Color::Green, Color::Blue],
         ),
+    )
+}
+
+fn black_green_pest_attack() -> TokenDefinition {
+    token(
+        "token.black_green_pest_attack",
+        "ba854032-6ad2-4654-990a-64006e7f92fd",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![Effect::gain_life(1)].into(),
+            }],
+            ..creature(
+                face(
+                    [CardType::Creature],
+                    &["Pest"],
+                    "Whenever this token attacks, you gain 1 life.",
+                ),
+                1,
+                1,
+                [Color::Black, Color::Green],
+            )
+        },
     )
 }
 
@@ -1595,6 +2021,324 @@ fn stone_boulder() -> TokenDefinition {
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Defender]),
             ..creature(base, 3, 1, [])
+        },
+    )
+}
+
+fn hero_3_2_w_vigilance() -> TokenDefinition {
+    token(
+        "token.hero_3_2_w_vigilance",
+        "e4a64831-eec5-4fc9-8904-19523af3ca42",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            ..creature(
+                face([CardType::Creature], &["Hero"], "Vigilance"),
+                3,
+                2,
+                [Color::White],
+            )
+        },
+    )
+}
+
+fn zabu() -> TokenDefinition {
+    let base = named_face(
+        "Zabu",
+        [CardType::Creature],
+        &["Cat"],
+        "Landfall \u{2014} Whenever a land you control enters, put a +1/+1 counter on Zabu.",
+    );
+    token(
+        "token.zabu",
+        "8ff55043-379e-400c-9847-30b75e4a1322",
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+                vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+            )],
+            ..creature(base, 2, 2, [Color::Green])
+        },
+    )
+}
+
+fn moloid() -> TokenDefinition {
+    let base = named_face(
+        "Moloid",
+        [CardType::Creature],
+        &["Minion"],
+        "Whenever this token attacks, you may mill a card.",
+    );
+    token(
+        "token.moloid",
+        "57bcf5f4-da1e-4b6a-85ef-aad91d2276cf",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![Effect::choose_one(vec![vec![Effect::mill(1)], vec![]])].into(),
+            }],
+            ..creature(base, 1, 1, [Color::Green])
+        },
+    )
+}
+
+fn the_tiger_god() -> TokenDefinition {
+    let base = named_face(
+        "The Tiger God",
+        [CardType::Creature],
+        &["Cat", "God"],
+        "The Tiger God can't be blocked by more than one creature.",
+    );
+    token(
+        "token.the_tiger_god",
+        "4d1ca2ed-c987-4f92-ad7b-991d7a64d145",
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBeBlockedByMoreThanOne,
+            )],
+            ..creature(base, 4, 4, [Color::Green])
+        },
+    )
+}
+
+fn robot_1_1() -> TokenDefinition {
+    token(
+        "token.robot_1_1",
+        "08497fc5-1c0e-4c3c-a356-bf4b34bd4c45",
+        creature(
+            face([CardType::Artifact, CardType::Creature], &["Robot"], ""),
+            1,
+            1,
+            [],
+        ),
+    )
+}
+
+fn robot_2_2() -> TokenDefinition {
+    token(
+        "token.robot_2_2",
+        "c46f9a07-005c-44b7-8057-b2f00b274dd6",
+        creature(
+            face([CardType::Artifact, CardType::Creature], &["Robot"], ""),
+            2,
+            2,
+            [],
+        ),
+    )
+}
+
+fn dinosaur_soldier_2_2_w() -> TokenDefinition {
+    token(
+        "token.dinosaur_soldier_2_2_w",
+        "f8845523-62d5-451c-aa20-780c64bb44b3",
+        creature(
+            face([CardType::Creature], &["Dinosaur", "Soldier"], ""),
+            2,
+            2,
+            [Color::White],
+        ),
+    )
+}
+
+fn robot_villain_2_2() -> TokenDefinition {
+    token(
+        "token.robot_villain_2_2",
+        "8eb1de03-fc45-45bd-bd1f-5b164104426e",
+        creature(
+            face(
+                [CardType::Artifact, CardType::Creature],
+                &["Robot", "Villain"],
+                "",
+            ),
+            2,
+            2,
+            [],
+        ),
+    )
+}
+
+fn robot_1_1_flying() -> TokenDefinition {
+    token(
+        "token.robot_1_1_flying",
+        "15796c4b-6041-4e0a-bc4f-0518d165549e",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            ..creature(
+                face(
+                    [CardType::Artifact, CardType::Creature],
+                    &["Robot"],
+                    "Flying",
+                ),
+                1,
+                1,
+                [],
+            )
+        },
+    )
+}
+
+fn robot_warrior_3_3_u() -> TokenDefinition {
+    token(
+        "token.robot_warrior_3_3_u",
+        "c2b4e93b-6b27-4dd3-a6dd-a75d6fab14dc",
+        creature(
+            face(
+                [CardType::Artifact, CardType::Creature],
+                &["Robot", "Warrior"],
+                "",
+            ),
+            3,
+            3,
+            [Color::Blue],
+        ),
+    )
+}
+
+fn horror_2_2_b() -> TokenDefinition {
+    token(
+        "token.horror_2_2_b",
+        "ddcf50c2-24f5-46b4-bfe9-c636bb51bae5",
+        creature(
+            face([CardType::Creature], &["Horror"], ""),
+            2,
+            2,
+            [Color::Black],
+        ),
+    )
+}
+
+fn doombot() -> TokenDefinition {
+    token(
+        "token.doombot",
+        "452680b5-5032-413a-bb5a-3fc8cfe88be9",
+        creature(
+            named_face(
+                "Doombot",
+                [CardType::Artifact, CardType::Creature],
+                &["Robot", "Villain"],
+                "",
+            ),
+            3,
+            3,
+            [],
+        ),
+    )
+}
+
+fn mutagen() -> TokenDefinition {
+    token(
+        "token.mutagen",
+        "6559c423-449c-4e8e-8384-3ce78183e317",
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}"),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::creature()),
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::Target(TargetSpec::creature()),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
+                }],
+                ..Default::default()
+            }],
+            ..face(
+                [CardType::Artifact],
+                &["Mutagen"],
+                "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.",
+            )
+        },
+    )
+}
+
+fn mutant_2_2_r() -> TokenDefinition {
+    token(
+        "token.mutant_2_2_r",
+        "51e33613-7a24-461c-8d9f-12680af4b92a",
+        creature(
+            face([CardType::Creature], &["Mutant"], ""),
+            2,
+            2,
+            [Color::Red],
+        ),
+    )
+}
+
+fn ninja_turtle_spirit_1_1_w() -> TokenDefinition {
+    token(
+        "token.ninja_turtle_spirit_1_1_w",
+        "98c32288-8676-44d0-b480-7eddcac1a0e4",
+        creature(
+            face([CardType::Creature], &["Ninja", "Turtle", "Spirit"], ""),
+            1,
+            1,
+            [Color::White],
+        ),
+    )
+}
+
+fn ninja_1_1_b() -> TokenDefinition {
+    token(
+        "token.ninja_1_1_b",
+        "a7b76498-d696-40d1-b7c7-91657525b44f",
+        creature(
+            face([CardType::Creature], &["Ninja"], ""),
+            1,
+            1,
+            [Color::Black],
+        ),
+    )
+}
+
+fn insect_warrior_1_1_b_flying() -> TokenDefinition {
+    token(
+        "token.insect_warrior_1_1_b_flying",
+        "86e41be4-d555-4e35-b9b0-1e937ac5edce",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            ..creature(
+                face([CardType::Creature], &["Insect", "Warrior"], "Flying"),
+                1,
+                1,
+                [Color::Black],
+            )
+        },
+    )
+}
+
+fn drone() -> TokenDefinition {
+    token(
+        "token.drone",
+        "3fcf8950-117a-4587-8522-79001dffa500",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![StaticAbility::BlockRestriction(
+                BlockRestriction::CantBlock(CardPredicate::excluding(CardPredicate::keyword(
+                    Keyword::Flying,
+                ))),
+            )],
+            ..creature(
+                face(
+                    [CardType::Artifact, CardType::Creature],
+                    &["Drone"],
+                    "Flying\nThis token can block only creatures with flying.",
+                ),
+                1,
+                1,
+                [],
+            )
         },
     )
 }

@@ -1,12 +1,13 @@
 //! Ravnica Allegiance.
+use managym_state::ability::Whose;
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, Effect, EffectValue, LibraryEnd, ObjectProperty, ObjectSelector,
         PaymentCost, Per, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
-        BlockRestriction, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, StaticAbility,
+        BlockRestriction, CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords,
+        PrintedCharacteristics, ReplacementEffect, Restriction, StaticAbility,
     },
     cost_modification::{CostModification, CostSubject},
     effect::Modification,
@@ -22,6 +23,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         biogenic_upgrade(),
         gate_colossus(),
         gateway_sneak(),
+        rhythm_of_the_wild(),
     ]
 }
 
@@ -52,6 +54,7 @@ fn gate_colossus() -> CardDefinition {
                 condition: TriggerCondition::InGraveyard {
                     condition: Box::new(TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::you_control(CardPredicate::subtype("Gate")),
+                        per: managym_state::ability::Per::Object,
                     }),
                 },
                 intervening_if: None,
@@ -70,6 +73,7 @@ fn gate_colossus() -> CardDefinition {
                         with_counter: None,
                         entry_modifications: Vec::new(),
                         linked: None,
+                        attacking_player: None,
                         attach_to: None,
                     }],
                     if_declined: vec![],
@@ -96,17 +100,13 @@ fn gateway_sneak() -> CardDefinition {
             power: Some(1),
             toughness: Some(3),
             abilities: vec![
-                Ability::Triggered {
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::you_control(CardPredicate::subtype("Gate")),
-                    },
-                    intervening_if: None,
-                    program: vec![Effect::until_end_of_turn(
+                Ability::when_enters(
+                    TriggerSubject::you_control(CardPredicate::subtype("Gate")),
+                    vec![Effect::until_end_of_turn(
                         ObjectSelector::This,
-                        Modification::CantBeBlocked,
-                    )]
-                    .into(),
-                },
+                        Modification::Restriction(Restriction::CantBeBlocked),
+                    )],
+                ),
                 Ability::Triggered {
                     condition: TriggerCondition::DealsCombatDamage {
                         subject: TriggerSubject::This,
@@ -140,6 +140,7 @@ fn archway_angel() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 // One gain of twice the Gates (CR 119.9), not one per Gate.
@@ -179,6 +180,30 @@ fn biogenic_upgrade() -> CardDefinition {
                 Effect::put_counters(targets, counters, counters_on_target),
             ],
             text_box: "Distribute three +1/+1 counters among one, two, or three target creatures, then double the number of +1/+1 counters on each of those creatures.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// Riot is granted as an entry replacement per instance (CR 702.136a), so a
+/// second Rhythm of the Wild gives a second choice.
+fn rhythm_of_the_wild() -> CardDefinition {
+    CardDefinition {
+        key: "rna.rhythm_of_the_wild",
+        scryfall_id: "84062ce2-fea2-4e06-b83b-7cc597fb2a1b",
+        printed: PrintedCharacteristics {
+            name: "Rhythm of the Wild".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            statics: vec![StaticAbility::SpellsCantBeCountered(CardPredicate::creature())],
+            replacement_effects: vec![ReplacementEffect::Riot {
+                on: EntryScope::matching(
+                    Whose::controlled_by(Actor::You),
+                    CardPredicate::creature().and_not(CardPredicate::token()),
+                ),
+            }],
+            text_box: "Creature spells you control can't be countered.\nNontoken creatures you control have riot. (They enter with your choice of a +1/+1 counter or haste.)".into(),
             ..Default::default()
         },
         ..Default::default()

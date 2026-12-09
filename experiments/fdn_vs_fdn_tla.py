@@ -426,7 +426,6 @@ def _eval_job(
     from experiments.fdn_vs_fdn_tla import play_batch as batch_runner
 
     return EvalJob(
-        name=name,
         play_batch=batch_runner,
         checkpoints=tuple(checkpoints),
         tournament=Benchmark(

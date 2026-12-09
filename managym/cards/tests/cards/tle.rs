@@ -373,15 +373,18 @@ fn merchant_repeats_with_four_foods_and_preserves_exact_tap_commands() {
         assert!(can_activate(&s, source));
         activate(&mut s, source, 0);
         assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
-        for food in pair {
+        for (index, food) in pair.iter().enumerate() {
             assert_choice_contract(&s);
             let object = card_of(&s, *food);
             assert!(offered_cards(&s).contains(&object));
             select_card(&mut s, object);
-            assert!(tapped(&s, *food));
+            if index == 0 {
+                assert!(!tapped(&s, *food), "the first tap is only reserved");
+            }
             assert!(!offered_cards(&s).contains(&object));
         }
         assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        assert!(pair.iter().all(|food| tapped(&s, *food)));
         assert_choice_contract(&s);
         choose_mode(&mut s, 4);
         assert_eq!(
@@ -993,7 +996,7 @@ fn uncles_musings_mana_made_during_payment_keeps_the_color_choice() {
             .position(|offer| offer.label.contains(first))
             .unwrap();
         let mut fork = fork_stepping(&s, index);
-        while fork.game().state.stack_objects.is_empty() {
+        while fork.game().state.turn.casts.this_turn[0].is_empty() {
             spend_named(&mut fork, |label| label.contains("{G}"));
         }
         let spent = spell_spent(&fork, card);

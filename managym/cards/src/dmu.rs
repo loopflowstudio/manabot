@@ -1,7 +1,7 @@
 //! Dominaria United.
 use managym_state::ability::{
-    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector,
-    TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+    Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
+    PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
     CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, StaticAbility,
@@ -22,6 +22,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         magnigoth_sentry(),
         resolute_reinforcements(),
         prayer_of_binding(),
+        take_up_the_shield(),
     ]
 }
 
@@ -51,11 +52,10 @@ fn garna_bloodfist_of_keld() -> CardDefinition {
                         ..CardPredicate::default()
                     }),
                     then: vec![Effect::draw_cards(EffectValue::Fixed(1))],
-                    otherwise: vec![Effect::DealDamageToPlayer {
-                        by: None,
-                        player: PlayerSelector::EachOpponent,
-                        amount: EffectValue::Fixed(1),
-                    }],
+                    otherwise: vec![Effect::deal_damage(
+                        1,
+                        ObjectSelector::Players(PlayerSelector::EachOpponent),
+                    )],
                 }]
                 .into(),
             }],
@@ -110,7 +110,11 @@ fn bite_down() -> CardDefinition {
                     ..Default::default()
                 })),
             ],
-            spell_effects: vec![Effect::TargetCreaturesDealPowerDamageToLastTarget],
+            spell_effects: vec![Effect::DealDamage {
+                amount: ObjectSelector::Affected.property(ObjectProperty::Power, Aggregate::Sum),
+                what: ObjectSelector::ClauseTarget(1),
+                by: Some(ObjectSelector::ClauseTarget(0)),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -205,7 +209,7 @@ fn pilfer() -> CardDefinition {
         scryfall_id: "6d872c10-4126-4130-a74a-1331ed418ca8",
         printed: PrintedCharacteristics {
             spell_effects: vec![Effect::RevealHandDiscardChosen {
-                target: TargetSpec::opponent(),
+                player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                 predicate: CardPredicate::nonland(),
                 optional: false,
             }],
@@ -271,6 +275,37 @@ fn prayer_of_binding() -> CardDefinition {
                 Effect::gain_life(2),
             ])],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn take_up_the_shield() -> CardDefinition {
+    let creature = TargetSpec::creature();
+    CardDefinition {
+        key: "dmu.take_up_the_shield",
+        scryfall_id: "851e842e-a497-4c36-90ee-8d64f806c378",
+        printed: PrintedCharacteristics {
+            name: "Take Up the Shield".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Instant]),
+            targeting: vec![TargetRequirement::one(creature.clone())],
+            spell_effects: vec![
+                Effect::put_counters(
+                    ObjectSelector::Target(creature.clone()),
+                    managym_state::permanent::CounterKind::PlusOnePlusOne,
+                    1,
+                ),
+                Effect::until_end_of_turn(
+                    ObjectSelector::Target(creature),
+                    Modification::AddKeywords(Keywords::of(&[
+                        Keyword::Lifelink,
+                        Keyword::Indestructible,
+                    ])),
+                ),
+            ],
+            text_box: "Put a +1/+1 counter on target creature. It gains lifelink and indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)".into(),
             ..Default::default()
         },
         ..Default::default()

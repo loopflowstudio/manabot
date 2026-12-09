@@ -17,6 +17,7 @@ from pathlib import Path
 from statistics import fmean
 from typing import TYPE_CHECKING, Literal
 
+from etude import Resources
 from etude.checkpoints import CheckpointRecord, CheckpointRef, in_role
 from etude.eval.query import statsdb
 from etude.eval.records import (
@@ -56,11 +57,17 @@ from manabot.sim.registration import EvalPrecision
 
 if TYPE_CHECKING:
     from duckdb import DuckDBPyConnection
-    from etude.jobs import EvalJob, ExperimentState, TrainingJob
+    from etude.jobs import (
+        EvalJob,
+        ExperimentState,
+        TrainingJob,
+        TrainingRunSummary,
+    )
 
 DEALS = 32
 ENDPOINT_DEALS = 160
 TIME_TOLERANCE = 0.15
+DEFAULT_EVAL_RESOURCES = Resources(vram_gb=6, ram_gb=6, vcpus=6)
 type Family = Literal["heuristic", "equal-updates", "equal-time", "anchors"]
 type EndpointFamily = Literal["equal-time", "equal-updates"]
 type EndpointMissing = Literal[
@@ -193,10 +200,22 @@ class ComparisonPlan:
     endpoints: tuple[Endpoint, ...]
 
 
+def recorded_training_config(run: TrainingRunSummary) -> object:
+    record = run.stored.file if run.stored is not None else None
+    if record is None and run.standing is not None:
+        record = run.standing.record
+    if record is not None and record.config_json is not None:
+        try:
+            return json.loads(record.config_json)
+        except json.JSONDecodeError:
+            pass
+    return None
+
+
 def training_roots[C: BaseModel](
     state: ExperimentState, training: TrainingJob[C]
 ) -> dict[int, set[str]]:
-    """Match the declared config, falling back to smoke only in a smoke store."""
+    """Match stored writers, falling back to smoke only in a smoke store."""
     config = training.config.model_dump(mode="json")
     smoke = (
         training.smoke.model_dump(mode="json") if training.smoke is not None else None
@@ -213,13 +232,9 @@ def training_roots[C: BaseModel](
             or run.continues is not None
         ):
             continue
-        record = run.stored.file if run.stored is not None else None
-        if record is None or record.config_json is None:
+        if run.stored is None or run.stored.file is None:
             continue
-        try:
-            recorded = json.loads(record.config_json)
-        except json.JSONDecodeError:
-            continue
+        recorded = recorded_training_config(run)
         if recorded == config:
             full_roots[seed].add(run.line)
         elif smoke is not None and recorded == smoke:
@@ -369,6 +384,7 @@ def control_evaluations[C: BaseModel](
     training: TrainingJob[C],
     preset: Preset,
     version: str,
+    resources: Resources | None = DEFAULT_EVAL_RESOURCES,
 ) -> list[EvalJob]:
     """Seat the declared training seeds against the comparison cohort."""
     from etude.jobs import EvalJob
@@ -425,6 +441,7 @@ def control_evaluations[C: BaseModel](
             inputs=(pools,),
             setup=setup,
             extras=("artifacts", "evaluation"),
+            resources=resources,
             max_hours=1.0 if extended else 0.5,
             max_usd=Decimal("1.30" if extended else "0.65"),
             max_attempts=1,
@@ -516,13 +533,14 @@ def read_endpoint_deals(
         """
     rows = db.execute(
         f"""
-        select m.match, m.run, m.execution, {score}
+        select m.match, r.name, m.execution, {score}
         from matches m join runs r using (run)
         {join}
         where r.environment = $environment and m.match in (select unnest($keys::varchar[]))
           and case when $run is null then m.newest = 1
-                   else m.run = $run and m.state = 'done' end
-        group by m.match, m.run, m.execution
+                   else (m.run = $run or r.name = $run) and m.state = 'done' end
+        group by m.match, m.run, r.name, m.execution, m.wall_ms
+        order by m.wall_ms asc, m.run asc
     """,
         {"environment": environment.identity, "keys": keys, "run": run},
     ).fetchall()
@@ -670,7 +688,21 @@ def heuristic_panel(
     return Curve(title=heuristic_title, matches=heuristic), tuple(include)
 
 
-def control_report(name: str, preset: Preset, *, version: str) -> Report:
+def control_report(
+    name: str,
+    preset: Preset,
+    *,
+    version: str,
+    title: str | None = None,
+    summary: str | None = None,
+    tier: str = "experiment",
+    verdict: str | None = None,
+    tags: tuple[str, ...] = (),
+    sources: tuple[str, ...] = (),
+    revisit: tuple[str, ...] = (),
+    lead: object | None = None,
+    body: tuple[object, ...] = (),
+) -> Report:
     from manabot.training.panels import ML, PERF
     from manabot.training.report import head_to_head
 
@@ -682,7 +714,28 @@ def control_report(name: str, preset: Preset, *, version: str) -> Report:
         tag = family_tag(version, preset, name, family)
         return tuple(deal_name(tag, index) for index in range(ENDPOINT_DEALS))
 
+    editorial: dict[str, object] = {}
+    if title is not None:
+        editorial["title"] = title
+    if summary is not None:
+        editorial["summary"] = summary
+    if tier != "experiment":
+        editorial["tier"] = tier
+    if verdict is not None:
+        editorial["verdict"] = verdict
+    if tags:
+        editorial["tags"] = tags
+    if sources:
+        editorial["sources"] = sources
+    if revisit:
+        editorial["revisit"] = revisit
+    if lead is not None:
+        editorial["lead"] = lead
+    if body:
+        editorial["body"] = body
+
     return Report(
+        **editorial,
         clock="updates",
         score=Score(table="plays", value="score", reference=0.5, range=(0.0, 1.0)),
         evals=(

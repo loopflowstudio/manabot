@@ -92,6 +92,7 @@ fn vampiric_rites() -> CardDefinition {
                     count: 1,
                     predicate: CardPredicate::creature(),
                     another: false,
+                    attached_to_source: false,
                 })],
                 mana_cost: ManaCost::parse("{1}{B}"),
                 effects: vec![
@@ -154,6 +155,7 @@ fn void_winnower() -> CardDefinition {
     use managym_state::{
         ability::Actor,
         card::{Restriction, StaticAbility, StaticRestriction, StaticScope},
+        effect::Modification,
     };
     let even = CardPredicate {
         even_mana_value: true,
@@ -171,12 +173,13 @@ fn void_winnower() -> CardDefinition {
             power: Some(11),
             toughness: Some(9),
             statics: vec![
-                StaticAbility::CantCast {
+                StaticAbility::PlayerHas {
                     who: Actor::Opponent,
-                    spells: even.clone(),
+                    modification: Box::new(Modification::CantCast(Box::new(even.clone()))),
+                    condition: None,
                 },
                 StaticAbility::Restriction(StaticRestriction {
-                    scope: StaticScope::OpponentsControl(CardPredicate {
+                    scope: StaticScope::opponents_control(CardPredicate {
                         card_type: Some(CardType::Creature),
                         ..even
                     }),

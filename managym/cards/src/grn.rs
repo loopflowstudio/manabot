@@ -40,7 +40,7 @@ fn midnight_reaper() -> CardDefinition {
                 )),
                 intervening_if: None,
                 program: vec![
-                    Effect::deal_damage(1, ObjectSelector::You),
+                    Effect::deal_damage(1, ObjectSelector::you()),
                     Effect::draw_cards(EffectValue::Fixed(1)),
                 ]
                 .into(),
@@ -106,17 +106,10 @@ fn burglar_rat() -> CardDefinition {
             subtypes: vec!["Rat".into()],
             power: Some(1),
             toughness: Some(1),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
-                program: vec![Effect::ForPlayer {
-                    player: PlayerSelector::EachOpponent,
-                    effects: vec![Effect::discard()],
-                }]
-                .into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::Discard {
+                what: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                count: 1.into(),
+            }])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -183,24 +176,17 @@ fn affectionate_indrik() -> CardDefinition {
             subtypes: vec!["Beast".into()],
             power: Some(4),
             toughness: Some(4),
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
-                intervening_if: None,
-                program: vec![Effect::select_cards(
-                    ObjectSelector::ExactSource,
-                    CardPredicate::creature(),
-                    0,
-                    1.into(),
-                    vec![Effect::Fight {
-                        first: ObjectSelector::Selected,
-                        second: ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
-                    }],
-                    vec![],
-                )]
-                .into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::select_cards(
+                ObjectSelector::This,
+                CardPredicate::creature(),
+                0,
+                1.into(),
+                vec![Effect::Fight {
+                    first: ObjectSelector::Selected,
+                    second: ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
+                }],
+                vec![],
+            )])],
             text_box: text_box.into(),
             ..Default::default()
         },

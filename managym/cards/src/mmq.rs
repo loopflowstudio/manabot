@@ -1,14 +1,45 @@
 //! Mercadian Masques.
 use managym_state::{
-    ability::{Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec},
-    card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
-    mana::ManaCost,
+    ability::{Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector, TargetSpec},
+    card::{
+        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, ManaAbility,
+        PrintedCharacteristics,
+    },
+    mana::{Mana, ManaCost},
+    payment::How,
     predicate::CardPredicate,
     zone::ZoneType,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![bribery()]
+    vec![bribery(), rishadan_port()]
+}
+
+fn rishadan_port() -> CardDefinition {
+    let land = TargetSpec::permanent(CardPredicate {
+        card_type: Some(CardType::Land),
+        ..Default::default()
+    });
+    CardDefinition {
+        key: "mmq.rishadan_port",
+        scryfall_id: "477a1f53-5cdf-4b45-b584-2e36b31a3fdb",
+        printed: PrintedCharacteristics {
+            name: "Rishadan Port".into(),
+            types: CardTypes::new([CardType::Land]),
+            mana_abilities: vec![ManaAbility {
+                mana: Mana::parse("C"),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::tap(ObjectSelector::Target(land))],
+                ..Default::default()
+            }],
+            text_box: "{T}: Add {C}.\n{1}, {T}: Tap target land.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn bribery() -> CardDefinition {
@@ -25,8 +56,8 @@ fn bribery() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{3}{U}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::select_cards(
-                ObjectSelector::TargetPlayersZone {
-                    spec: Box::new(TargetSpec::opponent()),
+                ObjectSelector::ZoneOf {
+                    player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                     zone: ZoneType::Library,
                 },
                 CardPredicate::creature(),
@@ -46,6 +77,7 @@ fn bribery() -> CardDefinition {
                         with_counter: None,
                         entry_modifications: Vec::new(),
                         linked: None,
+                        attacking_player: None,
                         attach_to: None,
                     },
                     they_shuffle(),

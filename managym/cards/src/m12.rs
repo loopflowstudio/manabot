@@ -49,7 +49,7 @@ fn rusted_sentinel() -> CardDefinition {
             subtypes: vec!["Golem".into()],
             power: Some(3),
             toughness: Some(4),
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: "This creature enters tapped.".into(),
             ..Default::default()
         },
@@ -121,6 +121,7 @@ fn warstorm_surge() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::another_you_control(CardPredicate::creature()),
+                    per: managym_state::ability::Per::Object,
                 },
                 // The creature is the source of the damage, not this enchantment.
                 program: vec![Effect::DealDamage {
@@ -247,7 +248,7 @@ fn adaptive_automaton() -> CardDefinition {
             statics: vec![
                 StaticAbility::HasChosenCreatureType,
                 StaticAbility::Continuous(StaticContinuous {
-                    scope: StaticScope::OtherYouControl(
+                    scope: StaticScope::other_you_control(
                         CardPredicate::creature().with_source(SourceRelation::ChosenSubtype),
                     ),
                     condition: None,

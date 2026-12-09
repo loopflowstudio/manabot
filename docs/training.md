@@ -68,7 +68,7 @@ written under `~/.etude/track` (moved by `ETUDE_HOME`):
         continuation.json live game roots/prefixes, opponent RNG, minibatch and Python/NumPy RNGs
         learner.safetensors  canonical float32 raw and EMA weights, Adam state and per-parameter steps, and integrity manifest
         sampling.safetensors backend sampling RNG state, keyed by sampling domain
-    policies/             raw policies, EMA policies when enabled, and v11 learner milestones by default, named by update and never rewritten
+    policies/             raw policies, EMA policies when enabled, and learner milestones by default, named by update and never rewritten
     game-attempts/        append-only ledgers when game-error handling is configured
     failures/             private replay evidence, created when a game fails
 ```
@@ -773,6 +773,44 @@ decks before installing that mix for fresh deals. An opening saved before its
 first decision counts as a start when played. Resume refuses an added,
 removed or changed schedule.
 
+#### Automated guild curricula
+
+The internal `build_2x2_curriculum` builds a `DeckSchedule` and roster groups
+from complete-deck profiles. Supply four sets in expansion order, each with
+one row per deck from `summarize(deck_stats(cards), counts)`.
+
+```python
+from manabot.training.deck_schedule import active_group_weights
+from manabot.training.guild_curriculum import build_2x2_curriculum
+
+plan = build_2x2_curriculum("expand-piecewise", profiles_by_set, updates=600)
+print(plan.guild_order)
+# ('UW', 'BU', 'UR', 'GU', 'GR', 'BG', 'RW', 'GW', 'WB', 'BR')
+weights = active_group_weights(plan.schedule, 110)
+print([name for name, weight in zip(plan.schedule.groups, weights) if weight])
+# ['FDN-k3', 'VOW-k3']
+```
+
+`guild_labels` takes each deck's two largest positive pip shares, breaking
+ties in WUBRG order. A mono-color deck joins its set's largest natural guild
+containing that color, breaking ties by guild name. A raw all-zero row joins
+the largest local guild. A zero-pip deck processed by `summarize` has uniform
+pip shares and therefore joins UW.
+
+`order_guilds` starts with the highest equal-set mean share. It adds the guild
+whose centroid is closest to any active guild's centroid, breaking distance
+ties by higher share, then guild name. Centroids average each set's mean in
+the 12 dimensions formed by `pips / 0.2` and `macro / MACRO_SCALES`.
+
+`expand-set` adds sets, `expand-archetype` widens the guild prefix (1, 3, 6,
+then all 10), and `expand-piecewise` does both. Each group holds the member
+indices for one set and guild prefix. Both seats draw from the same group,
+so different guilds can meet within a set. The ten-update blends start after
+updates `i * max(updates, 400) // 6` for `i = 1, 2, 3`. The combined arm
+multiplies the marginal weights at each update. All three converge to the
+`flat-all` control's equal mix of the four full sets. Empty groups raise
+`ValueError`.
+
 ### Learning from both seats
 
 `SelfPlay.learning_seats` defaults to `"both"` for current-self and
@@ -914,8 +952,8 @@ and learner decisions start at zero, and the new seed sets the game streams.
 
 | Starting file | What the arm inherits |
 | --- | --- |
-| Published raw or EMA policy | Weights and input readings. Adam starts fresh. The arm uses its own row budgets and initializes any EMA from the loaded weights. |
-| Learner milestone | Raw weights, input readings, EMA when present, and Adam's moments and per-parameter step counts (`param_steps`). `optimizer_updates` starts at the parent's Adam step. An arm that enables EMA initializes it from raw if the parent had none. |
+| Published raw or EMA policy | Weights (and saved v11 input readings). Adam starts fresh. The arm uses its own row budgets and initializes any EMA from the loaded weights. |
+| Learner milestone | Raw weights, saved v11 input readings, EMA when present, and Adam's moments and per-parameter step counts (`param_steps`). `optimizer_updates` starts at the parent's Adam step. An arm that enables EMA initializes it from raw if the parent had none. |
 
 A published policy must match the arm's model, except that a control with a
 decision log can seed a decision-memory encoder. For a weight-only start, set
@@ -924,40 +962,44 @@ accumulate moments before weights move.
 [Starting from a control trunk](observation-and-model.md#starting-from-a-control-trunk) ·
 [Schedules and clocks](#schedules-and-clocks)
 
-By default, v11 self-play writes `out/policies/NNNNNNNN-learner.safetensors` at
-each milestone. You can fork from that file after Etude rotates the rolling
-save. Alongside the inherited tensors, the file holds the parent's policy
-record (`world_binding`, `writer_catalog`, `input_columns`, `input_readings`,
-fact kinds) and lookup buffers. Evaluation,
-Academy and kickstart teachers use the sibling raw or EMA policy.
+By default, both v11 and Scene self-play write
+`out/policies/NNNNNNNN-learner.safetensors` at each milestone. You can fork from
+that file after Etude rotates the rolling save. Alongside the inherited tensors,
+the file holds the parent's policy record, including its world binding and
+writer catalog. v11 milestones also carry column readings, fact kinds and
+lookup buffers.
+Evaluation, Academy and kickstart teachers use the sibling raw or EMA policy.
 
-Set `checkpoint_learner=False` on `SelfPlay` to save disk. At `w384l8`, budget
-about 260 MB per positive milestone, including about 11.6 MB for lookup
-buffers at the measured catalog size. The setting affects only exports. A run
-that started without learner milestones can resume with the default. It fills
-in a missing learner file when resuming on the checkpoint grid and writes
+Set `checkpoint_learner=False` on `SelfPlay` to save disk. Budget about 260 MB
+per positive milestone for v11 `w384l8` (including about 11.6 MB for lookup
+buffers at the measured catalog size), and about 372 MB without EMA (about
+496 MB with EMA) for a 31M-parameter Scene model — roughly 3–4 GB across a
+`MEDIUM` run (`checkpoint_every=100`, 8 milestones) and 7–10 GB across a `LARGE`
+run (`checkpoint_every=200`, 20 milestones). The setting affects only exports. A
+run that started without learner milestones can resume with the default. It
+fills in a missing learner file when resuming on the checkpoint grid and writes
 learner files at later milestones. The `learner_digest` stays the same.
 
 At update zero, the fork's raw policy gives the same outputs as its sibling
-raw checkpoint. Both read the parent's saved column prefixes and fact kinds.
-A sized reading that grew (such as `actions.play_route` from `one_hot:10` to `one_hot:11`)
-stays at the parent's width, with values above its saved size setting the
-overflow flag.
+raw checkpoint. For v11, both read the parent's saved column prefixes and fact
+kinds. A sized reading that grew (such as `actions.play_route` from `one_hot:10`
+to `one_hot:11`) stays at the parent's width, with values above its saved size
+setting the overflow flag.
 
-For a catalog-bound milestone, the fork keeps the parent's stored programs for
-cards in its saved catalog. New cards use current programs. The fork binds
+For a catalog-bound v11 milestone, the fork keeps the parent's stored programs
+for cards in its saved catalog. New cards use current programs. The fork binds
 learned rows through the same catalog binding as `load_checkpoint`. Retained
 rows keep their weights and Adam moments. New keys start at the mean of the
 table's learned rows (`raw` and `ema`) with zero moments. Rows seeded from a
 renamed name text copy weights with zero moments.
 
-The same input rules apply to milestones that record exact decks (`setups` and
-`content_manifest`). The content manifest, naming vocabulary and other binding
-fields outside the input schema must match. A catalog addition that changes
-any of those fields prevents the fork.
+The same input rules apply to v11 milestones that record exact decks (`setups`
+and `content_manifest`). The content manifest, naming vocabulary and other
+binding fields outside the input schema must match. A catalog addition that
+changes any of those fields prevents the fork.
 [Checkpoint binding rules](observation-and-model.md#what-a-checkpoint-is-bound-to)
 
-A learner fork requires matching `ModelConfig` and `ObservationConfig`. It
+A v11 learner fork requires matching `ModelConfig` and `ObservationConfig`. It
 refuses removed, renamed or reordered input columns, missing referenced card
 definitions or learned naming rows, unexplained token removals, and catalog
 drift under `record_vocabulary="hashed"`. Belief-input models
@@ -965,14 +1007,17 @@ drift under `record_vocabulary="hashed"`. Belief-input models
 For a learner milestone written before policy records, start from the sibling
 `NNNNNNNN-raw.safetensors` with `warmup_updates`.
 
-Scene starts with fresh weights and resumes through its rolling save. Scene
-recipes default to `checkpoint_learner=False` and publish raw and EMA policies
-as configured. Admission rejects `checkpoint_learner=True` because Scene has
-no learner milestone fork reader.
+Scene accepts learner milestones and published raw or EMA policies from the
+same family on `SelfPlay.pretrained`. Scene learner forks require matching
+`SceneConfig`, `ObservationConfig`, node columns and architecture receipt.
+Retained words keep their raw weights, EMA weights and Adam moments. New words
+start at zero in all four tables. A parent trained with `deck_source` can fork
+onto any admitted decks. A fixed-`match` parent binds the fork to its saved
+setups. Kickstart teachers require v11.
 
 For a local fork, pass the milestone path directly to `SelfPlay.pretrained`.
-For a shipped Etude run, declare the same input on each arm's training job
-and use `run.input("start")` inside its training function.
+For a shipped Etude run, declare the same input on each arm's
+training job and use `run.input("start")` inside its training function.
 
 ```python
 # In the experiment declaration, with a shipped parent at update 400
@@ -1010,10 +1055,13 @@ arm = base.model_copy(update={"pretrained": run.input("start"), "learning": lear
 self_play(arm, run, updates=800)
 ```
 
-The arm's first attempt records every changed learning key, including those
-used to hold rates fixed. A retry before the first save reloads the retained
-input even if the staged path disappears. After that save, ordinary recovery
-restores the arm and checks its learning settings.
+At update zero, the arm reproduces the parent's sibling raw policy and starts
+`optimizer_updates` at the parent's Adam step. Its `config.json` and
+`attempts/0.json` record `learning_fork` with `parent_learning` and every
+changed learning key in `changed`, including keys used to hold rates fixed. A
+retry before the first save reloads the retained input even if the staged path
+disappears. After that save, ordinary recovery restores the arm and checks its
+learning settings.
 [Run record](#run-record) · [Recovery](#recovery) ·
 [Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
 
@@ -1101,11 +1149,6 @@ and refuses to train if it fails. The committed dependency requirements and
 setup. Refresh it only through the
 [explicit dependency update workflow](development.md#environment-and-commands)
 before freezing a new run; never upgrade dependencies inside a training attempt.
-
-The launcher keeps its records in `~/.etude/launcher.sqlite`, which only
-`uv run etude database upgrade` creates or migrates; run it once after the
-locked Etude revision moves
-([launcher database](experiments.md#what-an-experiment-is)).
 
 Pick the machine at launch (`--pool`, `--rent`); read progress with
 `etude status`, `etude logs` and `etude usage`. A provider can report stock
@@ -1372,7 +1415,8 @@ float64. The PPO-style learner uses the same contract (no `1e-12` KL clamp).
 | `forced_rows`, `zero_advantage_rows`, `empty_actor_batch` | Forced decisions have zero policy gradient but critic/shared updates can still move parameters. |
 | `behavior_log_ratio_abs_max`, `behavior_log_ratio_abs_p99`, `behavior_log_ratio_abs_mean` | Maximum, 99th-percentile and mean absolute log-ratio (nats) over legal actions on the first trained logical minibatch before the first optimizer step, when collection used `learner.agent` (`current-self` or `random`). Padding is excluded before subtracting. Absent for `ema-self` and updates with no trained rows. |
 | `behavior_log_ratio_selected_abs_max` | Maximum absolute log-ratio (nats) over the sampled actions of that first trained logical minibatch, directly comparable with `clip`. Same eligibility as the three legal-action summaries. |
-| `gradient_norm_before`, `gradient_norm_after` | Global L2 norm around clipping on the sampled step. |
+| `gradient_norm_before`, `gradient_norm_after` | Global L2 norm around clipping on the sampled step (`gradient_norm_before` stays global even when `separate_critic_clip=True`). |
+| `gradient_norm_critic_readout` | Pre-clip L2 gradient norm over critic-readout parameters (`critic_readout_parameter`: `value_head.*` / `value_readout.*` on v11, `value.*` / `value_node.*` on Scene; excludes shared `value_token`). With `separate_critic_clip=True`, this exact group is clipped independently from the remaining parameters. |
 | `module_parameter_norm/<module>` | Pre-step L2 parameter norm for each policy module on the sampled step. Squares sum to the pre-step total parameter norm squared. |
 | `module_gradient_norm/<module>` | Pre-clip L2 gradient norm for each policy module on the sampled step. Squares sum to `gradient_norm_before²`. Seeded from all parameters so a module whose tensors have no gradient reports `0.0`. |
 | `gradient_missing_tensors`, `gradient_zero_tensors`, `gradient_nonzero_tensors`, `frozen_parameter_tensors` | Trainable tensors with a missing, all-zero or nonzero gradient, and frozen tensors. Torch rejects all-missing gradients and detached objectives. |
@@ -1486,9 +1530,11 @@ Training precision selection is separate from managed evaluation:
 | `bf16` | Torch uses autocast (keeping packed GRUs at their parameters' float32 dtype on CPU, MPS and CUDA) for collection, bootstrap and learner forwards. Forward outputs, behavior log-probabilities, targets, losses, master weights and Adam state stay float32. |
 
 Self-play TF32 requires CUDA. Self-play BF16 requires CUDA (with
-`torch.cuda.is_bf16_supported()`, checked at learner startup) or MPS. The field
-is serialized in every `SelfPlay`, so a run's recorded config names the
-precision it trained under. Declare reduced-precision variants as new recipes.
+`torch.cuda.is_bf16_supported()`, checked at learner startup) or MPS.
+CUDA BF16 training disables cuDNN TF32 for the duration of the stage.
+The precision field is serialized in every `SelfPlay`, so a run's recorded
+config names the precision it trained under. Declare reduced-precision
+variants as new recipes.
 Precision changes no `ModelConfig` field, checkpoint or world
 binding: a checkpoint trained in any precision loads and runs in any other.
 Under reduced precision, watch `numerical/behavior_log_ratio_*`
@@ -1630,7 +1676,7 @@ before writing a new attempt and reports the surviving output.
 Etude rotates `out/state/save-NNNNNNNN/` and retains the milestones in
 `out/policies/`. Raw and EMA policies carry `world_binding` and
 `checkpoint_source` and support catalog rebinding for evaluation and warm
-starts. Learner milestones carry the same policy record and lookup buffers
+starts. Learner milestones carry the same policy record (and v11 lookup buffers)
 for warm-Adam forks.
 [Checkpoint binding rules](observation-and-model.md#what-a-checkpoint-is-bound-to)
 

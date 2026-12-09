@@ -28,7 +28,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 
 fn akroma_s_memorial() -> CardDefinition {
     let text_box = "Creatures you control have flying, first strike, vigilance, trample, haste, and protection from black and from red.";
-    let creatures = StaticScope::YouControl(CardPredicate::creature());
+    let creatures = StaticScope::you_control(CardPredicate::creature());
     CardDefinition {
         key: "fut.akroma_s_memorial",
         scryfall_id: "d2cb3bdf-dff5-4285-ad67-ae7ca84c9fbc",
@@ -80,7 +80,10 @@ fn scout_s_warning() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{W}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
-                Effect::until_end_of_turn(ObjectSelector::You, Modification::NextCreatureCastFlash),
+                Effect::until_end_of_turn(
+                    ObjectSelector::you(),
+                    Modification::NextCreatureCastFlash,
+                ),
                 Effect::draw_cards(EffectValue::Fixed(1)),
             ],
             text_box: text_box.into(),
@@ -108,7 +111,11 @@ fn rites_of_flourishing() -> CardDefinition {
                 }]
                 .into(),
             }],
-            statics: vec![StaticAbility::AdditionalLandPlayEachPlayer],
+            statics: vec![StaticAbility::PlayerHas {
+                who: Actor::AnyPlayer,
+                modification: Box::new(Modification::AdditionalLandPlay),
+                condition: None,
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -154,7 +161,7 @@ fn muraganda_petroglyphs() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{3}{G}")),
             types: CardTypes::new([CardType::Enchantment]),
             statics: vec![StaticAbility::continuous(
-                StaticScope::All(CardPredicate {
+                StaticScope::all(CardPredicate {
                     no_abilities: true,
                     ..CardPredicate::creature()
                 }),

@@ -6,6 +6,8 @@ license.workspace = true
 description = "Card set definitions for the managym engine, one module per printed set"
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 managym-state = { path = "../state" }
 managym-cards-tokens = { path = "tokens" }
 managym-cards-a-c = { path = "sets/a_c" }
@@ -25,6 +27,6 @@ managym-cards-tle = { path = "sets/tle" }
 managym-cards-vow = { path = "sets/vow" }
 
 [dev-dependencies]
+strum.workspace = true
 managym = { path = "..", features = ["fixtures"] }
 managym-test-support = { path = "../tests/support", features = ["fixtures"] }
-serde_json = "1"

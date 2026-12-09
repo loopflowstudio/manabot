@@ -1,12 +1,12 @@
 //! Kaladesh.
 use managym_state::ability::{
-    Ability, Actor, Aggregate, Condition, Effect, ObjectProperty, ObjectSelector, PaymentCost,
-    Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+    Ability, Actor, Aggregate, Condition, Effect, ObjectClause, ObjectProperty, ObjectSelector,
+    PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::card::{
-    ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntersUnder, Keyword,
-    Keywords, PrintedCharacteristics, StaticAbility,
+    ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords,
+    PrintedCharacteristics, ReplacementEffect,
 };
 use managym_state::effect::Modification;
 use managym_state::mana::{Mana, ManaCost};
@@ -16,6 +16,7 @@ use managym_state::predicate::CardPredicate;
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         chandra_torch_of_defiance(),
+        blossoming_defense(),
         cultivators_caravan(),
         dramatic_reversal(),
         fumigate(),
@@ -24,6 +25,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         brazen_scourge(),
         authority_of_the_consuls(),
         veteran_motorist(),
+        smugglers_copter(),
     ]
 }
 
@@ -47,14 +49,7 @@ fn cultivators_caravan() -> CardDefinition {
                     )],
                     ..Default::default()
                 },
-                ActivatedAbilityDefinition {
-                    costs: vec![PaymentCost::crew(3)],
-                    effects: vec![Effect::until_end_of_turn(
-                        ObjectSelector::This,
-                        Modification::BecomeCreature,
-                    )],
-                    ..Default::default()
-                },
+                ActivatedAbilityDefinition::crew(3),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -93,10 +88,7 @@ fn fumigate() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             text_box: text_box.into(),
             spell_effects: vec![
-                Effect::destroy(ObjectSelector::each(
-                    Scope::BATTLEFIELD,
-                    CardPredicate::creature(),
-                )),
+                Effect::destroy(ObjectSelector::each(ObjectClause::creature())),
                 Effect::gain_life(ObjectSelector::Moved.count()),
             ],
             ..Default::default()
@@ -118,32 +110,25 @@ fn noxious_gearhulk() -> CardDefinition {
             power: Some(5),
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Menace]),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
-                program: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::another(TargetSpec::creature()),
-                    effects: vec![Effect::OptionalPayment {
-                        cost: PaymentCost::Mana(ManaCost::default()),
-                        if_paid: vec![
-                            Effect::destroy(ObjectSelector::Target(TargetSpec::creature())),
-                            // Its last known toughness, only if it was destroyed.
-                            Effect::If {
-                                condition: Condition::Moved,
-                                then: vec![Effect::gain_life(
-                                    ObjectSelector::Target(TargetSpec::creature())
-                                        .property(ObjectProperty::Toughness, Aggregate::Sum),
-                                )],
-                                otherwise: vec![],
-                            },
-                        ],
-                        if_declined: vec![],
-                    }],
-                }]
-                .into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::another(TargetSpec::creature()),
+                effects: vec![Effect::OptionalPayment {
+                    cost: PaymentCost::Mana(ManaCost::default()),
+                    if_paid: vec![
+                        Effect::destroy(ObjectSelector::Target(TargetSpec::creature())),
+                        // Its last known toughness, only if it was destroyed.
+                        Effect::If {
+                            condition: Condition::Moved,
+                            then: vec![Effect::gain_life(
+                                ObjectSelector::Target(TargetSpec::creature())
+                                    .property(ObjectProperty::Toughness, Aggregate::Sum),
+                            )],
+                            otherwise: vec![],
+                        },
+                    ],
+                    if_declined: vec![],
+                }],
+            }])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -159,9 +144,8 @@ fn authority_of_the_consuls() -> CardDefinition {
             name: "Authority of the Consuls".into(),
             mana_cost: Some(ManaCost::parse("{W}")),
             types: CardTypes::new([CardType::Enchantment]),
-            statics: vec![StaticAbility::EntersTapped {
-                under: EntersUnder::Opponent,
-                predicate: CardPredicate::creature(),
+            replacement_effects: vec![ReplacementEffect::EntersTapped {
+                on: EntryScope::opponents_control(CardPredicate::creature()),
             }],
             abilities: vec![Ability::when_enters(
                 TriggerSubject::matching(Actor::Opponent, CardPredicate::creature(), false),
@@ -239,12 +223,11 @@ fn chandra_torch_of_defiance() -> CardDefinition {
                     vec![
                         Effect::exile(ObjectSelector::LibraryTop(Box::new(1.into()))),
                         Effect::MayCast(CastWindow {
-                            if_none_cast: vec![Effect::DealDamageToPlayer {
-                                by: None,
-                                player: managym_state::ability::PlayerSelector::EachOpponent,
-                                amount: 2.into(),
-                            }],
-                            ..CastWindow::new(CastFrom::Exiled(ObjectSelector::Moved))
+                            if_none_cast: vec![Effect::deal_damage(
+                                2,
+                                ObjectSelector::Players(PlayerSelector::EachOpponent),
+                            )],
+                            ..CastWindow::new(CastFrom::Objects(ObjectSelector::Moved))
                         }),
                     ],
                 ),
@@ -283,7 +266,7 @@ fn veteran_motorist() -> CardDefinition {
             abilities: vec![
                 Ability::when_enters(TriggerSubject::This, vec![Effect::Scry { count: 2 }]),
                 Ability::Triggered {
-                    condition: TriggerCondition::Crews { subject: TriggerSubject::This },
+                    condition: TriggerCondition::crews(TriggerSubject::This),
                     intervening_if: None,
                     program: vec![Effect::until_end_of_turn(
                         ObjectSelector::Triggering,
@@ -292,6 +275,73 @@ fn veteran_motorist() -> CardDefinition {
                 },
             ],
             text_box: "When this creature enters, scry 2.\nWhenever this creature crews a Vehicle, that Vehicle gets +1/+1 until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn smugglers_copter() -> CardDefinition {
+    use managym_state::ability::{Condition, EffectValue, Per};
+    let text_box = "Flying\nWhenever this Vehicle attacks or blocks, you may draw a card. If you do, discard a card.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)";
+    CardDefinition {
+        key: "kld.smugglers_copter",
+        scryfall_id: "7832abb5-5107-4603-904e-491b221bd3e3",
+        printed: PrintedCharacteristics {
+            name: "Smuggler's Copter".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Vehicle".into()],
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::AnyOf(vec![
+                    TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    TriggerCondition::Blocks {
+                        subject: TriggerSubject::This,
+                        attacker: None,
+                    },
+                ]),
+                intervening_if: None,
+                program: vec![Effect::choose_one(vec![
+                    vec![
+                        Effect::draw_cards(1.into()),
+                        // "If you do" reads the draw that happened.
+                        Effect::If {
+                            condition: Condition::at_least(EffectValue::CardsDrawnThisWay, 1),
+                            then: vec![Effect::discard()],
+                            otherwise: vec![],
+                        },
+                    ],
+                    vec![],
+                ])]
+                .into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(1)],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn blossoming_defense() -> CardDefinition {
+    let target = || ObjectSelector::Target(TargetSpec::creature_you_control());
+    CardDefinition {
+        key: "kld.blossoming_defense",
+        scryfall_id: "5c026c39-b09c-408a-844f-fb5eb785862a",
+        printed: PrintedCharacteristics {
+            name: "Blossoming Defense".into(),
+            mana_cost: Some(ManaCost::parse("{G}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: Effect::pump_and_grant_until_end_of_turn(
+                target(),
+                2,
+                2,
+                Keyword::Hexproof,
+            ),
+            text_box: "Target creature you control gets +2/+2 and gains hexproof until end of turn. (It can't be the target of spells or abilities your opponents control.)".into(),
             ..Default::default()
         },
         ..Default::default()

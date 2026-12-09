@@ -1,6 +1,8 @@
 """Build and atomically install the checkout's release extension."""
 
+import os
 from pathlib import Path
+from shutil import which
 import subprocess
 import sys
 import sysconfig
@@ -23,25 +25,44 @@ def install_extension_from_wheel(root: Path, wheel_directory: Path) -> None:
     staged.replace(root / extension)
 
 
+def maturin_command(
+    root: Path,
+    wheel_directory: Path | str,
+    *,
+    platform: str = sys.platform,
+    maturin: str | None = None,
+) -> list[str]:
+    if maturin is None:
+        maturin = which("maturin")
+    prefix = (
+        [maturin]
+        if maturin is not None
+        else ["uv", "run", "--project", str(root), "--extra", "play", "maturin"]
+    )
+    command = [
+        *prefix,
+        "build",
+        "--locked",
+        "--release",
+        "--interpreter",
+        sys.executable,
+    ]
+    if platform.startswith("linux"):
+        command.extend(["--compatibility", "linux"])
+    command.extend(["--out", str(wheel_directory)])
+    return command
+
+
 def main() -> None:
     root = Path(__file__).resolve().parents[1]
     cache = root / ".cache"
     cache.mkdir(exist_ok=True)
+    env = {**os.environ, "CARGO_BUILD_JOBS": os.environ.get("CARGO_BUILD_JOBS", "2")}
     with TemporaryDirectory(dir=cache, prefix="managym-extension-") as directory:
         subprocess.run(
-            [
-                "maturin",
-                "build",
-                "--locked",
-                "--release",
-                "--interpreter",
-                sys.executable,
-                "--compatibility",
-                "linux",
-                "--out",
-                directory,
-            ],
+            maturin_command(root, directory),
             cwd=root / "managym",
+            env=env,
             check=True,
         )
         install_extension_from_wheel(root, Path(directory))

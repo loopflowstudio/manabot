@@ -90,3 +90,97 @@ fn losing_indestructible_allows_destruction_and_losing_all_abilities_allows_deat
         assert_eq!(zone_of(&branch, card), Some(zone));
     }
 }
+
+#[test]
+fn colossus_survives_damage_but_shuffles_after_sacrifice_or_zero_toughness() {
+    use crate::support::{
+        inspect::permanent,
+        play::{attack_with, bolt},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+    let mut s = five_color_setup(&[
+        "Darksteel Colossus",
+        "Treetop Snarespinner",
+        "Lightning Bolt",
+        "Blasphemous Edict",
+        "Fumigate",
+    ]);
+    let colossus = s.force_permanent_on_battlefield(1, "Darksteel Colossus");
+    let card = card_of(&s, colossus);
+    let spinner = s.force_permanent_on_battlefield(0, "Treetop Snarespinner");
+    clear_summoning_sickness(&mut s, spinner);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, spinner);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    assert_eq!(permanent(&s, colossus).damage, 1);
+    let mut destroy = s.clone();
+    destroy.set_player_mana_pool(0, "3WW");
+    cast(&mut destroy, "Fumigate");
+    settle(&mut destroy);
+    assert_eq!(zone_of(&destroy, card), Some(ZoneType::Battlefield));
+
+    let mut damage = s.clone();
+    until_end_of_turn(
+        &mut damage,
+        colossus,
+        Modification::ModifyPt {
+            power: 0.into(),
+            toughness: (-7).into(),
+        },
+    );
+    damage.set_player_mana_pool(0, "R");
+    bolt(&mut damage, colossus);
+    assert_eq!(permanent(&damage, colossus).damage, 4);
+    assert_eq!(zone_of(&damage, card), Some(ZoneType::Battlefield));
+
+    until_end_of_turn(
+        &mut damage,
+        colossus,
+        Modification::ModifyPt {
+            power: 0.into(),
+            toughness: (-4).into(),
+        },
+    );
+    damage.pass_priority();
+    assert_eq!(zone_of(&damage, card), Some(ZoneType::Library));
+    s.set_player_mana_pool(0, "3BB");
+    cast(&mut s, "Blasphemous Edict");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+}
+
+/// Modular 1 counts +1/+1 counters as the Ravager last existed (CR 704.8,
+/// 603.10a), /// and its sacrifice ability feeds the counter back onto itself.
+#[test]
+fn arcbound_ravager_grows_by_sacrifice_and_passes_its_counters_on_dying() {
+    use crate::support::{
+        game::set_counters,
+        inspect::{card_of, counters, counters_of},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{permanent::CounterKind, target::Target},
+    };
+    let mut s = five_color_setup(&["Arcbound Ravager", "Darksteel Colossus", "Lightning Bolt"]);
+    let ravager = s.force_permanent_on_battlefield(0, "Arcbound Ravager");
+    let colossus = s.force_permanent_on_battlefield(0, "Darksteel Colossus");
+    // Printed 0/0: it is a creature only through its entry counter.
+    set_counters(&mut s, ravager, CounterKind::PlusOnePlusOne, 1);
+    // Sacrificing the Colossus (it shuffles into the library) feeds the Ravager.
+    let colossus_card = card_of(&s, colossus);
+    activate(&mut s, ravager, 0);
+    select_card(&mut s, colossus_card);
+    settle(&mut s);
+    assert_eq!(counters(&s, ravager), 2);
+    let colossus = s.force_permanent_on_battlefield(0, "Darksteel Colossus");
+    // A 2/2 dies to Bolt; its two +1/+1 counters were on it as it died.
+    crate::support::play::bolt(&mut s, ravager);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.game().state.permanents[ravager].is_none());
+    assert!(s.choose_target(Target::Permanent(colossus)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, colossus, CounterKind::PlusOnePlusOne), 2);
+}

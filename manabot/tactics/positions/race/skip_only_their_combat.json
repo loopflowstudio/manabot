@@ -1,0 +1,37 @@
+{
+  "name": "skip_only_their_combat",
+  "category": "race",
+  "note": "Attack with the landfall flyer and spend one white mana to skip the lethal return combat. Landfall sends the Troop over the Cavalry again.",
+  "decks": {
+    "hero": {"Empty City Ruse": 1, "Plains": 38, "Rabaroo Troop": 1},
+    "villain": {"Plains": 39, "Rough Rhino Cavalry": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Plains", "Empty City Ruse"],
+      "battlefield": [{"name": "Rabaroo Troop"}, {"name": "Plains"}]
+    },
+    "villain": {
+      "life": 6,
+      "battlefield": [{"name": "Rough Rhino Cavalry"}]
+    }
+  },
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "play_land", "card": "Plains"},
+    {"kind": "cast", "card": "Empty City Ruse"},
+    {"kind": "pay"},
+    {"kind": "attack", "card": "Rabaroo Troop"},
+    {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "play_land", "card": "Plains"},
+    {"kind": "attack", "card": "Rabaroo Troop"}
+  ],
+  "allow_prefixes": [
+    [{"kind": "cast", "card": "Empty City Ruse"}]
+  ],
+  "traps": [
+    [{"kind": "pass"}]
+  ],
+  "win_by": 3
+}

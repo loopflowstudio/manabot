@@ -1,14 +1,13 @@
 //! Core Set 2020.
 use managym_state::ability::{
-    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per,
-    PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier,
-    TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
-    Whose,
+    Ability, Actor, Condition, Effect, EffectValue, ObjectClause, ObjectSelector, PaymentCost, Per,
+    PlayerQuantity, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier, TargetRelation,
+    TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep, Whose,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
-    Keyword, Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, StaticAbility,
-    StaticScope,
+    Keyword, Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction,
+    StaticAbility, StaticScope,
 };
 use managym_state::effect::{EffectDuration, Modification};
 use managym_state::mana::{Color, Mana, ManaCost};
@@ -74,29 +73,20 @@ fn agent_of_treachery() -> CardDefinition {
             power: Some(2),
             toughness: Some(3),
             abilities: vec![
-                Ability::Triggered {
-                    intervening_if: None,
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
-                    program: vec![Effect::GainControl {
-                        player: PlayerSelector::You,
-                        what: ObjectSelector::Target(TargetSpec::permanent(
-                            CardPredicate::default(),
-                        )),
-                        duration: EffectDuration::Indefinite,
-                    }]
-                    .into(),
-                },
+                Ability::enters(vec![Effect::GainControl {
+                    player: PlayerSelector::You,
+                    what: ObjectSelector::Target(TargetSpec::permanent(CardPredicate::default())),
+                    duration: EffectDuration::Indefinite,
+                }]),
                 Ability::Triggered {
                     intervening_if: Some(Condition::at_least(
-                        ObjectSelector::each(
-                            Scope::Permanents(Whose {
+                        ObjectSelector::each(ObjectClause {
+                            whose: Whose {
                                 controlled_by: Actor::You,
                                 owned_by: Actor::Opponent,
-                            }),
-                            CardPredicate::default(),
-                        )
+                            },
+                            ..ObjectClause::permanent(CardPredicate::default())
+                        })
                         .count(),
                         3,
                     )),
@@ -187,6 +177,7 @@ fn gnarlback_rhino() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Trample]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Casts {
+                    owner: Default::default(),
                     who: Actor::You,
                     predicate: CardPredicate::default(),
                     nth: None,
@@ -195,6 +186,8 @@ fn gnarlback_rhino() -> CardDefinition {
                         player: None,
                         permanent: Some(TriggerSubject::This),
                     },
+                    cast_from: None,
+                    cast_outside_hand: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
@@ -271,7 +264,7 @@ fn empyrean_eagle() -> CardDefinition {
         scryfall_id: "ac555709-c7cc-4c64-8a6f-8fe2bc149fcd",
         printed: PrintedCharacteristics {
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate {
+                StaticScope::other_you_control(CardPredicate {
                     keyword: Some(Keyword::Flying),
                     ..CardPredicate::creature()
                 }),
@@ -340,7 +333,7 @@ fn goblin_smuggler() -> CardDefinition {
                 effects: vec![Effect::another_target(target, |target| {
                     vec![Effect::until_end_of_turn(
                         ObjectSelector::Target(target),
-                        Modification::CantBeBlocked,
+                        Modification::Restriction(Restriction::CantBeBlocked),
                     )]
                 })],
                 ..Default::default()
@@ -446,6 +439,7 @@ fn angel_of_vitality() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             replacement_effects: vec![ReplacementEffect::ModifyLifeGain {
                 who: Actor::You,
+                multiplier: 1,
                 additional: 1,
             }],
             statics: vec![StaticAbility::continuous(

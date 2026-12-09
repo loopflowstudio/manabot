@@ -1,4 +1,4 @@
-Read when the change touches the external-engine scenario ledger (`managym/tests/fixtures/external_scenarios.jsonl`, `scripts/external_census.py`, its ignored `MTG-` witnesses or the README section that documents them).
+Read when the change touches the external-engine scenario ledger (`managym/tests/fixtures/external_scenarios.jsonl`, `scripts/external_census.py`, its ignored bug witnesses or the README section that documents them).
 
 # External scenario ledger and census
 
@@ -40,6 +40,6 @@ take 0.2 s offline. The output must match the seven lines in
 
 Run the README's guard and query commands as written. Ignored witnesses run
 by test root, not set: `zen` is in `s_z` (see the root table in
-`managym/cards/tests/cards/README.md`). Every `#[ignore = "MTG-<n>: …"]`
-must fail at the assertion its reason names, and `lf task status MTG-<n>`
+`managym/cards/tests/cards/README.md`). Every `#[ignore = "<task ID>: …"]`
+must fail at the assertion its reason names, and `lf task status <task ID>`
 must find the Task.

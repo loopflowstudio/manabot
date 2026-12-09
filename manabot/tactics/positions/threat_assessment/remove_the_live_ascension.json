@@ -1,0 +1,57 @@
+{
+  "name": "remove_the_live_ascension",
+  "category": "threat_assessment",
+  "note": "Exile the live Bloodchief Ascension before Bolt or combat sends a card to a graveyard. Exiling Fevered Visions leaves an immediate lethal drain.",
+  "decks": {
+    "hero": {"Glider Kids": 1, "Lightning Bolt": 1, "Mountain": 32, "Plains": 5, "Zuko's Exile": 1},
+    "villain": {"Bloodchief Ascension": 1, "Fevered Visions": 1, "Plains": 37, "Walltop Sentries": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 2,
+      "hand": ["Zuko's Exile", "Lightning Bolt"],
+      "battlefield": [
+        {"name": "Glider Kids", "counters": {"plus_one_plus_one": 2}},
+        {"name": "Plains"},
+        {"name": "Plains"},
+        {"name": "Plains"},
+        {"name": "Plains"},
+        {"name": "Plains"},
+        {"name": "Mountain"}
+      ]
+    },
+    "villain": {
+      "life": 4,
+      "battlefield": [
+        {"name": "Bloodchief Ascension", "counters": {"quest": 3}},
+        {"name": "Fevered Visions"},
+        {"name": "Walltop Sentries"}
+      ]
+    }
+  },
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "cast", "card": "Zuko's Exile"},
+    {"kind": "target", "side": "villain", "card": "Bloodchief Ascension"},
+    {"kind": "pay", "card": "Plains"},
+    {"kind": "pay", "card": "Plains"},
+    {"kind": "pay", "card": "Plains"},
+    {"kind": "pay", "card": "Plains"},
+    {"kind": "pay", "card": "Plains"},
+    {"kind": "pass"},
+    {"kind": "cast", "card": "Lightning Bolt"},
+    {"kind": "target", "side": "villain", "card": "Walltop Sentries"},
+    {"kind": "attack", "card": "Glider Kids"}
+  ],
+  "allow_prefixes": [
+    [{"kind": "cast", "card": "Lightning Bolt"}],
+    [{"kind": "pass"}]
+  ],
+  "traps": [
+    [
+      {"kind": "cast", "card": "Zuko's Exile"},
+      {"kind": "target", "card": "Fevered Visions", "side": "villain"}
+    ]
+  ],
+  "win_by": 1
+}

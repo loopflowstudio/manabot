@@ -11,6 +11,7 @@ import pytest
 
 import managym
 from managym.cards.tests.cards import check_scryfall as check
+from scripts import refresh_card_fixture as refresh
 
 ROOT = Path(__file__).resolve().parents[2]
 PRINTING_ID = "aabb0000-0000-0000-0000-000000000000"
@@ -54,6 +55,7 @@ def printing(layout="normal", **kwargs) -> dict:
 
 
 def install_catalog(monkeypatch: pytest.MonkeyPatch, rows: list[dict]) -> None:
+    monkeypatch.setattr(check, "EXCEPTIONS", {})
     monkeypatch.setattr(managym, "content_pool", lambda _: {"definitions": rows})
     monkeypatch.setattr(
         managym, "card_definitions_json", lambda: json.dumps([definition()] * len(rows))
@@ -109,6 +111,25 @@ def test_compare_structured_fields_without_mana_or_color_order_artifacts() -> No
         "loyalty is 0, Scryfall has None",
         "defense is 5, Scryfall has '6'",
     ]
+
+
+def test_phyrexian_symbols_count_toward_printed_cost_and_colors() -> None:
+    engine = check.engine_face(
+        definition(
+            mana_cost={
+                "cost": [1, 0, 0, 0, 0, 0, 4],
+                "mana_value": 8,
+                "phyrexian": [2, 0, 0, 0, 1],
+            }
+        )
+    )
+    assert engine["mana_cost"] == "{4}{G/P}{W}{W/P}{W/P}"
+    assert (
+        check.compare_faces(
+            engine, face(mana_cost="{4}{G/P}{W}{W/P}{W/P}", colors=["W", "G"])
+        )
+        == []
+    )
 
 
 def test_zero_cost_is_not_absent_and_empty_color_override_is_colorless() -> None:
@@ -306,7 +327,9 @@ def test_bulk_cli_filters_a_union_by_key_and_set_and_reports_missing_printings(
     ]
     install_catalog(monkeypatch, rows)
     monkeypatch.setattr(
-        check, "fetch", lambda _: pytest.fail("bulk fetched a printing")
+        check.urllib.request,
+        "urlopen",
+        lambda *_: pytest.fail("bulk fetched a printing"),
     )
     monkeypatch.setattr(
         check.time, "sleep", lambda _: pytest.fail("bulk waited for rate limit")
@@ -358,28 +381,195 @@ def test_live_cli_paces_between_requests_and_continues_after_fetch_failure(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture,
 ) -> None:
-    rows = [row("set.a", scryfall_id="failed"), row("set.b", index=1)]
+    failed = [f"00000000-0000-0000-0000-{i:012d}" for i in range(75)]
+    not_found = "bbbb0000-0000-0000-0000-000000000000"
+    ids = [*failed, PRINTING_ID, not_found]
+    rows = [row(f"set.{i:02}", index=i, scryfall_id=id_) for i, id_ in enumerate(ids)]
     install_catalog(monkeypatch, rows)
     events = []
 
     def open_request(request, *, timeout):
-        events.append(request.full_url)
-        if request.full_url.endswith("/failed"):
-            raise failure
+        assert request.full_url == "https://api.scryfall.com/cards/collection"
+        assert request.get_method() == "POST"
         assert request.get_header("User-agent") == "manabot-research/0.1"
         assert request.get_header("Accept") == "application/json"
+        assert request.get_header("Content-type") == "application/json"
         assert timeout == 30
-        return BytesIO(json.dumps(printing(**face())).encode())
+        identifiers = json.loads(request.data)["identifiers"]
+        events.append(identifiers)
+        if len(identifiers) == 75:
+            raise failure
+        return BytesIO(
+            json.dumps(
+                {
+                    "data": [printing(**face())],
+                    "not_found": [{"id": not_found}],
+                }
+            ).encode()
+        )
 
     monkeypatch.setattr(check.urllib.request, "urlopen", open_request)
     monkeypatch.setattr(check.time, "sleep", events.append)
     assert check.main([]) == 1
-    base = "https://api.scryfall.com/cards"
-    assert events == [f"{base}/failed", 0.1, f"{base}/{PRINTING_ID}"]
-    assert capsys.readouterr().out.splitlines() == [
-        f"set.a: cannot fetch printing failed: {failure}",
-        "checked 2 definitions, 1 problems",
+    assert events == [
+        [{"id": id_} for id_ in failed],
+        0.15,
+        [{"id": PRINTING_ID}, {"id": not_found}],
     ]
+    captured = capsys.readouterr()
+    assert captured.err == f"Scryfall collection batch 1 failed: {failure}\n"
+    assert captured.out.splitlines() == [
+        *(f"set.{i:02}: cannot fetch printing {id_}" for i, id_ in enumerate(failed)),
+        f"set.76: cannot fetch printing {not_found}",
+        "checked 77 definitions, 76 problems",
+    ]
+
+
+def test_exception_pins_both_disagreeing_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pin = {"engine": ["W", "U"], "scryfall": [], "reason": "missing color"}
+    monkeypatch.setattr(check, "EXCEPTIONS", {PRINTING_ID: {"colors": pin}})
+    entry = check.CatalogEntry(row(), definition(color_override=["Blue", "White"]))
+    assert check.problems(entry, printing(**face())) == []
+    assert check.problems(entry, printing(**face(colors=["U", "W"]))) == [
+        "stale Scryfall exception for colors: missing color"
+    ]
+    assert check.problems(entry, printing(**face(colors=["R"]))) == [
+        "stale Scryfall exception for colors: missing color",
+        "colors is ['W', 'U'], Scryfall has ['R']",
+    ]
+    pin["engine"] = ["W"]
+    assert check.problems(entry, printing(**face())) == [
+        "stale Scryfall exception for colors: missing color",
+        "colors is ['W', 'U'], Scryfall has []",
+    ]
+    pin["engine"] = ["W", "U"]
+    pin["reason"] = "   "
+    assert check.problems(entry, printing(**face())) == [
+        "Scryfall exception for colors needs a reason",
+        "colors is ['W', 'U'], Scryfall has []",
+    ]
+    del pin["reason"]
+    assert check.problems(entry, printing(**face())) == [
+        "Scryfall exception for colors needs a reason",
+        "colors is ['W', 'U'], Scryfall has []",
+    ]
+
+
+def test_drift_checks_stale_exception_ids_before_filtering(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    install_catalog(monkeypatch, [row()])
+    monkeypatch.setattr(check, "EXCEPTIONS", {PRINTING_ID: {}, "deleted": {}})
+    monkeypatch.setattr(check, "printings", lambda *_: {})
+    assert check.main(["--key", "not-in-catalog"]) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "deleted: stale Scryfall exception has no catalog printing",
+        "not-in-catalog: no catalog printing",
+        "checked 0 definitions, 2 problems",
+    ]
+
+
+def test_refresh_projects_native_faces_and_leaves_snapshot_on_missing_printing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    rows = [row()]
+    monkeypatch.setattr(managym, "content_pool", lambda _: {"definitions": rows})
+    monkeypatch.setattr(refresh, "SNAPSHOT", tmp_path)
+    fixture = tmp_path / "set.jsonl"
+    archive = tmp_path / "default-cards.jsonl.gz"
+    main = face(colors=[], oracle_text="Flying")
+    inset = {"name": "Inset", "type_line": "Sorcery — Adventure", "mana_cost": "{R}"}
+    expected = printing(
+        "adventure",
+        name="Front // Inset",
+        type_line="Creature // Sorcery",
+        keywords=["Flying"],
+        card_faces=[main, inset],
+    )
+    sf = expected | {"prices": {}, "card_faces": [main | {"artist": "A"}, inset]}
+    with gzip.open(archive, "wt") as source:
+        source.write(json.dumps(sf) + "\n")
+    argv = ["--bulk", str(archive)]
+    assert refresh.main(argv) == 0
+    before = fixture.read_text()
+    assert json.loads(before) == expected
+    rows.append(row("set.missing", index=1, scryfall_id="missing"))
+    assert refresh.main(argv) == 1
+    assert fixture.read_text() == before
+    assert "set.missing: missing Scryfall printing missing" in capsys.readouterr().err
+
+
+def test_live_refresh_fails_and_names_unfetched_printing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    rows = [row(), row("set.missing", index=1, scryfall_id="missing")]
+    monkeypatch.setattr(managym, "content_pool", lambda _: {"definitions": rows})
+    monkeypatch.setattr(refresh, "SNAPSHOT", tmp_path)
+    fixture = tmp_path / "set.jsonl"
+    fixture.write_text('{"id":"stale","set":"set"}\n', encoding="utf-8")
+    monkeypatch.setattr(
+        refresh, "printings", lambda ids, bulk=None: {PRINTING_ID: printing(**face())}
+    )
+    assert refresh.main([]) == 1
+    assert fixture.read_text(encoding="utf-8") == '{"id":"stale","set":"set"}\n'
+    assert capsys.readouterr().err == "set.missing: missing Scryfall printing missing\n"
+
+
+def test_refresh_appends_printings_and_updates_existing_rows_in_place(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    new, middle, last = "a", "b", "c"
+    ids = [new, middle, last]
+    cards = {
+        card_id: printing(**face(name=card_id), keywords=[]) | {"id": card_id}
+        for card_id in ids
+    }
+    rows = [
+        row(f"set.{card_id}", index=i, scryfall_id=card_id)
+        for i, card_id in enumerate(ids)
+    ]
+    monkeypatch.setattr(managym, "content_pool", lambda _: {"definitions": rows})
+    monkeypatch.setattr(refresh, "SNAPSHOT", tmp_path)
+    monkeypatch.setattr(refresh, "printings", lambda *_: cards)
+    fixture = tmp_path / "set.jsonl"
+    fixture.write_text(
+        "".join(
+            json.dumps(card) + "\n"
+            for card in (
+                cards[middle],
+                cards[last] | {"oracle_text": "Old text."},
+                cards[new] | {"id": "stale"},
+            )
+        ),
+        encoding="utf-8",
+    )
+
+    assert refresh.main([]) == 0
+    retained = fixture.read_text(encoding="utf-8")
+    assert list(map(json.loads, retained.splitlines())) == [
+        cards[middle],
+        cards[last],
+        cards[new],
+    ]
+    assert refresh.main([]) == 0
+    assert fixture.read_text(encoding="utf-8") == retained
+
+
+def test_snapshot_accepts_unordered_rows_and_rejects_duplicate_printings(
+    tmp_path: Path,
+) -> None:
+    file = tmp_path / "set.jsonl"
+    first = {"set": "set", "id": "b"}
+    second = {"set": "set", "id": "a"}
+    contents = "".join(json.dumps(card) + "\n" for card in (first, second))
+    file.write_text(contents, encoding="utf-8")
+    assert check.load_snapshot(tmp_path) == {"a": second, "b": first}
+
+    file.write_text(contents + json.dumps(first | {"oracle_text": "Flying"}) + "\n")
+    with pytest.raises(ValueError, match=r"set\.jsonl:3: duplicate printing ID b"):
+        check.load_snapshot(tmp_path)
 
 
 def test_native_catalog_face_join_and_snapshot_agreement() -> None:
@@ -394,17 +584,40 @@ def test_native_catalog_face_join_and_snapshot_agreement() -> None:
     )
     assert {entry.row["kind"] for entry in entries} == {"card", "token", "meld_result"}
 
-    snapshot = json.loads(
-        (ROOT / "managym/tests/fixtures/scryfall_cards.json").read_text()
-    )
-    issues = []
-    for row_ in rows:
-        if row_["fixture"] or row_["kind"] not in {"card", "back_face", "meld_result"}:
-            continue
-        engine = check.engine_face(definitions[row_["card_def_id"]])
-        expected = snapshot[engine["name"]]
-        assert engine["type_line"] == expected["type_line"], engine["name"]
-        issues.extend(check.compare_faces(engine, expected, f"{engine['name']}: "))
-    assert issues == [
-        "Suki, Kyoshi Warrior: mana_cost is '{2}{G}{W}', Scryfall has '{2}{G/W}{G/W}'"
+    snapshot = check.load_snapshot(ROOT / check.SNAPSHOT)
+    assert set(snapshot) == {entry.row["scryfall_id"] for entry in entries}
+    assert check.EXCEPTIONS.keys() <= snapshot.keys(), "stale Scryfall exception IDs"
+    issues = [
+        f"{entry.label}: {issue}"
+        for entry in entries
+        for issue in check.problems(entry, snapshot[entry.row["scryfall_id"]])
     ]
+    assert issues == []
+
+
+def test_spacecraft_printing_stats_come_from_the_striation() -> None:
+    spacecraft = definition(
+        card_type="Artifact",
+        subtypes=["Spacecraft"],
+        statics=[
+            {
+                "Continuous": {
+                    "scope": "This",
+                    "condition": {"Compare": {"op": "Ge"}},
+                    "characteristic_defining": False,
+                    "modifications": [
+                        "BecomeCreature",
+                        {
+                            "SetBasePt": {
+                                "power": {"Fixed": 3},
+                                "toughness": {"Fixed": 5},
+                            }
+                        },
+                    ],
+                }
+            }
+        ],
+    )
+    printed = check.engine_face(spacecraft)
+    assert (printed["power"], printed["toughness"]) == ("3", "5")
+    assert "Creature" not in printed["type_line"]

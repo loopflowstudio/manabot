@@ -55,11 +55,7 @@ fn cr_704_4_sba_waits_for_suspended_resolution_to_finish() {
         &mut s,
         object,
         vec![
-            Effect::DealDamageToPlayer {
-                by: None,
-                player: PlayerSelector::You,
-                amount: EffectValue::Fixed(1),
-            },
+            Effect::deal_damage(1, ObjectSelector::you()),
             Effect::choose_one(vec![vec![Effect::gain_life(2)], vec![Effect::gain_life(3)]]),
         ],
     );
@@ -189,11 +185,7 @@ fn chosen_and_each_reach_creatures_with_targeting_protection() {
         inspect::{card_of, counters, offered_targets, permanent},
         play::{cast, resolve_top},
     };
-    use managym::state::{
-        ability::{Actor, Scope},
-        game_object::Target,
-        permanent::CounterKind,
-    };
+    use managym::state::{ability::ObjectClause, game_object::Target, permanent::CounterKind};
 
     let mut s = five_color_setup(&["Gray Ogre", "Progenitus", "Lightning Bolt"]);
     let own = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -215,7 +207,7 @@ fn chosen_and_each_reach_creatures_with_targeting_protection() {
     resolve_top(&mut s);
 
     let source = card_of(&s, own);
-    let each = ObjectSelector::each(Scope::controlled_by(Actor::You), CardPredicate::creature());
+    let each = ObjectSelector::each(ObjectClause::creature_you_control());
     queue_effects(
         &mut s,
         source,
@@ -477,7 +469,7 @@ fn cr_608_2j_a_white_black_creature_is_black_and_not_nonblack() {
         play::{cast_card, settle, spend_colorless},
     };
     use managym::state::{
-        ability::{Effect, ObjectSelector, Scope},
+        ability::{Effect, ObjectClause, ObjectSelector},
         effect::Modification,
         mana::Color,
         predicate::CardPredicate,
@@ -510,8 +502,7 @@ fn cr_608_2j_a_white_black_creature_is_black_and_not_nonblack() {
     ] {
         let mut branch = s.clone();
         branch.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::each(
-            Scope::BATTLEFIELD,
-            predicate,
+            ObjectClause::permanent(predicate),
         ))];
         cast_card(&mut branch, spell);
         spend_colorless(&mut branch);
@@ -588,6 +579,8 @@ fn cr_608_2c_declining_an_optional_mode_keeps_the_next_mode() {
             vec![Effect::SelectCards {
                 from: ObjectSelector::Zone(ZoneType::Hand),
                 predicate: CardPredicate::card_type(CardType::Land),
+                max_total_mana_value: None,
+                slots: Vec::new(),
                 max_mana_value: None,
                 min: 1,
                 max: EffectValue::Fixed(1),
@@ -622,4 +615,115 @@ fn cr_608_2c_declining_an_optional_mode_keeps_the_next_mode() {
     assert_eq!(view.pt(), (3, 3));
     assert!(view.keywords.has(Keyword::Reach));
     s.assert_life(0, 20);
+}
+
+#[test]
+fn fumigate_destroys_cat_collector_before_gaining_life() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Fumigate", "Cat Collector"]);
+    s.force_permanent_on_battlefield(0, "Cat Collector");
+    cast(&mut s, "Fumigate");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 21);
+    assert!(s
+        .battlefield_permanents_named(0, "Cat Collector")
+        .is_empty());
+    assert!(s.battlefield_permanents_named(0, "Cat Token").is_empty());
+}
+
+#[test]
+fn stab_is_exiled_before_dryad_militant_dies() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Stab", "Dryad Militant"]);
+    s.game_mut().skip_trivial = false;
+    let dryad = s.force_permanent_on_battlefield(1, "Dryad Militant");
+    let dryad_card = card_of(&s, dryad);
+    let stab = cast(&mut s, "Stab");
+    assert!(s.choose_target(Target::Permanent(dryad)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, stab), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, dryad_card), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn aetherize_returns_attacking_elenda_despite_hexproof_from_instants() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, zone_of},
+        play::{attack_with, cast_card, settle, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Elenda, Saint of Dusk", "Aetherize"]);
+    let elenda = s.force_permanent_on_battlefield(0, "Elenda, Saint of Dusk");
+    let elenda_card = card_of(&s, elenda);
+    clear_summoning_sickness(&mut s, elenda);
+    let spell = force_new_card_in_hand(&mut s, 1, "Aetherize");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, elenda);
+    s.advance_until(
+        |s| s.action_space().player == Some(PlayerId(1)),
+        "defender priority".into(),
+    );
+    s.set_player_mana_pool(1, "3U");
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, elenda_card), Some(ZoneType::Hand));
+}
+
+#[test]
+fn joust_through_gains_no_life_if_unsummon_removes_its_only_target() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, zone_of},
+        play::{attack_with, cast, cast_card, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["Joust Through", "Micromancer", "Unsummon"]);
+    s.game_mut().skip_trivial = false;
+    let wizard = s.force_permanent_on_battlefield(0, "Micromancer");
+    let wizard_card = card_of(&s, wizard);
+    clear_summoning_sickness(&mut s, wizard);
+    let joust = force_new_card_in_hand(&mut s, 1, "Joust Through");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, wizard);
+    s.advance_until(
+        |s| s.action_space().player == Some(PlayerId(1)),
+        "defender priority".into(),
+    );
+    s.set_player_mana_pool(1, "W");
+    cast_card(&mut s, joust);
+    assert!(s.choose_target(Target::Permanent(wizard)));
+    s.advance_until(
+        |s| s.action_space().player == Some(PlayerId(0)),
+        "attacker response priority".into(),
+    );
+    s.set_player_mana_pool(0, "U");
+    cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(wizard)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, wizard_card), Some(ZoneType::Hand));
+    s.assert_life(1, 20);
 }

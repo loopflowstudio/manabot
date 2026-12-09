@@ -1,7 +1,6 @@
 //! Historical learning names and their optional live successors. A successor
-//! inherits the old vector unless the checkpoint learned the successor itself.
-//! Each successor has at most one predecessor. Stored programs keep their
-//! original vectors, including those of retired names.
+//! without a learned row inherits the first learned predecessor in table
+//! order. Stored programs keep their original vectors.
 
 use std::collections::BTreeSet;
 
@@ -9,6 +8,184 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    // Prefer the common "you" row when a writer predates Players.
+    (
+        Variant,
+        "ObjectSelector::You",
+        Some("ObjectSelector::Players"),
+    ),
+    (
+        Variant,
+        "ObjectSelector::TriggeringPlayer",
+        Some("ObjectSelector::Players"),
+    ),
+    // Prefer the common target-player row when a writer predates ZoneOf.
+    (
+        Variant,
+        "ObjectSelector::TargetPlayersZone",
+        Some("ObjectSelector::ZoneOf"),
+    ),
+    (
+        Structure,
+        "/ObjectSelector::TargetPlayersZone",
+        Some("/ObjectSelector::ZoneOf"),
+    ),
+    (
+        Variant,
+        "ObjectSelector::ClausePlayersZone",
+        Some("ObjectSelector::ZoneOf"),
+    ),
+    (
+        Structure,
+        "/ObjectSelector::ClausePlayersZone",
+        Some("/ObjectSelector::ZoneOf"),
+    ),
+    (
+        Variant,
+        "Effect::DealDamageToPlayer",
+        Some("Effect::DealDamage"),
+    ),
+    (
+        Structure,
+        "/Effect::DealDamageToPlayer",
+        Some("/Effect::DealDamage"),
+    ),
+    (
+        Variant,
+        "Effect::GivePlayerCounters",
+        Some("Effect::PutCounters"),
+    ),
+    (
+        Structure,
+        "/Effect::GivePlayerCounters",
+        Some("/Effect::PutCounters"),
+    ),
+    // Static restrictions already learned their own tokens. Their resolved
+    // effect records keep their existing Modification::* keys.
+    (
+        Variant,
+        "LinkedChooser::TargetPlayer",
+        Some("LinkedChooser::Owner"),
+    ),
+    (Variant, "Modification::CantBeBlocked", None),
+    (Variant, "Modification::CantBlock", None),
+    (Variant, "Modification::DoesntUntap", None),
+    (Variant, "Modification::CantBecomeUntapped", None),
+    (Variant, "Modification::CantActivateAbilities", None),
+    (Variant, "Modification::MustBeBlocked", None),
+    (
+        Variant,
+        "Modification::MustBeBlockedByAllAble",
+        Some("Restriction::MustBeBlockedByAllAble"),
+    ),
+    // Their canonical replacement programs already have their own vectors.
+    (Variant, "Modification::ExileIfWouldDie", None),
+    (Variant, "Modification::PreventCombatDamage", None),
+    (Variant, "Modification::PreventDamageDealtBy", None),
+    (Variant, "Modification::PreventDamageTo", None),
+    (Structure, "/Modification::PreventDamageTo", None),
+    (Variant, "Modification::DoubleDamageReceived", None),
+    (Variant, "Modification::MultiplyTokens", None),
+    (Structure, "/Modification::MultiplyTokens", None),
+    (Variant, "Modification::EntersWithCounters", None),
+    (Structure, "/Modification::EntersWithCounters", None),
+    (Variant, "ReplacementEffect::PreventCombatDamage", None),
+    (Structure, "/ReplacementEffect::PreventCombatDamage", None),
+    // PlayerHas keeps the former controller rule, and also carries other seats.
+    (
+        Variant,
+        "StaticAbility::ControllerHas",
+        Some("StaticAbility::PlayerHas"),
+    ),
+    (
+        Structure,
+        "/StaticAbility::ControllerHas",
+        Some("/StaticAbility::PlayerHas"),
+    ),
+    (Variant, "StaticAbility::CantBeBlockedIf", None),
+    (Structure, "/StaticAbility::CantBeBlockedIf", None),
+    (
+        Variant,
+        "StaticAbility::CantAttackOrBlockUnlessYouControlAnother",
+        None,
+    ),
+    (
+        Structure,
+        "/StaticAbility::CantAttackOrBlockUnlessYouControlAnother",
+        None,
+    ),
+    (
+        Variant,
+        "StaticAbility::PlayersCantGainLife",
+        Some("Modification::CantGainLife"),
+    ),
+    (
+        Variant,
+        "StaticAbility::CantLoseAndOpponentsCantWin",
+        Some("Modification::CantLoseAndOpponentsCantWin"),
+    ),
+    (
+        Variant,
+        "StaticAbility::OpponentsCastOnlyFromHand",
+        Some("Modification::CastOnlyFromHand"),
+    ),
+    (
+        Variant,
+        "Effect::OpponentsCastOnlyFromHand",
+        Some("Modification::CastOnlyFromHand"),
+    ),
+    (Variant, "StaticAbility::Prohibit", None),
+    (Structure, "/StaticAbility::Prohibit", None),
+    (
+        Variant,
+        "ProhibitedAction::CastSource",
+        Some("StaticAbility::CastOnlyIf"),
+    ),
+    (
+        Variant,
+        "ProhibitedAction::CastOrActivateNonmana",
+        Some("Modification::CantCastOrActivateNonmana"),
+    ),
+    (Variant, "StaticAbility::AdditionalLandPlayEachPlayer", None),
+    (Variant, "StaticAbility::CantCast", None),
+    (Structure, "/StaticAbility::CantCast", None),
+    (Variant, "StaticAbility::EntersUntapped", None),
+    (Structure, "/StaticAbility::EntersUntapped", None),
+    (Variant, "StaticAbility::StateBasedActionDoesntApply", None),
+    (
+        Structure,
+        "/StaticAbility::StateBasedActionDoesntApply",
+        None,
+    ),
+    (Field, "action", None),
+    (Variant, "Modification::CantBeCountered", None),
+    // Printed play permissions now carry the keyword in their rules program.
+    (
+        Variant,
+        "StaticAbility::Flashback",
+        Some("PlayKeyword::Flashback"),
+    ),
+    (Structure, "/StaticAbility::Flashback", None),
+    (Field, "extra", None),
+    (
+        Variant,
+        "StaticAbility::Disturb",
+        Some("PlayKeyword::Disturb"),
+    ),
+    (Structure, "/StaticAbility::Disturb", None),
+    (
+        Variant,
+        "StaticAbility::Mayhem",
+        Some("PlayKeyword::Mayhem"),
+    ),
+    (Structure, "/StaticAbility::Mayhem", None),
+    (Variant, "CastFrom::Exiled", Some("CastFrom::Objects")),
+    (Structure, "/CastFrom::Exiled", Some("/CastFrom::Objects")),
+    (
+        Variant,
+        "Effect::TransformSource",
+        Some("Effect::Transform"),
+    ),
     (
         Variant,
         "Effect::TriggerModes",
@@ -82,6 +259,68 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "Scope::OpponentsControl", None),
     (Variant, "Scope::YouOwnOpponentsControl", None),
     (Variant, "Scope::YouControlOpponentsOwn", None),
+    // Each reads zones and Whose from its clause. Only dynamic bindings
+    // have a one-to-one successor.
+    (Variant, "Scope::Permanents", None),
+    (Structure, "/Scope::Permanents", None),
+    (
+        Variant,
+        "Scope::TargetPlayerControls",
+        Some("BoundController::TargetPlayer"),
+    ),
+    (
+        Variant,
+        "Scope::ChosenPlayerControls",
+        Some("BoundController::ChosenPlayer"),
+    ),
+    (
+        Variant,
+        "Scope::DamagedBySourceInCombat",
+        Some("BoundController::DamagedBySourceInCombat"),
+    ),
+    (Variant, "ObjectSelector::ZoneMatching", None),
+    (Structure, "/ObjectSelector::ZoneMatching", None),
+    // This already has a learned row. Trigger occurrences supply its binding.
+    (Variant, "ObjectSelector::ExactSource", None),
+    // Static and entry scopes now express controller and owner with Whose.
+    (Variant, "StaticScope::All", None),
+    (Structure, "/StaticScope::All", None),
+    (Variant, "StaticScope::Other", None),
+    (Structure, "/StaticScope::Other", None),
+    (Variant, "StaticScope::YouControl", None),
+    (Structure, "/StaticScope::YouControl", None),
+    (Variant, "StaticScope::OtherYouControl", None),
+    (Structure, "/StaticScope::OtherYouControl", None),
+    (Variant, "StaticScope::OpponentsControl", None),
+    (Structure, "/StaticScope::OpponentsControl", None),
+    (Variant, "EntryScope::OtherYouControl", None),
+    (Structure, "/EntryScope::OtherYouControl", None),
+    (Variant, "EntryCopyScope::OtherYouControl", None),
+    (Structure, "/EntryCopyScope::OtherYouControl", None),
+    // Damage scopes use named variants and separate player and permanent filters.
+    (Structure, "DamageSource", None),
+    (Structure, "/DamageSource", None),
+    (Structure, "DamageRecipient", None),
+    (Structure, "/DamageRecipient", None),
+    (Field, "this", None),
+    (Field, "attached", None),
+    (Field, "except_source", None),
+    // Each old spending variant supplied only part of a live predicate.
+    (Variant, "SpendPredicate::CastSubtype", None),
+    (Structure, "/SpendPredicate::CastSubtype", None),
+    (Variant, "SpendPredicate::ActivateSubtype", None),
+    (Structure, "/SpendPredicate::ActivateSubtype", None),
+    (Variant, "SpendPredicate::CastCreatureSubtype", None),
+    (Structure, "/SpendPredicate::CastCreatureSubtype", None),
+    (Variant, "SpendPredicate::CastSpell", None),
+    (Structure, "/SpendPredicate::CastSpell", None),
+    (Variant, "SpendPredicate::ActivateCreatureSubtype", None),
+    (Structure, "/SpendPredicate::ActivateCreatureSubtype", None),
+    (Variant, "SpendPredicate::ActivateCardType", None),
+    (Structure, "/SpendPredicate::ActivateCardType", None),
+    (Variant, "SpendPredicate::ActivateEquip", None),
+    // Ability kind now sits inside the stack ability domain.
+    (Field, "ability_kind", None),
     // Target clauses now serialize their domains and restrictions separately.
     (Variant, "TargetSpec::Ability", None),
     (Structure, "/TargetSpec::Ability", None),
@@ -208,8 +447,21 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "TriggerCondition::CardsLeaveYourGraveyard",
         Some("TriggerCondition::LeavesGraveyard"),
     ),
+    // A Saga's lore counter is the `Lore` kind of the generic counter-put check.
+    (
+        Variant,
+        "Condition::PutLoreCounterOnSourceThisTurn",
+        Some("Condition::PutCounterOnSourceThisTurn"),
+    ),
     // "Discard a card at random" is a random `SelectCards` from the hand.
     (Variant, "Effect::DiscardAtRandom", None),
+    // Multi-source creature power damage uses `Effect::DealDamage` with `by`
+    // and per-source `ObjectSelector::Affected`.
+    (
+        Variant,
+        "Effect::TargetCreaturesDealPowerDamageToLastTarget",
+        None,
+    ),
     // Counter removal costs use the existing RemoveCounters token.
     (Variant, "CostComponent::Remove", None),
     (Structure, "/CostComponent::Remove", None),
@@ -260,6 +512,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "Effect::CastExiledWithSource", None),
     (Structure, "/Effect::CastExiledWithSource", None),
     (Field, "max_total_mana_value", None),
+    (
+        Field,
+        "total_mana_value_x",
+        Some("total_mana_value_at_most"),
+    ),
     (Field, "below", None),
     (Field, "exile_instants_and_sorceries", None),
     (Variant, "Condition::AttachedCountersAtLeast", None),
@@ -291,6 +548,7 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/Condition::SacrificedThisTurnAtLeast", None),
     (Variant, "Condition::SourceCountersAtLeast", None),
     (Structure, "/Condition::SourceCountersAtLeast", None),
+    (Variant, "Condition::TargetDealtDamageThisTurn", None),
     (Variant, "LayerCount::CardsInHand", None),
     (Variant, "LayerCount::ChosenPlayerControls", None),
     (Structure, "/LayerCount::ChosenPlayerControls", None),
@@ -437,11 +695,7 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Field, "value", None),
     (Variant, "EffectValue::Half", None),
     (Structure, "/EffectValue::Half", None),
-    (
-        Variant,
-        "ReplacementEffect::EntersAsCopyOfThis",
-        Some("EntryCopyScope::OtherYouControl"),
-    ),
+    (Variant, "ReplacementEffect::EntersAsCopyOfThis", None),
     (Structure, "/ReplacementEffect::EntersAsCopyOfThis", None),
     (Variant, "SpellTargetFilter::TargetsThis", None),
     (
@@ -743,6 +997,22 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         None,
     ),
     (Structure, "/Condition::CreatureDiedThisTurn", None),
+    // Composed attachment, turn-history and target checks carry these meanings.
+    (Variant, "Condition::AttachedMatches", None),
+    (Structure, "/Condition::AttachedMatches", None),
+    (Variant, "Condition::AttachedToYours", None),
+    (Structure, "/Condition::AttachedToYours", None),
+    (Variant, "Condition::DealtNoncombatDamage", None),
+    (Structure, "/Condition::DealtNoncombatDamage", None),
+    (Variant, "Condition::LandEnteredThisTurn", None),
+    (Variant, "Condition::AttackedWithThisTurn", None),
+    (
+        Structure,
+        "/Condition::AttackedWithThisTurn",
+        Some("/Condition::AttackedThisTurn"),
+    ),
+    (Variant, "Condition::TargetControlledByYou", None),
+    (Variant, "Condition::TargetIsSource", None),
     // Source relations and composed exclusions replace these predicate fields.
     (Field, "namesake", None),
     (Field, "chosen_subtype", None),
@@ -760,8 +1030,22 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Text, "Forest Tentacle", Some("Forest Tentacle Token")),
     (Text, "Human Soldier", Some("Human Soldier Token")),
     (Text, "Phyrexian Goblin", Some("Phyrexian Goblin Token")),
-    // "Enters tapped" statics are one `EntersTapped { under, predicate }`;
-    // an opponent's entry reads `EntersUnder::Opponent`.
+    // "Enters tapped" for permanents other than the source is a replacement
+    // effect over an `EntryScope` (`ReplacementEffect::EntersTapped { on }`),
+    // not a static ability; graveyard replacements over cards (or cards and
+    // tokens when `include_tokens` is set) are one
+    // `GraveyardMover::Matching { whose, predicate, include_tokens }`.
+    (Variant, "StaticAbility::EntersTapped", None),
+    (Structure, "/StaticAbility::EntersTapped", None),
+    (Variant, "EntersUnder::AnyPlayer", None),
+    (Variant, "EntersUnder::Opponent", None),
+    (
+        Variant,
+        "EntersUnder::EnchantedPlayer",
+        Some("EntryScope::EnchantedPlayer"),
+    ),
+    (Variant, "GraveyardMover::OwnedBy", None),
+    (Structure, "/GraveyardMover::OwnedBy", None),
     (Variant, "StaticAbility::OpponentsEnterTapped", None),
     (Structure, "/StaticAbility::OpponentsEnterTapped", None),
     // Play permissions describe scope, limits and terms independently.
@@ -839,6 +1123,20 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
 ];
 
 pub const RECORDS: &[(&str, &str, Option<&str>)] = &[
+    (
+        "token",
+        "Modification::ExileIfWouldDie",
+        Some("Modification::GraveyardInstead"),
+    ),
+    ("token", "Modification::PreventCombatDamage", None),
+    ("token", "Modification::PreventDamageDealtBy", None),
+    ("token", "Modification::PreventDamageTo", None),
+    ("token", "Modification::DoubleDamageReceived", None),
+    ("token", "Modification::CantBeCountered", None),
+    ("token", "StaticAbility::AdditionalLandPlayEachPlayer", None),
+    ("token", "StaticAbility::CantCast", None),
+    ("token", "StaticAbility::EntersUntapped", None),
+    ("token", "StaticAbility::StateBasedActionDoesntApply", None),
     ("token", "Modification::ControlChanged", None),
     ("token", "Modification::NoMaximumHandSize", None),
     (
@@ -1398,18 +1696,272 @@ mod tests {
     #[test]
     fn each_historical_token_has_one_disposition_and_renames_resolve() {
         let mut classified = HashSet::new();
-        let mut successors = HashSet::new();
         for (kind, old, successor) in token_renames() {
             assert!(classified.insert((kind as u16, name_value(old))), "{old}");
             if let Some(new) = successor {
                 let key = (kind as u16, name_value(new));
                 assert!(PROGRAM_VOCABULARY.contains(&key), "{old} -> {new}");
-                assert!(
-                    successors.insert(key),
-                    "duplicate successor: {old} -> {new}"
-                );
             }
         }
+    }
+
+    #[test]
+    fn player_effect_tokens_fold_into_the_live_mixed_recipient_verbs() {
+        for (kind, old, new) in [
+            (Variant, "Effect::DealDamageToPlayer", "Effect::DealDamage"),
+            (
+                Structure,
+                "/Effect::DealDamageToPlayer",
+                "/Effect::DealDamage",
+            ),
+            (Variant, "Effect::GivePlayerCounters", "Effect::PutCounters"),
+            (
+                Structure,
+                "/Effect::GivePlayerCounters",
+                "/Effect::PutCounters",
+            ),
+        ] {
+            assert!(token_renames().any(|entry| entry == (kind, old, Some(new))));
+            assert!(!PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))));
+        }
+    }
+
+    #[test]
+    fn folded_player_selectors_retire_to_players_in_preference_order() {
+        let successor = "ObjectSelector::Players";
+        let predecessors: Vec<_> = token_renames()
+            .filter_map(|(kind, name, new)| (new == Some(successor)).then_some((kind, name)))
+            .collect();
+        assert_eq!(
+            predecessors,
+            [
+                (Variant, "ObjectSelector::You"),
+                (Variant, "ObjectSelector::TriggeringPlayer"),
+            ],
+        );
+        for (kind, name) in predecessors {
+            assert!(!PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(name))));
+        }
+    }
+
+    #[test]
+    fn folded_player_zones_retire_to_zone_of_in_preference_order() {
+        let successor = "ObjectSelector::ZoneOf";
+        let predecessors: Vec<_> = token_renames()
+            .filter_map(|(kind, name, new)| (new == Some(successor)).then_some((kind, name)))
+            .collect();
+        assert_eq!(
+            predecessors,
+            [
+                (Variant, "ObjectSelector::TargetPlayersZone"),
+                (Variant, "ObjectSelector::ClausePlayersZone"),
+            ],
+        );
+        for (kind, name) in [
+            (Structure, "/ObjectSelector::TargetPlayersZone"),
+            (Structure, "/ObjectSelector::ClausePlayersZone"),
+        ]
+        .into_iter()
+        .chain(predecessors)
+        {
+            assert!(!PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(name))));
+        }
+    }
+
+    #[test]
+    fn folded_restrictions_keep_record_names_and_use_canonical_program_tokens() {
+        let records = record_names();
+        for rule in crate::state::card::Restriction::ALL {
+            let name = format!("Modification::{}", rule.name());
+            assert!(!PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value(&name))));
+            let fact = records.iter().find(|record| record.name == name).unwrap();
+            let token = (
+                Variant as u16,
+                name_value(&format!("Restriction::{}", rule.name())),
+            );
+            assert_eq!(
+                fact.token,
+                (rule == crate::state::card::Restriction::MustBeBlockedByAllAble).then_some(token),
+            );
+            assert!(PROGRAM_VOCABULARY.contains(&token));
+        }
+    }
+
+    #[test]
+    fn cast_from_exiled_vectors_carry_over_to_cast_from_objects() {
+        for (kind, old, new) in [
+            (Variant, "CastFrom::Exiled", "CastFrom::Objects"),
+            (Structure, "/CastFrom::Exiled", "/CastFrom::Objects"),
+        ] {
+            assert!(!PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))));
+            assert!(token_renames().any(|entry| entry == (kind, old, Some(new))));
+        }
+    }
+
+    #[test]
+    fn target_damage_condition_retires_without_reassigning_its_checkpoint_row() {
+        let old = "Condition::TargetDealtDamageThisTurn";
+        assert!(!PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value(old))));
+        assert!(token_renames().any(|entry| entry == (Variant, old, None)));
+    }
+
+    #[test]
+    fn composed_conditions_keep_retired_checkpoint_tokens_classified() {
+        for (kind, old, successor) in [
+            (Variant, "Condition::AttachedMatches", None),
+            (Structure, "/Condition::AttachedMatches", None),
+            (Variant, "Condition::AttachedToYours", None),
+            (Structure, "/Condition::AttachedToYours", None),
+            (Variant, "Condition::DealtNoncombatDamage", None),
+            (Structure, "/Condition::DealtNoncombatDamage", None),
+            (Variant, "Condition::LandEnteredThisTurn", None),
+            (Variant, "Condition::AttackedWithThisTurn", None),
+            (
+                Structure,
+                "/Condition::AttackedWithThisTurn",
+                Some("/Condition::AttackedThisTurn"),
+            ),
+            (Variant, "Condition::TargetControlledByYou", None),
+            (Variant, "Condition::TargetIsSource", None),
+        ] {
+            assert!(
+                token_renames().any(|entry| entry == (kind, old, successor)),
+                "{old}"
+            );
+            assert!(
+                !PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))),
+                "{old}"
+            );
+        }
+    }
+
+    #[test]
+    fn exact_source_retires_without_reassigning_the_live_this_token() {
+        let old = "ObjectSelector::ExactSource";
+        let live = "ObjectSelector::This";
+        assert!(!PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value(old))));
+        assert!(PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value(live))));
+        assert!(token_renames().any(|entry| entry == (Variant, old, None)));
+        assert!(token_renames().all(|(_, name, successor)| name != live && successor != Some(live)));
+    }
+
+    #[test]
+    fn retired_object_clause_tokens_keep_their_checkpoint_dispositions() {
+        for (kind, old, successor) in [
+            (Variant, "Scope::Permanents", None),
+            (Structure, "/Scope::Permanents", None),
+            (
+                Variant,
+                "Scope::TargetPlayerControls",
+                Some("BoundController::TargetPlayer"),
+            ),
+            (
+                Variant,
+                "Scope::ChosenPlayerControls",
+                Some("BoundController::ChosenPlayer"),
+            ),
+            (
+                Variant,
+                "Scope::DamagedBySourceInCombat",
+                Some("BoundController::DamagedBySourceInCombat"),
+            ),
+            (Variant, "ObjectSelector::ZoneMatching", None),
+            (Structure, "/ObjectSelector::ZoneMatching", None),
+            (Field, "ability_kind", None),
+        ] {
+            assert!(
+                !PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))),
+                "{old}"
+            );
+            assert!(
+                token_renames().any(|entry| entry == (kind, old, successor)),
+                "{old}"
+            );
+        }
+    }
+
+    #[test]
+    fn retired_entry_and_graveyard_tokens_keep_their_checkpoint_dispositions() {
+        for old in [
+            (Variant, "StaticAbility::EntersTapped"),
+            (Structure, "/StaticAbility::EntersTapped"),
+            (Variant, "EntersUnder::AnyPlayer"),
+            (Variant, "EntersUnder::Opponent"),
+            (Variant, "GraveyardMover::OwnedBy"),
+            (Structure, "/GraveyardMover::OwnedBy"),
+        ] {
+            assert!(
+                !PROGRAM_VOCABULARY.contains(&(old.0 as u16, name_value(old.1))),
+                "{}",
+                old.1
+            );
+            assert!(
+                token_renames().any(|entry| entry == (old.0, old.1, None)),
+                "{}",
+                old.1
+            );
+        }
+        assert!(token_renames().any(|entry| {
+            entry
+                == (
+                    Variant,
+                    "EntersUnder::EnchantedPlayer",
+                    Some("EntryScope::EnchantedPlayer"),
+                )
+        }));
+        for live in [
+            (Structure, "/ReplacementEffect::EntersTapped"),
+            (Structure, "/EntryScope::EnchantedPlayer"),
+            (Field, "include_tokens"),
+        ] {
+            assert!(
+                PROGRAM_VOCABULARY.contains(&(live.0 as u16, name_value(live.1))),
+                "{}",
+                live.1
+            );
+        }
+    }
+
+    #[test]
+    fn retired_damage_scope_tokens_keep_their_checkpoint_dispositions() {
+        for (kind, name) in [
+            (Structure, "DamageSource"),
+            (Structure, "/DamageSource"),
+            (Structure, "DamageRecipient"),
+            (Structure, "/DamageRecipient"),
+            (Field, "this"),
+            (Field, "attached"),
+            (Field, "except_source"),
+        ] {
+            assert!(
+                !PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(name))),
+                "{name}"
+            );
+            assert!(
+                token_renames().any(|entry| entry == (kind, name, None)),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn retired_transform_source_and_live_equip_keep_checkpoint_dispositions() {
+        assert!(
+            !PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value("Effect::TransformSource")))
+        );
+        assert!(PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value("Effect::Transform"))));
+        assert!(token_renames().any(|entry| {
+            entry
+                == (
+                    Variant,
+                    "Effect::TransformSource",
+                    Some("Effect::Transform"),
+                )
+        }));
+        // CostSubject::Activated/ThisActivated retired `equip`, but
+        // ActivatedAbilityDefinition::equip and SpendPredicate::Activated::equip
+        // still serialize `(Field, "equip")`, so v11 checkpoints bind it live.
+        assert!(PROGRAM_VOCABULARY.contains(&(Field as u16, name_value("equip"))));
     }
 
     #[test]
@@ -1457,6 +2009,25 @@ mod tests {
                     || retired.contains(&(kind_id, name)),
                 "unclassified legacy token: {kind:?} {name}"
             );
+        }
+    }
+
+    #[test]
+    fn retired_creature_subtype_predicates_keep_both_checkpoint_keys() {
+        let records = record_renames();
+        for (kind, name) in [
+            (Variant, "SpendPredicate::ActivateCreatureSubtype"),
+            (Structure, "/SpendPredicate::ActivateCreatureSubtype"),
+            (Variant, "SpendPredicate::CastCreatureSubtype"),
+            (Structure, "/SpendPredicate::CastCreatureSubtype"),
+        ] {
+            assert!(!PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(name))));
+            assert!(token_renames().any(|entry| entry == (kind, name, None)));
+            assert!(records.contains(&(
+                "token",
+                format!("execution/{}/{name}", kind as u16),
+                None
+            )));
         }
     }
 

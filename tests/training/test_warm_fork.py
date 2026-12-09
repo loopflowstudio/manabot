@@ -159,7 +159,7 @@ def test_zero_rate_update_fills_adam_without_moving_weights() -> None:
         )
 
 
-def test_resume_legacy_run_without_warmup_field(
+def test_resume_legacy_run_without_new_learning_defaults(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     learning = DampedPolicyLearning(gradient="damped_policy")
@@ -190,14 +190,20 @@ def test_resume_legacy_run_without_warmup_field(
     # The learner milestone setting was introduced alongside warmup.
     del first["settings"]["checkpoint_learner"]
     assert first["settings"]["learning"].pop("warmup_updates") == 0
+    assert first["settings"]["learning"].pop("snapshot_value_lambda") is None
+    assert first["settings"]["learning"].pop("snapshot_critic_scope") == "filtered"
+    assert first["settings"]["learning"].pop("separate_critic_clip") is False
     attempt.write_text(json.dumps(first))
     selected = read_state(out / "state")
     assert selected is not None
     state = selected.path / "state.json"
     saved = json.loads(state.read_bytes())
     assert saved["extra"]["learning"].pop("warmup_updates") == 0
+    assert saved["extra"]["learning"].pop("snapshot_value_lambda") is None
+    assert saved["extra"]["learning"].pop("snapshot_critic_scope") == "filtered"
+    assert saved["extra"]["learning"].pop("separate_critic_clip") is False
     state.write_text(json.dumps(saved))
-    # Keep the learner paired with the counts a pre-warmup writer would record.
+    # Keep the learner paired with the historical counts.
     learner_file = state.parent / "learner.safetensors"
     arrays, header = read_safetensors(learner_file)
     header["counts_sha256"] = canonical_sha256(saved["extra"])
@@ -212,6 +218,9 @@ def test_resume_legacy_run_without_warmup_field(
     assert selected is not None and selected.record.at["updates"] == 2
     counts = selected.record.extra
     assert counts is not None and counts["learning"]["warmup_updates"] == 0
+    assert counts["learning"]["snapshot_value_lambda"] is None
+    assert counts["learning"]["snapshot_critic_scope"] == "filtered"
+    assert counts["learning"]["separate_critic_clip"] is False
 
 
 def test_resume_with_default_learner_milestones_after_opt_out(

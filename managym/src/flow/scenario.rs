@@ -60,6 +60,21 @@ pub(crate) fn naming_fixture_vocabulary() -> Arc<NameVocabulary> {
 }
 
 impl Game {
+    /// Install an already allocated appearance without executing a zone move.
+    pub(super) fn place_injected_permanent(
+        &mut self,
+        object: ObjectId,
+        owner: PlayerId,
+        controller: PlayerId,
+        entry: ZoneEntry,
+        turn: u32,
+        sick: bool,
+    ) -> PermanentId {
+        self.state
+            .place_object(object, owner, ZoneType::Battlefield);
+        self.install_permanent(object, controller, entry, turn, sick)
+    }
+
     /// Replace only a pending naming decision with the validated large fixture.
     /// This is an injected root, not a legal transition or production vocabulary.
     pub fn scenario_naming_vocabulary(&mut self) -> Result<Arc<NameVocabulary>, AgentError> {
@@ -121,7 +136,8 @@ impl Game {
             self.state.place_object(object, player, ZoneType::Library);
             // move_object pushes to the top (end); rotate to the bottom so the
             // cleared hand is not immediately drawn back.
-            self.reposition_library_object(player, object, 0);
+            let appearance = self.latest_appearance(object).expect("placed library card");
+            self.reposition_library_object(player, appearance, 0);
         }
     }
 
@@ -184,10 +200,14 @@ impl Game {
         self.scenario_forget_knowledge(player);
         self.policy_history = Default::default();
         self.decision_memory = Default::default();
-        self.state
-            .place_object(object_id, player, ZoneType::Battlefield);
-
-        Ok(self.install_permanent(object_id, player, ZoneEntry::default(), 0, !ready))
+        Ok(self.place_injected_permanent(
+            object_id,
+            player,
+            player,
+            ZoneEntry::default(),
+            0,
+            !ready,
+        ))
     }
 
     /// Recompute the current priority action space after state injection.
@@ -218,6 +238,7 @@ impl Game {
         self.clear_staged_announced_actions();
         self.refresh_control();
         self.sync_enduring_story();
+        self.sync_start_your_engines();
         self.refresh_visible_cards();
         self.publish_action_space(self.priority_action_space(player));
         Ok(())

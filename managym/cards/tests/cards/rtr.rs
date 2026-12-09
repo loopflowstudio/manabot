@@ -1,7 +1,11 @@
 //! Tests for cards filed in `src/rtr.rs`, in card order.
 
-use crate::support::play::tapped_dual_land_pays_either_color;
+use crate::support::{
+    game::{clear_summoning_sickness, five_color_unfunded_setup},
+    play::{activate, choose_mode, tapped_dual_land_pays_either_color},
+};
 use managym::agent::action::ActionSpaceKind;
+use managym::state::{game_object::PlayerId, mana::Mana};
 
 /// Return to Ravnica's five Guildgates enter tapped, do nothing else as they
 /// enter, are Gates and pay either of their two colors, and no other.
@@ -81,6 +85,8 @@ fn desecration_demon_combat_trigger_taps_and_grows_only_if_opponent_sacrifices()
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        assert_eq!(s.current_step(), StepKind::BeginningOfCombat);
+        assert_eq!(s.game().state.combat.as_ref().unwrap().attackers().len(), 0);
         if sacrifice {
             select_card(&mut s, fodder_card);
         } else {
@@ -98,4 +104,119 @@ fn desecration_demon_combat_trigger_taps_and_grows_only_if_opponent_sacrifices()
             })
         );
     }
+}
+
+/// Fencing Ace's double strike deals its damage twice in one combat.
+#[test]
+fn fencing_ace_deals_double_strike_damage() {
+    crate::printed_creature_combat(
+        "Fencing Ace",
+        1,
+        1,
+        &[managym::state::card::Keyword::DoubleStrike],
+    );
+}
+
+#[test]
+fn guttersnipe_hits_before_the_triggering_spell_and_when_it_is_countered() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{cast_card, resolve_top, settle},
+    };
+    use managym::state::{player::ManaPayment, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Guttersnipe", "Day of Judgment", "Counterspell"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.force_permanent_on_battlefield(0, "Guttersnipe");
+    let day = force_new_card_in_hand(&mut s, 0, "Day of Judgment");
+    cast_card(&mut s, day);
+    let mut uncountered = s.clone();
+    resolve_top(&mut uncountered);
+    uncountered.assert_life(1, 18);
+    assert_eq!(zone_of(&uncountered, day), Some(ZoneType::Stack));
+
+    crate::counter_pending_spell(&mut s, day, 1);
+    s.assert_life(1, 20);
+    settle(&mut s);
+    s.assert_life(1, 18);
+}
+
+#[test]
+fn rogues_passage_cannot_undo_an_already_declared_block() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        play::{activate, attack_with, settle, spend_colorless},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::Target};
+
+    let mut s = combat_priority_setup(&["Rogue's Passage", "Hill Giant", "Gray Ogre"]);
+    let passage = s.force_permanent_on_battlefield(0, "Rogue's Passage");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, giant);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, giant);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    s.set_player_mana_pool(0, "4");
+    activate(&mut s, passage, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().cant_be_blocked(giant));
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.assert_life(1, 20);
+    assert!(s.game().state.permanents[ogre].is_none());
+}
+
+/// Chromatic Lantern taps for any color itself and gives each land you
+/// control the same ability, but not the opponent's lands.
+#[test]
+fn chromatic_lantern_gives_you_and_your_lands_any_color() {
+    let mut s = five_color_unfunded_setup(&["Chromatic Lantern", "Mountain"]);
+    s.allow_priority_floats();
+    let lantern = s.force_permanent_on_battlefield(0, "Chromatic Lantern");
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    clear_summoning_sickness(&mut s, lantern);
+    activate(&mut s, mountain, 0);
+    choose_mode(&mut s, 1);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("U"));
+    activate(&mut s, lantern, 0);
+    choose_mode(&mut s, 2);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("UB"));
+    // Give the opponent priority so their land's own ability is really
+    // offered, then check it is still only Forest's {G}.
+    let theirs = s.force_permanent_on_battlefield(1, "Forest");
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    crate::support::play::tap_for_mana(&mut s, theirs);
+    assert_eq!(s.game().state.players[1].mana_pool, Mana::parse("G"));
+}
+
+/// Without the Lantern a land keeps its own mana ability and loses the grant.
+#[test]
+fn chromatic_lantern_leaving_removes_only_the_granted_ability() {
+    use crate::support::{game::move_card, inspect::card_of};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Chromatic Lantern", "Mountain"]);
+    s.allow_priority_floats();
+    let lantern = s.force_permanent_on_battlefield(0, "Chromatic Lantern");
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    let object = card_of(&s, lantern);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::tap_for_mana(&mut s, mountain);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("R"));
+}
+
+/// Chromatic Lantern adds an ability to lands but changes neither their land
+/// types nor their own mana abilities.
+#[test]
+fn chromatic_lantern_leaves_land_types_alone() {
+    let mut s = five_color_unfunded_setup(&["Chromatic Lantern", "Mountain"]);
+    s.force_permanent_on_battlefield(0, "Chromatic Lantern");
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    let subtypes = s.game().characteristics(mountain).subtypes.clone();
+    assert_eq!(subtypes, ["Mountain"]);
 }

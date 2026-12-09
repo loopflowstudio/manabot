@@ -1,5 +1,6 @@
 //! March of the Machine.
 
+use managym_state::card::ReplacementEffect;
 use managym_state::{
     ability::{Ability, Effect, ObjectSelector, TargetSpec, TriggerCondition, TriggerSubject},
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
@@ -25,11 +26,11 @@ fn wary_thespian() -> CardDefinition {
             power: Some(3),
             toughness: Some(1),
             abilities: vec![
-                Ability::when_enters(TriggerSubject::This, vec![Effect::Surveil { count: 1 }]),
+                Ability::when_enters(TriggerSubject::This, vec![Effect::surveil(1)]),
                 Ability::Triggered {
                     condition: TriggerCondition::dies(TriggerSubject::This),
                     intervening_if: None,
-                    program: vec![Effect::Surveil { count: 1 }].into(),
+                    program: vec![Effect::surveil(1)].into(),
                 },
             ],
             text_box: text_box.into(),
@@ -56,7 +57,10 @@ fn elspeths_smite() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::deal_damage(3, target()),
-                Effect::until_end_of_turn(target(), Modification::ExileIfWouldDie),
+                Effect::until_end_of_turn(
+                    target(),
+                    Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
+                ),
             ],
             text_box: text_box.into(),
             ..Default::default()

@@ -160,13 +160,7 @@ fn gnarled_professor() -> CardDefinition {
             power: Some(5),
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Trample]),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
-                program: vec![Effect::Learn].into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::Learn])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -227,13 +221,7 @@ fn professor_of_symbology() -> CardDefinition {
             subtypes: vec!["Kor".into(), "Cleric".into()],
             power: Some(2),
             toughness: Some(1),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
-                program: vec![Effect::Learn].into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::Learn])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -308,6 +296,7 @@ fn campus_guide() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 // "then shuffle and put that card on top": the shuffle
                 // precedes the placement, so the revealed card ends on top.
@@ -366,11 +355,15 @@ fn deadly_brew() -> CardDefinition {
                 CardPredicate::creature_or_planeswalker(),
                 1,
                 vec![Effect::if_you_do(vec![Effect::select_cards(
-                    ObjectSelector::ZoneMatching {
-                        zone: ZoneType::Graveyard,
-                        owner: managym_state::ability::Actor::You,
-                        predicate: CardPredicate::permanent(),
+                    ObjectSelector::Each {
+                        clause: managym_state::ability::ObjectClause::graveyard_card_by(
+                            managym_state::ability::Actor::You,
+                            CardPredicate::permanent(),
+                        ),
+                        controller: None,
                         except: Some(managym_state::ability::Except::Moved),
+                        max_mana_value: None,
+                        exact_mana_value: None,
                     },
                     CardPredicate::default(),
                     0,

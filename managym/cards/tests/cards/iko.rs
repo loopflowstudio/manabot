@@ -6,8 +6,8 @@ use crate::support::{
         plant_in_graveyard, until_end_of_turn, Scenario,
     },
     inspect::{
-        card_of, keywords, library, library_card, offered_cards, permanent_named, permanent_of,
-        tapped, zone_of,
+        card_of, keywords, library, library_card, library_top, offered_cards, permanent_named,
+        permanent_of, tapped, zone_of,
     },
     play::{
         activate, activate_first, cast, choose, choose_mode, command, offers_ability, pass_until,
@@ -72,6 +72,25 @@ fn fiend_artisan_counts_its_controllers_creature_cards_and_can_lose_toughness() 
     settle(&mut s);
     assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, artisan), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn fiend_artisan_is_small_enough_for_squad_rallier_while_in_the_library() {
+    use crate::support::game::pin_top;
+
+    let mut s = five_color_unfunded_setup(&["Fiend Artisan", "Squad Rallier", "Gray Ogre"]);
+    let rallier = s.force_permanent_on_battlefield(0, "Squad Rallier");
+    for _ in 0..3 {
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    }
+    let top = pin_top(&mut s, &["Fiend Artisan", "Island", "Forest", "Plains"]);
+    s.set_player_mana_pool(0, "2W");
+    activate(&mut s, rallier, 0);
+    resolve_top(&mut s);
+    assert_eq!(offered_cards(&s), [top[0]]);
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
 }
 
 #[test]
@@ -164,7 +183,7 @@ fn fiend_artisan_can_tap_a_creature_for_mana_before_sacrificing_it() {
     activate(&mut s, source, 0);
     assert_eq!(s.game().state.stack_objects.len(), 1);
     assert!(s.game().state.events.iter().any(|event| matches!(event,
-        GameEvent::PermanentTapped { permanent, for_mana: true } if *permanent == elves
+        GameEvent::PermanentTapped { permanent, for_mana: true, .. } if *permanent == elves
     )));
     assert!(tapped(&s, source));
     assert_eq!(zone_of(&s, fodder), Some(ZoneType::Graveyard));
@@ -401,4 +420,285 @@ fn foundations_5f_voracious_greatshark() {
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
     s.assert_life(1, 17);
+}
+
+#[test]
+fn voracious_greatshark_can_enter_without_a_spell_to_counter() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Voracious Greatshark"]);
+    let shark = cast(&mut s, "Voracious Greatshark");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, shark), Some(ZoneType::Battlefield));
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+#[test]
+fn drannith_magistrate_allows_noncasting_actions_from_the_graveyard() {
+    let mut s = five_color_setup(&[
+        "Drannith Magistrate",
+        "Muldrotha, the Gravetide",
+        "Reassembling Skeleton",
+    ]);
+    s.force_permanent_on_battlefield(1, "Drannith Magistrate");
+    s.force_permanent_on_battlefield(0, "Muldrotha, the Gravetide");
+    let land = plant_in_graveyard(&mut s, 0, "Forest");
+    let skeleton = plant_in_graveyard(&mut s, 0, "Reassembling Skeleton");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |action| matches!(action, Action::PlayLand { object, .. } if *object == land),
+    );
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Battlefield));
+    crate::support::play::activate_card(&mut s, skeleton, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, skeleton), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn bastion_sees_each_creature_die_even_when_destroyed_in_the_same_batch() {
+    use managym::state::{
+        ability::{Effect, ObjectClause, ObjectSelector},
+        predicate::CardPredicate,
+    };
+    let mut s = five_color_setup(&["Bastion of Remembrance", "Gray Ogre", "Day of Judgment"]);
+    let bastion = s.force_permanent_on_battlefield(0, "Bastion of Remembrance");
+    let victims = [
+        bastion,
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+    ]
+    .map(|id| card_of(&s, id));
+    let wrath = crate::support::game::move_to_hand(&mut s, "Day of Judgment");
+    s.game_mut().state[wrath].spell_effects = vec![Effect::destroy(ObjectSelector::each(
+        ObjectClause::permanent(CardPredicate::nonland()),
+    ))];
+    crate::support::play::cast_card(&mut s, wrath);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(victims
+        .into_iter()
+        .all(|id| zone_of(&s, id) == Some(ZoneType::Graveyard)));
+    s.assert_life(0, 22);
+    s.assert_life(1, 18);
+}
+
+#[test]
+fn bastion_cannot_drain_before_lethal_damage_ends_the_game() {
+    use managym::state::{
+        ability::{Effect, ObjectClause, ObjectSelector},
+        predicate::CardPredicate,
+    };
+    for life in [2, 3] {
+        let mut s = five_color_setup(&["Bastion of Remembrance", "Gray Ogre", "Pyroclasm"]);
+        s.force_permanent_on_battlefield(0, "Bastion of Remembrance");
+        let creature = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre = card_of(&s, creature);
+        s.game_mut().scenario_set_life(PlayerId(0), life);
+        let damage = crate::support::game::move_to_hand(&mut s, "Pyroclasm");
+        s.game_mut().state[damage].spell_effects = vec![Effect::Simultaneously {
+            effects: vec![
+                Effect::deal_damage(
+                    2,
+                    ObjectSelector::each(ObjectClause::permanent(CardPredicate::creature())),
+                ),
+                Effect::deal_damage(2, ObjectSelector::you()),
+            ],
+        }];
+        crate::support::play::cast_card(&mut s, damage);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.game().state.events.iter().any(|event| matches!(
+            event,
+            GameEvent::DamageDealt { target: managym::flow::event::DamageTarget::Permanent(id), amount: 2, .. }
+                if *id == creature
+        )));
+        assert!(s.game().state.stack_objects.is_empty());
+        if life > 2 {
+            assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+        }
+        assert_eq!(s.game().is_game_over(), life == 2);
+        s.assert_life(0, if life == 2 { 0 } else { 2 });
+        s.assert_life(1, if life == 2 { 20 } else { 19 });
+    }
+}
+
+/// Kinnan adds one mana of a type a nonland permanent produced, and never
+/// for a land (CR 106.12, 605.1b).
+#[test]
+fn kinnan_doubles_a_mana_creature_but_not_a_land() {
+    let mut s = five_color_unfunded_setup(&["Kinnan, Bonder Prodigy", "Llanowar Elves", "Forest"]);
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = true;
+    }
+    s.force_permanent_on_battlefield(0, "Kinnan, Bonder Prodigy");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    clear_summoning_sickness(&mut s, elves);
+    s.allow_priority_floats();
+    assert_eq!(
+        s.game().producible_mana(PlayerId(0)),
+        managym::state::mana::Mana::parse("GGG")
+    );
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == forest),
+    );
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        managym::state::mana::Mana::parse("G")
+    );
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == elves),
+    );
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        managym::state::mana::Mana::parse("GGG")
+    );
+}
+
+/// Kinnan's activation looks at five cards, offers only non-Human creatures,
+/// and sends the other four to the bottom of the library.
+#[test]
+fn kinnan_puts_a_non_human_creature_from_the_top_five_onto_the_battlefield() {
+    use crate::support::game::pin_top;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Kinnan, Bonder Prodigy",
+        "Gray Ogre",
+        "Llanowar Elves",
+        "Opt",
+        "Forest",
+        "Island",
+        "Plains",
+    ]);
+    let kinnan = s.force_permanent_on_battlefield(0, "Kinnan, Bonder Prodigy");
+    let top = pin_top(
+        &mut s,
+        &[
+            "Opt",
+            "Gray Ogre",
+            "Kinnan, Bonder Prodigy",
+            "Llanowar Elves",
+            "Forest",
+            "Island",
+        ],
+    );
+    s.set_player_mana_pool(0, "5GU");
+    activate(&mut s, kinnan, 0);
+    resolve_top(&mut s);
+    let offered = offered_cards(&s);
+    assert_eq!(
+        offered.len(),
+        2,
+        "only the non-Human creatures: {offered:?}"
+    );
+    assert!(offered.contains(&top[1]) && offered.contains(&top[3]));
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Battlefield));
+    for unchosen in [top[0], top[2], top[3], top[4]] {
+        assert_eq!(zone_of(&s, unchosen), Some(ZoneType::Library));
+    }
+    assert_eq!(zone_of(&s, top[5]), Some(ZoneType::Library));
+    assert_eq!(library_top(&s, 0), top[5]);
+}
+
+/// Kinnan also doubles a Treasure's mana, which is sacrificed as it is tapped
+/// (CR 106.12): the second mana matches the color the Treasure produced.
+#[test]
+fn kinnan_doubles_a_treasure_tap_sacrifice() {
+    use crate::support::{inspect::permanent_named, play::settle};
+    let mut s = five_color_unfunded_setup(&["Kinnan, Bonder Prodigy"]);
+    s.force_permanent_on_battlefield(0, "Kinnan, Bonder Prodigy");
+    s.game_mut().create_token("token.treasure", PlayerId(0));
+    let treasure = permanent_named(&s, "Treasure Token");
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::activate_first(&mut s, treasure);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+    let pool = &s.game().state.players[0].mana_pool;
+    assert_eq!(pool.total(), 2, "one produced, one from Kinnan: {pool:?}");
+}
+
+/// Kinnan's extra mana carries none of the tapped source's restriction: a
+/// Powerstone's restricted {C} is joined by one unrestricted mana.
+#[test]
+fn kinnan_adds_unrestricted_mana_to_a_restricted_source() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::state::game_object::PlayerId;
+    use managym::state::mana::Color;
+    let mut s = five_color_unfunded_setup(&["Kinnan, Bonder Prodigy"]);
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = true;
+    }
+    s.force_permanent_on_battlefield(0, "Kinnan, Bonder Prodigy");
+    let stone = s
+        .game_mut()
+        .create_token("token.powerstone", PlayerId(0))
+        .unwrap();
+    s.game_mut().state.permanents[stone]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.allow_priority_floats();
+    crate::support::play::activate(&mut s, stone, 0);
+    // A mana ability surfaces its single printed mode as a Modal choice.
+    s.step_action(0);
+    // Kinnan's bonus mana is the tapped permanent's own type: restricted
+    // units stay restricted, and Kinnan's extra unit is unrestricted.
+    let pool = &s.game().state.players[0].mana_pool;
+    assert_eq!(pool.total(), 2);
+    assert_eq!(pool.unrestricted_colors()[Color::Colorless as usize], 1);
+}
+
+/// Tapping for mana means a mana ability with {T} in its cost: Ramos's
+/// counter-removal ability gives Kinnan nothing.
+#[test]
+fn kinnan_ignores_a_mana_ability_without_the_tap_symbol() {
+    use crate::support::game::{five_color_unfunded_setup, set_counters};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Kinnan, Bonder Prodigy", "Ramos, Dragon Engine"]);
+    s.force_permanent_on_battlefield(0, "Kinnan, Bonder Prodigy");
+    let ramos = s.force_permanent_on_battlefield(0, "Ramos, Dragon Engine");
+    set_counters(&mut s, ramos, CounterKind::PlusOnePlusOne, 5);
+    s.allow_priority_floats();
+    crate::support::play::activate(&mut s, ramos, 0);
+    s.step_action(0);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 10);
+}
+
+/// Sol Ring's two {C} count as one produced type: Kinnan adds exactly one
+/// more {C}, not one per unit (CR 106.12, 605.1b).
+#[test]
+fn kinnan_adds_one_mana_for_a_sol_ring_tap() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::state::game_object::PlayerId;
+    use managym::state::mana::Color;
+    let mut s = five_color_unfunded_setup(&["Kinnan, Bonder Prodigy", "Sol Ring"]);
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = true;
+    }
+    s.force_permanent_on_battlefield(0, "Kinnan, Bonder Prodigy");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.game_mut().state.permanents[ring].as_mut().unwrap().tapped = false;
+    s.allow_priority_floats();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == ring),
+    );
+    let pool = &s.game().state.players[PlayerId(0).0 as usize].mana_pool;
+    assert_eq!(pool.total(), 3, "{{C}}{{C}} plus Kinnan's one: {pool:?}");
+    assert_eq!(pool.unrestricted_colors()[Color::Colorless as usize], 3);
 }

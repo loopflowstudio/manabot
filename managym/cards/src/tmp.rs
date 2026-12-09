@@ -1,21 +1,50 @@
 //! Tempest.
 use managym_state::{
-    ability::{Ability, Effect, ObjectSelector, TriggerSubject},
+    ability::{Ability, Effect, ObjectSelector, PaymentCost, TargetSpec, TriggerSubject},
     card::{
-        CardDefinition, CardType, CardTypes, EntersUnder, Keyword, PrintedCharacteristics,
-        StaticAbility,
+        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryScope, Keyword,
+        PrintedCharacteristics, ReplacementEffect, SacrificeCost,
     },
     mana::ManaCost,
     predicate::CardPredicate,
 };
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
+        goblin_bombardment(),
         overrun(),
         rolling_thunder(),
         lobotomy(),
         unstable_shapeshifter(),
         root_maze(),
     ]
+}
+
+fn goblin_bombardment() -> CardDefinition {
+    CardDefinition {
+        key: "tmp.goblin_bombardment",
+        scryfall_id: "179e954f-1d90-4ef4-b800-25845cc338e2",
+        printed: PrintedCharacteristics {
+            name: "Goblin Bombardment".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
+                    count: 1,
+                    predicate: CardPredicate::creature(),
+                    another: false,
+                    attached_to_source: false,
+                })],
+                effects: vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::Target(TargetSpec::any_target()),
+                )],
+                ..Default::default()
+            }],
+            text_box: "Sacrifice a creature: This enchantment deals 1 damage to any target.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn unstable_shapeshifter() -> CardDefinition {
@@ -108,8 +137,8 @@ fn lobotomy() -> CardDefinition {
     };
 
     let text_box = "Target player reveals their hand, then you choose a card other than a basic land card from it. Search that player's graveyard, hand, and library for all cards with the same name as the chosen card and exile them. Then that player shuffles.";
-    let hand = ObjectSelector::TargetPlayersZone {
-        spec: Box::new(TargetSpec::player()),
+    let hand = ObjectSelector::ZoneOf {
+        player: PlayerSelector::Target(Box::new(TargetSpec::player())),
         zone: ZoneType::Hand,
     };
     let search = Effect::SearchAndExileNamed {
@@ -153,12 +182,11 @@ fn root_maze() -> CardDefinition {
             name: "Root Maze".into(),
             mana_cost: Some(ManaCost::parse("{G}")),
             types: CardTypes::new([CardType::Enchantment]),
-            statics: vec![StaticAbility::EntersTapped {
-                under: EntersUnder::AnyPlayer,
-                predicate: CardPredicate {
+            replacement_effects: vec![ReplacementEffect::EntersTapped {
+                on: EntryScope::all(CardPredicate {
                     card_types_any: vec![CardType::Artifact, CardType::Land],
                     ..Default::default()
-                },
+                }),
             }],
             text_box: text_box.into(),
             ..Default::default()

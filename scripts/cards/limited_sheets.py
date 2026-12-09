@@ -1,20 +1,56 @@
-"""Map paper Limited sheets to the release whose boosters contain them."""
+"""Read checked-in booster membership and the Scryfall selectors for other sets."""
 
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from functools import cache
 import gzip
 import json
 from pathlib import Path
 
-FIXTURES = Path(__file__).resolve().parents[2] / "managym/cards/tests/fixtures"
+COLLATION_DIR = Path(__file__).resolve().parents[2] / "managym/cards/src/collation"
+BONUS_SHEETS = {"specialGuest", "throughTheAges", "sourceMaterial"}
 BOOSTER_SET_TYPES = {"core", "expansion", "draft_innovation", "masters"}
 # The List is a bonus slot; Assassin's Creed was sold in Beyond Boosters.
 NON_LIMITED_BOOSTERS = {"acr", "plst"}
-# Sets whose every card is in Play Boosters, checked by hand while Scryfall's
-# booster flags are unpopulated.
-WHOLE_SET_BOOSTERS = {"fra"}
+
+
+def collated_sets(directory: Path = COLLATION_DIR) -> list[str]:
+    return sorted(path.stem for path in directory.glob("*.json"))
+
+
+def load_collation(code: str, directory: Path = COLLATION_DIR) -> dict:
+    return json.loads((directory / f"{code}.json").read_text(encoding="utf-8"))
+
+
+def collation_cards(directory: Path = COLLATION_DIR) -> dict[str, dict[str, str]]:
+    """Set code -> {oracle_id: name} of non-basic cards in each collation."""
+    return {
+        code: {
+            card["oracle_id"]: card["name"]
+            for card in load_collation(code, directory)["cards"]
+            if not card["is_basic"]
+        }
+        for code in collated_sets(directory)
+    }
+
+
+def bonus_cards(collation: dict) -> dict[str, str]:
+    """Oracle ID to card name for the Arena booster bonus sheets."""
+    booster = collation["boosters"]["arena"]
+    if isinstance(booster, str):
+        booster = collation["boosters"][booster]
+    indices = {
+        index
+        for name, sheet in booster["sheets"].items()
+        if name in BONUS_SHEETS
+        for index, _ in sheet["cards"]
+    }
+    if len(collation["source"]["files"]) > 1 and not indices:
+        raise ValueError(
+            f"{collation['set']}: multi-set collation has no sheet in BONUS_SHEETS"
+        )
+    cards = (collation["cards"][index] for index in indices)
+    return {card["oracle_id"]: card["name"] for card in cards}
 
 
 @dataclass(frozen=True)
@@ -24,7 +60,6 @@ class LimitedSheet:
     label: str
     indexed_in_boosters: bool = False
     released_at: str = ""
-    fixture: str = ""
 
     @property
     def slug(self) -> str:
@@ -34,24 +69,9 @@ class LimitedSheet:
     def kind(self) -> str:
         return "spg" if self.code == "spg" else "bonus"
 
-    @cache
-    def printing_ids(self) -> frozenset[str]:
-        if not self.fixture:
-            return frozenset()
-        path = FIXTURES / self.fixture
-        ids = [
-            json.loads(line)[f"{self.code}_printing_id"]
-            for line in path.read_text(encoding="utf-8").splitlines()
-        ]
-        if not ids or len(set(ids)) != len(ids):
-            raise ValueError(f"Empty or duplicate printing selectors in {path}")
-        return frozenset(ids)
-
     def contains(self, printing: dict) -> bool:
-        return (
-            printing["set"] == self.code
-            and (not self.released_at or printing["released_at"] == self.released_at)
-            and (not self.fixture or printing["id"] in self.printing_ids())
+        return printing["set"] == self.code and (
+            not self.released_at or printing["released_at"] == self.released_at
         )
 
 
@@ -60,23 +80,14 @@ SHEETS = (
     LimitedSheet("mom", "mul", "Multiverse Legends", True),
     LimitedSheet("stx", "sta", "Mystical Archive", True),
     LimitedSheet("woe", "wot", "Enchanting Tales", True),
-    LimitedSheet(
-        "fdn", "spg", "Special Guests", True, fixture="fdn-spg-bonus-sheet.jsonl"
-    ),
     LimitedSheet("dft", "spg", "Special Guests", released_at="2025-02-14"),
     LimitedSheet("tdm", "spg", "Special Guests", released_at="2025-04-11"),
     LimitedSheet("eoe", "spg", "Special Guests", released_at="2025-08-01"),
     LimitedSheet("ecl", "spg", "Special Guests", released_at="2026-01-23"),
     LimitedSheet("sos", "spg", "Special Guests", released_at="2026-04-24"),
-    LimitedSheet("fra", "spg", "Special Guests", True, released_at="2026-10-02"),
-    LimitedSheet("fin", "fca", "Through the Ages", True),
     LimitedSheet("eoe", "eos", "Stellar Sights"),
     LimitedSheet("spm", "mar", "Marvel Universe", released_at="2025-09-26"),
     LimitedSheet("msh", "mar", "Marvel Universe", released_at="2026-06-26"),
-    LimitedSheet(
-        "tla", "tle", "Source Material", True, fixture="tle-bonus-sheet.jsonl"
-    ),
-    LimitedSheet("tmt", "pza", "Source Material"),
     LimitedSheet("sos", "soa", "Mystical Archive"),
     LimitedSheet("trk", "sds", "Stardates"),
 )
@@ -96,7 +107,7 @@ def printings(path: Path) -> Iterator[dict]:
 
 def main_booster(printing: dict) -> bool:
     return (
-        (printing["booster"] or printing["set"] in WHOLE_SET_BOOSTERS)
+        printing["booster"]
         and printing["set_type"] in BOOSTER_SET_TYPES
         and printing["set"] not in NON_LIMITED_BOOSTERS
     )

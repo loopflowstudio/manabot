@@ -6,6 +6,7 @@ A trial derives its settings from this baseline and calls train_settings.
 from collections.abc import Callable, Sequence
 from typing import Literal
 
+from etude import Resources
 from etude.jobs import TrainingJob
 from etude.report import Report
 from etude.spec import Input, Variable
@@ -21,6 +22,7 @@ from manabot.infra.config import (
 from manabot.recipes.builders import REFERENCE_UPDATES, SelfPlayRecipe
 from manabot.recipes.tla_trophy_cohort import LARGE, LARGE_40902, MEDIUM, Preset
 from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, deck, playable
+from manabot.scene.config import SceneConfig
 from manabot.training.deck_schedule import DeckSchedule
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
@@ -36,6 +38,7 @@ import managym
 
 RECIPE_VERSION = "tla-v3"
 TEACHER = LARGE_40902.player(2000)
+DEFAULT_TRAINING_RESOURCES = Resources(vram_gb=10, ram_gb=9, vcpus=2)
 
 
 class Config(SelfPlayRecipe):
@@ -103,6 +106,8 @@ def stabilized_w384l8() -> ModelConfig:
 def settings(
     config: Config,
     *,
+    scene: SceneConfig | None = None,
+    schedule_steps: int = LARGE.updates,
     deck_source: UniformDecks | None = None,
     deck_schedule: DeckSchedule | None = None,
 ) -> SelfPlay:
@@ -115,11 +120,11 @@ def settings(
             decklists="closed",
         )
     local = config.device == "cpu"
-    model = stabilized_w384l8()
+    model = stabilized_w384l8() if scene is None else None
     learning = DampedPolicyLearning(
         gradient="damped_policy",
         iteration_schedule=IterationSchedule(
-            steps=LARGE.updates, reference_steps=REFERENCE_UPDATES
+            steps=schedule_steps, reference_steps=REFERENCE_UPDATES
         ),
         tau_scale=0.1,
         advantage_quantile=0.75,
@@ -128,7 +133,9 @@ def settings(
         epochs=1,
         logit_z_loss=1e-4,
     )
-    precision = recommended_training_precision(config.device, model)
+    architecture = scene or model
+    assert architecture is not None
+    precision = recommended_training_precision(config.device, architecture)
     return SelfPlay(
         deck_source=deck_source,
         deck_schedule=deck_schedule,
@@ -143,6 +150,7 @@ def settings(
             max_events=32,
         ),
         model=model,
+        scene=scene,
         learning=learning,
         device=config.device,
         streams=config.streams,
@@ -150,6 +158,7 @@ def settings(
         transitions=1 if local else 64,
         workers=config.workers,
         precision=precision,
+        collection_rows=config.rows if scene is not None else None,
         bootstrap_rows=config.rows,
         learner_rows=config.rows,
         checkpoint_every=config.checkpoint_every,
@@ -161,6 +170,7 @@ def settings(
             warmup=100,
             max_game_actions=40_000,
             recover_capacity=True,
+            unreadable_threshold=0.01 if scene is not None else 0,
         ),
     )
 
@@ -215,8 +225,9 @@ def training_job[C: Config](
     revision: str | None = None,
     seeds: tuple[int, ...] | None = None,
     inputs: Sequence[Input] = (),
+    resources: Resources | None = DEFAULT_TRAINING_RESOURCES,
 ) -> TrainingJob[C]:
-    """Declare a training job with its preset's checkpoint grid and caps."""
+    """Declare a training job with its preset's checkpoint grid, caps and machine share."""
     if (config.updates, config.checkpoint_every) != (
         preset.updates,
         preset.checkpoint_every,
@@ -240,6 +251,7 @@ def training_job[C: Config](
         setup=machine_setup(" --extra artifacts"),
         inputs=(corpus_input(), *inputs),
         extras=("artifacts",),
+        resources=resources,
         max_hours=preset.max_hours,
         max_usd=preset.max_usd,
         max_attempts=preset.max_attempts,

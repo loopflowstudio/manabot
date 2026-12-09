@@ -18,7 +18,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind},
     flow::{
-        cast_permission::{CastPermissions, PlayGrant, PlayRoute},
+        cast_permission::{CastPermissions, FaceDownExile, FaceDownViewer, PlayGrant, PlayRoute},
         combat::{AttackTarget, CombatState},
         decision::{
             AfterNaming, CastOffer, Decision, EffectFrame, FrameCompletion, Leftover,
@@ -30,7 +30,8 @@ use crate::{
             ActivatedTargeting, ActivationSource, CastChoices, DivisionParent, Game, GameProcedure,
             GameState, PendingChoice, SpellTargeting,
         },
-        payment::{AnnouncedSpell, CostComponent, Help, Operation, Payment, PaymentProgress},
+        history_reads::HistoryReads,
+        payment::{CostComponent, Help, Operation, Payment, PaymentProgress},
         priority::PriorityState,
         proposed_event::{
             DiscardCause, EntryFace, EntryQuestion, EventBatch, EventBinding, PendingEvent,
@@ -51,7 +52,7 @@ use crate::{
             AttachmentTarget, CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId,
             Target,
         },
-        permanent::{Permanent, SpellEntry},
+        permanent::{EntryChoice, Permanent, PermanentDamageHistory, SpellEntry},
         player::Player,
         stack_object::{
             ActivatedAbilityOnStack, SpellOnStack, StackObject, TriggeredAbilityOnStack,
@@ -193,7 +194,9 @@ impl<'a> ReferenceCensus<'a> {
         match target {
             Target::Player(_) | Target::StackAbility(_) => {}
             Target::Permanent(id) => self.mark_permanent(id),
-            Target::StackSpell(object) | Target::GraveyardCard(object) => {
+            Target::StackSpell(object)
+            | Target::GraveyardCard(object)
+            | Target::ExiledCard(object) => {
                 self.mark_object(object);
             }
         }
@@ -225,7 +228,7 @@ impl<'a> ReferenceCensus<'a> {
     #[inline]
     fn mark_ability_set(&mut self, set: AbilitySet) {
         match set {
-            AbilitySet::Printed(_) => {}
+            AbilitySet::Printed(_) | AbilitySet::Activated(_) => {}
             AbilitySet::Acquired(key) => self.mark_opt_grant_key(Some(key)),
         }
     }
@@ -323,13 +326,13 @@ impl<'a> ReferenceCensus<'a> {
             resolution_owed: _,
         } = priority;
 
-        // Battlefield permanents: only `attached_to` names another battlefield
-        // permanent. A settled permanent's `spell_entry.payment` is vouched as
+        // Battlefield permanents: `attached_to` and chosen objects name other
+        // battlefield permanents. A settled permanent's `spell_entry.payment` is vouched as
         // history.
         if self.has_perm_watch {
             for permanent in permanents.iter().flatten() {
                 let Permanent {
-                    chosen: _,
+                    chosen,
                     transforms: _,
                     manifested: _,
                     id: _,
@@ -353,6 +356,11 @@ impl<'a> ReferenceCensus<'a> {
                     loyalty_activated_this_turn: _,
                 } = permanent;
                 self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
+                if let Some(EntryChoice::Objects(objects)) = chosen.as_deref() {
+                    for &object in objects {
+                        self.mark_object(object);
+                    }
+                }
             }
             if self.all_named() {
                 return;
@@ -373,6 +381,7 @@ impl<'a> ReferenceCensus<'a> {
                 counters: _,
                 drew_when_empty: _,
                 enduring_story: _,
+                speed: _,
                 mana_pool,
             } = player;
             mana_pool.visit_referenced_objects(|obj| self.mark_object(obj));
@@ -428,7 +437,7 @@ impl<'a> ReferenceCensus<'a> {
                 source,
                 ability_set,
                 exiled_object,
-                returns: _,
+                return_to: _,
             } = link;
             self.mark_object(*source);
             self.mark_ability_set(*ability_set);
@@ -477,11 +486,13 @@ impl<'a> ReferenceCensus<'a> {
             lands_played: _,
             casts,
             history: _,
-            graveyard_arrivals: _, // per-object arrival flags compared in `same_object_pair_cheap`
+            graveyard_arrivals: _, // gated in `same_object_pair_cheap`
+            entered_this_turn: _,  // gated in `same_permanent_state_cheap`
             damage_pairs,
             combat_hit_sources,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,
+            counters_put_this_turn: _, // per-object entries compared in `post_census_permanents_equivalent` for readers
             ability_triggers_this_turn,
             ability_resolutions_this_turn,
             extra_turns: _,
@@ -490,6 +501,8 @@ impl<'a> ReferenceCensus<'a> {
             additional_combats: _,
             additional_end_steps: _,
             combat_attackers: _,
+            combat_followed_by_main: _,
+            extra_main_resume: _,
             day_night: _,
             current_phase: _,
             current_step: _,
@@ -501,17 +514,29 @@ impl<'a> ReferenceCensus<'a> {
 
         // Last turn's rules read counts only, so its casts don't pin objects.
         for seat_casts in &casts.this_turn {
-            for RecordedCast { object, profile: _ } in seat_casts {
+            for RecordedCast {
+                object,
+                profile: _,
+                outside_hand: _,
+            } in seat_casts
+            {
                 self.mark_object(*object);
             }
         }
-        damage_pairs.visit_objects(|obj| self.mark_object(obj));
-        for hit in combat_hit_sources {
-            self.walk_object_lki(&hit.source);
+        let reads = self.game.history_reads();
+        if reads.reads(HistoryReads::DAMAGE_PAIRS) {
+            damage_pairs.visit_objects(|obj| self.mark_object(obj));
         }
-        for &(crewer, vehicle) in crewed_this_turn {
-            self.mark_object(crewer);
-            self.mark_object(vehicle);
+        if reads.reads(HistoryReads::COMBAT_HITS) {
+            for hit in combat_hit_sources {
+                self.walk_object_lki(&hit.source);
+            }
+        }
+        if reads.reads(HistoryReads::CREWED) {
+            for &(crewer, vehicle) in crewed_this_turn {
+                self.mark_object(crewer);
+                self.mark_object(vehicle);
+            }
         }
         for &key in ability_triggers_this_turn
             .keys()
@@ -574,12 +599,20 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_cast_permissions(&mut self, perms: &CastPermissions) {
         let CastPermissions {
             grants,
-            hand_only: _,
             spent_types,
             face_down,
         } = perms;
-        for record in face_down {
-            self.mark_object(record.object);
+        for FaceDownExile {
+            object,
+            viewer,
+            condition: _,
+        } in face_down
+        {
+            self.mark_object(*object);
+            match viewer {
+                Some(FaceDownViewer::Source { source, viewers: _ }) => self.mark_object(*source),
+                Some(FaceDownViewer::Player(_)) | None => {}
+            }
         }
         for grant in grants {
             let PlayGrant {
@@ -593,6 +626,7 @@ impl<'a> ReferenceCensus<'a> {
                 granted_turn: _,
                 fixed_cost: _,
                 keyword: _,
+                group: _,
             } = grant;
             self.mark_object(*object);
             self.mark_opt_object(*source);
@@ -617,11 +651,14 @@ impl<'a> ReferenceCensus<'a> {
             from_prepared: _,
             flash_surcharge: _,
             kicked: _,
+            alternative: _,
             x: _,
             additional_cost: _,
+            tiered_mode: _,
             hybrid: _,
-            free: _,
+            spending: _,
             resolving: _,
+            origin: _,
         } = cast;
         if let Some(route) = route {
             self.walk_play_route(*route);
@@ -655,6 +692,7 @@ impl<'a> ReferenceCensus<'a> {
             permanent,
             battlefield: _,
             attached_to,
+            attachments,
             meld_partner,
             abilities_lost: _,
             dealt_damage_this_turn: _,
@@ -670,6 +708,12 @@ impl<'a> ReferenceCensus<'a> {
         } = lki;
         self.mark_permanent(*permanent);
         self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
+        for attachment in attachments
+            .iter()
+            .flat_map(|attachments| attachments.iter())
+        {
+            self.mark_object(*attachment);
+        }
         self.mark_opt_object(*meld_partner);
         self.mark_object(*object);
     }
@@ -688,11 +732,17 @@ impl<'a> ReferenceCensus<'a> {
             target_req_indices: _,
             target_divisions: _,
             kicked: _,
+            sneaked: _,
             x: _,
             chosen_modes: _,
             spent,
+            extra_entry_counters: _,
+            sneak_defender,
         } = spell;
         self.mark_object(*object);
+        if let Some(crate::flow::combat::AttackTarget::Permanent(defender)) = sneak_defender {
+            self.mark_object(*defender);
+        }
         for &target in targets {
             self.mark_target(target);
         }
@@ -734,6 +784,7 @@ impl<'a> ReferenceCensus<'a> {
         let TriggeredAbilityOnStack {
             source_face: _,
             program: _,
+            follows_departure: _,
             triggering_amount: _,
             remembered,
             source_transforms: _,
@@ -760,7 +811,9 @@ impl<'a> ReferenceCensus<'a> {
         for binding in remembered {
             self.walk_object_binding(binding);
         }
-        self.mark_object(source_identity.object());
+        if let Some(source) = source_identity {
+            self.mark_object(source.object());
+        }
         if let Some(lki) = source_lki {
             self.walk_object_lki(lki);
         }
@@ -786,6 +839,7 @@ impl<'a> ReferenceCensus<'a> {
             effects: _,
             copiable_ability: _,
             program: _,
+            cant_be_copied: _,
             source_transforms: _,
             inherited_from: _,
             id: _,
@@ -814,6 +868,7 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_pending_trigger(&mut self, trigger: &PendingTrigger) {
         let PendingTrigger {
             program: _,
+            follows_departure: _,
             triggering_amount: _,
             remembered,
             source_identity,
@@ -839,7 +894,9 @@ impl<'a> ReferenceCensus<'a> {
         for binding in remembered {
             self.walk_object_binding(binding);
         }
-        self.mark_object(source_identity.object());
+        if let Some(source) = source_identity {
+            self.mark_object(source.object());
+        }
         for &target in &targets.chosen {
             self.mark_target(target);
         }
@@ -905,12 +962,14 @@ impl<'a> ReferenceCensus<'a> {
             }
             GameEvent::CardRevealed { .. }
             | GameEvent::LifeChanged { .. }
+            | GameEvent::PlayerCountersPut { .. }
             | GameEvent::CardDrawn { .. }
             | GameEvent::Bent { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }
             | GameEvent::CoinFlipped { .. }
             | GameEvent::Surveilled { .. }
+            | GameEvent::Connived { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::TurnStarted { .. }
@@ -926,11 +985,14 @@ impl<'a> ReferenceCensus<'a> {
                 }
             }
             GameEvent::CardCycled { object, .. } => self.mark_object(*object),
-            GameEvent::Crews { creature, vehicle } => {
+            GameEvent::CrewsOrSaddles {
+                creature, target, ..
+            } => {
                 self.mark_permanent(*creature);
-                self.mark_permanent(*vehicle);
+                self.mark_permanent(*target);
             }
-            GameEvent::PermanentTransformed { permanent } => self.mark_permanent(*permanent),
+            GameEvent::PermanentTransformed { permanent }
+            | GameEvent::ControlChanged { permanent, .. } => self.mark_permanent(*permanent),
             GameEvent::BlocksAssigned(assignments) => {
                 for assignment in assignments {
                     self.mark_permanent(assignment.attacker);
@@ -982,7 +1044,7 @@ impl<'a> ReferenceCensus<'a> {
                 controller: _,
                 by,
             } => {
-                self.mark_object(*source_object);
+                self.mark_opt_object(*source_object);
                 self.mark_opt_object(*by);
             }
             GameEvent::AbilityTriggered {
@@ -991,7 +1053,7 @@ impl<'a> ReferenceCensus<'a> {
                 ability: _,
                 attacker,
             } => {
-                self.mark_object(*source_object);
+                self.mark_opt_object(*source_object);
                 self.mark_opt_permanent(*attacker);
             }
             GameEvent::LoyaltyAbilityActivated {
@@ -1002,6 +1064,7 @@ impl<'a> ReferenceCensus<'a> {
             GameEvent::AbilityActivated {
                 player: _,
                 source_object,
+                exhaust: _,
             } => self.mark_object(*source_object),
             GameEvent::DeathBatch { deaths } => {
                 for death in deaths {
@@ -1009,12 +1072,16 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(death.departed);
                 }
             }
-            GameEvent::PermanentTapped {
-                permanent,
-                for_mana: _,
+            GameEvent::Simultaneous { events } => {
+                for event in events {
+                    self.walk_game_event(event);
+                }
             }
+            GameEvent::BatchBreak => {}
+            GameEvent::PermanentTapped { permanent, .. }
             | GameEvent::PermanentUntapped { permanent }
             | GameEvent::CountersPut { permanent, .. }
+            | GameEvent::ClassLevelGained { permanent, .. }
             | GameEvent::LastCounterRemoved { permanent, .. } => self.mark_permanent(*permanent),
             GameEvent::PermanentTargeted {
                 permanent,
@@ -1024,6 +1091,7 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_permanent(*permanent);
                 self.mark_target(*by);
             }
+            GameEvent::PlayerTargeted { by, .. } => self.mark_target(*by),
             GameEvent::AttackersDeclared {
                 player: _,
                 attackers,
@@ -1062,7 +1130,7 @@ impl<'a> ReferenceCensus<'a> {
                 combat: _,
             } => self.mark_object(*object),
             GameEvent::ExiledCardPlayed { player: _, exiled } => self.mark_object(*exiled),
-            GameEvent::LandPlayed { player: _, land } => self.mark_object(*land),
+            GameEvent::LandPlayed { land, .. } => self.mark_object(*land),
             GameEvent::CombatDamageTotals { dealt } => {
                 for &(object, _) in dealt {
                     self.mark_object(object);
@@ -1122,10 +1190,16 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 cast,
             }
-            | PendingChoice::KickerChoice {
+            | PendingChoice::FreeCastChoice {
                 player: _,
                 object,
                 cast,
+            }
+            | PendingChoice::CastCostChoice {
+                player: _,
+                object,
+                cast,
+                web_slinging_index: _,
             }
             | PendingChoice::SpellMode {
                 chosen_modes: _,
@@ -1138,12 +1212,17 @@ impl<'a> ReferenceCensus<'a> {
             }
             PendingChoice::ActivationX {
                 player: _,
-                permanent,
+                source,
                 ability_index: _,
                 ability,
                 copiable_ability: _,
             } => {
-                self.mark_permanent(*permanent);
+                match *source {
+                    ActivationSource::Permanent(permanent) => self.mark_permanent(permanent),
+                    ActivationSource::Card(card) => {
+                        self.mark_object(self.game.state.object_of(card))
+                    }
+                }
                 self.mark_ability_grant(ability.acquired);
             }
             PendingChoice::ChooseTargets {
@@ -1168,30 +1247,22 @@ impl<'a> ReferenceCensus<'a> {
         }
     }
 
-    fn walk_announced_spell(&mut self, spell: &AnnouncedSpell) {
-        let AnnouncedSpell {
-            object,
-            cast,
-            chosen_modes: _,
-            targets,
-            target_req_indices: _,
-            target_divisions: _,
-        } = spell;
-        self.mark_object(*object);
-        self.walk_cast_choices(cast);
-        for &target in targets {
-            self.mark_target(target);
-        }
-    }
-
     fn walk_payment(&mut self, payment: &Payment) {
         let Payment {
             operation,
             owed,
             receipt,
+            stage: _,
         } = payment;
         match operation {
-            Operation::Spell(spell) => self.walk_announced_spell(spell),
+            Operation::Spell {
+                object,
+                cast,
+                next_spell_costs: _,
+            } => {
+                self.mark_object(*object);
+                self.walk_cast_choices(cast);
+            }
             Operation::Activation {
                 source,
                 ability_index: _,
@@ -1227,16 +1298,21 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::DiscardMatching(_)
             | CostComponent::ExileFromHand
             | CostComponent::Sacrifice(..)
+            | CostComponent::ReturnToHand(..)
             | CostComponent::Forage { .. }
             | CostComponent::ExileFromGraveyard { .. }
+            | CostComponent::ExileFromGraveyardSymbols { .. }
             | CostComponent::Reveal(_)
             | CostComponent::Life(_)
+            | CostComponent::LifeForMana(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
+            | CostComponent::GetCounters(..)
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::Exile { .. }
-            | CostComponent::Behold(_) => {}
+            | CostComponent::Behold(_)
+            | CostComponent::Blight(_) => {}
             CostComponent::AnyOf(choices) => {
                 for component in choices.iter().flatten() {
                     self.walk_cost_component(component);
@@ -1298,6 +1374,7 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_effect_frame(&mut self, frame: &EffectFrame) {
         let EffectFrame {
             program: _,
+            follows_departure: _,
             copiable_ability: _,
             batch,
             iteration,
@@ -1318,7 +1395,7 @@ impl<'a> ReferenceCensus<'a> {
             life_lost: _,
             cards_drawn: _,
             counters_removed: _,
-            draw_applied,
+            applied_replacements,
             this_way,
             damaged,
             selected,
@@ -1329,6 +1406,7 @@ impl<'a> ReferenceCensus<'a> {
             selected_revealed: _,
             selected_library_top: _,
             won_flip: _,
+            counters_put: _,
             chosen,
             created,
             amassed,
@@ -1351,7 +1429,10 @@ impl<'a> ReferenceCensus<'a> {
         if let Some(batch) = batch {
             self.walk_event_batch(batch);
         }
-        for ReplacementId { source, .. } in draw_applied.iter().flat_map(|applied| applied.iter()) {
+        for ReplacementId { source, .. } in applied_replacements
+            .iter()
+            .flat_map(|applied| applied.iter())
+        {
             self.mark_object(*source);
         }
         if let Some(TargetIteration {
@@ -1417,11 +1498,16 @@ impl<'a> ReferenceCensus<'a> {
             FrameCompletion::Priority
             | FrameCompletion::Ability(_)
             | FrameCompletion::Continue
-            | FrameCompletion::PlayLand(_)
+            | FrameCompletion::PlayLand { .. }
             | FrameCompletion::EndTurn => {}
             FrameCompletion::TurnFaceUp(object) => self.mark_object(*object),
             FrameCompletion::StateBased { next } => self.walk_frame_completion(next),
-            FrameCompletion::DiscardPayment(payment) => self.walk_payment(payment),
+            FrameCompletion::CostStep { payment, delve } => {
+                self.walk_payment(payment);
+                if let Some(object) = delve {
+                    self.mark_object(*object);
+                }
+            }
             FrameCompletion::DiscardDuringResolution(caller) => self.walk_suspended(caller, false),
             FrameCompletion::Paid { player: _, payment } => self.walk_payment(payment),
             FrameCompletion::Activated {
@@ -1436,6 +1522,12 @@ impl<'a> ReferenceCensus<'a> {
             | FrameCompletion::Selection(frame)
             | FrameCompletion::Pass(frame)
             | FrameCompletion::ResolutionPayment(frame) => self.walk_effect_frame(frame),
+            FrameCompletion::Connive { frame, remaining } => {
+                for &object in remaining {
+                    self.mark_object(object);
+                }
+                self.walk_effect_frame(frame);
+            }
             FrameCompletion::Event { event, frame } => {
                 self.walk_game_event(event);
                 self.walk_effect_frame(frame);
@@ -1458,6 +1550,7 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_event_batch(&mut self, batch: &EventBatch) {
         let EventBatch {
             lifelink_proposed: _,
+            has_mill: _,
             events,
             cursor: _,
             binding,
@@ -1495,6 +1588,7 @@ impl<'a> ReferenceCensus<'a> {
                     definition: _,
                     controller: _,
                     count: _,
+                    added: _,
                     entry,
                 } => self.walk_zone_entry(entry),
                 ProposedEvent::ZoneMove {
@@ -1506,7 +1600,8 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(*object_id);
                     self.walk_zone_entry(entry);
                 }
-                ProposedEvent::Draw { .. } => {}
+                ProposedEvent::Draw { .. } | ProposedEvent::Mill { .. } => {}
+                ProposedEvent::Connive { conniver, .. } => self.mark_object(*conniver),
             }
             if let Some((object, _)) = sacrifice {
                 self.mark_object(*object);
@@ -1517,12 +1612,14 @@ impl<'a> ReferenceCensus<'a> {
         }
         match binding {
             EventBinding::None
+            | EventBinding::CountersPut
             | EventBinding::Surveil
             | EventBinding::ThisWay
             | EventBinding::Milled
             | EventBinding::Destroyed
             | EventBinding::OwnSacrifices
             | EventBinding::LifeLost
+            | EventBinding::LifeExchange { .. }
             | EventBinding::Damage { .. }
             | EventBinding::Deaths
             | EventBinding::Combat
@@ -1530,6 +1627,7 @@ impl<'a> ReferenceCensus<'a> {
             | EventBinding::Bending { .. }
             | EventBinding::Created { .. }
             | EventBinding::Amass
+            | EventBinding::Connive
             | EventBinding::Draw { .. } => {}
             EventBinding::Countered { by, exiled } => {
                 self.mark_opt_object(*by);
@@ -1598,6 +1696,7 @@ impl<'a> ReferenceCensus<'a> {
                 kicked: _,
                 x: _,
                 payment,
+                cast_from: _,
             } = spell;
             if let Some(receipt) = payment {
                 receipt.visit_referenced_objects(|obj| self.mark_object(obj));
@@ -1617,6 +1716,13 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_decision(&mut self, decision: &Decision, is_current: bool) {
         match decision {
+            Decision::ChooseConniver {
+                candidates, others, ..
+            } => {
+                for &object in candidates.iter().chain(others) {
+                    self.mark_object(object);
+                }
+            }
             Decision::OrderMeldedCards { player: _, cards } => {
                 for &card in cards {
                     self.mark_card(card);
@@ -1663,8 +1769,8 @@ impl<'a> ReferenceCensus<'a> {
             } => {
                 self.mark_object(*object_id);
                 if !is_current {
-                    for &id in candidates {
-                        self.mark_permanent(id);
+                    for &target in candidates {
+                        self.mark_target(target);
                     }
                 }
             }
@@ -1697,6 +1803,7 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 question: EntryQuestion { object, kind: _ },
                 scope: _,
+                bid: _,
             } => {
                 if let Some(object) = object {
                     self.mark_object(*object);
@@ -1708,7 +1815,10 @@ impl<'a> ReferenceCensus<'a> {
                 names: _,
                 scope: _,
             } => match after {
-                AfterNaming::Exile { count: _ } => {}
+                AfterNaming::Exile {
+                    player: _,
+                    count: _,
+                } => {}
                 AfterNaming::Entry {
                     question: EntryQuestion { object, kind: _ },
                 } => {
@@ -1772,7 +1882,6 @@ impl<'a> ReferenceCensus<'a> {
                         tapped,
                         produced: _,
                         pending,
-                        commit_start: _,
                     } => {
                         self.mark_object(*source);
                         self.mark_object(*tapped);
@@ -1787,7 +1896,7 @@ impl<'a> ReferenceCensus<'a> {
             }
             Decision::ChooseObject {
                 player: _,
-                predicate: _,
+                clause: _,
                 excluded,
                 optional: _,
                 effect: _,
@@ -1806,6 +1915,8 @@ impl<'a> ReferenceCensus<'a> {
                 distinct_names: _,
                 candidates,
                 selected,
+                max_total_mana_value: _,
+                slots: _,
                 min: _,
                 max: _,
                 effects: _,
@@ -1903,21 +2014,29 @@ impl<'a> ReferenceCensus<'a> {
                         leave_stack: _,
                         if_none_cast: _,
                         leftover,
+                        spending: _,
+                        play_lands: _,
                     },
                 spends,
             } => {
                 match cards {
                     OfferedCards::Zone(_) => {}
-                    OfferedCards::LibraryTop(object) => self.mark_object(*object),
-                    OfferedCards::ExiledWith(source) => self.mark_linked_ability_source(*source),
-                    // Cards with somewhere to go afterwards stay marked while
-                    // their decision is current; others fold alike copies.
-                    OfferedCards::Exiled(objects) if !is_current || !leftover.is_stay() => {
+                    OfferedCards::Library(objects) => {
                         for &object in objects {
                             self.mark_object(object);
                         }
                     }
-                    OfferedCards::Exiled(_) => {}
+                    OfferedCards::ExiledWith { source, owner: _ } => {
+                        self.mark_linked_ability_source(*source)
+                    }
+                    // Cards with somewhere to go afterwards stay marked while
+                    // their decision is current; others fold alike copies.
+                    OfferedCards::Objects(objects) if !is_current || !leftover.is_stay() => {
+                        for &object in objects {
+                            self.mark_object(object);
+                        }
+                    }
+                    OfferedCards::Objects(_) => {}
                 }
                 if let Leftover::Bottom(exiled) = leftover {
                     for &item in exiled {
@@ -1996,18 +2115,22 @@ impl<'a> ReferenceCensus<'a> {
     }
 }
 
-/// Settled permanent `spell_entry` summary: only whether it was paid, whether
-/// it was kicked, and its announced X are read after the permanent settles.
-fn settled_spell_entry_key(entry: Option<&SpellEntry>) -> (bool, bool, u8) {
+/// Settled permanent `spell_entry` summary: whether it was paid, whether it
+/// was kicked, its announced X, and the zone it was cast from.
+fn settled_spell_entry_key(entry: Option<&SpellEntry>) -> (bool, bool, u8, Option<ZoneType>) {
     match entry {
-        None => (false, false, 0),
-        Some(SpellEntry { kicked, x, payment }) => (payment.is_some(), *kicked, *x),
+        None => (false, false, 0, None),
+        Some(SpellEntry {
+            kicked,
+            x,
+            payment,
+            cast_from,
+        }) => (payment.is_some(), *kicked, *x, *cast_from),
     }
 }
 
 /// Cheap, pre-layer permanent record comparison with exhaustive destructuring.
-/// Summoning sickness, `entry_turn` and `timestamp` are checked after layered
-/// characteristics are known.
+/// History, summoning sickness and layer ordering are checked separately.
 fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
     let Permanent {
         chosen,
@@ -2021,8 +2144,8 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         summoning_sick: _, // checked with layered characteristics
         damage,
         deathtouch_damage,
-        damage_history,
-        entry_turn: _, // checked with layered characteristics (power_up)
+        damage_history: _, // checked by the history reader gate
+        entry_turn: _,
         counters,
         keyword_counter_timestamps,
         timestamp: _, // checked via layered static_abilities
@@ -2045,7 +2168,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         summoning_sick: _,
         damage: r_damage,
         deathtouch_damage: r_deathtouch,
-        damage_history: r_damage_history,
+        damage_history: _,
         entry_turn: _,
         counters: r_counters,
         keyword_counter_timestamps: r_kw_ts,
@@ -2071,7 +2194,6 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         && tapped == r_tapped
         && damage == r_damage
         && deathtouch_damage == r_deathtouch
-        && damage_history == r_damage_history
         && counters == r_counters
         && attacking == r_attacking
         && settled_spell_entry_key(spell_entry.as_deref())
@@ -2080,6 +2202,17 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         && spent_abilities == r_spent
         && activated_this_turn == r_activated
         && loyalty_activated_this_turn == r_loyalty_activated
+}
+
+fn distinguishes_damage_history(
+    reads: HistoryReads,
+    left: PermanentDamageHistory,
+    right: PermanentDamageHistory,
+) -> bool {
+    left != right
+        && left
+            .differences(right)
+            .any(|flag| reads.reads_permanent(flag))
 }
 
 fn can_become_creature(view: &Characteristics) -> bool {
@@ -2539,13 +2672,40 @@ impl Game {
         if !same_permanent_record_cheap(left, right) {
             return false;
         }
-        if !self.state.turn.attacks_this_turn.is_empty()
-            && self.state.turn.attack_count(left.object)
-                != self.state.turn.attack_count(right.object)
+        let reads = self.history_reads();
+        if distinguishes_damage_history(reads, left.damage_history, right.damage_history) {
+            return false;
+        }
+        let turn = &self.state.turn;
+        if reads.reads(HistoryReads::ATTACKS)
+            && turn.attack_count(left.object) != turn.attack_count(right.object)
         {
             return false;
         }
+        if reads.reads(HistoryReads::ENTRY)
+            && left.entered_this_turn(turn.turn_number) != right.entered_this_turn(turn.turn_number)
+        {
+            return false;
+        }
+        if reads.reads(HistoryReads::ENTERED_PERMANENTS) {
+            let entered_under = |object| {
+                turn.entered_this_turn
+                    .iter()
+                    .find_map(|&(entered, seat)| (entered == object).then_some(seat))
+            };
+            if entered_under(left.object) != entered_under(right.object) {
+                return false;
+            }
+        }
         self.same_combat_role(left_id, right_id)
+    }
+
+    pub(crate) fn history_reads(&self) -> HistoryReads {
+        if self.state.disclosure.is_open() {
+            self.pool_history_reads.for_pool()
+        } else {
+            HistoryReads::ALL
+        }
     }
 
     fn same_combat_role(&self, left: PermanentId, right: PermanentId) -> bool {
@@ -2593,15 +2753,8 @@ impl Game {
                 && self.same_permanent_state_cheap(left_id, left_perm, right_id, right_perm)
         } else {
             let turn = &self.state.turn;
-            if !turn.graveyard_arrivals.is_empty()
-                && (
-                    turn.in_graveyard_this_turn(left),
-                    turn.in_graveyard_from_battlefield(left),
-                ) != (
-                    turn.in_graveyard_this_turn(right),
-                    turn.in_graveyard_from_battlefield(right),
-                )
-            {
+            let reads = self.history_reads();
+            if reads.visible_arrival(turn, left) != reads.visible_arrival(turn, right) {
                 return false;
             }
             self.state
@@ -2665,16 +2818,21 @@ impl Game {
         {
             return false;
         }
-        let turn = self.state.turn.turn_number;
-        if left.entered_this_turn(turn) != right.entered_this_turn(turn)
-            && left_view
-                .activated_abilities
-                .iter()
-                .any(|ability| ability.restrictions.power_up)
+        let turn = &self.state.turn;
+        let own = left_view.source_history_reads;
+        if (own.reads(HistoryReads::ENTRY)
+            && left.entered_this_turn(turn.turn_number)
+                != right.entered_this_turn(turn.turn_number))
+            || distinguishes_damage_history(own, left.damage_history, right.damage_history)
         {
             return false;
         }
-        true
+        turn.counters_put_this_turn.is_empty()
+            || !(self.history_reads().reads(HistoryReads::COUNTERS_PUT)
+                || own.reads(HistoryReads::SOURCE_COUNTERS_PUT))
+            || turn
+                .counters_put_entries(left.object)
+                .eq(turn.counters_put_entries(right.object))
     }
 
     /// Find `wanted` in `space`, falling back to `self.action_aliases()` when
@@ -2722,7 +2880,8 @@ impl Game {
                 PendingChoice::ActivatedTarget { .. }
                 | PendingChoice::AnnounceX { .. }
                 | PendingChoice::AnnounceHybrid { .. }
-                | PendingChoice::KickerChoice { .. }
+                | PendingChoice::FreeCastChoice { .. }
+                | PendingChoice::CastCostChoice { .. }
                 | PendingChoice::AdditionalCost { .. }
                 | PendingChoice::ActivationX { .. }
                 | PendingChoice::SpellMode { .. }
@@ -2752,6 +2911,7 @@ impl Game {
             | Decision::Proliferate { .. }
             | Decision::EachPlayerMay { .. }
             | Decision::AttachOnEntry { .. }
+            | Decision::ChooseConniver { .. }
             | Decision::OrderMeldedCards { .. }
             | Decision::AssignCombatDamage { .. }
             | Decision::OrderReplacement { .. }
@@ -3002,13 +3162,9 @@ impl Game {
         if permanents.len() < 2 {
             return permanents.iter().map(|&id| vec![id]).collect();
         }
-        let buckets: Vec<Option<(PermanentBucket, ObjectId)>> = permanents
-            .iter()
-            .map(|&id| self.permanent_bucket(id))
-            .collect();
-        let Some(rep_of) = self.find_interchangeable_reps(buckets.len(), |i| {
-            buckets[i].map(|(bucket, obj)| (bucket, true, obj))
-        }) else {
+        let Some(rep_of) =
+            self.interchangeable_permanent_reps(permanents.iter().copied().map(Some))
+        else {
             return permanents.iter().map(|&id| vec![id]).collect();
         };
         let mut classes: Vec<Vec<PermanentId>> = Vec::with_capacity(permanents.len());
@@ -3022,6 +3178,20 @@ impl Game {
             }
         }
         classes
+    }
+
+    /// Earlier representative of each interchangeable permanent, in input order.
+    /// An omitted permanent keeps its own slot and never represents another.
+    pub(super) fn interchangeable_permanent_reps(
+        &self,
+        permanents: impl Iterator<Item = Option<PermanentId>>,
+    ) -> Option<Vec<Option<usize>>> {
+        let buckets: Vec<_> = permanents
+            .map(|permanent| permanent.and_then(|id| self.permanent_bucket(id)))
+            .collect();
+        self.find_interchangeable_reps(buckets.len(), |i| {
+            buckets[i].map(|(bucket, obj)| (bucket, true, obj))
+        })
     }
 
     /// Keep the first representative of each equivalence class of
@@ -3043,7 +3213,10 @@ impl Game {
                 Target::GraveyardCard(object) => self
                     .zone_card_bucket(object, Some(ZoneType::Graveyard))
                     .map(|bucket| (SubjectBucket::Card(bucket), object)),
-                Target::Player(_) | Target::StackSpell(_) | Target::StackAbility(_) => None,
+                Target::Player(_)
+                | Target::StackSpell(_)
+                | Target::StackAbility(_)
+                | Target::ExiledCard(_) => None,
             })
             .collect();
         let Some(rep_of) = self.find_interchangeable_reps(buckets.len(), |i| {

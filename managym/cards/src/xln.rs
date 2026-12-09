@@ -1,7 +1,7 @@
 //! Ixalan.
 use managym_state::ability::PaymentCost;
 use managym_state::ability::{
-    Ability, Condition, Effect, ObjectSelector, PlayerSelector, Scope, TargetRequirement,
+    Ability, BoundController, Condition, Effect, ObjectSelector, PlayerSelector, TargetRequirement,
     TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
@@ -26,6 +26,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         bishops_soldier(),
         crushing_canopy(),
         settle_the_wreckage(),
+        captain_lannery_storm(),
     ]
 }
 
@@ -44,8 +45,9 @@ fn storm_fleet_spy() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![Effect::draw_cards(1.into())].into(),
             }],
             text_box: text_box.into(),
@@ -84,8 +86,8 @@ fn rivers_rebuke() -> CardDefinition {
             name: "River's Rebuke".into(),
             mana_cost: Some(ManaCost::parse("{4}{U}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::return_to_hand(ObjectSelector::each(
-                Scope::TargetPlayerControls,
+            spell_effects: vec![Effect::return_to_hand(ObjectSelector::each_controlled_by(
+                BoundController::TargetPlayer,
                 CardPredicate::nonland(),
             ))],
             text_box: "Return all nonland permanents target player controls to their owner's hand."
@@ -128,16 +130,11 @@ fn pirate_s_cutlass() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{3}")),
             types: CardTypes::new([CardType::Artifact]),
             subtypes: vec!["Equipment".into()],
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
-                program: vec![Effect::attach(ObjectSelector::Target(
-                    TargetSpec::permanent_you_control(CardPredicate::subtype("Pirate")),
-                ))]
-                .into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::attach(
+                ObjectSelector::Target(TargetSpec::permanent_you_control(CardPredicate::subtype(
+                    "Pirate",
+                ))),
+            )])],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
             statics: vec![StaticAbility::continuous(
                 StaticScope::Attached,
@@ -165,7 +162,7 @@ fn sorcerous_spyglass() -> CardDefinition {
                 look_at_opponent_hand: true,
             }],
             statics: vec![StaticAbility::Restriction(StaticRestriction {
-                scope: StaticScope::All(CardPredicate {
+                scope: StaticScope::all(CardPredicate {
                     source_relation: Some(SourceRelation::ChosenName),
                     ..Default::default()
                 }),
@@ -254,8 +251,8 @@ fn settle_the_wreckage() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{W}{W}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
-                Effect::exile(ObjectSelector::each(
-                    Scope::TargetPlayerControls,
+                Effect::exile(ObjectSelector::each_controlled_by(
+                    BoundController::TargetPlayer,
                     CardPredicate {
                         attacking: true,
                         ..CardPredicate::creature()
@@ -273,6 +270,46 @@ fn settle_the_wreckage() -> CardDefinition {
                         )],
                         vec![],
                     ])],
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn captain_lannery_storm() -> CardDefinition {
+    use managym_state::ability::Per;
+    let text_box = "Haste\nWhenever Captain Lannery Storm attacks, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nWhenever you sacrifice a Treasure, Captain Lannery Storm gets +1/+0 until end of turn.";
+    CardDefinition {
+        key: "xln.captain_lannery_storm",
+        scryfall_id: "5ab86a8a-7a0a-473e-9a97-da2fe0ab866c",
+        printed: PrintedCharacteristics {
+            name: "Captain Lannery Storm".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Pirate".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Haste]),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    program: vec![Effect::create_tokens("token.treasure", 1)].into(),
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::Sacrificed {
+                        subject: TriggerSubject::you_control(CardPredicate::subtype("Treasure")),
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::pump(1, 0),
+                    )]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),

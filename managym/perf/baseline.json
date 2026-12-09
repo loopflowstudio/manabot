@@ -1,37 +1,37 @@
 {
   "tolerance": 0.1,
   "reference": {
-    "commit": "142f2748d6f382073d608b9b61bdb28c162f91f1",
-    "date": "2026-12-05",
-    "run": "https://github.com/loopflowstudio/manabot/actions/runs/47475400707",
+    "commit": "31fbf2a46809d87d7e40e8f24b5778a687e41ea3",
+    "date": "2026-12-08",
+    "run": "https://github.com/manabot-community/manabot/actions/runs/47962814168",
     "runner": "GitHub-hosted ubuntu-24.04, Intel(R) Xeon(R) 6975P-C (4 vCPU), release",
-    "reason": "skip DeclareBlockers and CombatDamage when no attackers are declared (CR 508.8)"
+    "reason": "Fold identical objects when no card in the match pool reads their per-turn history (+8.6% bench_steps, -29.3% bench_search, -17.0% worst reply)"
   },
   "bench_search": {
-    "worst_s": 1.6990588770000001,
-    "total_s": 71.979,
+    "worst_s": 1.711423719,
+    "total_s": 69.147,
     "seeds": {
       "1": {
-        "worst_s": 1.6990588770000001,
-        "total_s": 31.325804769,
-        "digest": 16887867001761502607
+        "worst_s": 1.711423719,
+        "total_s": 27.224690180499998,
+        "digest": 315857608085864485
       },
       "2": {
-        "worst_s": 1.0152603055,
-        "total_s": 18.778958034499997,
-        "digest": 4762082723140902459
+        "worst_s": 1.193865831,
+        "total_s": 25.3663383965,
+        "digest": 4742163620004439216
       },
       "3": {
-        "worst_s": 1.1918568665,
-        "total_s": 21.8741086475,
-        "digest": 5016026495055840944
+        "worst_s": 1.2329996545,
+        "total_s": 16.5558194635,
+        "digest": 17561986124750677614
       }
     }
   },
   "bench_steps": {
-    "steps_per_s": 30176.28674456444,
-    "steps": 115897,
+    "steps_per_s": 28272.294555821223,
+    "steps": 119452,
     "games": 512,
-    "digest": 3012881727928954212
+    "digest": 143573614047661880
   }
 }

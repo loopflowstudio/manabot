@@ -72,6 +72,19 @@ describe('promptLine', () => {
     expect(promptLine(paying, boardView(paying, PLAYERS))).toBe(promptLine(pay, boardView(pay, PLAYERS)));
   });
 
+  it('shows the native balance without recomputing it from the pool', () => {
+    const pay = structuredClone(frames.find(frame => frame.action_space === 'PAY_OR_NOT' && frame.projection.decision_context?.mana_cost)!);
+    const context = pay.projection.decision_context!;
+    context.mana_cost = '{1}{R}';
+    context.mana_progress = { remaining: '{1}', floating: '{R}' };
+    const view = boardView(pay, PLAYERS);
+    expect(promptLine(pay, view)).toContain('{1} left · {R} floating');
+    expect(primaryLabel(pay, view)?.text).toBe('Auto pay {1}');
+    delete context.mana_progress;
+    expect(promptLine(pay, view)).toMatch(/^Pay \{1\}\{R\}/);
+    expect(primaryLabel(pay, view)?.text).toBe('Auto pay {1}{R}');
+  });
+
   it('names a tap-pays choice, a mana color, combat damage and replacement order by what they ask, other modal choices as modes', () => {
     const pay = frames.find(frame => frame.action_space === 'PAY_OR_NOT' && frame.projection.decision_context?.mana_cost)!;
     const modal = (stage: string): ExperienceFrame => ({ ...pay, action_space: 'MODAL', projection: { ...pay.projection,

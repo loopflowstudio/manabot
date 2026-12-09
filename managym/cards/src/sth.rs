@@ -1,8 +1,8 @@
 //! Stronghold.
 use managym_state::{
     ability::{
-        Ability, Aggregate, Effect, ObjectProperty, ObjectSelector, PaymentCost, Scope, TargetSpec,
-        TriggerCondition, TriggerSubject,
+        Ability, Aggregate, Effect, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost,
+        TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
         AdditionalCost, CardDefinition, CardType, CardTypes, Keyword, Keywords,
@@ -22,6 +22,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         wall_of_tears(),
         fling(),
         mulch(),
+        shock(),
     ]
 }
 
@@ -56,21 +57,16 @@ fn intruder_alarm() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{U}")),
             types: CardTypes::new([CardType::Enchantment]),
             statics: vec![StaticAbility::Restriction(StaticRestriction {
-                scope: StaticScope::All(CardPredicate::creature()),
+                scope: StaticScope::all(CardPredicate::creature()),
                 kind: Restriction::DoesntUntap,
                 unless: None,
             })],
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::another(CardPredicate::creature()),
-                },
-                program: vec![Effect::untap(ObjectSelector::each(
-                    Scope::BATTLEFIELD,
-                    CardPredicate::creature(),
-                ))]
-                .into(),
-            }],
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another(CardPredicate::creature()),
+                vec![Effect::untap(
+                    ObjectSelector::each(ObjectClause::creature()),
+                )],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -121,6 +117,7 @@ fn fling() -> CardDefinition {
                 predicate: CardPredicate::creature(),
                 another: false,
                 count: 1,
+                attached_to_source: false,
             }))],
             spell_effects: vec![Effect::deal_damage(
                 ObjectSelector::Paid(How::Sacrificed)
@@ -154,6 +151,25 @@ fn mulch() -> CardDefinition {
                 Effect::move_to(revealed(CardPredicate::nonland()), ZoneType::Graveyard),
             ],
             text_box: "Reveal the top four cards of your library. Put all land cards revealed this way into your hand and the rest into your graveyard.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn shock() -> CardDefinition {
+    CardDefinition {
+        key: "sth.shock",
+        scryfall_id: "f9b2ff2a-6dfe-4635-8da2-22d525e82b94",
+        printed: PrintedCharacteristics {
+            name: "Shock".into(),
+            mana_cost: Some(ManaCost::parse("{R}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::deal_damage(
+                2,
+                ObjectSelector::Target(TargetSpec::any_target()),
+            )],
+            text_box: "Shock deals 2 damage to any target.".into(),
             ..Default::default()
         },
         ..Default::default()

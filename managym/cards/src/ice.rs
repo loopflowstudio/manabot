@@ -1,8 +1,8 @@
 //! Ice Age.
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector, Scope,
-        TriggerCondition, TurnStep,
+        Ability, Actor, Effect, EffectValue, ObjectClause, ObjectSelector, PaymentCost,
+        PlayerSelector, TriggerCondition, TurnStep,
     },
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
     mana::ManaCost,
@@ -11,7 +11,12 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![mystic_remora(), pyroclasm(), lost_order_of_jarkeld()]
+    vec![
+        mystic_remora(),
+        pyroclasm(),
+        lost_order_of_jarkeld(),
+        brainstorm(),
+    ]
 }
 
 fn pyroclasm() -> CardDefinition {
@@ -26,7 +31,7 @@ fn pyroclasm() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::deal_damage(
                 2,
-                ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
+                ObjectSelector::each(ObjectClause::creature()),
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -89,16 +94,52 @@ fn mystic_remora() -> CardDefinition {
     }
 }
 
+fn brainstorm() -> CardDefinition {
+    use managym_state::{ability::LibraryEnd, zone::ZoneType};
+
+    let put_on_top = Effect::select_cards(
+        ObjectSelector::Zone(ZoneType::Hand),
+        CardPredicate::default(),
+        1,
+        EffectValue::Fixed(1),
+        vec![Effect::put_in_library(
+            ObjectSelector::Selected,
+            LibraryEnd::Top,
+        )],
+        vec![],
+    );
+    CardDefinition {
+        key: "ice.brainstorm",
+        scryfall_id: "8d42d7aa-7f53-4cfc-842a-086aab2448d1",
+        printed: PrintedCharacteristics {
+            name: "Brainstorm".into(),
+            mana_cost: Some(ManaCost::parse("{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![
+                Effect::draw_cards(EffectValue::Fixed(3)),
+                put_on_top.clone(),
+                put_on_top,
+            ],
+            text_box: "Draw three cards, then put two cards from your hand on top of your library in any order.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
 fn lost_order_of_jarkeld() -> CardDefinition {
     use managym_state::{
-        ability::{ObjectSelector, Scope},
+        ability::{BoundController, ObjectSelector},
         card::{EntryChoiceKind, ReplacementEffect, StaticAbility, StaticContinuous, StaticScope},
         effect::Modification,
     };
 
-    let size = ObjectSelector::each(Scope::ChosenPlayerControls, CardPredicate::creature())
-        .count()
-        .plus(1);
+    let size = ObjectSelector::each_controlled_by(
+        BoundController::ChosenPlayer,
+        CardPredicate::creature(),
+    )
+    .count()
+    .plus(1);
     let text_box = "As this creature enters, choose an opponent.\nLost Order of Jarkeld's power and toughness are each equal to 1 plus the number of creatures the chosen player controls.";
     CardDefinition {
         key: "ice.lost_order_of_jarkeld",

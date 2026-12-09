@@ -1,7 +1,8 @@
 //! The Brothers' War.
+use managym_state::card::ReplacementEffect;
 use managym_state::{
     ability::{
-        Ability, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
+        Ability, Actor, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
         ObjectSelector, PaymentCost, Per, PlayerSelector, TargetRequirement, TargetSpec,
         TriggerCondition, TriggerSubject,
     },
@@ -25,6 +26,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         giant_cindermaw(),
         goblin_firebomb(),
         obliterating_bolt(),
+        loran_of_the_third_path(),
     ]
 }
 
@@ -96,6 +98,7 @@ fn unearth(cost: &str) -> ActivatedAbilityDefinition {
             returned(Modification::AddKeywords(Keywords::of(&[Keyword::Haste]))),
             returned(Modification::ExileIfWouldLeave),
             Effect::CreateDelayedTrigger {
+                intervening_if: None,
                 x: None,
                 remember: Some(ObjectSelector::Moved),
                 event: DelayedEvent::EndStep { your_turn: false },
@@ -177,7 +180,11 @@ fn giant_cindermaw() -> CardDefinition {
             power: Some(4),
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Trample]),
-            statics: vec![StaticAbility::PlayersCantGainLife],
+            statics: vec![StaticAbility::PlayerHas {
+                who: Actor::AnyPlayer,
+                modification: Box::new(Modification::CantGainLife),
+                condition: None,
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -291,8 +298,59 @@ fn obliterating_bolt() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
                 Effect::deal_damage(4, target()),
-                Effect::until_end_of_turn(target(), Modification::ExileIfWouldDie),
+                Effect::until_end_of_turn(
+                    target(),
+                    Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
+                ),
             ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn loran_of_the_third_path() -> CardDefinition {
+    use managym_state::ability::{
+        Ability, PlayerSelector, TargetRequirement, TargetSpec, TriggerSubject,
+    };
+    use managym_state::card::{ActivatedAbilityDefinition, Keyword, Keywords};
+    use managym_state::payment::How;
+    let text_box = "Vigilance\nWhen Loran enters, destroy up to one target artifact or enchantment.\n{T}: You and target opponent each draw a card.";
+    let target = TargetSpec::permanent(CardPredicate {
+        card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+        ..Default::default()
+    });
+    CardDefinition {
+        key: "bro.loran_of_the_third_path",
+        scryfall_id: "59faa45d-868b-4bc7-934c-0e077642e129",
+        printed: PrintedCharacteristics {
+            name: "Loran of the Third Path".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Artificer".into()],
+            power: Some(2),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::This,
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(1, target.clone()),
+                    effects: vec![Effect::destroy(ObjectSelector::Target(target))],
+                }],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![
+                    Effect::draw_cards(1.into()),
+                    Effect::ForPlayer {
+                        player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
+                        effects: vec![Effect::draw_cards(1.into())],
+                    },
+                ],
+                ..Default::default()
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

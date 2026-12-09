@@ -1,6 +1,7 @@
 """Check the engine's printed faces against exact Scryfall printings.
 
-Maintenance only. Rebuild the extension after changing the catalog.
+CI uses the same comparisons against the checked-in printing snapshot.
+Rebuild the extension after changing the catalog.
 Usage: uv run python managym/cards/tests/cards/check_scryfall.py --help
 """
 
@@ -10,6 +11,7 @@ import argparse
 from dataclasses import dataclass
 import gzip
 import http.client
+from itertools import batched
 import json
 from pathlib import Path
 import re
@@ -21,7 +23,8 @@ import managym
 from managym.academy.card_faces import COLOR_SYMBOLS, colors, cost_symbols, type_line
 
 USER_AGENT = "manabot-research/0.1"
-REQUEST_INTERVAL = 0.1
+REQUEST_INTERVAL = 0.15
+COLLECTION_SIZE = 75
 TOKEN_LAYOUTS = {"token", "double_faced_token"}
 NON_CARD_LAYOUTS = TOKEN_LAYOUTS | {
     "art_series",
@@ -35,11 +38,17 @@ BACK_FACE_LAYOUTS = {"transform", "modal_dfc"}
 TWO_FACES = BACK_FACE_LAYOUTS | {"adventure", "prepare", "double_faced_token"}
 UNSUPPORTED_LAYOUTS = {"split", "flip", "aftermath", "reversible_card"}
 PIPS = re.compile(r"\{([^{}]+)\}")
+SNAPSHOT = Path("managym/tests/fixtures/scryfall_cards")
 
 # Shared with the cards crate's unnamed_tokens_are_named_for_their_subtypes.
 NAMED_TOKENS = json.loads(
     (
         Path(__file__).parent.parent / "fixtures" / "explicit_token_names.json"
+    ).read_text()
+)
+EXCEPTIONS = json.loads(
+    (
+        Path(__file__).resolve().parents[3] / "tests/fixtures/scryfall_exceptions.json"
     ).read_text()
 )
 
@@ -55,6 +64,38 @@ class CatalogEntry:
         return self.row["key"] or self.row["registry_name"]
 
 
+def printing_rows(rows: list[managym.PoolDefinition]) -> list[managym.PoolDefinition]:
+    return [
+        row
+        for row in rows
+        if row["scryfall_id"]
+        and not row["fixture"]
+        and row["kind"] in ("card", "token", "meld_result")
+    ]
+
+
+def load_snapshot(directory: Path) -> dict[str, dict]:
+    cards = {}
+    for path in sorted(directory.glob("*.jsonl")):
+        with path.open(encoding="utf-8") as source:
+            for number, line in enumerate(source, 1):
+                try:
+                    card = json.loads(line)
+                    printing_id = card["id"]
+                    if not isinstance(printing_id, str) or not printing_id:
+                        raise ValueError("expected a printing ID")
+                    if card["set"] != path.stem:
+                        raise ValueError(
+                            f"printing {printing_id} belongs to {card['set']}"
+                        )
+                    if printing_id in cards:
+                        raise ValueError(f"duplicate printing ID {printing_id}")
+                except (KeyError, TypeError, ValueError) as error:
+                    raise ValueError(f"{path}:{number}: {error}") from error
+                cards[printing_id] = card
+    return cards
+
+
 def build_entries(
     rows: list[managym.PoolDefinition], definitions: list[dict]
 ) -> list[CatalogEntry]:
@@ -65,11 +106,7 @@ def build_entries(
             back = definitions[index]
             backs[index, back["name"]] = back
     entries = []
-    for row in rows:
-        if row["fixture"] or not row["scryfall_id"]:
-            continue
-        if row["kind"] not in ("card", "token", "meld_result"):
-            continue
+    for row in printing_rows(rows):
         index = row["card_def_id"]
         definition = definitions[index]
         back = backs.get((index + 1, definition.get("back_face")))
@@ -81,6 +118,8 @@ def printed_pt(printed: int | None, cda: dict | str | None) -> str | None:
     if cda is None:
         return None if printed is None else str(printed)
     match cda:
+        case {"Fixed": value}:
+            return str(value)
         case {"Arithmetic": {"op": "Add", "left": left, "right": right}}:
             offset = sum(
                 term.get("Fixed", 0) for term in (left, right) if isinstance(term, dict)
@@ -93,14 +132,22 @@ def printed_pt(printed: int | None, cda: dict | str | None) -> str | None:
 def engine_face(definition: dict) -> dict:
     pt = {}
     for static in definition.get("statics", ()):
-        match static:
-            case {
-                "Continuous": {"characteristic_defining": True, "modifications": mods}
-            }:
-                for modification in mods:
-                    match modification:
-                        case {"SetBasePt": values}:
-                            pt.update(values)
+        continuous = static.get("Continuous") if isinstance(static, dict) else None
+        if continuous is None:
+            continue
+        mods = continuous["modifications"]
+        # Station's stat box belongs to the striation, not the base face.
+        striation = (
+            continuous.get("scope") == "This"
+            and continuous.get("condition") is not None
+            and "Spacecraft" in definition.get("subtypes", ())
+            and "BecomeCreature" in mods
+        )
+        if continuous["characteristic_defining"] or striation:
+            for modification in mods:
+                match modification:
+                    case {"SetBasePt": values}:
+                        pt.update(values)
     return {
         "name": definition["name"],
         "type_line": type_line(definition),
@@ -124,21 +171,43 @@ def normalize(field: str, value: object) -> object:
     return None if value is None else str(value)
 
 
-def compare_faces(engine: dict, scryfall: dict, label: str = "") -> list[str]:
-    return [
-        f"{label}{field} is {value!r}, Scryfall has {scryfall.get(field)!r}"
-        for field, value in engine.items()
-        if normalize(field, value) != normalize(field, scryfall.get(field))
-    ]
+def compare_faces(
+    engine: dict, scryfall: dict, label: str = "", *, exceptions: dict | None = None
+) -> list[str]:
+    exceptions = exceptions or {}
+    out = []
+    for field, value in engine.items():
+        actual = scryfall.get(field)
+        left, right = normalize(field, value), normalize(field, actual)
+        if (exception := exceptions.get(field)) is not None:
+            reason = exception.get("reason")
+            if not isinstance(reason, str) or not reason.strip():
+                out.append(f"{label}Scryfall exception for {field} needs a reason")
+            elif left != right and (left, right) == (
+                normalize(field, exception["engine"]),
+                normalize(field, exception["scryfall"]),
+            ):
+                continue
+            else:
+                out.append(f"{label}stale Scryfall exception for {field}: {reason}")
+        if left != right:
+            out.append(f"{label}{field} is {value!r}, Scryfall has {actual!r}")
+    out.extend(
+        f"{label}stale Scryfall exception for unknown field {field}"
+        for field in sorted(exceptions.keys() - engine.keys())
+    )
+    return out
 
 
-def token_problems(engine: dict, faces: list[dict], key: str) -> list[str]:
+def token_problems(
+    engine: dict, faces: list[dict], key: str, exceptions: dict
+) -> list[str]:
     if key not in NAMED_TOKENS:
         faces = [face | {"name": f"{face['name']} Token"} for face in faces]
     if len(faces) == 1:
-        return compare_faces(engine, faces[0])
+        return compare_faces(engine, faces[0], exceptions=exceptions)
     matches = [
-        compare_faces(engine, face, f"face {i}: ")
+        compare_faces(engine, face, f"face {i}: ", exceptions=exceptions)
         for i, face in enumerate(faces, 1)
         if face["name"] == engine["name"]
     ]
@@ -202,10 +271,11 @@ def problems(entry: CatalogEntry, card: dict) -> list[str]:
             out.append(f"unexpected engine {key} inset for layout {layout!r}")
 
     engine = engine_face(definition)
+    exceptions = EXCEPTIONS.get(row["scryfall_id"], {})
     if row["kind"] == "token":
-        return out + token_problems(engine, faces or [card], row["key"])
+        return out + token_problems(engine, faces or [card], row["key"], exceptions)
     if not faces:
-        return out + compare_faces(engine, card)
+        return out + compare_faces(engine, card, exceptions=exceptions)
 
     front, second = faces
     if inset:
@@ -215,7 +285,7 @@ def problems(entry: CatalogEntry, card: dict) -> list[str]:
         second_definition = definition.get(inset)
     else:
         second_definition = entry.back_definition
-    out.extend(compare_faces(engine, front, "front: "))
+    out.extend(compare_faces(engine, front, "front: ", exceptions=exceptions))
     if second_definition is not None:
         out.extend(
             compare_faces(
@@ -231,24 +301,47 @@ def problems(entry: CatalogEntry, card: dict) -> list[str]:
     return out
 
 
-def fetch(scryfall_id: str) -> dict:
-    request = urllib.request.Request(
-        f"https://api.scryfall.com/cards/{scryfall_id}",
-        headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
-    )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return json.load(response)
-
-
-def bulk_printings(path: Path, ids: set[str]) -> dict[str, dict]:
-    """Scan the archive once, keeping only selected printings in memory."""
+def printings(ids: set[str], bulk: Path | None = None) -> dict[str, dict]:
+    """Read selected printings from an archive or the live collection endpoint."""
     selected = {}
-    with gzip.open(path, "rt", encoding="utf-8") as source:
-        for card in map(json.loads, source):
-            if card["id"] in ids:
-                selected[card["id"]] = card
-                if len(selected) == len(ids):
-                    break
+    if not ids:
+        return selected
+    if bulk is not None:
+        with gzip.open(bulk, "rt", encoding="utf-8") as source:
+            for card in map(json.loads, source):
+                if card["id"] in ids:
+                    selected[card["id"]] = card
+                    if len(selected) == len(ids):
+                        break
+        return selected
+
+    for i, batch in enumerate(batched(sorted(ids), COLLECTION_SIZE), 1):
+        if i > 1:
+            time.sleep(REQUEST_INTERVAL)
+        request = urllib.request.Request(
+            "https://api.scryfall.com/cards/collection",
+            data=json.dumps({"identifiers": [{"id": id_} for id_ in batch]}).encode(),
+            headers={
+                "User-Agent": USER_AGENT,
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                cards = json.load(response)["data"]
+            requested = set(batch)
+            selected.update(
+                {card["id"]: card for card in cards if card["id"] in requested}
+            )
+        except (
+            OSError,
+            ValueError,
+            http.client.HTTPException,
+            KeyError,
+            TypeError,
+        ) as error:
+            print(f"Scryfall collection batch {i} failed: {error}", file=sys.stderr)
     return selected
 
 
@@ -269,6 +362,11 @@ def main(argv: list[str] | None = None) -> int:
         json.loads(managym.card_definitions_json()),
     )
     failures = 0
+    for printing_id in sorted(
+        EXCEPTIONS.keys() - {entry.row["scryfall_id"] for entry in entries}
+    ):
+        print(f"{printing_id}: stale Scryfall exception has no catalog printing")
+        failures += 1
     for key in sorted(set(args.key) - {entry.row["key"] for entry in entries}):
         print(f"{key}: no catalog printing")
         failures += 1
@@ -285,38 +383,23 @@ def main(argv: list[str] | None = None) -> int:
             if (key := entry.row["key"])
             and (key in args.key or key.partition(".")[0] in args.set)
         ]
-    if args.bulk and entries:
-        try:
-            bulk = bulk_printings(
-                args.bulk, {entry.row["scryfall_id"] for entry in entries}
-            )
-        except (OSError, ValueError, EOFError, KeyError, TypeError) as error:
-            if isinstance(error, (KeyError, TypeError)):
-                error = "records are not card printings"
-            print(f"{args.bulk}: cannot read bulk printings: {error}")
-            print(f"checked 0 definitions, {failures + 1} problems")
-            return 1
-    else:
-        bulk = {}
+    try:
+        cards = printings({entry.row["scryfall_id"] for entry in entries}, args.bulk)
+    except (OSError, ValueError, EOFError, KeyError, TypeError) as error:
+        if isinstance(error, (KeyError, TypeError)):
+            error = "records are not card printings"
+        print(f"{args.bulk}: cannot read bulk printings: {error}")
+        print(f"checked 0 definitions, {failures + 1} problems")
+        return 1
 
-    for i, entry in enumerate(entries):
+    for entry in entries:
         printing_id = entry.row["scryfall_id"]
-        if args.bulk:
-            card = bulk.get(printing_id)
-            found = (
-                problems(entry, card)
-                if card
-                else [f"printing {printing_id} is absent from bulk"]
-            )
+        if printing_id in cards:
+            found = problems(entry, cards[printing_id])
+        elif args.bulk:
+            found = [f"printing {printing_id} is absent from bulk"]
         else:
-            if i:
-                time.sleep(REQUEST_INTERVAL)
-            try:
-                card = fetch(printing_id)
-            except (OSError, ValueError, http.client.HTTPException) as error:
-                found = [f"cannot fetch printing {printing_id}: {error}"]
-            else:
-                found = problems(entry, card)
+            found = [f"cannot fetch printing {printing_id}"]
         for problem in found:
             print(f"{entry.label}: {problem}")
         failures += len(found)

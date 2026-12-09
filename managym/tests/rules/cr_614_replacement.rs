@@ -1,5 +1,5 @@
 use managym::{
-    agent::action::ActionType,
+    agent::action::{ActionSpaceKind, ActionType},
     flow::{
         event::{DamageTarget, GameEvent},
         turn::StepKind,
@@ -38,8 +38,8 @@ fn resolve_bolt_with_drivers(
             s.game_mut().state[object]
                 .replacement_effects
                 .push(ReplacementEffect::ModifyDamage {
-                    source: DamageSource::any(Actor::AnyPlayer),
-                    recipient: DamageRecipient::any(Actor::You),
+                    source: DamageSource::any(),
+                    recipient: DamageRecipient::player_or_their_permanents(Actor::You),
                     combat: None,
                     transform: transform.clone(),
                 });
@@ -198,7 +198,7 @@ fn cr_614_1c_enters_tapped_and_with_counters_before_card_moved_commits() {
     let object = find_owned_card_off_battlefield(&s, 0, "Gray Ogre");
     let object = move_card(&mut s, object, ZoneType::Hand);
     s.game_mut().state[object].replacement_effects = vec![
-        ReplacementEffect::EntersTapped,
+        ReplacementEffect::enters_tapped(),
         ReplacementEffect::EntersWithCounters {
             on: EntryScope::This,
             count: 2.into(),
@@ -251,7 +251,7 @@ fn entry_replacements_do_not_modify_other_objects_or_nonbattlefield_moves() {
     );
     let driver = find_owned_card_off_battlefield(&s, 0, "Gray Ogre");
     s.game_mut().state[driver].replacement_effects = vec![
-        ReplacementEffect::EntersTapped,
+        ReplacementEffect::enters_tapped(),
         ReplacementEffect::EntersWithCounters {
             on: EntryScope::This,
             count: 2.into(),
@@ -290,8 +290,8 @@ fn lifelink_spell_uses_its_stack_controller_for_doubling_and_gain() {
             s.game_mut().state[object]
                 .replacement_effects
                 .push(ReplacementEffect::ModifyDamage {
-                    source: DamageSource::any(Actor::AnyPlayer),
-                    recipient: DamageRecipient::any(Actor::You),
+                    source: DamageSource::any(),
+                    recipient: DamageRecipient::player_or_their_permanents(Actor::You),
                     combat: None,
                     transform: DamageTransform::Prevent(1),
                 });
@@ -364,9 +364,118 @@ fn cr_614_5_each_doubler_applies_once_to_two_damage() {
     clear_summoning_sickness(&mut s, ogre);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, ogre);
-    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.advance_until(
+        |s| {
+            assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+            s.current_step() == StepKind::EndOfCombat
+        },
+        "expected combat to finish without a replacement choice".into(),
+    );
     assert_eq!(committed_damage(&s.drain_events(), PlayerId(1)), Some(8));
     s.assert_life(1, 12);
+}
+
+#[test]
+fn cr_615_equal_preventions_apply_without_an_order_choice() {
+    use crate::support::play::{cast, resolve_top};
+
+    let mut s = response_priority_setup(&["Daunting Defender", "Lightning Bolt"]);
+    let target = s.force_permanent_on_battlefield(1, "Daunting Defender");
+    s.force_permanent_on_battlefield(1, "Daunting Defender");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(target)));
+    resolve_top(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(permanent(&s, target).damage, 1);
+}
+
+#[test]
+fn cr_614_shield_counter_still_applies_after_its_permanents_printed_replacement() {
+    use crate::support::{
+        inspect::{counters_of, mode_labels},
+        play::{cast, resolve_top, settle},
+    };
+
+    let mut s = response_priority_setup(&["Pyroclasm", "Gray Ogre"]);
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, victim);
+    set_counters(&mut s, victim, CounterKind::Shield, 1);
+    s.game_mut().state[card]
+        .replacement_effects
+        .push(ReplacementEffect::ModifyDamage {
+            source: DamageSource::any(),
+            recipient: DamageRecipient::This,
+            combat: None,
+            transform: DamageTransform::Double,
+        });
+    cast(&mut s, "Pyroclasm");
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let labels = mode_labels(&s);
+    assert_eq!(labels.len(), 2);
+    s.step_action(
+        labels
+            .iter()
+            .position(|label| label.ends_with("Double the damage"))
+            .unwrap(),
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    assert_eq!(permanent(&s, victim).damage, 0);
+    assert_eq!(counters_of(&s, victim, CounterKind::Shield), 0);
+}
+
+#[test]
+fn cr_614_shielded_destruction_does_not_offer_graveyard_replacements() {
+    use crate::support::{
+        inspect::{counters_of, mode_labels},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::card::{GraveyardMover, Redirect};
+
+    let mut s = response_priority_setup(&["Hero's Downfall", "Gray Ogre"]);
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, victim);
+    set_counters(&mut s, victim, CounterKind::Shield, 1);
+    s.game_mut().state[card].replacement_effects.extend(
+        [
+            Redirect::Exile,
+            Redirect::OwnerLibrary {
+                end: None,
+                reveal: false,
+            },
+        ]
+        .map(|to| ReplacementEffect::GraveyardInstead {
+            what: GraveyardMover::This,
+            to,
+        }),
+    );
+    cast(&mut s, "Hero's Downfall");
+    resolve_top(&mut s);
+    assert!(!matches!(
+        s.game()
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|s| &s.decision),
+        Some(managym::flow::decision::Decision::OrderReplacement { .. })
+    ));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    assert_eq!(counters_of(&s, victim, CounterKind::Shield), 0);
+
+    // The same two replacements compete when the shield is gone.
+    cast(&mut s, "Hero's Downfall");
+    resolve_top(&mut s);
+    let labels = mode_labels(&s);
+    assert_eq!(labels.len(), 2);
+    s.step_action(
+        labels
+            .iter()
+            .position(|label| label.ends_with("Exile instead"))
+            .unwrap(),
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
 }
 
 #[test]
@@ -387,7 +496,7 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
     s.game_mut().state[enchantment]
         .replacement_effects
         .push(ReplacementEffect::GraveyardInstead {
-            what: GraveyardMover::Matching(CardPredicate::default()),
+            what: GraveyardMover::all_cards(CardPredicate::default()),
             to: Redirect::Exile,
         });
     let creature = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -422,6 +531,35 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
         branch.step_action(index);
         assert_eq!(zone_of(&branch, card), Some(zone));
     }
+}
+
+/// CR 614.12: a static that would remove an entering land's abilities
+/// removes its own enters-tapped replacement before it applies, so Maze's
+/// End enters untapped under a board-wide loss of abilities.
+#[test]
+fn an_enters_tapped_land_under_a_loss_of_all_abilities_enters_untapped() {
+    use crate::support::{inspect::tapped, play::play_land};
+    use managym::state::{
+        card::{CardType, StaticAbility, StaticScope},
+        effect::Modification,
+        predicate::CardPredicate,
+    };
+    let mut s = five_color_unfunded_setup(&["Maze's End", "Gray Ogre"]);
+    let mut control = s.clone();
+    let maze = play_land(&mut control, "Maze's End");
+    assert!(tapped(&control, maze));
+
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    s.game_mut().state[card]
+        .statics
+        .push(StaticAbility::continuous(
+            StaticScope::all(CardPredicate::card_type(CardType::Land)),
+            None,
+            vec![Modification::LoseAllAbilities],
+        ));
+    let maze = play_land(&mut s, "Maze's End");
+    assert!(!tapped(&s, maze));
 }
 
 #[test]
@@ -521,7 +659,7 @@ fn cr_614_12_clone_cannot_copy_a_land_animated_by_a_simultaneous_entrant() {
     let forest = s.force_permanent_on_battlefield(0, "Forest");
     let source = plant_in_graveyard(&mut s, 0, "Omniscience");
     s.game_mut().state[source].statics = vec![StaticAbility::continuous(
-        StaticScope::All(CardPredicate::subtype("Forest")),
+        StaticScope::all(CardPredicate::subtype("Forest")),
         None,
         vec![
             Modification::BecomeCreature,
@@ -588,6 +726,29 @@ fn cr_614_16_token_creation_from_a_loyalty_ability_is_doubled() {
 }
 
 #[test]
+fn cr_614_16_duplicate_doublers_double_tokens_and_entry_counters_without_a_choice() {
+    use crate::support::{
+        inspect::counters_of,
+        play::{activate, settle},
+    };
+
+    let mut s = response_priority_setup(&["Doubling Season", "Liliana, Dreadhorde General"]);
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+    }
+    let liliana = enter_battlefield(&mut s, "Liliana, Dreadhorde General");
+    assert_eq!(counters_of(&s, liliana, CounterKind::Loyalty), 24);
+
+    activate(&mut s, liliana, 0);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+    settle(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+
+    assert_eq!(counters_of(&s, liliana, CounterKind::Loyalty), 25);
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 4);
+}
+
+#[test]
 fn cr_614_1a_finality_stops_only_a_graveyard_move_while_the_counter_remains() {
     use crate::support::{
         inspect::counters_of,
@@ -621,20 +782,16 @@ fn cr_614_1a_finality_stops_only_a_graveyard_move_while_the_counter_remains() {
 fn resolve_damage_with_death_replacement(s: &mut Scenario) {
     use crate::support::play::{cast_card, settle};
     use managym::state::{
-        ability::{Effect, ObjectSelector, Scope},
+        ability::{Effect, ObjectClause, ObjectSelector},
         effect::Modification,
-        predicate::CardPredicate,
     };
 
     let spell = move_to_hand(s, "Pyroclasm");
     s.game_mut().state[spell].spell_effects = vec![
-        Effect::deal_damage(
-            3,
-            ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
-        ),
+        Effect::deal_damage(3, ObjectSelector::each(ObjectClause::creature())),
         Effect::until_end_of_turn(
             ObjectSelector::DamagedThisWay,
-            Modification::ExileIfWouldDie,
+            Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
         ),
     ];
     cast_card(s, spell);

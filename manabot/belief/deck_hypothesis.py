@@ -163,11 +163,18 @@ class ArchetypeSettings(StrictModel):
 
     color: bool = False
     prototypes: int = Field(default=0, ge=0)
+    bridge: Literal["none", "color", "slot"] = Field(
+        default="none", exclude_if=lambda mode: mode == "none"
+    )
 
     @model_validator(mode="after")
     def validate_readout(self) -> Self:
         if self.prototypes == 1:
             raise ValueError("a prototype simplex requires at least two prototypes")
+        if self.bridge == "color" and not self.color:
+            raise ValueError("the color logit bridge requires a color readout")
+        if self.bridge == "slot" and not self.prototypes:
+            raise ValueError("the slot logit bridge requires a prototype simplex")
         return self
 
 

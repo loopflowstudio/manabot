@@ -1,11 +1,14 @@
 //! Every card names the Scryfall printing of the set file it lives in, and
 //! every token its first token printing unless it was never printed.
-//! `check_scryfall.py` beside these tests confirms names and sets online. The
-//! offline checks validate ids, definition keys, reprints and booster pools.
+//! The Python snapshot check compares printing structure and shell fields,
+//! and `conformance_tests` compares Oracle text and keywords. The checks here
+//! validate ids, definition keys, reprints, booster pools and test coverage.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::Path;
 
-use managym_cards::{cards_in_booster, cards_printed_in, catalog, token_catalog};
+use managym_cards::{cards_in_booster, cards_printed_in, catalog, collations, token_catalog};
 
 fn well_formed(id: &str) -> bool {
     let groups = id.split('-').collect::<Vec<_>>();
@@ -57,52 +60,177 @@ fn every_card_key_names_its_set_and_is_unique() {
     }
 }
 
-#[test]
-fn printing_tables_name_sorted_catalog_keys_and_set_codes() {
-    let keys: BTreeSet<_> = catalog().iter().map(|card| card.key).collect();
-    for table in [
-        include_str!("../../src/reprints.tsv"),
-        include_str!("../../src/boosters.tsv"),
-    ] {
-        let mut previous_key = "";
-        for line in table.lines().skip(1) {
-            let (key, sets) = line.split_once('\t').expect("printing record");
-            assert!(keys.contains(key), "{key}: unknown card definition");
-            assert!(
-                previous_key < key,
-                "{key}: expected a unique key after {previous_key}"
-            );
-            previous_key = key;
-
-            let mut previous_set = "";
-            for set in sets.split_ascii_whitespace() {
-                assert!(
-                    set.bytes()
-                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()),
-                    "{key}: invalid set code {set:?}"
-                );
-                assert!(previous_set < set, "{key}: duplicate or unsorted set {set}");
-                previous_set = set;
+fn after_block_comment(mut source: &str) -> Option<&str> {
+    let mut depth = 1;
+    while depth > 0 {
+        let index = source.find(['/', '*'])?;
+        let (mark, rest) = source[index..].split_at(1);
+        source = match (mark, rest.as_bytes().first()) {
+            ("/", Some(b'*')) => {
+                depth += 1;
+                &rest[1..]
             }
-            assert!(!previous_set.is_empty(), "{key}: no set codes");
+            ("*", Some(b'/')) => {
+                depth -= 1;
+                &rest[1..]
+            }
+            _ => rest,
+        };
+    }
+    Some(source)
+}
+
+fn string_escape(escape: char, source: &mut &str) -> Option<char> {
+    Some(match escape {
+        'n' => '\n',
+        'r' => '\r',
+        't' => '\t',
+        '0' => '\0',
+        '\\' | '"' | '\'' => escape,
+        'x' => {
+            let digits = source.get(..2)?;
+            let value = u8::from_str_radix(digits, 16).ok()?;
+            *source = &source[2..];
+            char::from(value)
+        }
+        'u' => {
+            let (digits, rest) = source.strip_prefix('{')?.split_once('}')?;
+            let value = u32::from_str_radix(&digits.replace('_', ""), 16).ok()?;
+            *source = rest;
+            char::from_u32(value)?
+        }
+        _ => return None,
+    })
+}
+
+fn cooked_string(mut source: &str) -> Option<(Option<String>, &str)> {
+    let mut value = String::new();
+    let mut valid = true;
+    while let Some(index) = source.find(['"', '\\']) {
+        value.push_str(&source[..index]);
+        let (mark, rest) = source[index..].split_at(1);
+        if mark == "\"" {
+            return Some((valid.then_some(value), rest));
+        }
+        let escape = rest.chars().next()?;
+        source = &rest[escape.len_utf8()..];
+        if escape == '\n' {
+            source = source.trim_start_matches([' ', '\t', '\r', '\n']);
+        } else if let Some(decoded) = string_escape(escape, &mut source) {
+            value.push(decoded);
+        } else {
+            valid = false;
         }
     }
+    None
+}
+
+// Keep the literal and comment rules aligned with scripts/cards/coverage.py.
+fn rust_strings(source: &str) -> BTreeSet<String> {
+    let normalized;
+    let mut source = if source.contains("\r\n") {
+        normalized = source.replace("\r\n", "\n");
+        &normalized
+    } else {
+        source
+    };
+    let mut strings = BTreeSet::new();
+    while let Some(index) = source.find(['/', '\'', '"', 'r']) {
+        let (mark, rest) = source[index..].split_at(1);
+        source = rest;
+        match mark {
+            "/" if rest.starts_with('/') => {
+                source = rest.split_once('\n').map_or("", |(_, tail)| tail);
+            }
+            "/" if rest.starts_with('*') => {
+                source = after_block_comment(&rest[1..]).unwrap_or("");
+            }
+            "'" => {
+                // Skip a character literal, but leave a lifetime like 'a alone.
+                let body = rest.strip_prefix('\\').unwrap_or(rest);
+                if let Some(tail) = body
+                    .chars()
+                    .next()
+                    .filter(|c| rest.starts_with('\\') || !matches!(c, '\'' | '\n'))
+                    .and_then(|c| body[c.len_utf8()..].strip_prefix('\''))
+                {
+                    source = tail;
+                }
+            }
+            "r" => {
+                let after_hashes = rest.trim_start_matches('#');
+                if let Some(body) = after_hashes.strip_prefix('"') {
+                    let hashes = &rest[..rest.len() - after_hashes.len()];
+                    if let Some((value, tail)) = body.split_once(&format!("\"{hashes}")) {
+                        strings.insert(value.to_owned());
+                        source = tail;
+                    }
+                }
+            }
+            "\"" => {
+                if let Some((value, tail)) = cooked_string(rest) {
+                    strings.extend(value);
+                    source = tail;
+                }
+            }
+            _ => {}
+        }
+    }
+    strings
 }
 
 #[test]
-fn reprint_rows_exclude_the_authored_set() {
-    for line in include_str!("../../src/reprints.tsv").lines().skip(1) {
-        let (key, sets) = line.split_once('\t').expect("reprint record");
-        let (authored, _) = key.split_once('.').expect("<set>.<card> key");
-        assert!(!sets.split_ascii_whitespace().any(|set| set == authored));
+fn rust_strings_matches_python_audit_corpus() {
+    let expected: BTreeSet<String> =
+        serde_json::from_str(include_str!("../fixtures/rust_literals.json")).unwrap();
+    let source = include_str!("../fixtures/rust_literals.txt");
+    assert_eq!(rust_strings(source), expected);
+}
+
+#[test]
+fn every_admitted_card_is_named_in_its_definition_set_tests() {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cards");
+    let mut test_sets = BTreeMap::new();
+    for entry in fs::read_dir(directory).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|extension| extension == "rs") {
+            let set = path.file_stem().unwrap().to_str().unwrap().to_owned();
+            let source =
+                fs::read_to_string(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
+            test_sets.insert(set, rust_strings(&source));
+        }
     }
+
+    let mut failures = Vec::new();
+    for card in catalog() {
+        let key = card.key;
+        let name = card.printed.name.as_str();
+        let (set, _) = key.split_once('.').expect("<set>.<card> key");
+        if test_sets.get(set).is_some_and(|names| names.contains(name)) {
+            continue;
+        }
+        let hints = test_sets
+            .iter()
+            .filter(|(_, names)| names.contains(name))
+            .map(|(other, _)| format!("{other}.rs"))
+            .collect::<Vec<_>>();
+        let hint = if hints.is_empty() {
+            String::new()
+        } else {
+            format!(" (also named in {})", hints.join(", "))
+        };
+        failures.push(format!(
+            "admitted_untested: {key} ({name}) — no literal in {set}.rs{hint}"
+        ));
+    }
+    failures.sort();
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 }
 
 #[test]
 fn whole_bonus_sheets_are_indexed_under_their_host_sets() {
     for (host, sheet) in [
         ("bro", "brr"),
-        ("fin", "fca"),
         ("mom", "mul"),
         ("stx", "sta"),
         ("woe", "wot"),
@@ -118,20 +246,12 @@ fn whole_bonus_sheets_are_indexed_under_their_host_sets() {
 fn tla_booster_pool_combines_its_set_with_exactly_the_source_material_sheet() {
     let tla = cards_printed_in("tla").unwrap();
     let tle = cards_printed_in("tle").unwrap();
-    let mut expected = tla.clone();
+    let pool = cards_in_booster("tla").unwrap();
+    let bonus: BTreeSet<_> = pool.difference(tla).copied().collect();
     assert_eq!(tla.len(), 286);
-    for line in include_str!("../fixtures/tle-bonus-sheet.jsonl").lines() {
-        let row: serde_json::Value = serde_json::from_str(line).unwrap();
-        let name = row["card_name"].as_str().unwrap();
-        let card = catalog()
-            .iter()
-            .find(|card| card.printed.name == name)
-            .unwrap();
-        assert!(tle.contains(card.key), "{name} has no TLE printing");
-        assert!(expected.insert(card.key), "{name} is already in the pool");
-    }
-    assert_eq!(expected.len(), 347);
-    assert_eq!(cards_in_booster("tla").unwrap(), &expected);
+    assert!(tla.is_subset(pool));
+    assert_eq!(bonus.len(), 61);
+    assert!(bonus.is_subset(tle));
 }
 
 #[test]
@@ -139,22 +259,10 @@ fn fdn_booster_pool_combines_its_set_with_exactly_the_special_guests_sheet() {
     let fdn = cards_printed_in("fdn").unwrap();
     let spg = cards_printed_in("spg").unwrap();
     let pool = cards_in_booster("fdn").unwrap();
-    let mut bonus = BTreeSet::new();
-    for line in include_str!("../fixtures/fdn-spg-bonus-sheet.jsonl").lines() {
-        let row: serde_json::Value = serde_json::from_str(line).unwrap();
-        let name = row["card_name"].as_str().unwrap();
-        let card = catalog()
-            .iter()
-            .find(|card| card.printed.name == name)
-            .unwrap();
-        assert!(spg.contains(card.key), "{name} has no SPG printing");
-        assert!(bonus.insert(card.key), "duplicate Special Guest {name}");
-    }
+    let bonus: BTreeSet<_> = pool.difference(fdn).copied().collect();
     assert_eq!(bonus.len(), 10);
-    assert_eq!(
-        pool.difference(fdn).copied().collect::<BTreeSet<_>>(),
-        bonus
-    );
+    assert!(bonus.is_subset(spg));
+    assert!(bonus.contains("dis.condemn"));
     assert_eq!(pool.intersection(fdn).count(), 276);
     assert_eq!(pool.len(), 286);
     for name in ["Aggressive Mammoth", "Arcanis the Omnipotent"] {
@@ -210,7 +318,7 @@ fn every_vow_definition_is_in_the_vow_booster_pool() {
 
 #[test]
 fn non_limited_products_and_unflagged_sets_have_no_booster_index() {
-    for set in ["acr", "plst", "spg", "tle", "sos", "hob", "msh", "tmt"] {
+    for set in ["acr", "plst", "spg", "tle", "sos", "msh"] {
         assert!(
             cards_printed_in(set).is_some(),
             "missing printings for {set}"
@@ -257,4 +365,37 @@ fn unnamed_tokens_are_named_for_their_subtypes() {
         "every named token is in the catalog"
     );
     assert_eq!(default_token_name(&[]), "Token");
+}
+
+#[test]
+fn collations_are_well_formed() {
+    const CLOSED_COLLATIONS: &[&str] = &["fdn", "fra", "hob", "tla", "tmt", "vow"];
+    let collated: BTreeSet<_> = collations().iter().map(|collation| collation.set).collect();
+    assert!(CLOSED_COLLATIONS.iter().all(|set| collated.contains(set)));
+    for collation in collations() {
+        let set = collation.set;
+        let unadmitted = collation.unadmitted().count();
+        if CLOSED_COLLATIONS.contains(&set) {
+            assert_eq!(unadmitted, 0, "{set}: {unadmitted} unadmitted");
+        }
+        let members: BTreeSet<_> = collation.keys().collect();
+        assert_eq!(cards_in_booster(set).unwrap(), &members, "{set}");
+        for booster in [&collation.paper, &collation.arena] {
+            for sheet in &booster.sheets {
+                assert!(!sheet.cards.is_empty(), "{set}: empty sheet");
+                for &(card, weight) in &sheet.cards {
+                    assert!(
+                        card < collation.cards.len() && weight > 0,
+                        "{set}: bad sheet row"
+                    );
+                }
+            }
+            for variant in &booster.variants {
+                assert!(variant.weight > 0, "{set}: zero-weight layout");
+                for &(sheet, _) in &variant.draws {
+                    assert!(sheet < booster.sheets.len(), "{set}: unknown sheet");
+                }
+            }
+        }
+    }
 }

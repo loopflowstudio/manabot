@@ -1,0 +1,44 @@
+{
+  "name": "never_hold_back_a_soldier",
+  "category": "alpha_strike",
+  "note": "Attack with the Student and the Raider, then give the Raider menace. Keeping the Student back gives up its mana for the Riot and costs the lethal attack.",
+  "decks": {
+    "hero": {"Fire Nation Raider": 1, "Firebending Student": 1, "How to Start a Riot": 1, "Mountain": 2, "Plains": 35},
+    "villain": {"Glider Kids": 1, "Plains": 38, "Rough Rhino Cavalry": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["How to Start a Riot"],
+      "battlefield": [
+        {"name": "Fire Nation Raider"},
+        {"name": "Firebending Student"},
+        {"name": "Mountain"},
+        {"name": "Mountain"}
+      ]
+    },
+    "villain": {
+      "life": 6,
+      "battlefield": [
+        {"name": "Rough Rhino Cavalry"},
+        {"name": "Glider Kids", "tapped": true}
+      ]
+    }
+  },
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "attack", "card": "Firebending Student"},
+    {"kind": "attack", "card": "Fire Nation Raider"},
+    {"kind": "cast", "card": "How to Start a Riot"},
+    {"kind": "target", "side": "hero", "card": "Fire Nation Raider"},
+    {"kind": "target", "side": "hero", "player": true},
+    {"kind": "decline"}
+  ],
+  "traps": [
+    [
+      {"kind": "decline"},
+      {"kind": "attack", "card": "Fire Nation Raider"}
+    ]
+  ],
+  "win_by": 3
+}

@@ -117,11 +117,7 @@ fn cr_704_3_life_below_zero_mid_resolution_is_not_checked() {
     let mut s = response_priority_setup(&["Divination"]);
     let spell = move_to_hand(&mut s, "Divination");
     s.game_mut().state[spell].spell_effects = vec![
-        Effect::DealDamageToPlayer {
-            player: PlayerSelector::You,
-            amount: EffectValue::Fixed(3),
-            by: None,
-        },
+        Effect::deal_damage(3, ObjectSelector::you()),
         Effect::gain_life(3),
     ];
     s.game_mut().state.players[0].life = 2;
@@ -514,6 +510,7 @@ fn cr_400_7_stale_delayed_trigger_reference_is_rejected() {
             with_counter: None,
             entry_modifications: Vec::new(),
             linked: None,
+            attacking_player: None,
             attach_to: None,
         }]),
         frequency: managym::state::ability::DelayedFrequency::Once,
@@ -619,7 +616,8 @@ fn audit_sba_toughness_damage_indestructible_boundary_matrix() {
 }
 
 /// Witness Protection on a Gray Ogre equipped with Leyline Axe.
-fn enchanted_and_equipped_ogre() -> (Scenario, [managym::state::game_object::PermanentId; 3]) {
+pub(crate) fn enchanted_and_equipped_ogre(
+) -> (Scenario, [managym::state::game_object::PermanentId; 3]) {
     use crate::support::play::{activate, cast, settle};
     use managym::state::target::Target;
 
@@ -823,7 +821,7 @@ fn cr_704_3_legend_choice_keeps_waiting_entry_and_death_triggers_together() {
             panic!("both triggers should be put on the stack together");
         };
         let order = [bottom.source_object(), top.source_object()];
-        assert!(order.contains(&doomed) && order.contains(&hunter));
+        assert!(order.contains(&Some(doomed)) && order.contains(&Some(hunter)));
         settle(&mut branch);
         branch.assert_life(0, 23);
         branch.assert_zone_size(0, ZoneType::Hand, hand_before + 1);

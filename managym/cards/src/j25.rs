@@ -26,6 +26,7 @@ fn frontline_heroism() -> CardDefinition {
                 Ability::when_enters(TriggerSubject::This, vec![soldier.clone()]),
                 Ability::Triggered {
                     condition: TriggerCondition::Casts {
+                        owner: Default::default(),
                         who: Actor::You,
                         predicate: CardPredicate::default(),
                         nth: None,
@@ -34,6 +35,8 @@ fn frontline_heroism() -> CardDefinition {
                             player: None,
                             permanent: Some(TriggerSubject::you_control(CardPredicate::creature())),
                         },
+                        cast_from: None,
+                        cast_outside_hand: false,
                     },
                     intervening_if: None,
                     program: vec![

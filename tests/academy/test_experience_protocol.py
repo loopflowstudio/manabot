@@ -41,6 +41,7 @@ STRUCT_MODELS = (
     "AbilityGrantView",
     "KeywordAbilityView",
     "RestrictionView",
+    "ContinuousEffectView",
     "LegacyPermanentView",
     "LegacyPlayerView",
     "PooledManaView",
@@ -50,6 +51,7 @@ STRUCT_MODELS = (
     "PresentationLabels",
     "PromptView",
     "RecoveryEnvelope",
+    "StackEntryView",
     "StopsConfig",
 )
 
@@ -253,6 +255,15 @@ def test_optional_fields_may_be_absent_or_round_trip_when_present():
     ]
 
     agent = frame["projection"]["agent"]
+    agent["effects"] = [
+        {"modification": "PreventDamageTo", "duration": "EndOfTurn", "timestamp": 1},
+        {
+            "modification": "ModifyDamage",
+            "description": "Prevent all damage to creatures they control",
+            "duration": "EndOfTurn",
+            "timestamp": 2,
+        },
+    ]
     agent["turn_history"] = {"exhaust_abilities_activated": 1}
     agent["spells_cast_last_turn"] = 2
     frame["projection"]["turn"]["last_turn_player_id"] = 0

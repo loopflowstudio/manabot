@@ -1,13 +1,17 @@
 //! Commander 2019.
 use managym_state::{
-    ability::{Ability, Actor, Effect, ObjectSelector, Scope, TriggerCondition, TriggerSubject},
-    card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
-    mana::ManaCost,
+    ability::{Ability, Actor, Effect, ObjectClause, ObjectSelector, TriggerCondition},
+    card::{
+        CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
+        StaticAbility,
+    },
+    mana::{Color, ManaCost},
+    permanent::CounterKind,
     predicate::CardPredicate,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![dockside_extortionist()]
+    vec![dockside_extortionist(), k_rrik_son_of_yawgmoth()]
 }
 
 fn dockside_extortionist() -> CardDefinition {
@@ -26,22 +30,47 @@ fn dockside_extortionist() -> CardDefinition {
             subtypes: vec!["Goblin".into(), "Pirate".into()],
             power: Some(1),
             toughness: Some(2),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
-                program: vec![Effect::create_tokens(
-                    "token.treasure",
-                    ObjectSelector::each(
-                        Scope::controlled_by(Actor::Opponent),
-                        artifacts_and_enchantments,
-                    )
-                    .count(),
-                )]
-                .into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.treasure",
+                ObjectSelector::each(ObjectClause::permanent_opponent_controls(
+                    artifacts_and_enchantments,
+                ))
+                .count(),
+            )])],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn k_rrik_son_of_yawgmoth() -> CardDefinition {
+    CardDefinition {
+        key: "c19.k_rrik_son_of_yawgmoth",
+        scryfall_id: "3592fbe4-8588-486e-99ba-c327b0b6ba24",
+        printed: PrintedCharacteristics {
+            name: "K'rrik, Son of Yawgmoth".into(),
+            mana_cost: Some(ManaCost::parse("{4}{B/P}{B/P}{B/P}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Phyrexian".into(), "Horror".into(), "Minion".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+            statics: vec![StaticAbility::PayLifeForMana { color: Color::Black }],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate {
+                    colors_any: vec![Color::Black],
+                    ..Default::default()
+                }),
+                intervening_if: None,
+                program: vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )].into(),
+            }],
+            text_box: "({B/P} can be paid with either {B} or 2 life.)\nLifelink\nFor each {B} in a cost, you may pay 2 life rather than pay that mana.\nWhenever you cast a black spell, put a +1/+1 counter on K'rrik.".into(),
             ..Default::default()
         },
         ..Default::default()

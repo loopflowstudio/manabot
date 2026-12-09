@@ -1,0 +1,439 @@
+#!/usr/bin/env python3
+"""Rebuild managym/cards/src/collation/<set>.json from a pinned MTGJSON v5 snapshot.
+
+A collation is one set's Play Booster table: the cards its packs can hold and
+the weighted sheets and pack layouts that draw them. Printings collapse to
+oracle ids, foil flags are dropped, and weights are GCD-reduced. Each file
+holds two boosters: `paper` and `arena` (the string "paper" when identical).
+
+    uv run python scripts/cards/refresh_collation.py            # all sets
+    uv run python scripts/cards/refresh_collation.py --set fin  # one set
+
+MTGJSON is data to check, not authority: a departure from it goes in
+`OVERRIDES` with the 17Lands metric that motivated it
+(scripts/cards/validate_collation.py). Overrides set `balance_colors`, adjust
+individual `card_weights`, or rescale `rarity_weights` before printings merge by
+Oracle ID. Each source must report the pinned `MTGJSON_VERSION`.
+"""
+
+import argparse
+from collections import Counter, defaultdict
+from functools import reduce
+import gzip
+import hashlib
+import json
+from math import gcd, lcm
+from pathlib import Path
+import subprocess
+
+if __package__:
+    from .printing_records import read_printings
+else:
+    from printing_records import read_printings
+
+ROOT = Path(__file__).resolve().parents[2]
+CACHE = ROOT / ".cache/mtgjson"
+OUT = ROOT / "managym/cards/src/collation"
+MTGJSON_VERSION = "5.3.0+20261207"
+URL = "https://mtgjson.com/api/v5/{}.json.gz"
+
+# set -> (paper booster, Arena booster) names in MTGJSON.
+BOOSTERS = {
+    "fdn": ("play", "play-arena"),
+    "fin": ("play", "play-arena"),
+    "fra": ("play", "play-arena"),
+    "hob": ("play", "play-arena"),
+    "tla": ("play", "play-arena"),
+    "tmt": ("play", "play-arena"),
+    "vow": ("draft", "arena"),
+}
+
+# FIN's main-set mythic upgrade is 1:8.4 on Arena.
+# https://magic.wizards.com/en/mtgarena/drop-rates
+FIN_RARE_MYTHIC = {"rare": 37, "mythic": 5}
+FIN_CID_WEIGHT = {"Cid, Timeless Artificer": "Chocobo Racetrack"}
+
+# (set, "paper"|"arena", sheet) -> {option: value}, each with its evidence.
+# MTGJSON flags `balanceColors` only on VOW's commons, but in every Arena
+# Premier Draft the unopened packs' commons cover all five colors
+# (tests/fixtures/collation/17lands_p1p1_sample.json, 10,000 packs per set).
+# Without the flag the five-color share of opened packs was fdn 27%, fin 20%,
+# fra 28%, hob 41%, tla 37% against 17Lands 100%, 100%, 99.4%, 100%, 100%.
+# `fra` and `hob` have one MTGJSON booster for both products, so it stays one.
+OVERRIDES: dict[tuple[str, str, str], dict] = {
+    (code, label, "common"): {"balance_colors": True}
+    for code, label in [
+        ("fdn", "arena"),
+        ("fin", "arena"),
+        ("tla", "arena"),
+        ("fra", "paper"),
+        ("fra", "arena"),
+        ("hob", "paper"),
+        ("hob", "arena"),
+    ]
+} | {
+    ("tmt", "arena", "commonNoLegend"): {
+        "balance_colors": True,
+        # In 10,000 TMT unopened packs Escape Tunnel appeared 964 times, at the
+        # 9.2% rate of the other nonbasic lands, not the 13% of a common.
+        "card_weights": {"Escape Tunnel": None},
+    },
+    # Those packs held 0.44 basics and 0.092 of each nonbasic land per pack:
+    # six nonbasics (Escape Tunnel included) at the basics' equal weight.
+    ("tmt", "arena", "land"): {
+        "card_weights": {
+            "Escape Tunnel": "Swamp",
+            **dict.fromkeys(
+                (
+                    "Illegitimate Business",
+                    "Foot Headquarters",
+                    "TCRI Building",
+                    "Dimension X",
+                    "Mutant Town",
+                ),
+                "Swamp",
+            ),
+        },
+    },
+    # The 17 legendary Turtles were 0.0605 per uncommon, 0.0259 per rare and
+    # 0.0129 per mythic against 0.1378 per common, in 10,000 packs.
+    ("tmt", "arena", "legendaryTurtle"): {
+        "rarity_weights": {"common": 254, "uncommon": 90, "rare": 38, "mythic": 19},
+    },
+    # What the other sheets leave of the 14 cards (9.47 commons, 3.141
+    # uncommons, 0.910 rares, 0.478 mythics per pack) falls to the wildcard.
+    # Escape Tunnel, the land sheet's nonbasic land, was 0.0964 per pack there.
+    ("tmt", "arena", "foilReplacement"): {"card_weights": {"Escape Tunnel": None}},
+    ("tmt", "arena", "wildcard"): {
+        "card_weights": {"Escape Tunnel": None},
+        "rarity_weights": {"common": 260, "uncommon": 635, "rare": 82, "mythic": 23},
+    },
+    # Mythics were 0.478 of those packs against rares 0.910 (per-card 0.0355
+    # vs 0.0147), so the main R/M slot weighs mythics 35 to rares 65.
+    ("tmt", "arena", "rareMythic"): {"rarity_weights": {"rare": 65, "mythic": 35}},
+    ("tmt", "paper", "commonNoLegend"): {"balance_colors": True},
+    # In 420,711 unopened FIN Premier Draft packs (https://www.17lands.com/public_datasets),
+    # 140,538 Through the Ages cards were 72.57% U / 18.28% R / 9.15% M.
+    # Stadium appeared 6,014 times, at the same rate as the other uncommons.
+    ("fin", "arena", "throughTheAges"): {
+        "card_weights": {"Strixhaven Stadium": "Fatal Push"},
+        "rarity_weights": {"uncommon": 87, "rare": 22, "mythic": 11},
+    },
+    # Those 420,711 packs had 62,986 mythics in 528,959 main-set R/M cards.
+    # Wildcard and foil replacement jointly fit C/U/RM mixes of 2:7:2 and
+    # 561:364:75. The same R/M split applies across all three main-set sheets.
+    # Cid appeared 0.0365 times per pack, in line with the other uncommons.
+    ("fin", "arena", "rareMythic"): {"rarity_weights": FIN_RARE_MYTHIC},
+    ("fin", "arena", "wildcard"): {
+        "card_weights": FIN_CID_WEIGHT,
+        "rarity_weights": {"common": 42, "uncommon": 147, **FIN_RARE_MYTHIC},
+    },
+    ("fin", "arena", "foilReplacement"): {
+        "card_weights": FIN_CID_WEIGHT,
+        "rarity_weights": {
+            "common": 7854,
+            "uncommon": 5096,
+            **{rarity: 25 * weight for rarity, weight in FIN_RARE_MYTHIC.items()},
+        },
+    },
+    ("fin", "arena", "uncommon"): {"card_weights": FIN_CID_WEIGHT},
+    # None of the 420,711 packs contained Wastes. The five basics and ten towns
+    # fit equal weights (chi-squared 9.06 vs 349.31 with MTGJSON's basic weights).
+    ("fin", "arena", "land"): {
+        "card_weights": {
+            "Wastes": None,
+            **dict.fromkeys(
+                ("Plains", "Island", "Swamp", "Mountain", "Forest"),
+                "Baron, Airship Kingdom",
+            ),
+        },
+    },
+    # Paper wildcard: https://magic.wizards.com/en/news/feature/collecting-avatar-the-last-airbender
+    # https://github.com/Senryoku/Draftmancer/blob/2c5e5ba865e9d1ef16b2eae78a940f548ad86fa8/src/BoosterFactory.ts#L3910
+    # In 24,022 non-TLE Arena packs (https://www.17lands.com/public_datasets),
+    # the two slots' joint rarity counts fit the paper wildcard and a different
+    # foil replacement mix (chi-squared 0.20 vs 545.5 for MTGJSON's weights).
+    ("tla", "arena", "wildcard"): {
+        "rarity_weights": {"common": 42, "uncommon": 750, "rare_or_mythic": 208},
+    },
+    ("tla", "arena", "foilReplacement"): {
+        "rarity_weights": {"common": 580, "uncommon": 280, "rare_or_mythic": 140},
+    },
+}
+
+# (set, "paper"|"arena") -> {sheet: (weight of variants drawing it, weight of
+# the rest)}. TMT's 20 Source Material cards were 0.035 of cards per pack in
+# 10,000 unopened Arena packs, not MTGJSON's 1 in 11.
+VARIANT_SHARES: dict[tuple[str, str], dict[str, tuple[int, int]]] = {
+    ("tmt", "arena"): {"sourceMaterial": (7, 193)},
+}
+
+RARE_MYTHIC = {"rare", "mythic"}
+SUPPORTED_RARITIES = {"common", "uncommon"} | RARE_MYTHIC
+
+
+def fetch(code: str) -> tuple[dict, str]:
+    path = CACHE / MTGJSON_VERSION / f"{code.upper()}.json.gz"
+    cached = path.exists()
+    if cached:
+        raw = path.read_bytes()
+    else:
+        # curl: framework Python lacks a CA bundle (managym/cards/AGENTS.md).
+        raw = subprocess.check_output(["curl", "-fsSL", URL.format(code.upper())])
+    payload = json.loads(gzip.decompress(raw))
+    version = payload["meta"]["version"]
+    if version != MTGJSON_VERSION:
+        raise SystemExit(
+            f"{code.upper()}: MTGJSON snapshot {version} does not match pinned "
+            f"{MTGJSON_VERSION} ({path if cached else URL.format(code.upper())}); "
+            "use a matching cached snapshot or deliberately bump MTGJSON_VERSION"
+        )
+    if not cached:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(raw)
+    return payload, hashlib.sha256(raw).hexdigest()
+
+
+def admitted_oracle_ids() -> set[str]:
+    return {row.oracle_id for row in read_printings().values()}
+
+
+def reduce_weights(entries: list[list[int]], column: int) -> list[list[int]]:
+    divisor = reduce(gcd, (entry[column] for entry in entries))
+    for entry in entries:
+        entry[column] //= divisor
+    return entries
+
+
+def build_set(code: str) -> dict:
+    payload, digest = fetch(code)
+    data = payload["data"]
+    files = {code.upper(): digest}
+    printings = {card["uuid"]: card for card in data["cards"]}
+    for aux in data["booster"][BOOSTERS[code][0]]["sourceSetCodes"]:
+        if aux.upper() == code.upper():
+            continue
+        aux_payload, aux_digest = fetch(aux)
+        files[aux.upper()] = aux_digest
+        printings.update({card["uuid"]: card for card in aux_payload["data"]["cards"]})
+
+    by_name = {name: data["booster"][name] for name in BOOSTERS[code]}
+    sheet_keys = {
+        (code, label, sheet)
+        for label, name in zip(("paper", "arena"), BOOSTERS[code])
+        for sheet in by_name[name]["sheets"]
+    }
+    unmatched = sorted(key for key in OVERRIDES.keys() - sheet_keys if key[0] == code)
+    if unmatched:
+        raise SystemExit(f"OVERRIDES entries match no sheet: {unmatched}")
+    # Booster-scoped rarity: a showcase printing outside the booster can
+    # carry another rarity, so weigh only printings a sheet draws.
+    rarity_weight: dict[str, Counter] = defaultdict(Counter)
+    oracle: dict[str, dict] = {}
+    for booster in by_name.values():
+        for sheet in booster["sheets"].values():
+            for uuid, weight in sheet["cards"].items():
+                card = printings[uuid]
+                oid = card["identifiers"]["scryfallOracleId"]
+                rarity_weight[oid][card["rarity"]] += weight
+                oracle.setdefault(oid, card)
+    order = sorted(oracle)
+    index = {oid: i for i, oid in enumerate(order)}
+    cards = [
+        {
+            "oracle_id": oid,
+            "name": oracle[oid]["name"].split(" // ")[0],
+            "rarity": rarity_weight[oid].most_common(1)[0][0],
+            "colors": "".join(sorted(oracle[oid].get("colors", []))),
+            "is_basic": "Basic" in oracle[oid].get("supertypes", []),
+            "is_land": "Land" in oracle[oid]["types"],
+        }
+        for oid in order
+    ]
+
+    boosters = {}
+    for label, name in zip(("paper", "arena"), BOOSTERS[code]):
+        boosters[label] = build_booster(code, label, by_name[name], printings, index)
+        boosters[label]["mtgjson"] = name
+    if signature(boosters["arena"]) == signature(boosters["paper"]):
+        boosters["arena"] = "paper"
+
+    return {
+        "schema_version": 1,
+        "set": code,
+        "source": {
+            "mtgjson_version": payload["meta"]["version"],
+            "mtgjson_date": payload["meta"]["date"],
+            "files": dict(sorted(files.items())),
+        },
+        "cards": cards,
+        "boosters": boosters,
+    }
+
+
+def signature(booster: dict) -> str:
+    """The booster with sheet names replaced by their contents."""
+    sheets = booster["sheets"]
+    return json.dumps(
+        [
+            [variant["weight"], [[sheets[name], n] for name, n in variant["draws"]]]
+            for variant in booster["variants"]
+        ],
+        sort_keys=True,
+    )
+
+
+def adjust_card_weights(cards, printings, index, card_weights, key) -> dict[str, int]:
+    by_name: dict[str, list[str]] = defaultdict(list)
+    for uuid in cards:
+        by_name[printings[uuid]["name"]].append(uuid)
+
+    adjusted = cards.copy()
+    for name, reference in card_weights.items():
+        targets = by_name.get(name, [])
+        peers = by_name.get(reference, [])
+        if reference is not None and not peers:
+            raise ValueError(f"{key}: reference card {reference!r} is not on the sheet")
+        if not targets and peers:
+            rarity = printings[peers[0]]["rarity"]
+            targets = [
+                uuid
+                for uuid, card in printings.items()
+                if card["name"] == name
+                and card["rarity"] == rarity
+                and card["identifiers"].get("scryfallOracleId") in index
+            ][:1]
+        if not targets:
+            raise ValueError(f"{key}: no matching printing for card {name!r}")
+        for uuid in targets:
+            adjusted.pop(uuid, None)
+        if peers:
+            adjusted[targets[0]] = sum(cards[uuid] for uuid in peers)
+    return adjusted
+
+
+def rescale_rarity(cards, printings, rarity_weights, key) -> dict[str, int]:
+    combine_rares = "rare_or_mythic" in rarity_weights
+    buckets = {}
+    totals: Counter = Counter()
+    for uuid, weight in cards.items():
+        rarity = printings[uuid]["rarity"]
+        if rarity not in SUPPORTED_RARITIES:
+            raise ValueError(
+                f"{key}: printing {uuid} has unsupported rarity {rarity!r}"
+            )
+        bucket = "rare_or_mythic" if combine_rares and rarity in RARE_MYTHIC else rarity
+        buckets[uuid] = bucket
+        totals[bucket] += weight
+    if rarity_weights.keys() != totals.keys() or any(
+        type(weight) is not int or weight <= 0 for weight in rarity_weights.values()
+    ):
+        raise ValueError(
+            f"{key}: expected positive integer weights for {sorted(totals)}"
+        )
+    scale = lcm(*totals.values())
+    factors = {
+        bucket: weight * (scale // totals[bucket])
+        for bucket, weight in rarity_weights.items()
+    }
+    return {uuid: weight * factors[buckets[uuid]] for uuid, weight in cards.items()}
+
+
+def build_sheet(
+    sheet,
+    printings,
+    index,
+    key,
+    *,
+    balance_colors=None,
+    card_weights=None,
+    rarity_weights=None,
+) -> dict:
+    cards = sheet["cards"]
+    if card_weights is not None:
+        cards = adjust_card_weights(cards, printings, index, card_weights, key)
+    if rarity_weights is not None:
+        cards = rescale_rarity(cards, printings, rarity_weights, key)
+    merged: Counter = Counter()
+    for uuid, weight in cards.items():
+        oid = printings[uuid]["identifiers"]["scryfallOracleId"]
+        merged[index[oid]] += weight
+    entries = reduce_weights(sorted([i, w] for i, w in merged.items()), 1)
+    if sum(w for _, w in entries) >= 2**64:
+        raise ValueError(f"{key}: sheet weight exceeds u64")
+    if balance_colors is None:
+        balance_colors = bool(sheet.get("balanceColors"))
+    return {
+        "balance_colors": balance_colors,
+        "fixed": bool(sheet.get("fixed")),
+        "allow_duplicates": bool(sheet.get("allowDuplicates")),
+        "cards": entries,
+    }
+
+
+def build_booster(code, label, booster, printings, index) -> dict:
+    sheets = {}
+    for name, sheet in sorted(booster["sheets"].items()):
+        key = (code, label, name)
+        sheets[name] = build_sheet(
+            sheet, printings, index, key, **OVERRIDES.get(key, {})
+        )
+    # Identical sheets (foil land vs land) share one table; each draw stays
+    # independent, so variants list draws rather than merging counts.
+    canonical: dict[str, str] = {}
+    seen: dict[str, str] = {}
+    for name, sheet in sheets.items():
+        canonical[name] = seen.setdefault(json.dumps(sheet, sort_keys=True), name)
+    sheets = {name: sheet for name, sheet in sheets.items() if canonical[name] == name}
+    variants: Counter = Counter()
+    for variant in booster["boosters"]:
+        draws = tuple(
+            sorted(
+                (canonical[name], count) for name, count in variant["contents"].items()
+            )
+        )
+        variants[draws] += variant["weight"]
+    for sheet, (with_share, without_share) in VARIANT_SHARES.get(
+        (code, label), {}
+    ).items():
+        with_total = sum(w for d, w in variants.items() if sheet in dict(d))
+        without_total = sum(w for d, w in variants.items() if sheet not in dict(d))
+        for draws in variants:
+            variants[draws] *= (
+                with_share * without_total
+                if sheet in dict(draws)
+                else without_share * with_total
+            )
+    rows = reduce_weights(
+        [[weight, draws] for draws, weight in sorted(variants.items())], 0
+    )
+    return {
+        "variants": [
+            {"weight": weight, "draws": [list(draw) for draw in draws]}
+            for weight, draws in rows
+        ],
+        "sheets": sheets,
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--set", action="append", dest="sets")
+    args = parser.parse_args()
+    if unmatched := sorted(key for key in OVERRIDES if key[0] not in BOOSTERS):
+        raise SystemExit(f"OVERRIDES entries match no set: {unmatched}")
+    admitted = admitted_oracle_ids()
+    OUT.mkdir(parents=True, exist_ok=True)
+    for code in args.sets or sorted(BOOSTERS):
+        collation = build_set(code)
+        missing = [c for c in collation["cards"] if c["oracle_id"] not in admitted]
+        (OUT / f"{code}.json").write_text(
+            json.dumps(collation, separators=(",", ":"), sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+        total = len(collation["cards"])
+        print(f"{code}: {total - len(missing)}/{total} cards admitted")
+
+
+if __name__ == "__main__":
+    main()

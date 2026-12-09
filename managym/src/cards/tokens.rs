@@ -21,6 +21,8 @@
 //!
 //! Entry point: [`catalog_tokens`].
 
+use std::{borrow::Cow, cell::RefCell, collections::HashMap};
+
 use serde::ser::{self, Serialize};
 
 use super::ContentError;
@@ -127,7 +129,20 @@ const PROGRAM_FIELDS: [&str; 6] = [
 
 /// Stable token value for a Rust name or printed category.
 pub fn name_value(name: &str) -> i32 {
-    let hash = blake3::hash(name.as_bytes());
+    token_value(blake3::hash(name.as_bytes()))
+}
+
+/// Hash the same UTF-8 spelling as `name_value` without allocating a String.
+pub(crate) fn name_value_fmt(name: std::fmt::Arguments<'_>) -> i32 {
+    use std::io::Write;
+    let mut hasher = blake3::Hasher::new();
+    hasher
+        .write_fmt(name)
+        .expect("writing a name to an in-memory hash");
+    token_value(hasher.finalize())
+}
+
+fn token_value(hash: blake3::Hash) -> i32 {
     let bytes = hash.as_bytes();
     (u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) & 0x7fff_ffff) as i32
 }
@@ -302,8 +317,40 @@ enum StringField {
     ChosenCardName,
 }
 
-/// Writes tokens in their final `(kind, value)` form; no second pass converts
-/// them, and names are hashed in place without temporary strings.
+/// Schema names are fixed by the serializer. Runtime string values and
+/// definition references depend on the value and the content pack.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum TokenPath {
+    Name(&'static str),
+    Variant(&'static str, &'static str),
+    Close(&'static str, Option<&'static str>),
+}
+
+impl TokenPath {
+    fn spelling(self) -> Cow<'static, str> {
+        match self {
+            Self::Name(name) => name.into(),
+            Self::Variant(name, variant) => format!("{name}::{variant}").into(),
+            Self::Close(name, None) => format!("/{name}").into(),
+            Self::Close(name, Some(variant)) => format!("/{name}::{variant}").into(),
+        }
+    }
+
+    fn value(self) -> i32 {
+        thread_local! {
+            static VALUES: RefCell<HashMap<TokenPath, i32>> = RefCell::default();
+        }
+        let value = VALUES.with_borrow_mut(|values| {
+            *values
+                .entry(self)
+                .or_insert_with(|| name_value(&self.spelling()))
+        });
+        debug_assert_eq!(value, name_value(&self.spelling()));
+        value
+    }
+}
+
+/// Writes tokens in their final `(kind, value)` form.
 pub(crate) struct TokenWriter<'p, N = ()> {
     names: N,
     pack: &'p ContentPack,
@@ -435,42 +482,25 @@ impl<'p, N: TokenNames> TokenWriter<'p, N> {
         self.tokens.push((kind as u16, value));
     }
 
-    /// `Name`, `Name::Variant` or their `/`-prefixed closing form, hashed as
-    /// one path: the same value `name_value` gives the joined string.
-    fn path_value(name: &str, variant: Option<&str>, closing: bool) -> i32 {
-        let mut hash = blake3::Hasher::new();
-        if closing {
-            hash.update(b"/");
-        }
-        hash.update(name.as_bytes());
-        if let Some(variant) = variant {
-            hash.update(b"::");
-            hash.update(variant.as_bytes());
-        }
-        let bytes = hash.finalize();
-        (u32::from_le_bytes(bytes.as_bytes()[..4].try_into().unwrap()) & 0x7fff_ffff) as i32
+    fn named(&mut self, kind: TokenKind, path: TokenPath) {
+        self.names.record(kind, || path.spelling().into_owned());
+        self.push(kind, path.value());
+    }
+
+    pub(crate) fn append_static_text(&mut self, text: &'static str) {
+        self.named(TokenKind::Text, TokenPath::Name(text));
     }
 
     fn open(&mut self, name: &'static str) {
-        self.names.record(TokenKind::Structure, || name.to_owned());
-        self.push(TokenKind::Structure, Self::path_value(name, None, false));
+        self.named(TokenKind::Structure, TokenPath::Name(name));
     }
 
     fn variant(&mut self, name: &'static str, variant: &'static str) {
-        self.names
-            .record(TokenKind::Variant, || format!("{name}::{variant}"));
-        self.push(
-            TokenKind::Variant,
-            Self::path_value(name, Some(variant), false),
-        );
+        self.named(TokenKind::Variant, TokenPath::Variant(name, variant));
     }
 
     fn close(&mut self, name: &'static str, variant: Option<&'static str>) {
-        self.names.record(TokenKind::Structure, || match variant {
-            Some(variant) => format!("/{name}::{variant}"),
-            None => format!("/{name}"),
-        });
-        self.push(TokenKind::Structure, Self::path_value(name, variant, true));
+        self.named(TokenKind::Structure, TokenPath::Close(name, variant));
     }
 
     fn integer(&mut self, value: i64) -> Result<(), ContentError> {
@@ -622,6 +652,8 @@ impl<'a, 'p, N: TokenNames> ser::Serializer for &'a mut TokenWriter<'p, N> {
         self.variant(name, variant);
         if (name, variant) == ("EntryChoice", "CardName") {
             self.field_value(StringField::ChosenCardName, value)?;
+        } else if (name, variant) == ("Modification", "SetName") {
+            self.field_value(StringField::Named("named"), value)?;
         } else {
             value.serialize(&mut *self)?;
         }
@@ -729,10 +761,7 @@ impl<'a, 'p, N: TokenNames> Compound<'a, 'p, N> {
         {
             return Ok(());
         }
-        self.writer
-            .names
-            .record(TokenKind::Field, || key.to_owned());
-        self.writer.push(TokenKind::Field, name_value(key));
+        self.writer.named(TokenKind::Field, TokenPath::Name(key));
         let field = match (self.name, self.variant, key) {
             ("Effect", Some("ExileNamed"), "name") => StringField::ChosenCardName,
             _ => StringField::Named(key),
@@ -850,6 +879,21 @@ mod tests {
     use crate::cards::content_pack::default_content_pack;
     use crate::state::ability::{Aggregate, EffectValue, HistoryTurn, PlayerSelector, TurnCount};
 
+    #[test]
+    fn formatted_names_match_the_single_string_token() {
+        for suffix in ["charge", "", "Æther", &"x".repeat(1024)] {
+            assert_eq!(
+                name_value_fmt(format_args!("CounterKind::{suffix}")),
+                name_value(&format!("CounterKind::{suffix}"))
+            );
+        }
+        let color = crate::state::mana::Color::Blue;
+        assert_eq!(
+            name_value_fmt(format_args!("Color::{color:?}")),
+            name_value("Color::Blue")
+        );
+    }
+
     #[cfg(debug_assertions)]
     #[test]
     #[should_panic(expected = "(2, 0xffffffff), (8, 0x00000001)")]
@@ -909,19 +953,6 @@ mod tests {
 
     #[test]
     fn default_turn_history_keeps_two_field_program_tokens() {
-        #[derive(serde::Serialize)]
-        #[serde(rename = "EffectValue")]
-        enum TwoFieldEffectValue {
-            TurnHistory {
-                who: PlayerSelector,
-                count: TurnCount,
-            },
-        }
-
-        let short = TwoFieldEffectValue::TurnHistory {
-            who: PlayerSelector::You,
-            count: TurnCount::SpellsCast,
-        };
         let current = EffectValue::TurnHistory {
             who: PlayerSelector::You,
             count: TurnCount::SpellsCast,
@@ -929,11 +960,22 @@ mod tests {
             aggregate: Aggregate::Sum,
         };
         let pack = default_content_pack();
-        assert_eq!(
-            rules_tokens(&current, pack).unwrap(),
-            rules_tokens(&short, pack).unwrap(),
-        );
-        let saved = serde_json::to_value(short).unwrap();
+        use TokenKind::{Field, Structure, Variant};
+        let expected = [
+            (Structure, "["),
+            (Variant, "EffectValue::TurnHistory"),
+            (Field, "who"),
+            (Variant, "PlayerSelector::You"),
+            (Field, "count"),
+            (Variant, "TurnCount::SpellsCast"),
+            (Structure, "/EffectValue::TurnHistory"),
+            (Structure, "/["),
+        ]
+        .map(|(kind, name)| (kind as u16, name_value(name)));
+        let program = std::slice::from_ref(&current);
+        assert_eq!(rules_tokens(&program, pack).unwrap(), expected);
+        let saved = serde_json::json!({"TurnHistory": {"who": "You", "count": "SpellsCast"}});
+        assert_eq!(serde_json::to_value(&current).unwrap(), saved);
         assert_eq!(
             serde_json::from_value::<EffectValue>(saved).unwrap(),
             current

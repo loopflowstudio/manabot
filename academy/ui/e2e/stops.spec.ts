@@ -248,10 +248,15 @@ test('the stop bar sets the same stops as the Menu, for either turn, and a once 
   await stop('opponent', 'upkeep').click();
   await expect(stop('opponent', 'upkeep')).toHaveAttribute('data-state', 'off');
   await expect(page.getByTestId('stop-opponent-upkeep').first()).not.toBeChecked();
+  // The bar updates optimistically. Let the server finish before editing the Settings controls.
+  const automationStatus = page.getByTestId('automation-status');
+  await expect(automationStatus).not.toContainText('updating…');
 
   // The Settings sheet's change shows on the bar; the stops are one Tab stop, moved by arrows.
   await openStopsPanel(page);
-  await page.getByTestId('stop-my-main2').first().click();
+  const secondMainStop = page.getByTestId('stops-panel').getByTestId('stop-my-main2');
+  await expect(secondMainStop).toBeChecked();
+  await secondMainStop.uncheck();
   await expect(stop('my', 'main2')).toHaveAttribute('data-state', 'off');
   await stop('opponent', 'upkeep').focus();
   await page.keyboard.press('ArrowDown');
@@ -259,11 +264,14 @@ test('the stop bar sets the same stops as the Menu, for either turn, and a once 
   await page.keyboard.press('Space');
   await expect(stop('my', 'upkeep')).toHaveAttribute('data-state', 'every');
   // Fast presses keep their last state: the server's echoes of earlier ones are not applied over it.
+  await expect(automationStatus).not.toContainText('updating…');
+  const beforeFastPresses = await updateSeq(page);
   await page.keyboard.press('Space');
   await page.keyboard.press('Space');
   await page.keyboard.press('Space');
   await expect(stop('my', 'upkeep')).toHaveAttribute('data-state', 'every');
-  await page.waitForTimeout(500);
+  // Every → once is local. Once → off and off → every each get a server update.
+  await expect.poll(() => updateSeq(page)).toBeGreaterThanOrEqual(beforeFastPresses + 2);
   await expect(stop('my', 'upkeep')).toHaveAttribute('data-state', 'every');
   await page.keyboard.press('Space');
   await page.keyboard.press('Space');

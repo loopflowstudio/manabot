@@ -15,8 +15,7 @@ import numpy as np
 from manabot.env.observation import step_buffers
 import managym
 from managym.decision import DecisionFrame, PublicCommitment
-from managym.policy import encode_policy_observations
-from managym.search import FloatArray, regularized_update
+from managym.search import FloatArray, regularized_update, truncated_action_slots
 
 
 @dataclass
@@ -34,7 +33,7 @@ class Node:
 @dataclass(frozen=True)
 class Leaf:
     snapshot: managym.GameSnapshot
-    prior: FloatArray  # Full acting-view policy for the first continuation action.
+    prior: FloatArray  # Retained acting-view policy for the first continuation action.
 
 
 @dataclass(frozen=True)
@@ -47,6 +46,7 @@ class MirrorTree:
     # One effective number of sampled worlds per expanded hero information set.
     effective_worlds: tuple[float, ...]
     shared_sets: int
+    truncated_decisions: int
     max_shared_prior_delta: float
 
 
@@ -55,9 +55,10 @@ def hero_policy_input(
     restore: managym.RestoreOptions,
     viewer: int,
     layout: managym.ObservationLayout,
+    action_overflow: str,
 ) -> dict[str, tuple[bool, bytes, bytes]]:
     view = snapshot.restore(restore).observation_for_player(viewer)
-    return encode_policy_observations([view], layout).tables()
+    return managym.encode_observation_batch([view], layout, action_overflow).tables()
 
 
 def back_up(
@@ -95,6 +96,8 @@ def mirror_tree(
     skip_trivial: bool,
     include_own: bool,
     check: Callable[[], None],
+    action_overflow: str = "error",
+    threads: int = 8,
     alpha: float = 0.02,
     beta: float = 1.0,
     pool_hero: bool = False,
@@ -115,7 +118,7 @@ def mirror_tree(
         or not np.all(prior > 0)
     ):
         raise ValueError(
-            "mirror tree requires worlds, positive limits and full root support"
+            "mirror tree requires worlds, positive limits and full retained root support"
         )
     viewer = worlds[0].acting_player
     if viewer not in (0, 1) or any(w.acting_player != viewer for w in worlds):
@@ -130,6 +133,8 @@ def mirror_tree(
     levels: list[list[list[int]]] = []
     effective_worlds: list[float] = []
     shared_sets = 0
+    truncated_decisions = 0
+    action_cap = layout.limits.actions
     max_shared_prior_delta = 0.0
 
     for ply in range(1, depth + 1):
@@ -174,10 +179,16 @@ def mirror_tree(
                             # differently. Check what the hero actually observed.
                             if reference is None:
                                 reference = hero_policy_input(
-                                    group[0][1], restore, viewer, layout
+                                    group[0][1],
+                                    restore,
+                                    viewer,
+                                    layout,
+                                    action_overflow,
                                 )
                             if (
-                                hero_policy_input(snapshot, restore, viewer, layout)
+                                hero_policy_input(
+                                    snapshot, restore, viewer, layout, action_overflow
+                                )
                                 != reference
                             ):
                                 raise ValueError("pooled hero policy inputs differ")
@@ -227,10 +238,10 @@ def mirror_tree(
                 skip_trivial=skip_trivial,
                 decision_memory_include_own=include_own,
                 decision_events=layout.policy_history,
-                threads=min(8, n),
+                threads=min(threads, n),
             )
             outcomes = step_buffers(n)
-            vector.set_observation_layout(outcomes, layout)
+            vector.set_observation_layout(outcomes, layout, action_overflow)
             vector.load_slots_into_buffers(
                 [
                     managym.SlotLoad.snapshot(i, snapshot, restore)
@@ -250,6 +261,12 @@ def mirror_tree(
             by_slot: dict[int, tuple[FloatArray, float]] = {}
             if len(live):
                 rows = vector.observation_rows()
+                if action_overflow == "first-legal":
+                    truncated_decisions += len(
+                        truncated_action_slots(
+                            vector, rows, [not done for done in ended], action_cap
+                        )
+                    )
                 batch = rows[0][0]
                 if (
                     len(live) != n
@@ -268,7 +285,9 @@ def mirror_tree(
                     live, priors, values, batch.action_counts, strict=True
                 ):
                     if weights.shape != (count,) or not np.all(weights > 0):
-                        raise ValueError("tree evaluator must cover every legal offer")
+                        raise ValueError(
+                            "tree evaluator must cover every retained offer"
+                        )
                     by_slot[int(slot)] = weights, float(value)
             for slot, (parent, _, action, seen) in enumerate(chunk):
                 ancestor = nodes[parent]
@@ -352,5 +371,6 @@ def mirror_tree(
         leaf_depth_sum / leaves,
         tuple(effective_worlds),
         shared_sets,
+        truncated_decisions,
         max_shared_prior_delta,
     )

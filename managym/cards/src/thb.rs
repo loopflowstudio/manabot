@@ -1,24 +1,30 @@
 //! Theros Beyond Death.
+use std::sync::Arc;
+
 use managym_state::ability::{
-    Ability, Actor, CompareOp, Condition, Effect, ObjectSelector, PaymentCost, PlayerSelector,
-    TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+    Ability, Actor, CompareOp, Condition, Effect, ObjectClause, ObjectSelector, PaymentCost,
+    PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-    PrintedCharacteristics,
+    PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope,
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
 use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
+use managym_state::permission::{PlayCost, PlayKeyword, PlayScope, PlayTerms, StaticPlay};
 use managym_state::predicate::CardPredicate;
 use managym_state::zone::ZoneType;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         nessian_hornbeetle(),
+        shadowspear(),
         terror_of_mount_velus(),
         soul_guide_lantern(),
+        nyxbloom_ancient(),
+        underworld_breach(),
     ]
 }
 
@@ -123,6 +129,113 @@ fn terror_of_mount_velus() -> CardDefinition {
                     Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
                 )],
             )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn nyxbloom_ancient() -> CardDefinition {
+    let text_box = "Trample\nIf you tap a permanent for mana, it produces three times as much of that mana instead.";
+    CardDefinition {
+        key: "thb.nyxbloom_ancient",
+        scryfall_id: "a391da36-0b40-46ea-b771-50d2b920207e",
+        printed: PrintedCharacteristics {
+            name: "Nyxbloom Ancient".into(),
+            mana_cost: Some(ManaCost::parse("{4}{G}{G}{G}")),
+            types: CardTypes::new([CardType::Enchantment, CardType::Creature]),
+            supertypes: Vec::new(),
+            subtypes: vec!["Elemental".into()],
+            power: Some(5),
+            toughness: Some(5),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            replacement_effects: vec![ReplacementEffect::MultiplyTappedMana {
+                who: Actor::You,
+                predicate: CardPredicate::default(),
+                multiplier: 3,
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn shadowspear() -> CardDefinition {
+    let text_box = "Equipped creature gets +1/+1 and has trample and lifelink.\n{1}: Permanents your opponents control lose hexproof and indestructible until end of turn.\nEquip {2}";
+    CardDefinition {
+        key: "thb.shadowspear",
+        scryfall_id: "939c6e19-4b27-4023-bb9c-ae440f91e21c",
+        printed: PrintedCharacteristics {
+            name: "Shadowspear".into(),
+            mana_cost: Some(ManaCost::parse("{1}")),
+            types: CardTypes::new([CardType::Artifact]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Equipment".into()],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(1, 1),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Trample, Keyword::Lifelink])),
+                ],
+            )],
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{1}"),
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::each(ObjectClause::permanent_opponent_controls(
+                            CardPredicate::default(),
+                        )),
+                        Modification::LoseKeywords(Keywords::of(&[
+                            Keyword::Hexproof,
+                            Keyword::Indestructible,
+                        ])),
+                    )],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition::equip(ManaCost::parse("{2}")),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn underworld_breach() -> CardDefinition {
+    let text_box = "Each nonland card in your graveyard has escape. The escape cost is equal to the card's mana cost plus exile three other cards from your graveyard. (You may cast cards from your graveyard for their escape cost.)\nAt the beginning of the end step, sacrifice this enchantment.";
+    CardDefinition {
+        key: "thb.underworld_breach",
+        scryfall_id: "0e51d796-7279-4c06-87f0-37adbdaa41df",
+        printed: PrintedCharacteristics {
+            name: "Underworld Breach".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay {
+                keyword: Some(PlayKeyword::Escape),
+                ..StaticPlay::new(
+                    PlayScope::Zone {
+                        zone: ZoneType::Graveyard,
+                        owner: Actor::You,
+                    },
+                    PlayTerms {
+                        predicate: CardPredicate::nonland(),
+                        cost: PlayCost::OwnManaCost,
+                        additional_costs: vec![PaymentCost::ExileFromGraveyard {
+                            predicate: CardPredicate::default(),
+                            count: 3,
+                        }],
+                        ..PlayTerms::default()
+                    },
+                )
+            }))],
+            abilities: vec![Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
+                program: vec![Effect::sacrifice_this()].into(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

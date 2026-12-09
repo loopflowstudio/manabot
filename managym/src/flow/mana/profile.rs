@@ -4,15 +4,15 @@ use super::*;
 use crate::flow::layers::{mana_ability_reads, ReadSet, StateReads};
 use crate::state::card::{DamageTransform, Keyword, StaticAbility};
 use crate::state::{
-    cost_modification::{CostChange, CostSubject},
+    cost_modification::{ActivatedKind, CostChange, CostSubject},
     effect::Modification,
     predicate::CardPredicate,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in crate::flow) struct BoardArithmeticProfile {
-    pub(super) triggers: bool,
     pub(super) stateful_triggers: bool,
+    pub(super) mana_multipliers: bool,
     pub(super) writes_non_pt: bool,
     stateful_abilities: bool,
     damage_replacements: bool,
@@ -24,7 +24,6 @@ pub(in crate::flow) struct BoardArithmeticProfile {
 impl BoardArithmeticProfile {
     pub(in crate::flow) fn of(view: &Characteristics, replacements: &[ReplacementEffect]) -> Self {
         let mut profile = Self {
-            triggers: !view.triggered_mana_abilities.is_empty(),
             stateful_triggers: view.triggered_mana_abilities.iter().any(|trigger| {
                 trigger.predicate
                     != (CardPredicate {
@@ -68,7 +67,7 @@ impl BoardArithmeticProfile {
                     profile.add_static_modification(modification);
                 }
             }
-            ControllerHas { modification, .. } => profile.add_static_modification(modification),
+            PlayerHas { modification, .. } => profile.add_static_modification(modification),
             KeywordGrant(grant) => {
                 reads.scope(&grant.scope, grant.condition.as_ref());
                 profile.writes_non_pt = grant.keywords.has(Keyword::Haste);
@@ -82,25 +81,30 @@ impl BoardArithmeticProfile {
                 reads.condition(&set.condition);
                 profile.writes_non_pt = true;
             }
-            StateBasedActionDoesntApply { scope, .. } => {
-                reads.scope(scope, None);
-                profile.writes_non_pt = true;
-            }
             GrantsAnyColorManaAbility(predicate) => {
                 reads.predicate(predicate);
                 profile.writes_non_pt = true;
             }
             CostModification(modifier) => {
-                let CostSubject::Activated { source, equip } = &modifier.subject else {
-                    return None;
+                let never_mana = |kind: &Option<ActivatedKind>| {
+                    matches!(kind, Some(ActivatedKind::Equip | ActivatedKind::PowerUp))
+                };
+                let (source, keyword) = match &modifier.subject {
+                    CostSubject::Activated {
+                        source, ability, ..
+                    } => (Some(source), never_mana(ability)),
+                    CostSubject::ThisActivated { ability } => (None, never_mana(ability)),
+                    CostSubject::This | CostSubject::Spells { .. } => return None,
                 };
                 if matches!(modifier.change, CostChange::Loyalty(_)) {
                     return None;
                 }
-                // An equip ability is never a mana ability, so no payment
-                // step reads its price or the state that gates it.
-                if !equip {
-                    reads.predicate(source);
+                // Equip and power-up are never mana abilities, so no payment
+                // step reads their price; exhaust abilities can be.
+                if !keyword {
+                    if let Some(source) = source {
+                        reads.predicate(source);
+                    }
                     reads.cost_modification(modifier);
                 }
                 profile.writes_non_pt = true;
@@ -113,8 +117,14 @@ impl BoardArithmeticProfile {
                 reads.state = mana_ability_reads(ability).unwrap_or_default();
                 profile.writes_non_pt = true;
             }
-            PlayersCantGainLife => profile.life_replacements = true,
-            ReuseExhaustOnceEachTurn | HasChosenCreatureType | AttachedSetsCharacteristics(_) => {
+            ReuseExhaustOnceEachTurn
+            | ExtraPowerUpActivation
+            | ActivateAbilitiesAsThoughHaste(_)
+            | FirstCoinFlipWins
+            | HasChosenCreatureType
+            | HasChosenBasicLandType
+            | PayLifeForMana { .. }
+            | AttachedSetsCharacteristics(_) => {
                 profile.writes_non_pt = true;
             }
             // Cast prices and permissions are settled before the first mana
@@ -126,35 +136,27 @@ impl BoardArithmeticProfile {
             | SpellsCantBeCountered(_)
             | PlayPermission(_)
             | CastSpellsAsThoughFlash { .. }
-            | CantBeBlockedIf(_)
-            | CantAttackOrBlockUnlessYouControlAnother(_)
             | BlockRestriction(_)
-            | Prohibit { .. }
             | CantBeCountered
             | FlashIf(_)
-            | Flashback { .. }
+            | CastOnlyIf(_)
             | Foretell(_)
             | SkipStep(_)
-            | OpponentsCastOnlyFromHand
-            | AdditionalLandPlayEachPlayer
-            | CantLoseAndOpponentsCantWin
             | Ward(_)
             | Vanishing(_)
             | LookAtLibraryTop
             | RevealLibraryTop
             | OpponentsRevealHands
-            | CantCast { .. }
             | SpendAnyManaToCast(_)
             | Restriction(_)
             | CombatRule { .. }
             | AttackTax { .. }
             | SuppressEntersTriggers(_)
-            | EntersTapped { .. }
+            | KeepMarkedDamage
             | TriggersAdditionalTime(_)
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
-            | SpellsHave { .. }
-            | Disturb(_) => return None,
+            | SpellsHave { .. } => return None,
         }
         profile.reads = reads.state;
         Some(profile)
@@ -171,16 +173,20 @@ impl BoardArithmeticProfile {
             AddKeywords(keywords) | LoseKeywords(keywords) => {
                 self.writes_non_pt |= keywords.has(Keyword::Haste);
             }
-            LifeTotalCantChange => self.life_replacements = true,
-            DamageCantBePrevented
-            | ProtectionFromEverything
-            | PreventCombatDamage
-            | PreventDamageDealtBy => {
+            LifeTotalCantChange | CantGainLife => self.life_replacements = true,
+            CantActivatePowerUp => {}
+            DamageCantBePrevented | ProtectionFromEverything | ProtectionFromOpponents => {
                 self.damage_replacements = true;
             }
-            ExileIfWouldDie | ExileIfWouldLeave => self.counter_or_zone_replacements = true,
+            ExileIfWouldLeave => self.counter_or_zone_replacements = true,
+            Replacement(effect) => self.add_replacement(effect),
+            Restriction(kind) => {
+                use crate::state::card::Restriction::*;
+
+                self.writes_non_pt |=
+                    matches!(kind, CantActivateAbilities | CantActivateNonmanaAbilities);
+            }
             Copy(_)
-            | CantCast(_)
             | StateBasedActionDoesntApply(_)
             | SetName(_)
             | SetCreatureTypes(_)
@@ -191,11 +197,12 @@ impl BoardArithmeticProfile {
             | GrantActivated(_)
             | GrantStatic(_)
             | AddSubtypes(_)
+            | LoseLandTypes
             | BecomeCreature
             | Nonlegendary
+            | Legendary
             | LoseAllAbilities
             | LoseNonManaAbilities
-            | CantActivateAbilities
             | PhasedOut
             | Control
             | HasAbilitiesOfSource
@@ -205,23 +212,30 @@ impl BoardArithmeticProfile {
             | Firebending(_)
             | SetBasePt { .. }
             | ModifyPt { .. }
-            | CantBeBlocked
-            | CantBlock
-            | DoesntUntap
             | Saddled
             | Prepared
-            | MustBeBlockedByAllAble
-            | MustBeBlocked
+            | Harnessed
+            | ClassLevel(_)
+            | Suspected
             | KeepUnspentMana(_)
             | MaxHandSize(_)
+            | NothingCanBeCountered
+            | EachCreatureAttacksAndAvoidsController
             | AdditionalLandPlay
             | LoyaltyAtInstantSpeed(_)
             | NextCreatureCastFlash
-            | CantBeCountered
+            | SpellCost(_)
+            | NextSpellCost(_)
+            | NextSpellFree(_)
+            | CombatRule(_)
+            | CantBeBlockedBy(_)
+            | CantCast(_)
+            | CastOnlyFromHand
+            | CantCastOrActivateNonmana
+            | CantLoseAndOpponentsCantWin
             | SkipsCombatPhasesNextTurn
             | Hexproof
-            | ModeChosen { .. }
-            | MultiplyTokens(_) => {}
+            | ModeChosen { .. } => {}
         }
     }
 
@@ -245,13 +259,25 @@ impl BoardArithmeticProfile {
             } => {
                 self.damage_replacements = true;
                 let mut reads = ReadSet::default();
-                for predicate in source.predicate.iter().chain(&recipient.permanents) {
+                for predicate in source
+                    .predicate()
+                    .into_iter()
+                    .chain(recipient.permanent_predicate())
+                {
                     reads.predicate(predicate);
                 }
                 if let DamageTransform::Add(value) = transform {
                     reads.value(value);
                 }
                 self.reads.merge(reads.state);
+            }
+            ReplacementEffect::MultiplyTappedMana { predicate, .. } => {
+                self.mana_multipliers = true;
+                self.stateful_triggers |= *predicate
+                    != (CardPredicate {
+                        card_type: predicate.card_type,
+                        ..Default::default()
+                    });
             }
             ReplacementEffect::ModifyLifeGain { .. } => self.life_replacements = true,
             ReplacementEffect::ExileIfWouldDie { .. }
@@ -261,28 +287,35 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::AdventureExile
             | ReplacementEffect::DiscardedInstead { .. }
             | ReplacementEffect::DrawInstead { .. }
+            | ReplacementEffect::ModifyMill { .. }
+            | ReplacementEffect::SkipExtraTurn { .. }
+            | ReplacementEffect::ConniveInstead { .. }
             | ReplacementEffect::EntersPrepared
-            | ReplacementEffect::PreventCombatDamage
-            | ReplacementEffect::EntersTapped
+            | ReplacementEffect::EntersTapped { .. }
+            | ReplacementEffect::EntersUntapped { .. }
             | ReplacementEffect::EntersTappedUnless(_)
+            | ReplacementEffect::Riot { .. }
             | ReplacementEffect::EntersWithCounters { .. }
             | ReplacementEffect::UnspentManaBecomesRed
+            | ReplacementEffect::AsTransforms(_)
             | ReplacementEffect::MultiplyTokens { .. }
+            | ReplacementEffect::AddTokens { .. }
             | ReplacementEffect::ReplaceTokenCreation { .. }
             | ReplacementEffect::EntersAsCopy { .. } => {}
         }
     }
 
     pub(in crate::flow) fn add_effect(&mut self, modification: &Modification) {
-        self.counter_or_zone_replacements |= matches!(
-            modification,
-            Modification::ExileIfWouldDie | Modification::ExileIfWouldLeave
-        );
+        match modification {
+            Modification::Replacement(effect) => self.add_replacement(effect),
+            Modification::ExileIfWouldLeave => self.counter_or_zone_replacements = true,
+            _ => {}
+        }
     }
 
     pub(in crate::flow) fn merge(&mut self, other: Self) {
-        self.triggers |= other.triggers;
         self.stateful_triggers |= other.stateful_triggers;
+        self.mana_multipliers |= other.mana_multipliers;
         self.writes_non_pt |= other.writes_non_pt;
         self.stateful_abilities |= other.stateful_abilities;
         self.damage_replacements |= other.damage_replacements;
@@ -303,8 +336,16 @@ impl BoardArithmeticProfile {
         self.reads.graveyard.any
     }
 
+    /// The profile covers every layered mana ability before output and cost finalization.
+    pub(super) fn mana_ability_reads_board(&self, raw: &ActivatedAbilityDefinition) -> bool {
+        let reads = self.stateful_abilities && ability_reads_board(raw);
+        debug_assert_eq!(reads, ability_reads_board(raw));
+        reads
+    }
+
     pub(super) fn activation_mutates(self, facts: ActivationFacts, help: Help) -> bool {
         facts.exhaust_closes_reuse
+            || facts.funded_tap_cost
             || facts.counters
             || facts.unverified_suffix
             || facts.life
@@ -325,6 +366,8 @@ impl BoardArithmeticProfile {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct ActivationFacts {
+    /// A chosen tap must survive the nested activations that fund its fee.
+    pub(super) funded_tap_cost: bool,
     /// This payment step can make previously used exhaust abilities unavailable.
     pub(super) exhaust_closes_reuse: bool,
     pub(super) counters: bool,
@@ -357,6 +400,32 @@ impl Game {
     }
 }
 
+/// Exhaust abilities can be mana abilities (Loot, the Pathfinder), so their
+/// cost reductions are payment reads; equip never is.
+#[cfg(test)]
+#[test]
+fn exhaust_cost_modification_is_a_payment_read_but_equip_is_not() {
+    use crate::state::cost_modification::CostModification;
+    let reducing = |ability| {
+        StaticAbility::from(CostModification::reduce(
+            CostSubject::Activated {
+                source: CardPredicate {
+                    tapped: true,
+                    ..Default::default()
+                },
+                ability: Some(ability),
+                other: true,
+            },
+            2,
+        ))
+    };
+    let exhaust = BoardArithmeticProfile::payment_reads(&reducing(ActivatedKind::Exhaust))
+        .expect("exhaust reductions are tracked");
+    let equip = BoardArithmeticProfile::payment_reads(&reducing(ActivatedKind::Equip))
+        .expect("equip reductions are tracked");
+    assert_ne!(exhaust, equip, "exhaust reads its source predicate");
+}
+
 #[cfg(test)]
 #[test]
 fn catalog_payment_rules_report_graveyard_and_exile_reads() {
@@ -366,6 +435,14 @@ fn catalog_payment_rules_report_graveyard_and_exile_reads() {
             Value::String(value) => matches!(value.as_str(), "Graveyard" | "Exile"),
             Value::Array(values) => values.iter().any(mentions_zone),
             Value::Object(fields) => fields.iter().any(|(key, value)| {
+                // A granted trigger resolves later; it is not read while paying.
+                if key == "GrantTriggered" {
+                    return false;
+                }
+                // A spend restriction constrains mana later; paying never reads the zone.
+                if key == "restriction" {
+                    return false;
+                }
                 if let ("Move", Value::Object(movement)) = (key.as_str(), value) {
                     // A destination is a write. Selectors may still read zones.
                     return movement

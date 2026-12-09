@@ -1,9 +1,8 @@
 //! Limited Edition Alpha.
-use managym_cards_shared::lightning_bolt_printed;
+use managym_cards_shared::{lightning_bolt_printed, swords_to_plowshares_printed};
+use managym_state::ability::ObjectClause;
 use managym_state::{
-    ability::{
-        CopyTargets, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope, TargetSpec,
-    },
+    ability::{CopyTargets, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec},
     card::{
         ActivatedAbilityDefinition, BlockRestriction, CardDefinition, CardType, CardTypes, Keyword,
         Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction,
@@ -26,6 +25,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         clone(),
         counterspell(),
         craw_wurm(),
+        dark_ritual(),
         forest(),
         giant_spider(),
         gray_ogre(),
@@ -40,6 +40,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         shivan_dragon(),
         sol_ring(),
         swamp(),
+        swords_to_plowshares(),
         wall_of_stone(),
         war_mammoth(),
         howling_mine(),
@@ -47,6 +48,22 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         copy_artifact(),
         mind_twist(),
     ]
+}
+
+fn dark_ritual() -> CardDefinition {
+    CardDefinition {
+        key: "lea.dark_ritual",
+        scryfall_id: "ebb6664d-23ca-456e-9916-afcd6f26aa7f",
+        printed: PrintedCharacteristics {
+            name: "Dark Ritual".into(),
+            mana_cost: Some(ManaCost::parse("{B}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::add_mana(Mana::parse("BBB"))],
+            text_box: "Add {B}{B}{B}.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn mind_twist() -> CardDefinition {
@@ -58,8 +75,8 @@ fn mind_twist() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{X}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::discard_at_random(
-                ObjectSelector::TargetPlayersZone {
-                    spec: Box::new(TargetSpec::player()),
+                ObjectSelector::ZoneOf {
+                    player: PlayerSelector::Target(Box::new(TargetSpec::player())),
                     zone: ZoneType::Hand,
                 },
                 EffectValue::X,
@@ -91,6 +108,15 @@ fn fork() -> CardDefinition {
     }
 }
 
+fn swords_to_plowshares() -> CardDefinition {
+    CardDefinition {
+        key: "lea.swords_to_plowshares",
+        scryfall_id: "386ea9eb-abc1-4862-aa2d-8fb808d79490",
+        printed: swords_to_plowshares_printed(),
+        ..Default::default()
+    }
+}
+
 fn copy_artifact() -> CardDefinition {
     CardDefinition {
         key: "lea.copy_artifact",
@@ -100,12 +126,10 @@ fn copy_artifact() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Enchantment]),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                on: managym_state::card::EntryCopyScope::This {
-                    scope: Scope::BATTLEFIELD,
-                    predicate: CardPredicate::card_type(CardType::Artifact),
-                },
+                on: managym_state::card::EntryCopyScope::This(ObjectClause::permanent(CardPredicate::card_type(CardType::Artifact))),
                 exceptions: vec![CopyException::AddTypes(vec![CardType::Enchantment])],
                 additional_counters: None,
+                then: Vec::new(),
             }],
             text_box: "You may have this enchantment enter as a copy of any artifact on the battlefield, except it's an enchantment in addition to its other types.".into(),
             ..Default::default()
@@ -518,12 +542,10 @@ fn clone() -> CardDefinition {
             power: Some(0),
             toughness: Some(0),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                on: managym_state::card::EntryCopyScope::This {
-                    scope: Scope::BATTLEFIELD,
-                    predicate: CardPredicate::creature(),
-                },
+                on: managym_state::card::EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: vec![],
                 additional_counters: None,
+                then: Vec::new(),
             }],
             text_box: text_box.into(),
             ..Default::default()

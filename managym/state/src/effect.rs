@@ -23,8 +23,9 @@ use super::{
     ability::{Ability, EffectValue},
     card::{
         ActivatedAbilityDefinition, CardDefId, CardType, Keywords, PrintedCharacteristics,
-        StaticAbility,
+        ReplacementEffect, Restriction, StaticAbility,
     },
+    cost_modification::{CostChange, ManaAmount},
     game_object::{CopiableValues, ObjectId, PlayerId, PublicId},
     mana::{Color, Colors},
 };
@@ -41,11 +42,15 @@ pub enum MaxHandSize {
 /// `EffectValue` for a static ability (read in its layer, CR 613.4) or a
 /// resolving instruction (locked as it resolves, CR 608.2h), and `i32` for
 /// the resulting record.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, serde::Serialize, strum::IntoStaticStr, strum::VariantNames,
+)]
+#[strum(const_into_str)]
 pub enum Modification<N = i32> {
     /// Layer 1 copy values fixed when the effect resolves (CR 707.2).
     Copy(std::sync::Arc<super::game_object::CopiableValues>),
-    /// A state-based action is ignored for permanents the affected player controls.
+    /// A state-based action is ignored for the affected permanent, or for
+    /// permanents the affected player controls.
     StateBasedActionDoesntApply(super::card::StateBasedAction),
     /// Layer 1 name replacement (CR 613.1a, 201.2): "named [name]". The
     /// permanent loses every other name.
@@ -71,6 +76,9 @@ pub enum Modification<N = i32> {
     /// Layer 4: adds creature subtypes ("becomes an Ally in addition to its
     /// other types").
     AddSubtypes(Vec<String>),
+    /// Layer 4: loses every land type, basic or not (CR 305.7). It keeps its
+    /// card types and its other subtypes.
+    LoseLandTypes,
     /// Layer 4: becomes a creature in addition to its other types. A crewed
     /// Vehicle "becomes an artifact creature" (CR 702.122a) with its printed
     /// P/T, already an artifact; an earthbent land "becomes a 0/0 creature
@@ -80,6 +88,9 @@ pub enum Modification<N = i32> {
     /// Layer 4: loses the legendary supertype ("except it isn't
     /// legendary", CR 707.9b).
     Nonlegendary,
+    /// Layer 4: gains the legendary supertype (CR 205.4); timestamp-ordered
+    /// against `Nonlegendary`.
+    Legendary,
     /// Layer 6: gains keywords.
     AddKeywords(Keywords),
     /// Layer 6: loses all abilities (CR 613.1f).
@@ -99,31 +110,15 @@ pub enum Modification<N = i32> {
         power: N,
         toughness: N,
     },
-    /// Rules effect: can't be blocked.
-    CantBeBlocked,
-    /// Rules effect: can't block (CR 509.1b).
-    CantBlock,
-    /// Rules effect: doesn't untap during its controller's untap step
-    /// (CR 502.3).
-    DoesntUntap,
+    /// A rules restriction on the affected permanent.
+    Restriction(Restriction),
+    /// A replacement provided by the affected object or player (CR 614).
+    Replacement(Box<ReplacementEffect>),
     /// The Mount is saddled (CR 702.171b): a designation with no rules
     /// meaning of its own, read by "while saddled" abilities.
     Saddled,
-    /// Rules effect: its activated abilities, mana abilities included, can't
-    /// be activated (CR 602.5).
-    CantActivateAbilities,
-    /// Rules effect: every creature able to block it does so (CR 509.1c).
-    MustBeBlockedByAllAble,
-    /// At least one creature must block this attacker if able (CR 509.1c).
-    MustBeBlocked,
     /// Layer 6: loses these keywords, whatever grants them.
     LoseKeywords(Keywords),
-    /// Replacement: if it would die, exile it instead.
-    ExileIfWouldDie,
-    /// Prevention: combat damage that would be dealt to it is prevented
-    /// (CR 615.1a). It is a record, not an ability, so losing all abilities
-    /// leaves it in place; damage the permanent deals is unaffected.
-    PreventCombatDamage,
     /// Replacement: if it would leave the battlefield, exile it instead of
     /// putting it anywhere else (unearth, CR 702.84a).
     ExileIfWouldLeave,
@@ -137,16 +132,42 @@ pub enum Modification<N = i32> {
     /// protection's damage prevention don't apply while it lasts; other
     /// replacement effects on damage still do.
     DamageCantBePrevented,
+    /// Rules effect on the game: spells and abilities can't be countered
+    /// (CR 101.2, 701.6). They stay legal targets and the countering object's
+    /// other effects still happen.
+    NothingCanBeCountered,
+    /// Rules effect on the game (CR 508.1d, 611.2c): each creature attacks
+    /// each combat if able, and its controller's creatures attack a player
+    /// other than the effect's controller if able. Applied to both players, it
+    /// binds creatures that enter later; it does not goad.
+    EachCreatureAttacksAndAvoidsController,
     /// One more land play for the affected player (CR 305.2).
     AdditionalLandPlay,
     /// CR 606.3 timing permission on the affected player.
     LoyaltyAtInstantSpeed(Box<super::predicate::CardPredicate>),
-    /// Rules effect on a player: the next creature card they cast may be
-    /// cast as though it had flash (Scout's Warning). Casting any creature
-    /// card ends every such record, whether or not it needed the timing.
+    /// The next creature card the player plays may be played as though it had
+    /// flash (Scout's Warning). Playing a creature card ends every such record,
+    /// even at ordinary timing.
     NextCreatureCastFlash,
-    /// The affected stack spell can't be countered.
-    CantBeCountered,
+    /// The next spell the player casts that matches the predicate may be cast
+    /// without paying its mana cost (World War Hulk). Casting any matching
+    /// spell ends every such record, whether or not the cost was waived.
+    NextSpellFree(Box<super::predicate::CardPredicate>),
+    /// The next spell the player casts that the modifier's subject matches is
+    /// priced by it (Don & Raph's affinity). Casting any matching spell ends
+    /// every such record, even when the change reduced nothing.
+    NextSpellCost(std::sync::Arc<super::cost_modification::CostModification>),
+    /// Rules effect on a player: an exception to attack declaration or combat
+    /// damage assignment for the creatures they control (CR 611.2c), read as
+    /// a record so it survives ability loss and covers creatures entering
+    /// later ("assign combat damage equal to toughness").
+    CombatRule(super::card::CombatRule),
+    /// Rules effect: creatures matching the predicate can't block it
+    /// (CR 509.1b). A record, not an ability, so losing all abilities leaves it.
+    CantBeBlockedBy(Box<super::predicate::CardPredicate>),
+    /// Rules effect on a player: spells they cast are priced by this
+    /// modification while the record lasts (CR 601.2f).
+    SpellCost(std::sync::Arc<super::cost_modification::CostModification>),
     /// Rules effect on a player: they skip every combat phase of their next
     /// turn, additional ones included (CR 500.11). It ends in the cleanup step
     /// of a turn that player takes.
@@ -155,6 +176,9 @@ pub enum Modification<N = i32> {
     /// life gain, life loss and damage leave it alone, and they can pay no
     /// life other than 0 (CR 119.8).
     LifeTotalCantChange,
+    /// Rules effect on a player: they can't activate power-up abilities
+    /// (CR 702.193).
+    CantActivatePowerUp,
     /// Rules effect on a player: they can't cast spells the predicate
     /// matches ("players can't cast spells this turn"). "Can't" beats any
     /// permission to cast (CR 101.2).
@@ -162,6 +186,10 @@ pub enum Modification<N = i32> {
     /// Rules effect on a player: protection from everything (CR 702.16j).
     /// Nothing can target them, and all damage to them is prevented.
     ProtectionFromEverything,
+    /// Rules effect on a player: protection from each of their opponents
+    /// (CR 702.16k). Nothing controlled by an opponent can damage, enchant
+    /// or target them; their own sources and untargeted life loss still can.
+    ProtectionFromOpponents,
     /// The affected player has hexproof.
     Hexproof,
     /// Rules effect: the permanent is phased out (CR 702.26). It stays on
@@ -186,20 +214,66 @@ pub enum Modification<N = i32> {
     /// A later type change that replaces its creature types or removes
     /// Creature ends it; losing abilities does not.
     AllCreatureTypes,
-    /// Replacement on a player: tokens that would be created under their
-    /// control are created this many times over instead (CR 614.1a).
-    MultiplyTokens(i32),
-    /// Prevention: all damage the affected permanent would deal is prevented
-    /// (CR 615.1a). It is a record, not an ability, so losing all abilities
-    /// leaves it in place; "damage can't be prevented" overrides it
-    /// (CR 615.12).
-    PreventDamageDealtBy,
     /// The permanent is prepared (CR 723.3), even while its associated
     /// spell copy does not exist during phasing.
     Prepared,
+    /// The permanent is harnessed (CR 701.64a): a designation read by its
+    /// infinity abilities (CR 702.186). It is not copiable (CR 701.64b) and
+    /// ends when the permanent leaves the battlefield.
+    Harnessed,
+    /// The Class permanent's level (CR 716.2a): a designation, not a counter and
+    /// not copiable; it ends when the permanent leaves the battlefield.
+    ClassLevel(u8),
+    /// The permanent is suspected (CR 701.60a): a designation that is not
+    /// copiable (CR 701.60d) and ends when the permanent leaves the
+    /// battlefield. Menace and "can't block" are separate Layer 6 records
+    /// created with it, so losing abilities leaves the designation.
+    Suspected,
+    /// The affected player can't gain life.
+    CantGainLife,
+    /// The affected player can cast spells only from their hand.
+    CastOnlyFromHand,
+    /// The affected player can't cast spells or activate nonmana abilities.
+    CantCastOrActivateNonmana,
+    /// The affected player can't lose the game and their opponents can't win it.
+    CantLoseAndOpponentsCantWin,
 }
 
 impl<N> Modification<N> {
+    /// Whether this rule grants protection to a player.
+    pub fn is_player_protection(&self) -> bool {
+        matches!(
+            self,
+            Self::ProtectionFromEverything | Self::ProtectionFromOpponents
+        )
+    }
+
+    /// Whether this rule protects the player from the source (CR 702.16j–k).
+    pub fn protects_player_from(
+        &self,
+        player: PlayerId,
+        source_controller: Option<PlayerId>,
+    ) -> bool {
+        match self {
+            Self::ProtectionFromEverything => true,
+            Self::ProtectionFromOpponents => source_controller.is_some_and(|c| c != player),
+            _ => false,
+        }
+    }
+
+    /// The flat observation name of the rule carried by this record.
+    pub fn record_name(&self) -> &'static str {
+        match self {
+            Self::Restriction(kind) => kind.name(),
+            Self::Replacement(effect) => effect.name(),
+            _ => self.into_str(),
+        }
+    }
+
+    pub fn replacement(effect: ReplacementEffect) -> Self {
+        Self::Replacement(Box::new(effect))
+    }
+
     /// A fixed power/toughness bonus (layer 7c).
     pub fn pump(power: i32, toughness: i32) -> Self
     where
@@ -247,8 +321,10 @@ impl<N> Modification<N> {
             Self::GrantStatic(ability) => Modification::GrantStatic(ability.clone()),
             Self::SwitchPt => Modification::SwitchPt,
             Self::AddSubtypes(subtypes) => Modification::AddSubtypes(subtypes.clone()),
+            Self::LoseLandTypes => Modification::LoseLandTypes,
             Self::BecomeCreature => Modification::BecomeCreature,
             Self::Nonlegendary => Modification::Nonlegendary,
+            Self::Legendary => Modification::Legendary,
             Self::AddKeywords(keywords) => Modification::AddKeywords(*keywords),
             Self::LoseAllAbilities => Modification::LoseAllAbilities,
             Self::LoseNonManaAbilities => Modification::LoseNonManaAbilities,
@@ -261,37 +337,46 @@ impl<N> Modification<N> {
                 power: amount(power),
                 toughness: amount(toughness),
             },
-            Self::CantBeBlocked => Modification::CantBeBlocked,
-            Self::CantBlock => Modification::CantBlock,
-            Self::DoesntUntap => Modification::DoesntUntap,
+            Self::Restriction(kind) => Modification::Restriction(*kind),
+            Self::Replacement(effect) => Modification::Replacement(effect.clone()),
             Self::Saddled => Modification::Saddled,
             Self::Prepared => Modification::Prepared,
-            Self::CantActivateAbilities => Modification::CantActivateAbilities,
-            Self::MustBeBlocked => Modification::MustBeBlocked,
-            Self::MustBeBlockedByAllAble => Modification::MustBeBlockedByAllAble,
+            Self::Harnessed => Modification::Harnessed,
+            Self::ClassLevel(level) => Modification::ClassLevel(*level),
+            Self::Suspected => Modification::Suspected,
             Self::LoseKeywords(keywords) => Modification::LoseKeywords(*keywords),
-            Self::ExileIfWouldDie => Modification::ExileIfWouldDie,
-            Self::PreventCombatDamage => Modification::PreventCombatDamage,
             Self::ExileIfWouldLeave => Modification::ExileIfWouldLeave,
             Self::KeepUnspentMana(color) => Modification::KeepUnspentMana(*color),
             Self::LoyaltyAtInstantSpeed(p) => Modification::LoyaltyAtInstantSpeed(p.clone()),
             Self::AdditionalLandPlay => Modification::AdditionalLandPlay,
             Self::MaxHandSize(change) => Modification::MaxHandSize(*change),
             Self::DamageCantBePrevented => Modification::DamageCantBePrevented,
-            Self::PreventDamageDealtBy => Modification::PreventDamageDealtBy,
-            Self::CantBeCountered => Modification::CantBeCountered,
+            Self::NothingCanBeCountered => Modification::NothingCanBeCountered,
+            Self::EachCreatureAttacksAndAvoidsController => {
+                Modification::EachCreatureAttacksAndAvoidsController
+            }
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
+            Self::NextSpellFree(p) => Modification::NextSpellFree(p.clone()),
+            Self::NextSpellCost(modifier) => Modification::NextSpellCost(modifier.clone()),
+            Self::CombatRule(rule) => Modification::CombatRule(*rule),
+            Self::CantBeBlockedBy(p) => Modification::CantBeBlockedBy(p.clone()),
+            Self::SpellCost(modifier) => Modification::SpellCost(modifier.clone()),
             Self::SkipsCombatPhasesNextTurn => Modification::SkipsCombatPhasesNextTurn,
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
+            Self::CantActivatePowerUp => Modification::CantActivatePowerUp,
             Self::CantCast(spells) => Modification::CantCast(spells.clone()),
+            Self::CantGainLife => Modification::CantGainLife,
+            Self::CastOnlyFromHand => Modification::CastOnlyFromHand,
+            Self::CantCastOrActivateNonmana => Modification::CantCastOrActivateNonmana,
+            Self::CantLoseAndOpponentsCantWin => Modification::CantLoseAndOpponentsCantWin,
             Self::Hexproof => Modification::Hexproof,
             Self::ProtectionFromEverything => Modification::ProtectionFromEverything,
+            Self::ProtectionFromOpponents => Modification::ProtectionFromOpponents,
             Self::PhasedOut => Modification::PhasedOut,
             Self::Control => Modification::Control,
             Self::ModeChosen { mode } => Modification::ModeChosen { mode: *mode },
             Self::HasAbilitiesOfSource => Modification::HasAbilitiesOfSource,
             Self::AllCreatureTypes => Modification::AllCreatureTypes,
-            Self::MultiplyTokens(multiplier) => Modification::MultiplyTokens(*multiplier),
         }
     }
 }
@@ -304,6 +389,10 @@ pub enum CopyException<N = i32> {
     AddSubtypes(Vec<String>),
     SetCreatureTypes(Vec<String>),
     AddTypes(Vec<CardType>),
+    SetTypes {
+        types: Vec<CardType>,
+        subtypes: Vec<String>,
+    },
     SetColors(Colors),
     BecomeCreature,
     GrantActivated(Box<ActivatedAbilityDefinition>),
@@ -314,6 +403,11 @@ pub enum CopyException<N = i32> {
     /// static of the same kind, whatever its amount.
     GrantStaticIfAbsent(Box<StaticAbility>),
     Nonlegendary,
+    /// "Except its name is X" (CR 707.9b): part of the copiable values, so a
+    /// copy of the copy keeps it.
+    SetName(String),
+    /// "Except it's legendary" (CR 707.9b).
+    Legendary,
     AddKeywords(Keywords),
     SetBasePt {
         power: Option<N>,
@@ -334,6 +428,10 @@ impl<N> CopyException<N> {
             Self::AddSubtypes(types) => CopyException::AddSubtypes(types.clone()),
             Self::SetCreatureTypes(types) => CopyException::SetCreatureTypes(types.clone()),
             Self::AddTypes(types) => CopyException::AddTypes(types.clone()),
+            Self::SetTypes { types, subtypes } => CopyException::SetTypes {
+                types: types.clone(),
+                subtypes: subtypes.clone(),
+            },
             Self::SetColors(colors) => CopyException::SetColors(colors.clone()),
             Self::BecomeCreature => CopyException::BecomeCreature,
             Self::GrantActivated(ability) => CopyException::GrantActivated(ability.clone()),
@@ -343,6 +441,8 @@ impl<N> CopyException<N> {
                 CopyException::GrantStaticIfAbsent(ability.clone())
             }
             Self::Nonlegendary => CopyException::Nonlegendary,
+            Self::SetName(name) => CopyException::SetName(name.clone()),
+            Self::Legendary => CopyException::Legendary,
             Self::AddKeywords(keywords) => CopyException::AddKeywords(*keywords),
         }
     }
@@ -359,6 +459,10 @@ impl<N: Clone> CopyException<N> {
             Self::AddSubtypes(types) => Modification::AddSubtypes(types.clone()),
             Self::SetCreatureTypes(types) => Modification::SetCreatureTypes(types.clone()),
             Self::AddTypes(types) => Modification::AddTypes(types.clone()),
+            Self::SetTypes { types, subtypes } => Modification::SetTypes {
+                types: types.clone(),
+                subtypes: subtypes.clone(),
+            },
             Self::SetColors(colors) => Modification::SetColors(colors.clone()),
             Self::BecomeCreature => Modification::BecomeCreature,
             Self::GrantActivated(ability) => Modification::GrantActivated(ability.clone()),
@@ -367,6 +471,8 @@ impl<N: Clone> CopyException<N> {
                 Modification::GrantStatic(ability.clone())
             }
             Self::Nonlegendary => Modification::Nonlegendary,
+            Self::SetName(name) => Modification::SetName(name.clone()),
+            Self::Legendary => Modification::Legendary,
             Self::AddKeywords(keywords) => Modification::AddKeywords(*keywords),
         }
     }
@@ -377,7 +483,15 @@ impl CopyException {
         match self {
             Self::AddSubtypes(subtypes) => {
                 for subtype in subtypes {
-                    if !definition.subtypes.contains(subtype) {
+                    // CR 205.3d: the copied card types, not the original
+                    // permanent's animation or other layer effects, matter.
+                    if definition
+                        .types
+                        .types
+                        .iter()
+                        .any(|&kind| crate::subtype::subtype_corresponds_to(subtype, kind))
+                        && !definition.subtypes.contains(subtype)
+                    {
                         definition.subtypes.push(subtype.clone());
                     }
                 }
@@ -405,6 +519,48 @@ impl CopyException {
                 definition.types.types.insert(CardType::Creature);
             }
             Self::AddTypes(types) => definition.types.types.extend(types),
+            Self::SetTypes { types, subtypes } => {
+                use crate::subtype::{is_creature_type, subtype_category, subtype_corresponds_to};
+
+                // CR 205.1a and 205.3d: keep spell types and subtypes of
+                // surviving types whose subtype category wasn't set.
+                let mut new_types = std::mem::take(&mut definition.types);
+                new_types
+                    .types
+                    .retain(|kind| matches!(kind, CardType::Instant | CardType::Sorcery));
+                new_types.types.extend(types);
+                let keeps_subtype = |subtype: &str| {
+                    new_types
+                        .types
+                        .iter()
+                        .any(|&kind| subtype_corresponds_to(subtype, kind))
+                        && !subtypes
+                            .iter()
+                            .any(|set| subtype_category(set) == subtype_category(subtype))
+                };
+                definition.subtypes.retain(|subtype| keeps_subtype(subtype));
+                definition.subtypes.extend(subtypes.iter().cloned());
+                let keeps_creature_types = new_types.has_creature_subtypes()
+                    && !subtypes.iter().any(|subtype| is_creature_type(subtype));
+                if !keeps_creature_types {
+                    definition.keywords = definition
+                        .keywords
+                        .without(Keywords::of(&[crate::card::Keyword::Changeling]));
+                }
+                omit_copy_cda(definition, |modification| match modification {
+                    Modification::AddTypes(_)
+                    | Modification::SetTypes { .. }
+                    | Modification::BecomeCreature => true,
+                    Modification::AllCreatureTypes | Modification::SetCreatureTypes(_) => {
+                        !keeps_creature_types
+                    }
+                    Modification::AddSubtypes(types) => {
+                        types.iter().any(|subtype| !keeps_subtype(subtype))
+                    }
+                    _ => false,
+                });
+                definition.types = new_types;
+            }
             Self::SetColors(colors) => {
                 definition.color_override = Some(colors.clone());
                 omit_copy_cda(definition, |modification| {
@@ -433,6 +589,16 @@ impl CopyException {
             Self::Nonlegendary => definition
                 .supertypes
                 .retain(|supertype| !supertype.eq_ignore_ascii_case("legendary")),
+            Self::SetName(name) => definition.name = name.clone(),
+            Self::Legendary => {
+                if !definition
+                    .supertypes
+                    .iter()
+                    .any(|supertype| supertype.eq_ignore_ascii_case("legendary"))
+                {
+                    definition.supertypes.push("Legendary".into());
+                }
+            }
             Self::AddKeywords(keywords) => {
                 definition.keywords = definition.keywords.union(*keywords);
             }
@@ -468,6 +634,59 @@ mod tests {
     use super::*;
     use crate::card::Keyword;
 
+    /// CR 707.9b: a name and supertype exception edits the copiable values,
+    /// which a later copy of the copy reads.
+    #[test]
+    fn name_and_legendary_exceptions_rewrite_the_copiable_values() {
+        let mut values = PrintedCharacteristics {
+            name: "Glider Staff".into(),
+            ..Default::default()
+        };
+        CopyException::SetName("Absorbing Man".into()).apply(&mut values);
+        CopyException::Legendary.apply(&mut values);
+        CopyException::Legendary.apply(&mut values);
+        assert_eq!(values.name, "Absorbing Man");
+        assert_eq!(values.supertypes, ["Legendary"]);
+    }
+
+    #[test]
+    fn modification_restriction_replacement_and_static_variants_are_disjoint() {
+        use strum::VariantNames;
+
+        use crate::card::StaticScope;
+
+        // Both containers wrap the same rule type under the same name.
+        let rule = Restriction::CantBlock;
+        let temporary: Modification = Modification::Restriction(rule);
+        let printed = StaticAbility::restriction(StaticScope::This, rule);
+        assert!(matches!(temporary, Modification::Restriction(kind) if kind == rule));
+        assert!(matches!(printed, StaticAbility::Restriction(ability) if ability.kind == rule));
+
+        let enums = [
+            ("Modification", Modification::<i32>::VARIANTS),
+            ("StaticAbility", StaticAbility::VARIANTS),
+            ("Restriction", Restriction::VARIANTS),
+            ("ReplacementEffect", ReplacementEffect::VARIANTS),
+        ];
+        for (i, &(left, names)) in enums.iter().enumerate() {
+            for &(right, other_names) in &enums[i + 1..] {
+                for name in names {
+                    // These containers share the same rule payloads.
+                    if left == "Modification"
+                        && right == "StaticAbility"
+                        && matches!(*name, "Restriction" | "CombatRule")
+                    {
+                        continue;
+                    }
+                    assert!(
+                        !other_names.contains(name),
+                        "{left} and {right} share {name}"
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn copy_exceptions_omit_cdas_for_replaced_color_and_creature_types() {
         let pt = StaticAbility::cda(vec![Modification::SetBasePt {
@@ -490,6 +709,30 @@ mod tests {
         assert_eq!(printing.colors(), [Color::Green].into());
         assert_eq!(printing.keywords, Keywords::of(&[Keyword::Flying]));
         assert_eq!(printing.statics, [pt]);
+    }
+
+    #[test]
+    fn a_copy_type_replacement_drops_inapplicable_subtypes_and_type_cdas() {
+        use crate::card::CardTypes;
+
+        let mut printing = PrintedCharacteristics {
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Equipment".into(), "Dog".into()],
+            supertypes: vec!["Legendary".into()],
+            keywords: Keywords::of(&[Keyword::Changeling, Keyword::Flying]),
+            statics: vec![StaticAbility::cda(vec![Modification::AllCreatureTypes])],
+            ..Default::default()
+        };
+        CopyException::SetTypes {
+            types: vec![CardType::Creature],
+            subtypes: vec!["Demon".into()],
+        }
+        .apply(&mut printing);
+        assert_eq!(printing.types, CardTypes::new([CardType::Creature]));
+        assert_eq!(printing.subtypes, ["Demon"]);
+        assert_eq!(printing.supertypes, ["Legendary"]);
+        assert_eq!(printing.keywords, Keywords::of(&[Keyword::Flying]));
+        assert!(printing.statics.is_empty());
     }
 }
 
@@ -519,6 +762,9 @@ pub enum EffectDuration {
     /// "Until your next turn": ends as the record controller's next turn
     /// begins, before that turn's untap step phases anything in (CR 502.1).
     UntilYourNextTurn,
+    /// "Until the end of your next turn": becomes `EndOfTurn` as the record
+    /// controller's next turn begins, then ends in that turn's cleanup step.
+    UntilEndOfYourNextTurn,
     /// Ends when the exact exiled source is cast (CR 611.2).
     UntilSourceCastFromExile,
     /// "It doesn't untap during its controller's next untap step": ends
@@ -529,6 +775,10 @@ pub enum EffectDuration {
     /// exact source object leaves the battlefield, whoever controls it
     /// (CR 611.2b).
     WhileSourceOnBattlefield,
+    /// "For as long as [that permanent] has a [kind] counter on it": ends
+    /// for good once the affected object has none, even if it gets another
+    /// later (CR 611.2b).
+    WhileAffectedHasCounter(crate::permanent::CounterKind),
 }
 
 /// Whom a continuous effect record affects.
@@ -556,8 +806,8 @@ pub struct ContinuousEffect {
     pub affected: Affected,
     pub modification: Modification,
     pub duration: EffectDuration,
-    /// The exact source object a `WhileYouControlSource`,
-    /// `WhileSourceOnBattlefield` or `UntilSourceCastFromExile` duration follows.
+    /// The exact source object for a source-bound duration or for a player
+    /// replacement, protection, or granted static.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::game_object::exact")]
     pub source_object: Option<ObjectId>,
@@ -570,6 +820,38 @@ impl ContinuousEffect {
 
     pub fn affects_player(&self, player: PlayerId) -> bool {
         self.affected == Affected::Player(player)
+    }
+}
+
+/// Categories of player records consulted while pricing or spending a spell.
+#[derive(Clone, Copy)]
+pub enum SpellCostRecord {
+    Increase = 1,
+    GenericReduction = 2,
+    ManaReduction = 4,
+    OneShot = 8,
+}
+
+impl SpellCostRecord {
+    fn bits(modification: &Modification) -> u8 {
+        let (modifier, one_shot) = match modification {
+            Modification::SpellCost(modifier) => (modifier, 0),
+            Modification::NextSpellCost(modifier) => (modifier, Self::OneShot as u8),
+            _ => return 0,
+        };
+        let price = match modifier.change {
+            CostChange::Increase(_) => Self::Increase as u8,
+            CostChange::Reduce {
+                amount: ManaAmount::Generic(_),
+                ..
+            } => Self::GenericReduction as u8,
+            CostChange::Reduce {
+                amount: ManaAmount::Mana(_),
+                ..
+            } => Self::ManaReduction as u8,
+            CostChange::Alternative(_) | CostChange::Loyalty(_) => 0,
+        };
+        price | one_shot
     }
 }
 
@@ -586,8 +868,12 @@ pub struct EffectRecords {
     by_player: [Vec<usize>; 2],
     next_spell: [Vec<usize>; 2],
     /// Common battlefield reads skip the object index when these records are absent.
+    restriction_bits: u32,
+    /// Four SpellCostRecord bits per player.
+    spell_cost_bits: u8,
     phased_out: bool,
     has_copy: bool,
+    has_replacement: bool,
 }
 
 impl EffectRecords {
@@ -595,12 +881,18 @@ impl EffectRecords {
         let index = self.records.len();
         match record.affected {
             Affected::Object(object) => self.by_object.entry(object).or_default().push(index),
-            Affected::Player(player) => self.by_player[player.0].push(index),
+            Affected::Player(player) => {
+                self.by_player[player.0].push(index);
+                self.spell_cost_bits |=
+                    SpellCostRecord::bits(&record.modification) << (4 * player.0);
+            }
             Affected::NextSpell(player) => self.next_spell[player.0].push(index),
         }
         match record.modification {
             Modification::PhasedOut => self.phased_out = true,
             Modification::Copy(_) => self.has_copy = true,
+            Modification::Restriction(kind) => self.restriction_bits |= kind.bit(),
+            Modification::Replacement(_) => self.has_replacement = true,
             _ => {}
         }
         self.records.push(record);
@@ -659,6 +951,18 @@ impl EffectRecords {
             .map(|&index| &self.records[index])
     }
 
+    /// `player`'s turn begins: their "until the end of your next turn" records
+    /// now end in this turn's cleanup step.
+    pub fn begin_end_of_your_next_turn(&mut self, player: PlayerId) {
+        for effect in &mut self.records {
+            if effect.duration == EffectDuration::UntilEndOfYourNextTurn
+                && effect.controller == player
+            {
+                effect.duration = EffectDuration::EndOfTurn;
+            }
+        }
+    }
+
     pub fn iter(&self) -> std::slice::Iter<'_, ContinuousEffect> {
         self.records.iter()
     }
@@ -671,10 +975,30 @@ impl EffectRecords {
         self.records.is_empty()
     }
 
+    pub fn has_spell_cost(&self, player: PlayerId, kind: SpellCostRecord) -> bool {
+        self.spell_cost_bits & ((kind as u8) << (4 * player.0)) != 0
+    }
+
+    pub fn has_spell_costs(&self, player: PlayerId) -> bool {
+        (self.spell_cost_bits >> (4 * player.0)) & 0b1111 != 0
+    }
+
     /// Whether any record phases a permanent out.
     #[inline]
     pub fn any_phased_out(&self) -> bool {
         self.phased_out
+    }
+
+    /// Whether any record carries this kind of restriction.
+    #[inline]
+    pub fn has_restriction(&self, kind: Restriction) -> bool {
+        self.restriction_bits & kind.bit() != 0
+    }
+
+    /// Whether any record carries a replacement or prevention effect.
+    #[inline]
+    pub fn has_replacement(&self) -> bool {
+        self.has_replacement
     }
 
     /// Keep the records `keep` accepts, in order, and rebuild the index.
@@ -685,6 +1009,9 @@ impl EffectRecords {
         self.next_spell = Default::default();
         self.phased_out = false;
         self.has_copy = false;
+        self.has_replacement = false;
+        self.restriction_bits = 0;
+        self.spell_cost_bits = 0;
         self.extend(records.into_iter().filter(|record| keep(record)));
     }
 }

@@ -1,17 +1,19 @@
 //! Kaldheim.
 use managym_state::ability::{
-    Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, Per, TargetRequirement,
-    TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per,
+    PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
-    ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
-    Keywords, PrintedCharacteristics, SacrificeCost, StaticAbility, StaticScope,
+    ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition, CardType,
+    CardTypes, Keyword, Keywords, PrintedCharacteristics, Restriction, SacrificeCost,
+    StaticAbility, StaticScope,
 };
 use managym_state::effect::{EffectDuration, Modification};
 use managym_state::mana::ManaCost;
 use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
+use managym_state::zone::ZoneType;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
@@ -25,6 +27,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         snakeskin_veil(),
         dwarven_reinforcements(),
         rune_of_flight(),
+        varragoth_bloodsky_sire(),
     ]
 }
 
@@ -38,6 +41,7 @@ fn koma_cosmos_serpent() -> CardDefinition {
             count: 1,
             predicate: CardPredicate::subtype("Serpent"),
             another: true,
+            attached_to_source: false,
         })],
         effects,
         ..Default::default()
@@ -66,7 +70,7 @@ fn koma_cosmos_serpent() -> CardDefinition {
                     },
                     Effect::ApplyContinuous {
                         affected: ObjectSelector::Target(target),
-                        modification: Modification::CantActivateAbilities,
+                        modification: Modification::Restriction(Restriction::CantActivateAbilities),
                         duration: EffectDuration::EndOfTurn,
                     },
                 ]),
@@ -103,6 +107,9 @@ fn immersturm_predator() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::BecomesTapped {
                     subject: TriggerSubject::This,
+                    toward: None,
+                    per: managym_state::ability::Per::Object,
+                    first_this_turn: false,
                 },
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::up_to(1, card.clone()),
@@ -118,6 +125,7 @@ fn immersturm_predator() -> CardDefinition {
                     count: 1,
                     predicate: CardPredicate::creature(),
                     another: true,
+                    attached_to_source: false,
                 })],
                 effects: vec![
                     Effect::ApplyContinuous {
@@ -178,13 +186,14 @@ fn fynn_the_fangbearer() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::DealsCombatDamage {
                     subject: managym_state::ability::TriggerSubject::you_control(CardPredicate { keyword: Some(Keyword::Deathtouch), ..CardPredicate::creature() }),
-                    to: Some(Actor::Opponent),
+                    to: Some(Actor::AnyPlayer),
                     per: managym_state::ability::Per::Object,
                 },
-                program: vec![Effect::GivePlayerCounters {
-                    player: managym_state::ability::PlayerSelector::EachOpponent,
-                    kind: managym_state::permanent::CounterKind::Poison, count: 2,
-                }].into(),
+                program: vec![Effect::put_counters(
+                    ObjectSelector::Players(PlayerSelector::TriggeringPlayer),
+                    CounterKind::Poison,
+                    2,
+                )].into(),
             }],
             text_box: "Deathtouch (Any amount of damage this deals to a creature is enough to destroy it.)\nWhenever a creature you control with deathtouch deals combat damage to a player, that player gets two poison counters. (A player with ten or more poison counters loses the game.)".into(),
             ..Default::default()
@@ -353,17 +362,70 @@ fn rune_of_flight() -> CardDefinition {
             statics: vec![
                 StaticAbility::continuous(
                     StaticScope::Attached,
-                    Some(Condition::AttachedMatches(CardPredicate::creature())),
+                    Some(Condition::attached_matches(CardPredicate::creature())),
                     vec![add_flying],
                 ),
                 StaticAbility::continuous(
                     StaticScope::Attached,
-                    Some(Condition::AttachedMatches(CardPredicate::subtype(
+                    Some(Condition::attached_matches(CardPredicate::subtype(
                         "Equipment",
                     ))),
                     vec![Modification::GrantStatic(Box::new(equipped_has_flying))],
                 ),
             ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn varragoth_bloodsky_sire() -> CardDefinition {
+    use managym_state::ability::{LibraryEnd, PlayerSelector};
+
+    let text_box = "Deathtouch\nBoast — {1}{B}: Target player searches their library for a card, then shuffles and puts that card on top. (Activate only if this creature attacked this turn and only once each turn.)";
+    let player = || PlayerSelector::Target(Box::new(TargetSpec::player()));
+    CardDefinition {
+        key: "khm.varragoth_bloodsky_sire",
+        scryfall_id: "efa8dbf0-4e5a-452b-826f-5813e8cd9d85",
+        printed: PrintedCharacteristics {
+            name: "Varragoth, Bloodsky Sire".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Demon".into(), "Rogue".into()],
+            power: Some(2),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}{B}"),
+                restrictions: ActivationRestrictions {
+                    once_each_turn: true,
+                    condition: Some(Condition::SourceMatches(CardPredicate {
+                        attacked_this_turn: true,
+                        ..Default::default()
+                    })),
+                    ..Default::default()
+                },
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::player()),
+                    effects: vec![Effect::ForPlayer {
+                        player: player(),
+                        effects: vec![Effect::select_cards(
+                            ObjectSelector::Zone(ZoneType::Library),
+                            CardPredicate::default(),
+                            1,
+                            EffectValue::Fixed(1),
+                            vec![Effect::shuffle_and_place(
+                                ObjectSelector::Selected,
+                                LibraryEnd::Top,
+                            )],
+                            vec![Effect::ShuffleLibrary],
+                        )],
+                    }],
+                }],
+                ..Default::default()
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

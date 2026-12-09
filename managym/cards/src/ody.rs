@@ -96,11 +96,7 @@ fn tarnished_citadel() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![
                     Effect::any_color_mana(),
-                    Effect::DealDamageToPlayer {
-                        by: None,
-                        player: PlayerSelector::You,
-                        amount: EffectValue::Fixed(3),
-                    },
+                    Effect::deal_damage(3, ObjectSelector::you()),
                 ],
                 ..Default::default()
             }],
@@ -149,10 +145,7 @@ fn recoup() -> CardDefinition {
                 until: PlayDuration::ThisTurn,
                 terms: Box::new(PlayTerms::flashback(PlayCost::OwnManaCost)),
             }],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{3}{R}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{3}{R}"))],
             text_box: text_box.into(),
             ..Default::default()
         },

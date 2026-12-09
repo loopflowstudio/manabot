@@ -1,0 +1,4 @@
+{"id":"8e7b5995-ee8b-40d1-b157-8df96c02cc5b","set":"tugl","layout":"token","name":"Zombie","type_line":"Token Creature — Zombie","mana_cost":"","colors":["B"],"power":"2","toughness":"2","oracle_text":"","keywords":[]}
+{"id":"abf24a09-0a54-4e1d-a515-ed5ae99294be","set":"tugl","layout":"token","name":"Squirrel","type_line":"Token Creature — Squirrel","mana_cost":"","colors":["G"],"power":"1","toughness":"1","oracle_text":"","keywords":[]}
+{"id":"b159b57d-bc52-4cef-ac7a-e364e40c3d03","set":"tugl","layout":"token","name":"Soldier","type_line":"Token Creature — Soldier","mana_cost":"","colors":["W"],"power":"1","toughness":"1","oracle_text":"","keywords":[]}
+{"id":"fbd728ed-d5dc-44b3-9159-6c86cab3be0c","set":"tugl","layout":"token","name":"Goblin","type_line":"Token Creature — Goblin","mana_cost":"","colors":["R"],"power":"1","toughness":"1","oracle_text":"","keywords":[]}

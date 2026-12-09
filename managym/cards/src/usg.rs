@@ -1,6 +1,6 @@
 //! Urza's Saga.
 use managym_state::{
-    ability::{Actor, Effect, EffectValue, ObjectSelector, TargetRequirement, TargetSpec},
+    ability::{Effect, EffectValue, ObjectSelector, PlayerSelector, TargetRequirement, TargetSpec},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, DamageRecipient,
         DamageSource, DamageTransform, Keyword, Keywords, PrintedCharacteristics,
@@ -13,6 +13,7 @@ use managym_state::{
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
+        annul(),
         blanchwood_armor(),
         confiscate(),
         duress(),
@@ -60,14 +61,14 @@ fn fog_bank() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Defender, Keyword::Flying]),
             replacement_effects: vec![
                 ReplacementEffect::ModifyDamage {
-                    source: DamageSource::any(Actor::AnyPlayer),
-                    recipient: DamageRecipient::this(),
+                    source: DamageSource::any(),
+                    recipient: DamageRecipient::This,
                     combat: Some(true),
                     transform: DamageTransform::PreventAll,
                 },
                 ReplacementEffect::ModifyDamage {
-                    source: DamageSource::this(),
-                    recipient: DamageRecipient::any(Actor::AnyPlayer),
+                    source: DamageSource::This,
+                    recipient: DamageRecipient::any(),
                     combat: Some(true),
                     transform: DamageTransform::PreventAll,
                 },
@@ -86,7 +87,7 @@ fn duress() -> CardDefinition {
         scryfall_id: "ca367f49-0f4a-4b7f-8104-851893fbcd8a",
         printed: PrintedCharacteristics {
             spell_effects: vec![Effect::RevealHandDiscardChosen {
-                target: TargetSpec::opponent(),
+                player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                 predicate: CardPredicate {
                     none_of: vec![
                         CardPredicate::card_type(CardType::Land),
@@ -182,6 +183,28 @@ fn telepathy() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             statics: vec![StaticAbility::OpponentsRevealHands],
             text_box: "Your opponents play with their hands revealed.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn annul() -> CardDefinition {
+    CardDefinition {
+        key: "usg.annul",
+        scryfall_id: "3f8c73ff-be92-41ca-93a7-76f9823adb38",
+        printed: PrintedCharacteristics {
+            name: "Annul".into(),
+            types: CardTypes::new([CardType::Instant]),
+            mana_cost: Some(ManaCost::parse("{U}")),
+            spell_effects: vec![Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::spell_matching(CardPredicate {
+                    card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+                    ..Default::default()
+                })),
+                exile_if: None,
+            }],
+            text_box: "Counter target artifact or enchantment spell.".into(),
             ..Default::default()
         },
         ..Default::default()

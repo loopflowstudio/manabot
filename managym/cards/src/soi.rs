@@ -1,8 +1,9 @@
 //! Shadows over Innistrad.
+use managym_state::ability::ObjectClause;
 use managym_state::ability::PlayerQuantity;
 use managym_state::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope,
+        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector,
         TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
@@ -36,12 +37,10 @@ fn altered_ego() -> CardDefinition {
             toughness: Some(0),
             statics: vec![StaticAbility::CantBeCountered],
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                on: managym_state::card::EntryCopyScope::This {
-                    scope: Scope::BATTLEFIELD,
-                    predicate: CardPredicate::creature(),
-                },
+                on: managym_state::card::EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: vec![],
                 additional_counters: Some((CounterKind::PlusOnePlusOne, EffectValue::X)),
+                then: Vec::new(),
             }],
             text_box: "This spell can't be countered.\nYou may have this creature enter as a copy of any creature on the battlefield, except it enters with X additional +1/+1 counters on it.".into(),
             ..Default::default()
@@ -64,16 +63,13 @@ fn tireless_tracker() -> CardDefinition {
             power: Some(3),
             toughness: Some(2),
             abilities: vec![
-                Ability::Triggered {
-                    intervening_if: None,
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::you_control(CardPredicate {
-                            card_type: Some(CardType::Land),
-                            ..Default::default()
-                        }),
-                    },
-                    program: vec![Effect::create_tokens("token.clue", 1)].into(),
-                },
+                Ability::when_enters(
+                    TriggerSubject::you_control(CardPredicate {
+                        card_type: Some(CardType::Land),
+                        ..Default::default()
+                    }),
+                    vec![Effect::create_tokens("token.clue", 1)],
+                ),
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::Sacrificed {
@@ -127,11 +123,7 @@ fn fevered_visions() -> CardDefinition {
                                 ),
                                 4,
                             ),
-                            then: vec![Effect::DealDamageToPlayer {
-                                by: None,
-                                player: PlayerSelector::You,
-                                amount: EffectValue::Fixed(2),
-                            }],
+                            then: vec![Effect::deal_damage(2, ObjectSelector::you())],
                             otherwise: vec![],
                         }])],
                     },
@@ -159,23 +151,11 @@ fn crow_of_dark_tidings() -> CardDefinition {
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![
-                Ability::when_enters(
-                    TriggerSubject::This,
-                    vec![Effect::MillCards {
-                        count: EffectValue::Fixed(2),
-                        target: None,
-                        player: None,
-                    }],
-                ),
+                Ability::when_enters(TriggerSubject::This, vec![Effect::mill(2)]),
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::dies(TriggerSubject::This),
-                    program: vec![Effect::MillCards {
-                        count: EffectValue::Fixed(2),
-                        target: None,
-                        player: None,
-                    }]
-                    .into(),
+                    program: vec![Effect::mill(2)].into(),
                 },
             ],
             text_box: text_box.into(),

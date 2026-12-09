@@ -1,7 +1,7 @@
 //! Mirrodin Besieged.
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope,
+        Ability, Actor, Effect, EffectValue, ObjectClause, ObjectSelector, PlayerSelector,
         TriggerCondition, TriggerSubject,
     },
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
@@ -28,13 +28,12 @@ fn slagstorm() -> CardDefinition {
             spell_effects: vec![Effect::choose_one(vec![
                 vec![Effect::deal_damage(
                     3,
-                    ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
+                    ObjectSelector::each(ObjectClause::creature()),
                 )],
-                vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::EachPlayer,
-                    amount: 3.into(),
-                }],
+                vec![Effect::deal_damage(
+                    3,
+                    ObjectSelector::Players(PlayerSelector::EachPlayer),
+                )],
             ])],
             text_box: text_box.into(),
             ..Default::default()
@@ -56,20 +55,10 @@ fn massacre_wurm() -> CardDefinition {
             power: Some(6),
             toughness: Some(5),
             abilities: vec![
-                Ability::Triggered {
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
-                    intervening_if: None,
-                    program: vec![Effect::until_end_of_turn(
-                        ObjectSelector::each(
-                            Scope::controlled_by(Actor::Opponent),
-                            CardPredicate::creature(),
-                        ),
-                        Modification::pump(-2, -2),
-                    )]
-                    .into(),
-                },
+                Ability::enters(vec![Effect::until_end_of_turn(
+                    ObjectSelector::each(ObjectClause::creature_opponent_controls()),
+                    Modification::pump(-2, -2),
+                )]),
                 // "That player" is the dying creature's controller as it
                 // last existed, not its owner.
                 Ability::Triggered {
@@ -104,7 +93,7 @@ fn black_sun_s_zenith() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
                 Effect::put_counters(
-                    ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
+                    ObjectSelector::each(ObjectClause::creature()),
                     CounterKind::MinusOneMinusOne,
                     EffectValue::X,
                 ),

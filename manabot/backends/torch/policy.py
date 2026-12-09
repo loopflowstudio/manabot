@@ -25,6 +25,7 @@ import torch.nn as nn
 
 from manabot.backends.torch.arrays import device_of, on_device, to_numpy, transfer
 from manabot.backends.torch.compile import compilation_allowed, run_compiled_forward
+from manabot.backends.torch.compile_cache import cache_key
 from manabot.backends.torch.continuation import ContinuationEncoder
 from manabot.backends.torch.decision_memory import DecisionMemory
 from manabot.backends.torch.facts import FactEncoder, RecordVocabulary
@@ -802,12 +803,17 @@ class ActorCritic(nn.Module):
             and obs.legal.device.type == "cuda"
             and compilation_allowed()
         ):
+            grad_enabled = torch.is_grad_enabled()
             return run_compiled_forward(
                 self,
                 type(self)._forward_distribution_body,
                 obs,
                 programs,
-                grad_enabled=torch.is_grad_enabled(),
+                device=obs.legal.device,
+                grad_enabled=grad_enabled,
+                make_key=lambda: cache_key(
+                    self, obs.legal.device, grad_enabled=grad_enabled, obs=obs
+                ),
             )
         return self._forward_distribution_body(obs, programs)
 
@@ -885,9 +891,7 @@ class ActorCritic(nn.Module):
             summaries = self.decision_memory(
                 obs.memory,
                 self.semantic_cards.token_embedding,
-                self.name_candidates.public_definitions(
-                    state.programs, bucketed=obs.bucket_needs is not None
-                ),
+                self.name_candidates.public_definitions(state.programs),
                 self.name_candidates.embedding,
             )
         encoded = self._attend_objects(
@@ -922,8 +926,7 @@ class ActorCritic(nn.Module):
             obs.memory,
             self.semantic_cards.token_embedding,
             self.name_candidates.public_definitions(
-                self.semantic_cards.definitions(obs.programs),
-                bucketed=obs.bucket_needs is not None,
+                self.semantic_cards.definitions(obs.programs)
             ),
             self.name_candidates.embedding,
         )
@@ -1142,9 +1145,7 @@ class ActorCritic(nn.Module):
             # Every object reader sees the normalized table; the raw
             # `programs` keep scoring naming candidates and decision memory.
             definitions = self._definition_table(
-                self.name_candidates.public_definitions(
-                    programs, bucketed=obs.bucket_needs is not None
-                )
+                self.name_candidates.public_definitions(programs)
                 if self.name_candidates is not None
                 else programs
             )

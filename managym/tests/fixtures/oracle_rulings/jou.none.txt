@@ -1,0 +1,3 @@
+jou.dictate_of_kruphix
+jou.temple_of_epiphany
+jou.temple_of_malady

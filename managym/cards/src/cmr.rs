@@ -1,15 +1,12 @@
 //! Commander Legends.
-use managym_state::ability::{CastFrom, CastWindow, TurnCount};
+use managym_state::ability::{CastFrom, CastWindow, ObjectClause, TurnCount};
 use managym_state::{
-    ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope,
-        TriggerCondition,
-    },
+    ability::{Ability, Effect, EffectValue, ObjectSelector, PlayerSelector, TriggerCondition},
     card::{
         CardDefinition, CardType, CardTypes, PrintedCharacteristics, ReplacementEffect,
         StateBasedAction, StaticAbility, StaticScope,
     },
-    effect::CopyException,
+    effect::{CopyException, Modification},
     mana::ManaCost,
     predicate::CardPredicate,
 };
@@ -21,10 +18,13 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 /// Partner has no rules effect outside Commander and is not modeled.
 fn sakashima_of_a_thousand_faces() -> CardDefinition {
     let text_box = "You may have Sakashima enter as a copy of another creature you control, except it has Sakashima's other abilities.\nThe \"legend rule\" doesn't apply to permanents you control.\nPartner (You can have two commanders if both have partner.)";
-    let no_legend_rule = StaticAbility::StateBasedActionDoesntApply {
-        action: StateBasedAction::LegendRule,
-        scope: StaticScope::YouControl(CardPredicate::default()),
-    };
+    let no_legend_rule = StaticAbility::continuous(
+        StaticScope::you_control(CardPredicate::default()),
+        None,
+        vec![Modification::StateBasedActionDoesntApply(
+            StateBasedAction::LegendRule,
+        )],
+    );
     CardDefinition {
         key: "cmr.sakashima_of_a_thousand_faces",
         scryfall_id: "714c3a1f-7b30-4ed8-8f38-6176758741fb",
@@ -38,12 +38,12 @@ fn sakashima_of_a_thousand_faces() -> CardDefinition {
             toughness: Some(1),
             statics: vec![no_legend_rule.clone()],
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                on: managym_state::card::EntryCopyScope::This {
-                    scope: Scope::controlled_by(Actor::You),
-                    predicate: CardPredicate::creature(),
-                },
+                on: managym_state::card::EntryCopyScope::This(ObjectClause::permanent_you_control(
+                    CardPredicate::creature(),
+                )),
                 exceptions: vec![CopyException::GrantStatic(Box::new(no_legend_rule))],
                 additional_counters: None,
+                then: Vec::new(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -68,13 +68,10 @@ fn volcanic_torrent() -> CardDefinition {
             }],
             spell_effects: vec![Effect::deal_damage(
                 EffectValue::this_turn_count(PlayerSelector::You, TurnCount::SpellsCast),
-                ObjectSelector::each(
-                    Scope::controlled_by(Actor::Opponent),
-                    CardPredicate {
-                        card_types_any: vec![CardType::Creature, CardType::Planeswalker],
-                        ..Default::default()
-                    },
-                ),
+                ObjectSelector::each(ObjectClause::permanent_opponent_controls(CardPredicate {
+                    card_types_any: vec![CardType::Creature, CardType::Planeswalker],
+                    ..Default::default()
+                })),
             )],
             text_box: text_box.into(),
             ..Default::default()

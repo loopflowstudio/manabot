@@ -1,0 +1,28 @@
+{
+  "name": "trample_includes_the_flyer",
+  "category": "lethal",
+  "note": "Include First-Time Flyer to supply the last points beyond Bumi\u2019s trample damage.",
+  "decks": {
+    "hero": {"Bumi, Unleashed": 1, "First-Time Flyer": 1, "Plains": 38},
+    "villain": {"Otter-Penguin": 1, "Plains": 39}
+  },
+  "setup": {
+    "hero": {
+      "battlefield": [{"name": "First-Time Flyer", "counters": {"plus_one_plus_one": 1}}, {"name": "Bumi, Unleashed"}]
+    },
+    "villain": {
+      "battlefield": [{"name": "Otter-Penguin"}],
+      "life": 6
+    }
+  },
+  "win": [
+    {"kind": "attack", "card": "Bumi, Unleashed"},
+    {"kind": "attack", "card": "First-Time Flyer"},
+    {"kind": "block", "card": "Otter-Penguin", "attacker": "Bumi, Unleashed"},
+    {"kind": "mode", "mode": 1}
+  ],
+  "traps": [
+    [{"kind": "decline"}]
+  ],
+  "win_by": 1
+}

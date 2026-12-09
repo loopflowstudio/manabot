@@ -16,11 +16,12 @@ from typing import TYPE_CHECKING, NotRequired, TypedDict
 from etude.carriage import save_number
 from pydantic import TypeAdapter, ValidationError
 
-from manabot.infra.config import MatchConfig
+from manabot.infra.config import MatchConfig, RewardConfig
 from manabot.infra.files import atomic_json, atomic_output
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
 from manabot.model.world import checkpoint_source
-from manabot.policy.inference import InferenceExecution
+from manabot.policy.inference import InferenceExecution, InferenceLayout
+from manabot.scene.config import SceneConfig
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import Learning
 from manabot.training.state.policy_sources import AdmittedPolicies, retain_policy
@@ -65,7 +66,8 @@ class SnapshotRequirements(TypedDict, total=False):
 
 
 class AdmittedSettings(TypedDict):
-    model: dict[str, object]
+    model: NotRequired[dict[str, object]]
+    scene: NotRequired[SceneConfig | None]
     observation: dict[str, object]
     learning: dict[str, object]
     # compatibility: remove in 0.4.0 (implicit training saves)
@@ -207,7 +209,7 @@ def producer_name(value: object) -> str:
 
 
 def snapshot_requirements(
-    collector: Collector,
+    collector: Collector | None,
     *,
     vector: SnapshotVector | SnapshotVectorFactory | None,
     bank: SnapshotBank | None,
@@ -220,7 +222,7 @@ def snapshot_requirements(
         requirements["vector"] = SnapshotRequirement(producer=producer_name(vector))
     if bank is not None:
         reference = SnapshotRequirement(producer=producer_name(bank))
-        if collector.snapshot_bank is bank:
+        if collector is not None and collector.snapshot_bank is bank:
             reference["state_sha256"] = canonical_sha256(
                 bank.state().model_dump(mode="json")
             )
@@ -240,8 +242,13 @@ def resolved_settings(settings: SelfPlay) -> dict[str, object]:
     # Input references replace only populated sources. In particular, never
     # serialize a multi-megabyte sampled roster into the attempt.
     sources = {"match", "deck_source", "pretrained", "teacher"}
-    referenced = {name for name in sources if getattr(settings, name) is not None}
-    values = settings.model_dump(mode="json", exclude={"world"} | referenced)
+    excluded = {"world"} | {
+        name for name in sources if getattr(settings, name) is not None
+    }
+    if settings.scene is not None:
+        excluded.add("model")
+    values = settings.model_dump(mode="json", exclude=excluded)
+    values["learning"] = explicit_fields(settings.learning)
     values["run_settings"] = explicit_fields(settings.run_settings)
     if settings.game_errors is not None:
         values["game_errors"] = explicit_fields(settings.game_errors)
@@ -304,13 +311,14 @@ def commit_attempt(records: Path, attempt: dict[str, object]) -> None:
 def write_run_record(
     settings: SelfPlay,
     run: RunLocation,
-    collector: Collector,
+    collector: Collector | None,
     *,
     policies: AdmittedPolicies,
     setup: AdmittedSetup,
     settings_digest: str,
     start_update: int,
     target_updates: int,
+    layout: InferenceLayout | None,
     address: str | None = None,
     kind: str | None = None,
     recipe: str | None = None,
@@ -323,7 +331,8 @@ def write_run_record(
     if settings.deck_source is not None:
         decks = setup["decks"]
         assert not isinstance(decks, MatchConfig)
-        assert collector.decks_digest == decks["digest"]
+        if collector is not None:
+            assert collector.decks_digest == decks["digest"]
         retain_decks(run.out, settings.deck_source, decks)
     retain_policy(run.out, policies.pretrained)
     if policies.teacher is not policies.pretrained:
@@ -337,7 +346,9 @@ def write_run_record(
     source = checkpoint_source()
     attempt: dict[str, object] = {
         "settings": resolved_settings(settings),
-        "reward": collector.reward.config.model_dump(mode="json"),
+        "reward": (collector.reward.config if collector else RewardConfig()).model_dump(
+            mode="json"
+        ),
         "backend": "torch",
         "seed": run.seed,
         "kind": kind,
@@ -357,7 +368,7 @@ def write_run_record(
                 "torch",
                 settings.device,
                 settings.precision,
-                collector.numerics.layout,
+                layout,
             )
         )
     if learning_fork is not None:

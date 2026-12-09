@@ -36,9 +36,8 @@ class StepSample(TypedDict, total=False):
     gradient_norm_after: float
     module_gradient_norm: dict[str, float]
     module_parameter_norm: dict[str, float]
-    # Pre-clip norm over critic-only parameters (value_head, value_readout).
-    # The rest of gradient_norm_before is shared encoder and actor; encoder
-    # gradients from the value loss are not separated.
+    # Pre-clip norm over the critic readout. Value-loss gradients through
+    # the shared encoder stay with the actor and encoder gradients.
     gradient_norm_critic_readout: float
     # Pre-clip norm of the value token, present only in the value_token
     # aggregation. Actor and critic share it: policy and value loss both reach it.
@@ -106,6 +105,11 @@ def health_module_of(name: str) -> str:
     return parts[0]
 
 
+def critic_readout_parameter(name: str) -> bool:
+    """Identify the v11 or Scene readout parameters used exclusively by the critic."""
+    return name.startswith(("value_head.", "value_readout.", "value.", "value_node."))
+
+
 def pre_step_norms(
     gradient_squares: Mapping[str, float], parameter_squares: Mapping[str, float]
 ) -> StepSample:
@@ -119,7 +123,7 @@ def pre_step_norms(
         grad_square = gradient_squares.get(name, 0.0)
         weights[module] = weights.get(module, 0.0) + weight_square
         gradients[module] = gradients.get(module, 0.0) + grad_square
-        if name.startswith(("value_head.", "value_readout.")):
+        if critic_readout_parameter(name):
             critic_square += grad_square
     sample = StepSample(
         module_parameter_norm={
@@ -267,7 +271,7 @@ def batch_health(
     advantages: NDArray[np.floating],
     selected: NDArray[np.bool_],
     *,
-    actor_only: bool,
+    critic_rows: int,
 ) -> NumericalHealth:
     """Measurements over every collected row; `advantages` and `selected` are
     host rows of any one shape."""
@@ -283,7 +287,7 @@ def batch_health(
         forced_rows=int((action_data.legal_counts == 1).sum()),
         zero_advantage_rows=int((advantages == 0).sum()),
         actor_rows=int(selected.sum()),
-        critic_rows=selected.size if actor_only else int(selected.sum()),
+        critic_rows=critic_rows,
         empty_actor_batch=int(not selected.any()),
         optimizer_steps=0,
         skipped_steps=0,

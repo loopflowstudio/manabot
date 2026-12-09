@@ -1,0 +1,39 @@
+{
+  "name": "vigilant_flyer_pays_for_a_clock",
+  "category": "race",
+  "note": "Use the boosted Momo for the first hit and keep it untapped to stop the return flyer. The Bolt supplies the last three damage on the next turn.",
+  "decks": {
+    "hero": {"Air Nomad Legacy": 1, "Lightning Bolt": 1, "Momo, Playful Pet": 1, "Mountain": 37},
+    "villain": {"Cat-Owl": 1, "Plains": 39}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Lightning Bolt"],
+      "battlefield": [
+        {"name": "Momo, Playful Pet", "counters": {"plus_one_plus_one": 1}},
+        {"name": "Air Nomad Legacy"},
+        {"name": "Mountain", "tapped": true}
+      ]
+    },
+    "villain": {
+      "life": 6,
+      "battlefield": [
+        {"name": "Cat-Owl", "tapped": true}
+      ]
+    }
+  },
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "attack", "card": "Momo, Playful Pet"},
+    {"kind": "pass"},
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "cast", "card": "Lightning Bolt"},
+    {"kind": "target", "side": "villain", "player": true}
+  ],
+  "traps": [
+    [{"kind": "decline"}]
+  ],
+  "win_by": 3
+}

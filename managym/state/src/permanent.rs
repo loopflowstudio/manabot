@@ -78,6 +78,37 @@ pub enum CounterKind {
     /// Each one on an Equipment gives the creature it equips +1/+0 (layer
     /// 7c), whatever abilities the Equipment has.
     Hone,
+    /// CR 122.1b keyword counter.
+    Indestructible,
+    /// CR 122.1b keyword counter.
+    Haste,
+    /// CR 122.1b keyword counter.
+    Flying,
+    /// CR 122.1b keyword counter.
+    FirstStrike,
+    /// CR 122.1b keyword counter.
+    Deathtouch,
+    /// CR 122.1b keyword counter.
+    Lifelink,
+    /// CR 122.1b keyword counter.
+    Menace,
+    /// CR 122.1b keyword counter.
+    Reach,
+    /// CR 122.1b keyword counter.
+    Vigilance,
+    /// CR 122.1c: if the permanent would be dealt damage or destroyed, remove
+    /// one of these instead.
+    Shield,
+    /// No rules meaning of its own; Alien Invasion counts it.
+    Invasion,
+    /// No rules meaning of its own; Ultima's effects last while a land has one.
+    Blight,
+    /// No rules meaning of its own; Peter Parker's Camera counts and removes it.
+    Film,
+    /// CR 122.1b keyword counter.
+    Hexproof,
+    /// No rules meaning of its own; Lady Octopus counts it.
+    Ingenuity,
 }
 
 impl CounterKind {
@@ -120,6 +151,21 @@ impl CounterKind {
             CounterKind::Invitation => "invitation",
             CounterKind::Time => "time",
             CounterKind::Hone => "hone",
+            CounterKind::Indestructible => "indestructible",
+            CounterKind::Haste => "haste",
+            CounterKind::Flying => "flying",
+            CounterKind::FirstStrike => "first_strike",
+            CounterKind::Deathtouch => "deathtouch",
+            CounterKind::Lifelink => "lifelink",
+            CounterKind::Menace => "menace",
+            CounterKind::Reach => "reach",
+            CounterKind::Vigilance => "vigilance",
+            CounterKind::Shield => "shield",
+            CounterKind::Invasion => "invasion",
+            CounterKind::Blight => "blight",
+            CounterKind::Film => "film",
+            CounterKind::Hexproof => "hexproof",
+            CounterKind::Ingenuity => "ingenuity",
         }
     }
 
@@ -136,11 +182,28 @@ impl CounterKind {
         match self {
             Self::DoubleStrike => Some(Keyword::DoubleStrike),
             Self::Trample => Some(Keyword::Trample),
+            Self::Indestructible => Some(Keyword::Indestructible),
+            Self::Haste => Some(Keyword::Haste),
+            Self::Flying => Some(Keyword::Flying),
+            Self::FirstStrike => Some(Keyword::FirstStrike),
+            Self::Deathtouch => Some(Keyword::Deathtouch),
+            Self::Lifelink => Some(Keyword::Lifelink),
+            Self::Menace => Some(Keyword::Menace),
+            Self::Reach => Some(Keyword::Reach),
+            Self::Vigilance => Some(Keyword::Vigilance),
+            Self::Hexproof => Some(Keyword::Hexproof),
             _ => None,
         }
     }
 
-    pub const ALL: [CounterKind; 36] = [
+    /// The counter that grants `keyword` (CR 122.1b), if one exists.
+    pub fn keyword_counter(keyword: Keyword) -> Option<CounterKind> {
+        Self::ALL
+            .into_iter()
+            .find(|kind| kind.keyword() == Some(keyword))
+    }
+
+    pub const ALL: [CounterKind; 51] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -177,6 +240,21 @@ impl CounterKind {
         CounterKind::Invitation,
         CounterKind::Time,
         CounterKind::Hone,
+        CounterKind::Indestructible,
+        CounterKind::Haste,
+        CounterKind::Flying,
+        CounterKind::FirstStrike,
+        CounterKind::Deathtouch,
+        CounterKind::Lifelink,
+        CounterKind::Menace,
+        CounterKind::Reach,
+        CounterKind::Vigilance,
+        CounterKind::Shield,
+        CounterKind::Invasion,
+        CounterKind::Blight,
+        CounterKind::Film,
+        CounterKind::Hexproof,
+        CounterKind::Ingenuity,
     ];
 }
 
@@ -189,10 +267,17 @@ impl CounterKind {
 pub struct Counters(SmallVec<[(CounterKind, i32); 2]>);
 
 impl Counters {
+    #[inline]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
+    /// Every counter on the object, of whatever kind (CR 122.1).
+    pub fn total(&self) -> i32 {
+        self.0.iter().map(|(_, count)| *count).sum()
+    }
+
+    #[inline]
     pub fn get(&self, kind: CounterKind) -> i32 {
         self.0
             .iter()
@@ -242,6 +327,9 @@ pub struct SpellEntry {
     pub kicked: bool,
     pub x: u8,
     pub payment: Option<crate::payment::PaymentReceipt>,
+    /// Where the spell was cast from, kept after it resolves (CR 400.7d).
+    /// `None` for a spell copy.
+    pub cast_from: Option<crate::zone::ZoneType>,
 }
 
 // Keep the field names and order used by recorded game digests.
@@ -265,6 +353,12 @@ fn serialize_spell_entry<S: serde::Serializer>(
     if entry.kicked {
         map.serialize_entry("kicked", &true)?;
     }
+    if let Some(zone) = entry
+        .cast_from
+        .filter(|zone| *zone != crate::zone::ZoneType::Hand)
+    {
+        map.serialize_entry("cast_from", &zone)?;
+    }
     map.end()
 }
 
@@ -274,10 +368,22 @@ pub enum EntryChoice {
     Color(crate::mana::Color),
     CreatureType(String),
     CardName(String),
+    /// "Choose a noncreature card type" (CR 205.2a).
+    CardType(crate::card::CardType),
+    /// "Choose a basic land type" (CR 305.6): the subtype name.
+    BasicLandType(String),
     Opponent(PlayerId),
     Number(u32),
     /// "Choose odd or even" (CR 107.1b: zero is even).
     Parity(Parity),
+    /// "Choose a creature ...": the exact appearances a later linked ability
+    /// means by "the chosen creature" (CR 607.2). More than one only when the
+    /// choosing ability happened more than once (CR 607.3). Observations
+    /// carry these as permanent relations, never as this answer.
+    #[serde(skip_deserializing)]
+    Objects(
+        #[serde(serialize_with = "crate::game_object::exact")] Vec<crate::game_object::ObjectId>,
+    ),
 }
 
 /// Whether a number is odd or even (CR 107.1b).
@@ -300,40 +406,83 @@ impl Parity {
     }
 }
 
-/// Damage that still matters after marked damage is removed.
+/// History that survives removing marked damage or untapping.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PermanentDamageHistory(u8);
 
+#[derive(Clone, Copy, Debug, strum::EnumIter)]
+#[repr(u8)]
+pub enum PermanentHistoryFlag {
+    TakenThisTurn = 1,
+    DealtCombat = 2,
+    DealtThisTurn = 4,
+    TappedThisTurn = 8,
+}
+
 impl PermanentDamageHistory {
-    const TAKEN_THIS_TURN: u8 = 1;
-    const DEALT_COMBAT: u8 = 2;
+    const THIS_TURN: u8 = PermanentHistoryFlag::TakenThisTurn as u8
+        | PermanentHistoryFlag::DealtThisTurn as u8
+        | PermanentHistoryFlag::TappedThisTurn as u8;
+
+    /// The individual facts whose values differ between two permanents.
+    pub fn differences(self, other: Self) -> impl Iterator<Item = PermanentHistoryFlag> {
+        use strum::IntoEnumIterator;
+        let different = self.0 ^ other.0;
+        PermanentHistoryFlag::iter().filter(move |flag| different & *flag as u8 != 0)
+    }
 
     /// This permanent was dealt damage this turn, even if it is no longer marked.
     pub fn taken_this_turn(self) -> bool {
-        self.0 & Self::TAKEN_THIS_TURN != 0
+        self.0 & PermanentHistoryFlag::TakenThisTurn as u8 != 0
     }
 
     /// Return whether this is the first damage dealt to it this turn.
     pub fn record_taken(&mut self) -> bool {
         let first = !self.taken_this_turn();
-        self.0 |= Self::TAKEN_THIS_TURN;
+        self.0 |= PermanentHistoryFlag::TakenThisTurn as u8;
         first
     }
 
     /// This battlefield incarnation has dealt positive combat damage (CR 120.2, 400.7).
     pub fn dealt_combat(self) -> bool {
-        self.0 & Self::DEALT_COMBAT != 0
+        self.0 & PermanentHistoryFlag::DealtCombat as u8 != 0
     }
 
     /// Return whether this is the first combat damage of this incarnation.
     pub fn record_dealt_combat(&mut self) -> bool {
         let first = !self.dealt_combat();
-        self.0 |= Self::DEALT_COMBAT;
+        self.0 |= PermanentHistoryFlag::DealtCombat as u8;
         first
     }
 
+    /// This permanent dealt positive damage this turn (CR 120.2, 400.7).
+    pub fn dealt_this_turn(self) -> bool {
+        self.0 & PermanentHistoryFlag::DealtThisTurn as u8 != 0
+    }
+
+    /// Return whether this is the first damage it dealt this turn.
+    pub fn record_dealt(&mut self) -> bool {
+        let first = !self.dealt_this_turn();
+        self.0 |= PermanentHistoryFlag::DealtThisTurn as u8;
+        first
+    }
+
+    /// This permanent became tapped this turn (CR 701.26a); entering tapped is not that.
+    pub fn tapped_this_turn(self) -> bool {
+        self.0 & PermanentHistoryFlag::TappedThisTurn as u8 != 0
+    }
+
+    fn record_tapped(&mut self) {
+        self.0 |= PermanentHistoryFlag::TappedThisTurn as u8;
+    }
+
+    /// Whether any per-turn flag is set, so the cleanup step must clear it.
+    pub fn any_this_turn(self) -> bool {
+        self.0 & Self::THIS_TURN != 0
+    }
+
     fn clear_turn(&mut self) {
-        self.0 &= !Self::TAKEN_THIS_TURN;
+        self.0 &= !Self::THIS_TURN;
     }
 }
 
@@ -346,6 +495,12 @@ impl serde::Serialize for PermanentDamageHistory {
         }
         if self.dealt_combat() {
             map.serialize_entry("dealt_combat_damage", &true)?;
+        }
+        if self.dealt_this_turn() {
+            map.serialize_entry("has_dealt_damage_this_turn", &true)?;
+        }
+        if self.tapped_this_turn() {
+            map.serialize_entry("tapped_this_turn", &true)?;
         }
         map.end()
     }
@@ -406,7 +561,8 @@ pub struct Permanent {
     pub attached_to: Option<AttachmentTarget>,
     /// Once-per-object abilities (indices into the effective activated
     /// abilities) this object has activated; a new object starts fresh
-    /// (CR 400.7).
+    /// (CR 400.7). Power-up indices repeat once per activation so
+    /// extra-activation grants (e.g. Wonder Man) can count uses.
     #[serde(rename = "exhausted", skip_serializing_if = "<[usize]>::is_empty")]
     pub spent_abilities: Box<[usize]>,
     /// "Once each turn" abilities this object has activated this turn,
@@ -459,26 +615,45 @@ impl Permanent {
         &self,
         index: usize,
         ability: &ActivatedAbilityDefinition,
-        reuse_exhaust: bool,
+        limits: ActivationLimits,
     ) -> bool {
+        let spent = self.spent_abilities.iter().filter(|&&i| i == index).count();
+        if ability.restrictions.power_up && limits.power_up_barred {
+            return true;
+        }
+        let allowed = if ability.restrictions.power_up {
+            1 + usize::from(limits.extra_power_up)
+        } else {
+            1
+        };
         (self.loyalty_activated_this_turn && ability.loyalty_cost().is_some())
             || ((ability.restrictions.once_only
                 || ability.restrictions.power_up
-                || (ability.restrictions.exhaust && !reuse_exhaust))
-                && self.spent_abilities.contains(&index))
+                || (ability.restrictions.exhaust && !limits.reuse_exhaust))
+                && spent >= allowed)
             || (ability.restrictions.once_each_turn && self.activated_this_turn.contains(&index))
     }
 
     /// Record an activation against the ability's use limits.
     pub fn record_activation(&mut self, index: usize, ability: &ActivatedAbilityDefinition) {
         self.loyalty_activated_this_turn |= ability.loyalty_cost().is_some();
-        if ability.restrictions.once_per_object() && !self.spent_abilities.contains(&index) {
+        if ability.restrictions.once_per_object()
+            && (ability.restrictions.power_up || !self.spent_abilities.contains(&index))
+        {
             let mut spent = std::mem::take(&mut self.spent_abilities).into_vec();
             spent.push(index);
+            spent.sort_unstable();
             self.spent_abilities = spent.into_boxed_slice();
         }
         if ability.restrictions.once_each_turn {
             self.activated_this_turn.push(index);
+        }
+    }
+
+    pub fn chosen_opponent(&self) -> Option<PlayerId> {
+        match self.chosen.as_deref() {
+            Some(EntryChoice::Opponent(player)) => Some(*player),
+            _ => None,
         }
     }
 
@@ -533,6 +708,7 @@ impl Permanent {
         }
     }
 
+    #[inline]
     pub fn counter_count(&self, kind: CounterKind) -> i32 {
         self.counters.get(kind)
     }
@@ -550,6 +726,7 @@ impl Permanent {
 
     pub fn tap(&mut self) {
         self.tapped = true;
+        self.damage_history.record_tapped();
     }
 
     pub fn clear_damage(&mut self) {
@@ -571,4 +748,15 @@ impl Permanent {
         self.activated_this_turn.clear();
         self.loyalty_activated_this_turn = false;
     }
+}
+
+/// Player-wide allowances that stretch per-object activation limits.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ActivationLimits {
+    /// An exhaust ability may be reused (Drafts "reuse exhaust" statics).
+    pub reuse_exhaust: bool,
+    /// Extra power-up activations per object (CR 702.193).
+    pub extra_power_up: u8,
+    /// Power-up abilities can't be activated at all.
+    pub power_up_barred: bool,
 }

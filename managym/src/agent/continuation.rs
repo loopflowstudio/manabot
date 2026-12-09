@@ -16,17 +16,20 @@ use crate::state::ability::LibraryEnd;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    agent::observation::{spell_profile_code, KeywordData, KEYWORD_COUNT},
+    agent::{
+        action::AgentError,
+        observation::{spell_profile_code, KeywordData, KEYWORD_COUNT},
+    },
     flow::{
         decision::{Decision, EffectFrame, ManaProduction, ResolutionRef, SuspendedResolution},
         game::{ActivationSource, DivisionParent, Game, PendingChoice},
-        payment::{AnnouncedSpell, CostComponent, Operation},
+        payment::{CostComponent, Operation},
         selection_sampling::VisibleObjects,
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
         ability::{
-            single_mode, DelayedExpiry, DelayedFrequency, TriggerCondition, TriggerEvent,
+            single_mode, DelayedExpiry, DelayedFrequency, Effect, TriggerCondition, TriggerEvent,
             TriggerProgram, TriggerRuleBody,
         },
         game_object::{ObjectId, PlayerId, PublicId, Target},
@@ -85,6 +88,7 @@ pub(crate) mod obligation {
     /// resolving effect's, not the code's.
     pub(crate) const EACH_PLAYER_CHOOSES: u8 = 45;
     pub const BEHOLD: u8 = 46;
+    pub const CHOOSE_CONNIVER: u8 = 47;
 }
 
 pub(crate) mod opening {
@@ -197,7 +201,7 @@ pub struct ContinuationFrame {
     /// 4 announcement, 5 resolution, 6 obligation, 7 waiting trigger,
     /// 8 trigger being placed, 9 two-pass placement cursor, 10 waiting
     /// delayed trigger (CR 603.7; `decision` names its event, see
-    /// [`delayed_event_code`]), 11 scheduled turn, 12 additional combat,
+    /// [`delayed_event_code`]), 11 scheduled turn, 12 additional combat (decision: 1 when an extra main follows),
     /// 13 player control (context: controlled player, decision: 1 combat/2 turn,
     /// mode: 0 pending/1 active; creation order), 14 delegated decision
     /// (controller: chooser, context: player whose decision it is), 15 opening hands.
@@ -221,6 +225,12 @@ pub struct ContinuationFrame {
     pub sacrifice: Option<VisibleReference>,
     pub cost: Option<[u8; 7]>,
     pub hybrid: Vec<[u8; 2]>,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub phyrexian: [u8; 5],
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub phyrexian_any: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mana_remaining: Option<UnfundedMana>,
     /// The payment has a purpose (a cast spell or an activation), so some
     /// spend-restricted mana may pay it. Named for the first restriction.
     pub lesson: bool,
@@ -252,6 +262,19 @@ pub struct ContinuationFrame {
     /// A waiting delayed trigger that ends as its controller's next turn begins.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub until_next_turn: bool,
+}
+
+/// A concrete payment's pips not covered by its payer's pool.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "python", pyo3::pyclass(get_all, frozen))]
+#[serde(deny_unknown_fields)]
+pub struct UnfundedMana {
+    pub cost: [u8; 7],
+    pub hybrid: Vec<[u8; 2]>,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub phyrexian: [u8; 5],
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub phyrexian_any: u8,
 }
 
 pub const MAX_DELAYED_EVENT_CODE: u8 = 9;
@@ -323,6 +346,32 @@ impl ProgramProjection {
     }
 }
 
+/// The last captured effect program in this viewer's append-only frame list.
+#[derive(Default)]
+struct FramePrograms<'a> {
+    previous: Option<(&'a [Effect], usize)>,
+}
+
+impl<'a> FramePrograms<'a> {
+    fn write(
+        &mut self,
+        effects: &'a [Effect],
+        frames: &[ContinuationFrame],
+        next: &mut ContinuationFrame,
+    ) {
+        if effects.is_empty() {
+            return;
+        }
+        if let Some((_, index)) = self.previous.filter(|(previous, _)| *previous == effects) {
+            next.program = frames[index].program.clone();
+            next.program_description = frames[index].program_description.clone();
+        } else {
+            next.program(effects);
+            self.previous = Some((effects, frames.len()));
+        }
+    }
+}
+
 impl ContinuationFrame {
     pub(super) fn ability_definition(&self) -> Option<i32> {
         self.inherited_from
@@ -353,6 +402,8 @@ impl ContinuationFrame {
     }
     fn cost(&mut self, cost: &ManaCost) {
         self.cost = Some(cost.cost);
+        self.phyrexian = cost.phyrexian;
+        self.phyrexian_any = cost.phyrexian_any;
         self.hybrid = cost
             .hybrid
             .iter()
@@ -393,8 +444,8 @@ pub(super) fn stack_receipt(object: &StackObject) -> Option<&PaymentReceipt> {
     };
     super::effect_execution::receipt_matters(
         spent,
-        Some(object.source_definition_id()),
-        Some(object.source_object()),
+        object.source_definition_id(),
+        object.source_object(),
     )
     .then_some(spent)
 }
@@ -466,14 +517,11 @@ impl<'a> VisibleObjects<'a> {
     }
 
     /// A resolving ability keeps its stack row after its source leaves view (CR 113.7a).
-    pub(crate) fn source_focus(&self, source: Option<ObjectId>) -> Vec<PublicId> {
-        source
-            .and_then(|object| {
-                self.focus_id(object)
-                    .or_else(|| self.game.resolving_abilities().next_back())
-            })
-            .into_iter()
-            .collect()
+    pub(crate) fn source_focus(&self, source: Option<ObjectId>) -> Option<PublicId> {
+        source.and_then(|object| {
+            self.focus_id(object)
+                .or_else(|| self.game.resolving_abilities().next_back())
+        })
     }
 
     pub(crate) fn object_reference(&self, object_id: ObjectId) -> VisibleReference {
@@ -505,7 +553,10 @@ impl<'a> VisibleObjects<'a> {
             Target::StackSpell(_) | Target::StackAbility(_) => match stack {
                 Some(entry) => VisibleReference {
                     object: Some(entry.id().0 as i32),
-                    definition: entry.source_definition_id().catalog_id().map(|id| id.0),
+                    definition: entry
+                        .source_definition_id()
+                        .and_then(|id| id.catalog_id())
+                        .map(|id| id.0),
                     player: None,
                 },
                 // A departed spell keeps its public definition (CR 608.2h).
@@ -518,13 +569,33 @@ impl<'a> VisibleObjects<'a> {
                     _ => None,
                 }),
             },
-            Target::GraveyardCard(object) => self.reference(object),
+            Target::GraveyardCard(object) | Target::ExiledCard(object) => self.reference(object),
         };
         VisibleTarget { reference, stack }
     }
 }
 
 impl Game {
+    fn project_payment_cost(
+        &self,
+        frame: &mut ContinuationFrame,
+        payer: PlayerId,
+        cost: &ManaCost,
+    ) {
+        frame.cost(cost);
+        let remaining = self.unfunded_mana(payer, cost);
+        frame.mana_remaining = Some(UnfundedMana {
+            cost: remaining.cost,
+            phyrexian: remaining.phyrexian,
+            phyrexian_any: remaining.phyrexian_any,
+            hybrid: remaining
+                .hybrid
+                .iter()
+                .map(|pair| pair.map(|c| c as u8))
+                .collect(),
+        });
+    }
+
     /// Whether retained inputs can recover an activation from catalog joins.
     /// Execution always consumes the captured effects, regardless of this answer.
     pub(crate) fn activation_catalog_program(
@@ -618,16 +689,26 @@ impl Game {
         viewer: PlayerId,
         text: bool,
     ) -> Vec<ContinuationFrame> {
+        self.try_build_continuation_frames(viewer, text)
+            .expect("valid continuation state")
+    }
+
+    pub(crate) fn try_build_continuation_frames(
+        &self,
+        viewer: PlayerId,
+        text: bool,
+    ) -> Result<Vec<ContinuationFrame>, AgentError> {
         // Same top-to-bottom ordering as Observation.stack_objects.
         let mut frames = Vec::new();
+        let mut programs = FramePrograms::default();
         if let Some(opening) = self.state.opening() {
             frames.extend(opening.frames());
         }
         for object in self.state.stack_objects.iter().rev() {
-            frames.push(self.stack_frame(object, viewer));
+            frames.push(self.stack_frame(object, viewer, &frames, &mut programs));
         }
         if self.action_space().and_then(|s| s.player) == Some(viewer) && !self.is_game_over() {
-            self.append_private_frames(viewer, &mut frames);
+            self.append_private_frames(viewer, &mut frames, &mut programs)?;
         }
         frames.extend(
             self.state
@@ -659,15 +740,15 @@ impl Game {
                 ..Default::default()
             });
         }
-        if let Some(attackers) = &self.state.turn.combat_attackers {
+        if self.state.turn.combat_attackers.is_some() || self.state.turn.combat_followed_by_main {
             frames.push(ContinuationFrame {
                 kind: kind::ADDITIONAL_COMBAT,
                 controller: self.active_player().0,
+                decision: u8::from(self.state.turn.combat_followed_by_main).into(),
                 mode: Some(0),
-                attackers: Some(super::ability_description::predicate_description(
-                    attackers,
-                    "creatures",
-                )),
+                attackers: self.state.turn.combat_attackers.as_ref().map(|attackers| {
+                    super::ability_description::predicate_description(attackers, "creatures")
+                }),
                 ..Default::default()
             });
         }
@@ -675,6 +756,7 @@ impl Game {
             frames.push(ContinuationFrame {
                 kind: kind::ADDITIONAL_COMBAT,
                 controller: self.active_player().0,
+                decision: u8::from(combat.followed_by_main).into(),
                 mode: Some(index + 1),
                 attackers: combat.attackers.as_ref().map(|predicate| {
                     super::ability_description::predicate_description(predicate, "creatures")
@@ -715,8 +797,8 @@ impl Game {
                 });
             }
         }
-        self.project_effect_execution(viewer, &mut frames, text);
-        frames
+        self.project_effect_execution(viewer, &mut frames, text)?;
+        Ok(frames)
     }
 
     /// A waiting delayed trigger is public: its source, controller, event,
@@ -805,20 +887,25 @@ impl Game {
     }
 
     /// The acting viewer's announcement, resolution and placement frames.
-    fn append_private_frames(&self, viewer: PlayerId, frames: &mut Vec<ContinuationFrame>) {
+    fn append_private_frames<'a>(
+        &'a self,
+        viewer: PlayerId,
+        frames: &mut Vec<ContinuationFrame>,
+        programs: &mut FramePrograms<'a>,
+    ) -> Result<(), AgentError> {
         let mut parent = None;
         if let Some(caller) = &self.state.cast_caller {
-            self.append_suspended_frames(caller, viewer, frames, None);
+            self.append_suspended_frames(caller, viewer, frames, programs, None);
             parent = frames.len().checked_sub(1);
         }
         if let Some(pending) = &self.pending_choice {
-            let mut announcement = self.announcement_frame(pending, viewer);
+            let mut announcement = self.announcement_frame(pending, viewer)?;
             announcement.parent = parent;
             frames.push(announcement);
             parent = frames.len().checked_sub(1);
         }
         if let Some(suspended) = &self.state.suspended_decision {
-            self.append_suspended_frames(suspended, viewer, frames, parent);
+            self.append_suspended_frames(suspended, viewer, frames, programs, parent);
         }
         if let Some(placement) = &self.state.trigger_placement {
             let parent = frames.len();
@@ -900,6 +987,7 @@ impl Game {
                 frames.push(frame);
             }
         }
+        Ok(())
     }
 
     pub(crate) fn trigger_action_frame(
@@ -924,7 +1012,13 @@ impl Game {
         )
     }
 
-    fn stack_frame(&self, object: &StackObject, viewer: PlayerId) -> ContinuationFrame {
+    fn stack_frame<'a>(
+        &self,
+        object: &'a StackObject,
+        viewer: PlayerId,
+        frames: &[ContinuationFrame],
+        programs: &mut FramePrograms<'a>,
+    ) -> ContinuationFrame {
         let mut frame = ContinuationFrame {
             controller: object.controller().0,
             ability: object.ability_index(),
@@ -945,7 +1039,7 @@ impl Game {
             StackObject::ActivatedAbility(ability) => {
                 frame.kind = kind::ACTIVATED_ABILITY;
                 if ability.program {
-                    frame.program(&ability.effects);
+                    programs.write(&ability.effects, frames, &mut frame);
                 }
                 frame.source = self.visible_reference(ability.source_object(), viewer);
                 frame.inherited_from = ability.inherited_from.map(|id| VisibleReference {
@@ -982,7 +1076,7 @@ impl Game {
         }
         // Stack definitions remain public after the original source departs;
         // a face-down source's ability records none (CR 708.2).
-        if let Some(definition) = object.source_definition_id().catalog_id() {
+        if let Some(definition) = object.source_definition_id().and_then(|id| id.catalog_id()) {
             frame.source.definition = Some(definition.0);
         }
         frame.targets = self.clause_targets(
@@ -994,27 +1088,25 @@ impl Game {
         frame
     }
 
-    fn fill_spell_targeting(
+    fn fill_announced_spell(
         &self,
-        targeting: &crate::flow::game::SpellTargeting,
+        object: ObjectId,
         viewer: PlayerId,
         frame: &mut ContinuationFrame,
-    ) {
-        frame.source = self.object_reference(targeting.object, viewer);
-        frame.kicked = targeting.cast.kicked;
-        frame.spell_profile = spell_profile_code(targeting.cast.profile);
-        frame.x = i32::from(targeting.cast.x);
-        frame.spell_modes(
-            targeting.cast.spell(&self.state[targeting.object]),
-            &targeting.chosen_modes,
-        );
-        frame.active_clause = Some(targeting.targets.clause);
+    ) -> Result<(), AgentError> {
+        let spell = self.announced_spell(object)?;
+        frame.source = self.object_reference(object, viewer);
+        frame.kicked = spell.kicked;
+        frame.spell_profile = spell_profile_code(spell.profile);
+        frame.x = i32::from(spell.x);
+        frame.spell_modes(&self.state[object], &spell.chosen_modes);
         frame.targets = self.clause_targets(
-            &targeting.targets.chosen,
-            &targeting.targets.clauses,
-            &targeting.targets.divisions,
+            &spell.targets,
+            &spell.target_req_indices,
+            &spell.target_divisions,
             viewer,
         );
+        Ok(())
     }
 
     fn fill_activated_targeting(
@@ -1035,7 +1127,11 @@ impl Game {
         );
     }
 
-    fn announcement_frame(&self, pending: &PendingChoice, viewer: PlayerId) -> ContinuationFrame {
+    fn announcement_frame(
+        &self,
+        pending: &PendingChoice,
+        viewer: PlayerId,
+    ) -> Result<ContinuationFrame, AgentError> {
         let mut frame = ContinuationFrame {
             kind: kind::ANNOUNCEMENT,
             controller: self
@@ -1046,19 +1142,20 @@ impl Game {
             ..ContinuationFrame::default()
         };
         match pending {
-            PendingChoice::Pay { payment, .. } => {
-                self.payment_frame(&payment.operation, viewer, &mut frame);
+            PendingChoice::Pay { player, payment } => {
+                self.payment_frame(&payment.operation, viewer, &mut frame)?;
                 match &payment.owed[0] {
-                    CostComponent::Mana { .. } => {
+                    CostComponent::Mana { .. } | CostComponent::TapPays { .. } => {
                         frame.sacrifice = payment
                             .receipt
                             .paid_as(How::Sacrificed)
                             .find_map(|object| self.state.permanent_of(object))
                             .map(|id| self.target_reference(Target::Permanent(id), viewer));
                         frame.waterbend = payment.waterbends();
-                        frame.cost(payment.mana().0);
+                        self.project_payment_cost(&mut frame, *player, payment.mana().0);
                     }
                     CostComponent::Behold(_) => frame.decision = obligation::BEHOLD,
+                    CostComponent::Blight(_) => {}
                     // A cost of several taps shows how many are still owed.
                     CostComponent::Tap(cost, _)
                         if cost.count
@@ -1074,7 +1171,8 @@ impl Game {
                 }
             }
             PendingChoice::ChooseTargets { targeting, .. } => {
-                self.fill_spell_targeting(targeting, viewer, &mut frame);
+                frame.active_clause = Some(targeting.targets.clause);
+                self.fill_announced_spell(targeting.object, viewer, &mut frame)?;
             }
             PendingChoice::DivideAmount {
                 slots,
@@ -1090,7 +1188,8 @@ impl Game {
                     .map(|t| self.target_reference(*t, viewer));
                 match parent.as_ref() {
                     DivisionParent::Spell(targeting) => {
-                        self.fill_spell_targeting(targeting, viewer, &mut frame);
+                        frame.active_clause = Some(targeting.targets.clause);
+                        self.fill_announced_spell(targeting.object, viewer, &mut frame)?;
                     }
                     DivisionParent::Activation(targeting) => {
                         self.fill_activated_targeting(targeting, viewer, &mut frame);
@@ -1109,32 +1208,30 @@ impl Game {
                     }
                 }
             }
-            PendingChoice::SpellMode {
+            PendingChoice::SpellMode { object, .. } => {
+                self.fill_announced_spell(*object, viewer, &mut frame)?;
+            }
+            PendingChoice::AnnounceHybrid {
+                player,
                 object,
                 cast,
-                chosen_modes,
-                ..
             } => {
-                frame.spell_modes(cast.spell(&self.state[*object]), chosen_modes);
-                frame.source = self.object_reference(*object, viewer);
-                frame.kicked = cast.kicked;
-                frame.spell_profile = spell_profile_code(cast.profile);
-                frame.x = i32::from(cast.x);
-            }
-            PendingChoice::AnnounceHybrid { object, cast, .. } => {
                 frame.decision = obligation::ANNOUNCE_HYBRID;
                 frame.source = self.object_reference(*object, viewer);
-                frame.kicked = cast.kicked;
+                frame.kicked = cast.marks_kicked();
                 frame.spell_profile = spell_profile_code(cast.profile);
                 frame.x = i32::from(cast.x);
                 let hybrid = cast.hybrid.unwrap_or_default();
                 frame.mode = Some(hybrid.count());
-                if let Some(cost) = self.unpriced_spell_cost(*object, *cast) {
-                    frame.cost(&cost.with_announced_hybrid(hybrid.count(), hybrid.mana));
+                if let Some((cost, _)) =
+                    self.spell_cost_after_hybrid_choices(*player, *object, *cast)
+                {
+                    frame.cost(&cost);
                 }
             }
             PendingChoice::AdditionalCost { object, cast, .. }
-            | PendingChoice::KickerChoice { object, cast, .. }
+            | PendingChoice::FreeCastChoice { object, cast, .. }
+            | PendingChoice::CastCostChoice { object, cast, .. }
             | PendingChoice::AnnounceX { object, cast, .. } => {
                 frame.source = self.object_reference(*object, viewer);
                 frame.spell_profile = spell_profile_code(cast.profile);
@@ -1143,27 +1240,39 @@ impl Game {
                 self.fill_activated_targeting(targeting, viewer, &mut frame);
             }
             PendingChoice::ActivationX {
-                permanent,
+                source,
                 ability_index,
                 ..
             } => {
-                frame.source = self.target_reference(Target::Permanent(*permanent), viewer);
+                frame.source = match *source {
+                    ActivationSource::Permanent(permanent) => {
+                        self.target_reference(Target::Permanent(permanent), viewer)
+                    }
+                    ActivationSource::Card(card) => {
+                        self.object_reference(self.state.object_of(card), viewer)
+                    }
+                };
                 frame.ability = Some(*ability_index);
             }
         }
-        frame
+        Ok(frame)
     }
 
-    fn append_suspended_frames(
+    fn append_suspended_frames<'a>(
         &self,
-        suspended: &SuspendedResolution,
+        suspended: &'a SuspendedResolution,
         viewer: PlayerId,
         frames: &mut Vec<ContinuationFrame>,
+        programs: &mut FramePrograms<'a>,
         mut parent: Option<usize>,
     ) {
         for part in suspended.continuation() {
             let mut frame = match part {
-                ResolutionRef::Frame(effect) => self.effect_frame(effect, viewer),
+                ResolutionRef::Frame(effect) => {
+                    let mut frame = self.effect_frame(effect, viewer);
+                    programs.write(&effect.program, frames, &mut frame);
+                    frame
+                }
                 ResolutionRef::Decision(decision) => {
                     self.resolution_decision_frame(decision, viewer)
                 }
@@ -1175,7 +1284,7 @@ impl Game {
     }
 
     fn effect_frame(&self, effect: &EffectFrame, viewer: PlayerId) -> ContinuationFrame {
-        let mut frame = ContinuationFrame {
+        ContinuationFrame {
             kind: kind::RESOLUTION,
             controller: effect.controller.0,
             source: effect
@@ -1214,9 +1323,7 @@ impl Game {
             remembered: self.remembered_references(&effect.remembered, viewer),
             context: effect.context.map(|t| self.target_reference(t, viewer)),
             ..ContinuationFrame::default()
-        };
-        frame.program(&effect.program);
-        frame
+        }
     }
 
     fn resolution_decision_frame(
@@ -1254,8 +1361,8 @@ impl Game {
                 frame.can_decline = progress.can_decline();
             }
             Decision::Payment(progress) => {
-                if let Some(CostComponent::Mana { cost, .. }) = progress.owed.first() {
-                    frame.cost(cost);
+                if let Some(CostComponent::Mana { cost, .. }) = progress.current() {
+                    self.project_payment_cost(&mut frame, decision.player(), cost);
                 }
                 frame.waterbend = progress.waterbends();
                 frame.can_decline = progress.can_decline();
@@ -1279,9 +1386,11 @@ impl Game {
                 if remaining > 0 {
                     frame.mode = Some(remaining);
                 }
-                frame.cost(&activation.mana_cost);
+                self.project_payment_cost(&mut frame, decision.player(), &activation.mana_cost);
             }
-            Decision::ManaSpend { cost, .. } => frame.cost(cost),
+            Decision::ManaSpend { player, cost, .. } => {
+                self.project_payment_cost(&mut frame, *player, cost);
+            }
             Decision::ManaChoice {
                 choices,
                 production,
@@ -1352,25 +1461,9 @@ impl Game {
         operation: &Operation,
         viewer: PlayerId,
         frame: &mut ContinuationFrame,
-    ) {
+    ) -> Result<(), AgentError> {
         match operation {
-            Operation::Spell(AnnouncedSpell {
-                object,
-                cast,
-                chosen_modes,
-                targets,
-                target_req_indices,
-                target_divisions,
-                ..
-            }) => {
-                frame.source = self.object_reference(*object, viewer);
-                frame.kicked = cast.kicked;
-                frame.spell_profile = spell_profile_code(cast.profile);
-                frame.x = i32::from(cast.x);
-                frame.spell_modes(cast.spell(&self.state[*object]), chosen_modes);
-                frame.targets =
-                    self.clause_targets(targets, target_req_indices, target_divisions, viewer);
-            }
+            Operation::Spell { object, .. } => self.fill_announced_spell(*object, viewer, frame)?,
             Operation::Activation {
                 source,
                 ability_index,
@@ -1387,12 +1480,13 @@ impl Game {
                     self.clause_targets(targets, target_req_indices, target_divisions, viewer);
             }
         }
+        Ok(())
     }
 }
 
 /// Highest obligation code `decision_code` assigns. Captured continuation
 /// frames are validated against it; raise it with each new code.
-pub const MAX_DECISION_CODE: u8 = obligation::BEHOLD;
+pub const MAX_DECISION_CODE: u8 = obligation::CHOOSE_CONNIVER;
 
 /// A suspended obligation's stable code in `ContinuationFrame::decision`
 /// (1..=`MAX_DECISION_CODE`). Codes are part of retained captures: append
@@ -1400,6 +1494,7 @@ pub const MAX_DECISION_CODE: u8 = obligation::BEHOLD;
 pub fn decision_code(decision: &Decision) -> u8 {
     match decision {
         Decision::AssignCombatDamage { .. } => obligation::ASSIGN_COMBAT_DAMAGE,
+        Decision::ChooseConniver { .. } => obligation::CHOOSE_CONNIVER,
         Decision::OrderMeldedCards { .. } => 34,
         Decision::OrderEntryChoices { .. } => 35,
         Decision::PartitionPiles { .. } => 37,
@@ -1484,6 +1579,11 @@ fn relation_count(frames: &[ContinuationFrame]) -> usize {
                 + f.remembered.len()
                 + usize::from(f.delayed_frequency.is_some())
                 + f.hybrid.len()
+                + f.phyrexian
+                    .iter()
+                    .map(|&count| usize::from(count))
+                    .sum::<usize>()
+                + usize::from(f.phyrexian_any)
                 + 2 * f.mana_outputs.len()
         })
         .sum()
@@ -1536,6 +1636,17 @@ fn relation_rows(
         header[relation::SPELL_PROFILE] = i64::from(frame.spell_profile);
         header[relation::UNTIL_NEXT_TURN] = i64::from(frame.until_next_turn);
         header[relation::DIVISION] = i64::from(frame.division_remaining);
+        if let Some(cost) = &frame.mana_remaining {
+            header[relation::MANA_REMAINING] =
+                cost.cost.iter().map(|&pips| i64::from(pips)).sum::<i64>()
+                    + cost.hybrid.len() as i64
+                    + cost
+                        .phyrexian
+                        .iter()
+                        .map(|&count| i64::from(count))
+                        .sum::<i64>()
+                    + i64::from(cost.phyrexian_any);
+        }
         emit(&header)?;
         let mut reference_row = |kind: i64,
                                  reference: VisibleReference,
@@ -1599,6 +1710,22 @@ fn relation_rows(
             row[relation::HYBRID_SECOND] = (pair[1] + 1) as i64;
             emit(&row)?;
         }
+        // A zero second color denotes paying with life. A zero first color
+        // denotes any mana after a spending permission.
+        for (color, count) in frame
+            .phyrexian
+            .iter()
+            .enumerate()
+            .map(|(index, &count)| (index as i64 + 1, count))
+            .chain([(0, frame.phyrexian_any)])
+        {
+            for _ in 0..count {
+                let mut row = header;
+                row[relation::KIND] = 5;
+                row[relation::HYBRID_FIRST] = color;
+                emit(&row)?;
+            }
+        }
         for output in &frame.mana_outputs {
             for (restricted, amounts) in [(false, output.mana), (true, output.lesson)] {
                 let mut row = header;
@@ -1620,6 +1747,48 @@ mod tests {
     use super::*;
     use crate::flow::decision::SpendCompletion;
     use std::collections::HashMap;
+
+    #[test]
+    fn nested_resolution_rows_keep_their_own_program_and_context() {
+        use crate::state::player::PlayerConfig;
+
+        let players =
+            ["a", "b"].map(|name| PlayerConfig::new(name, [("Forest".into(), 40)].into()));
+        let mut game = Game::new(Vec::from(players), 23, false);
+        game.keep_opening_hands();
+        let actor = game.agent_player();
+        let gain = vec![Effect::gain_life(1)];
+        let programs = [gain.clone(), gain, vec![Effect::gain_life(2)], vec![]];
+        let mut frame = EffectFrame::new(actor, vec![]);
+        frame.program = programs[0].clone();
+        for (index, program) in programs.iter().enumerate().skip(1) {
+            frame.choose_value_scope(vec![]);
+            frame.program = program.clone();
+            frame.x = index as i32;
+        }
+        game.continue_resolution(
+            frame,
+            Some(Decision::ChoosePaymentX {
+                player: actor,
+                min: 0,
+                max: None,
+                if_paid: vec![],
+            }),
+        );
+
+        let frames = game.continuation_frames(actor);
+        assert_eq!(frames.len(), programs.len() + 1);
+        for (index, (row, program)) in frames.iter().zip(programs).enumerate() {
+            let expected = ProgramProjection::of(&program);
+            assert_eq!(row.kind, kind::RESOLUTION);
+            assert_eq!(row.parent, index.checked_sub(1));
+            assert_eq!(row.x, index as i32);
+            assert_eq!(row.program, expected.tokens);
+            assert_eq!(row.program_description, expected.description);
+        }
+        assert_eq!(frames.last().unwrap().parent, Some(frames.len() - 2));
+        assert!(game.continuation_frames(game.next_player(actor)).is_empty());
+    }
 
     #[test]
     fn departed_sources_and_stack_targets_never_follow_new_incarnations() {
@@ -1750,6 +1919,12 @@ mod tests {
                     end: 5,
                     artifact_only: false,
                 },
+                bid: None,
+            },
+            Decision::ChooseConniver {
+                player,
+                candidates: Vec::new(),
+                others: Vec::new(),
             },
             Decision::OrderMeldedCards {
                 player,
@@ -1777,6 +1952,8 @@ mod tests {
             },
             Decision::ChoosePaymentX {
                 player,
+                min: 0,
+                max: None,
                 if_paid: Vec::new(),
             },
             Decision::SearchNamed {
@@ -1821,7 +1998,9 @@ mod tests {
             },
             Decision::ChooseObject {
                 player,
-                predicate: predicate.clone(),
+                clause: crate::state::ability::ObjectClause::permanent_you_control(
+                    predicate.clone(),
+                ),
                 excluded: Vec::new(),
                 optional: false,
                 effect: Box::new(crate::state::ability::Effect::tap(
@@ -1843,6 +2022,8 @@ mod tests {
                 pool: vec![],
                 candidates: vec![],
                 selected: vec![],
+                max_total_mana_value: None,
+                slots: None,
                 min: 0,
                 max: 1,
                 effects: vec![],
@@ -1859,6 +2040,8 @@ mod tests {
                 pool: vec![],
                 candidates: vec![],
                 selected: vec![],
+                max_total_mana_value: None,
+                slots: None,
                 min: 0,
                 max: 1,
                 effects: vec![],
@@ -1872,6 +2055,7 @@ mod tests {
                     waiting: vec![],
                     chosen: vec![],
                     unchosen: vec![],
+                    discard_in_place: false,
                 })),
             },
             Decision::Scry {

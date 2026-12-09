@@ -3,9 +3,9 @@ use managym_state::ability::Modes;
 use managym_state::ability::TriggerProgram;
 use managym_state::{
     ability::{
-        Ability, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
-        PaymentCost, Per, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerSubject,
+        Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
+        PaymentCost, Per, PlayerSelector, TargetRelation, TargetRequirement, TargetSpec,
+        TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
@@ -39,6 +39,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         scorching_dragonfire(),
         embercleave(),
         giant_killer(),
+        kenrith_the_returned_king(),
+        syr_konrad_the_grim(),
     ]
 }
 
@@ -76,16 +78,9 @@ fn embercleave() -> CardDefinition {
                     ],
                 ),
             ],
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
-                intervening_if: None,
-                program: vec![Effect::attach(ObjectSelector::Target(
-                    TargetSpec::creature_you_control(),
-                ))]
-                .into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::attach(
+                ObjectSelector::Target(TargetSpec::creature_you_control()),
+            )])],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{3}"))],
             text_box: text_box.into(),
             ..Default::default()
@@ -219,23 +214,19 @@ fn the_great_henge() -> CardDefinition {
                 effects: vec![Effect::add_mana(Mana::parse("GG")), Effect::gain_life(2)],
                 ..Default::default()
             }],
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::you_control(
-                        CardPredicate::creature().and_not(CardPredicate::token()),
-                    ),
-                },
-                program: vec![
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(
+                    CardPredicate::creature().and_not(CardPredicate::token()),
+                ),
+                vec![
                     Effect::put_counters(
                         ObjectSelector::Triggering,
                         CounterKind::PlusOnePlusOne,
                         1,
                     ),
                     Effect::draw_cards(EffectValue::Fixed(1)),
-                ]
-                .into(),
-            }],
+                ],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -256,14 +247,13 @@ fn wildborn_preserver() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Flash, Keyword::Reach]),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::another_you_control(
-                        CardPredicate::creature().and_not(CardPredicate::subtype("Human")),
-                    ),
-                },
-                program: vec![Effect::OptionalManaPaymentX {
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(
+                    CardPredicate::creature().and_not(CardPredicate::subtype("Human")),
+                ),
+                vec![Effect::OptionalManaPaymentX {
+                    min: 0,
+                    max: None,
                     if_paid: vec![Effect::WhenYouDo {
                         x: None,
                         program: vec![Effect::put_counters(
@@ -273,9 +263,8 @@ fn wildborn_preserver() -> CardDefinition {
                         )]
                         .into(),
                     }],
-                }]
-                .into(),
-            }],
+                }],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -389,7 +378,10 @@ fn scorching_dragonfire() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::deal_damage(3, target()),
-                Effect::until_end_of_turn(target(), Modification::ExileIfWouldDie),
+                Effect::until_end_of_turn(
+                    target(),
+                    Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
+                ),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -422,7 +414,7 @@ fn heraldic_banner() -> CardDefinition {
                 ..Default::default()
             }],
             statics: vec![StaticAbility::Continuous(StaticContinuous {
-                scope: StaticScope::YouControl(
+                scope: StaticScope::you_control(
                     CardPredicate::creature().with_source(SourceRelation::ChosenColor),
                 ),
                 condition: None,
@@ -451,36 +443,33 @@ fn charming_prince() -> CardDefinition {
             subtypes: vec!["Human".into(), "Noble".into()],
             power: Some(2),
             toughness: Some(2),
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
-                intervening_if: None,
-                program: TriggerProgram::Modes(Modes {
-                    min: 0,
-                    unchosen: false,
-                    up_to: None,
-                    modes: vec![
-                        vec![Effect::Scry { count: 2 }],
-                        vec![Effect::gain_life(3)],
-                        vec![Effect::another_target(
-                            TargetSpec::permanent_you_own(CardPredicate::creature()),
-                            |spec| {
-                                vec![
-                                    Effect::exile(ObjectSelector::Target(spec)),
-                                    Effect::at_next_end_step(
-                                        ObjectSelector::Moved,
-                                        vec![Effect::put_onto_battlefield(
-                                            ObjectSelector::Remembered,
-                                            false,
-                                        )],
-                                    ),
-                                ]
-                            },
-                        )],
-                    ],
-                }),
-            }],
+            abilities: vec![Ability::enters(TriggerProgram::Modes(Modes {
+                min: 0,
+                unchosen: false,
+                unchosen_this_turn: false,
+                when_kicked: None,
+                costs: Vec::new(),
+                up_to: None,
+                modes: vec![
+                    vec![Effect::Scry { count: 2 }],
+                    vec![Effect::gain_life(3)],
+                    vec![Effect::another_target(
+                        TargetSpec::permanent_you_own(CardPredicate::creature()),
+                        |spec| {
+                            vec![
+                                Effect::exile(ObjectSelector::Target(spec)),
+                                Effect::at_next_end_step(
+                                    ObjectSelector::Moved,
+                                    vec![Effect::put_onto_battlefield(
+                                        ObjectSelector::Remembered,
+                                        false,
+                                    )],
+                                ),
+                            ]
+                        },
+                    )],
+                ],
+            }))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -597,6 +586,152 @@ fn giant_killer() -> CardDefinition {
                 .into(),
             )),
             text_box: "{1}{W}, {T}: Tap target creature.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn kenrith_the_returned_king() -> CardDefinition {
+    use managym_state::ability::ObjectClause;
+
+    let text_box = "{R}: All creatures gain trample and haste until end of turn.\n{1}{G}: Put a +1/+1 counter on target creature.\n{2}{W}: Target player gains 5 life.\n{3}{U}: Target player draws a card.\n{4}{B}: Put target creature card from a graveyard onto the battlefield under its owner's control.";
+    let player = || PlayerSelector::Target(Box::new(TargetSpec::player()));
+    let creature_card = TargetSpec::graveyard_card(CardPredicate::creature());
+    CardDefinition {
+        key: "eld.kenrith_the_returned_king",
+        scryfall_id: "56c1227e-bea7-47cb-bbec-389a3d585af5",
+        printed: PrintedCharacteristics {
+            name: "Kenrith, the Returned King".into(),
+            mana_cost: Some(ManaCost::parse("{4}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Noble".into()],
+            power: Some(5),
+            toughness: Some(5),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{R}"),
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::each(ObjectClause::creature()),
+                        Modification::AddKeywords(Keywords::of(&[
+                            Keyword::Trample,
+                            Keyword::Haste,
+                        ])),
+                    )],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{1}{G}"),
+                    effects: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(TargetSpec::creature()),
+                        effects: vec![Effect::put_counters(
+                            ObjectSelector::Target(TargetSpec::creature()),
+                            CounterKind::PlusOnePlusOne,
+                            1,
+                        )],
+                    }],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{2}{W}"),
+                    effects: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(TargetSpec::player()),
+                        effects: vec![Effect::ForPlayer {
+                            player: player(),
+                            effects: vec![Effect::gain_life(5)],
+                        }],
+                    }],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{3}{U}"),
+                    effects: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(TargetSpec::player()),
+                        effects: vec![Effect::DrawCards {
+                            who: player(),
+                            count: 1.into(),
+                        }],
+                    }],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{4}{B}"),
+                    effects: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(creature_card.clone()),
+                        effects: vec![Effect::return_to_owner(
+                            ObjectSelector::Target(creature_card),
+                            false,
+                            None,
+                        )],
+                    }],
+                    ..Default::default()
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn syr_konrad_the_grim() -> CardDefinition {
+    let text_box = "Whenever another creature dies, or a creature card is put into a graveyard from anywhere other than the battlefield, or a creature card leaves your graveyard, Syr Konrad deals 1 damage to each opponent.\n{1}{B}: Each player mills a card. (They each put the top card of their library into their graveyard.)";
+    let ping = || {
+        vec![Effect::deal_damage(
+            1,
+            ObjectSelector::Players(PlayerSelector::EachOpponent),
+        )]
+        .into()
+    };
+    CardDefinition {
+        key: "eld.syr_konrad_the_grim",
+        scryfall_id: "a808868f-aea8-4651-9357-85a4d7b4f290",
+        printed: PrintedCharacteristics {
+            name: "Syr Konrad, the Grim".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Knight".into()],
+            power: Some(5),
+            toughness: Some(4),
+            abilities: vec![
+                Ability::Triggered {
+                    intervening_if: None,
+                    condition: TriggerCondition::dies(TriggerSubject::another(
+                        CardPredicate::creature(),
+                    )),
+                    program: ping(),
+                },
+                Ability::Triggered {
+                    intervening_if: None,
+                    condition: TriggerCondition::PutIntoGraveyard {
+                        whose: Actor::AnyPlayer,
+                        predicate: CardPredicate::creature(),
+                        except_from: Some(ZoneType::Battlefield),
+                        per: Per::Object,
+                    },
+                    program: ping(),
+                },
+                Ability::Triggered {
+                    intervening_if: None,
+                    condition: TriggerCondition::LeavesGraveyard {
+                        whose: Actor::You,
+                        predicate: CardPredicate::creature(),
+                        per: Per::Object,
+                    },
+                    program: ping(),
+                },
+            ],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}{B}"),
+                effects: vec![Effect::MillCards {
+                    player: PlayerSelector::EachPlayer,
+                    count: 1.into(),
+                }],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

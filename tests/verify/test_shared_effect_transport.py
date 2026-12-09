@@ -3,6 +3,7 @@
 from collections import Counter
 from collections.abc import Iterator
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -18,6 +19,7 @@ from manabot.semantic.text_observation import capture_text_decision
 from manabot.verify.text_observation import reset_to_first_main
 import managym
 from managym.experience_projection import serialize_observation
+from managym.recording import GameInputs
 from tests.current_capacity import capacity_position
 from tests.fixtures.observation_rows import observation_arrays, vector_arrays
 from tests.fixtures.representation import (
@@ -138,6 +140,62 @@ def test_source_dependent_shared_transport_has_exact_public_join() -> None:
         assert (
             row[column("effects", "source")] == _permanent_index(config, side, slot) + 1
         )
+
+
+@pytest.mark.parametrize("run", ["joint-4set@40901", "joint-4set@40902"])
+def test_exile_cast_replays_keep_the_mana_grant_during_payment(run: str) -> None:
+    fixture = Path(__file__).parents[1] / "fixtures" / "emrakul-exile-cast-replays.json"
+    game = GameInputs.model_validate(json.loads(fixture.read_text())[run])
+    config = ObservationConfig(
+        max_cards_per_player=128,
+        max_permanents_per_player=96,
+        max_actions=64,
+        action_overflow="first-legal",
+    )
+    space = ObservationSpace(config)
+    vector = managym.VectorEnv(
+        num_envs=1,
+        seed=game.seed,
+        skip_trivial=True,
+        decision_memory=game.decision_memory,
+        threads=1,
+    )
+    vector.set_observation_layout(
+        step_buffers(1), layout=space.layout, action_overflow=config.action_overflow
+    )
+    vector.reset_each_into_buffers([game.setup()], seeds=[game.seed])
+    assert game.committed == len(game.actions) - 1
+    for action in game.actions:
+        vector.step_isolated_into_buffers([action], [True], True)
+
+    (obs,) = vector.decision_observations([True])
+    assert obs is not None
+    (grant,) = [
+        effect
+        for effect in obs.shared_effects
+        if effect.effect.duration == "UntilSourceCastFromExile"
+    ]
+    (spell,) = obs.stack_objects
+    assert spell.characteristics.name == "Emrakul, the Exigent Doom"
+    assert grant.source is not None and grant.source.object_id == spell.object_id
+    (member,) = grant.members
+    (tap_land,) = [
+        index
+        for index, action in enumerate(obs.action_space.actions)
+        if action.focus == [member.target.object_id]
+        and action.description is not None
+        and "{C}{C}" in action.description
+    ]
+
+    rows = vector_arrays(space, vector.observation_rows())
+    effects = rows["effects"][0]
+    (row,) = effects[effects[:, column("effects", "duration")] == 5]
+    stack_start = 2 + 2 * (
+        config.max_cards_per_player + config.max_permanents_per_player
+    )
+    assert row[column("effects", "source")] == stack_start + 1
+    vector.step_isolated_into_buffers([tap_land], [True], True)
+    assert "game_error" not in vector.get_last_info()[0]
 
 
 def _history(env: managym.Env, viewer: int) -> np.ndarray:

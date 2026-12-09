@@ -75,6 +75,7 @@ fn croaking_counterpart() -> CardDefinition {
             spell_effects: vec![Effect::CreateTokenCopy {
                 count: 1.into(),
                 of: ObjectSelector::Target(target),
+                tapped: false,
                 tapped_and_attacking: false,
                 exceptions: vec![
                     CopyException::SetCreatureTypes(vec!["Frog".into()]),
@@ -85,7 +86,7 @@ fn croaking_counterpart() -> CardDefinition {
                     },
                 ],
             }],
-            statics: vec![StaticAbility::Flashback { mana: ManaCost::parse("{3}{G}{U}"), extra: Vec::new() }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{3}{G}{U}"))],
             text_box: "Create a token that's a copy of target non-Frog creature, except it's a 1/1 green Frog.\nFlashback {3}{G}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
             ..Default::default()
         },
@@ -151,11 +152,12 @@ fn bloodtithe_collector() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: opponent_lost_life(),
-                program: vec![Effect::ForPlayer {
-                    player: PlayerSelector::EachOpponent,
-                    effects: vec![Effect::discard()],
+                program: vec![Effect::Discard {
+                    what: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                    count: 1.into(),
                 }]
                 .into(),
             }],
@@ -176,7 +178,7 @@ fn consider() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
-                Effect::Surveil { count: 1 },
+                Effect::surveil(1),
                 Effect::draw_cards(EffectValue::Fixed(1)),
             ],
             text_box: text_box.into(),
@@ -196,10 +198,7 @@ fn join_the_dance() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{G}{W}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::create_tokens("token.human", 2)],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{3}{G}{W}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{3}{G}{W}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -253,6 +252,7 @@ fn eaten_alive() -> CardDefinition {
                     count: 1,
                     predicate: CardPredicate::creature(),
                     another: false,
+                    attached_to_source: false,
                 }),
                 PaymentCost::Mana(ManaCost::parse("{3}{B}")),
             ]))],

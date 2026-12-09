@@ -2,11 +2,11 @@
 use managym_state::{
     ability::{
         Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector,
-        TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
-        Keywords, PrintedCharacteristics, StaticAbility, StaticScope,
+        Keywords, PrintedCharacteristics, SacrificeCost, SourceQuality, StaticAbility, StaticScope,
     },
     effect::Modification,
     mana::{Color, Mana, ManaCost},
@@ -18,6 +18,7 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         goblin_oriflamme(),
+        sword_of_sinew_and_steel(),
         ravenous_giant(),
         good_fortune_unicorn(),
         fists_of_flame(),
@@ -25,6 +26,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         prismatic_vista(),
         springbloom_druid(),
         sunbaked_canyon(),
+        yawgmoth_thran_physician(),
+        graveshifter(),
     ]
 }
 
@@ -233,12 +236,7 @@ fn ravenous_giant() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
-                program: vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::You,
-                    amount: 1.into(),
-                }]
-                .into(),
+                program: vec![Effect::deal_damage(1, ObjectSelector::you())].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -257,7 +255,7 @@ fn goblin_oriflamme() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Enchantment]),
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(CardPredicate {
+                StaticScope::you_control(CardPredicate {
                     card_type: Some(CardType::Creature),
                     attacking: true,
                     ..Default::default()
@@ -265,6 +263,142 @@ fn goblin_oriflamme() -> CardDefinition {
                 None,
                 vec![Modification::pump(1, 0)],
             )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn yawgmoth_thran_physician() -> CardDefinition {
+    let text_box = "Protection from Humans\nPay 1 life, Sacrifice another creature: Put a -1/-1 counter on up to one target creature and draw a card.\n{B}{B}, Discard a card: Proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)";
+    CardDefinition {
+        key: "mh1.yawgmoth_thran_physician",
+        scryfall_id: "8690cbcc-f8fd-41f7-9e28-e61c12b04014",
+        printed: PrintedCharacteristics {
+            name: "Yawgmoth, Thran Physician".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Cleric".into()],
+            power: Some(2),
+            toughness: Some(4),
+            statics: vec![StaticAbility::Protection(SourceQuality::subtype("Human"))],
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![
+                        PaymentCost::Life(1),
+                        PaymentCost::Sacrifice(SacrificeCost {
+                            count: 1,
+                            predicate: CardPredicate::creature(),
+                            another: true,
+                            attached_to_source: false,
+                        }),
+                    ],
+                    effects: vec![
+                        Effect::TargetClause {
+                            requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
+                            effects: vec![Effect::put_counters(
+                                ObjectSelector::Target(TargetSpec::creature()),
+                                CounterKind::MinusOneMinusOne,
+                                1,
+                            )],
+                        },
+                        Effect::draw_cards(1.into()),
+                    ],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::Discard],
+                    mana_cost: ManaCost::parse("{B}{B}"),
+                    effects: vec![Effect::Proliferate],
+                    ..Default::default()
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn graveshifter() -> CardDefinition {
+    let text_box = "Changeling (This card is every creature type.)\nWhen this creature enters, you may return target creature card from your graveyard to your hand.";
+    let card = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+    CardDefinition {
+        key: "mh1.graveshifter",
+        scryfall_id: "128c516b-7eb1-4f81-8b54-428bd0649d92",
+        printed: PrintedCharacteristics {
+            name: "Graveshifter".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Shapeshifter".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Changeling]),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(card.clone()),
+                effects: vec![Effect::select_cards(
+                    ObjectSelector::Target(card),
+                    CardPredicate::default(),
+                    0,
+                    1.into(),
+                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    vec![],
+                )],
+            }])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn sword_of_sinew_and_steel() -> CardDefinition {
+    use managym_state::ability::Per;
+    let text_box = "Equipped creature gets +2/+2 and has protection from black and from red.\nWhenever equipped creature deals combat damage to a player, destroy up to one target planeswalker and up to one target artifact.\nEquip {2}";
+    let destroy_up_to_one = |kind: CardType| {
+        let spec = TargetSpec::permanent(CardPredicate::card_type(kind));
+        Effect::TargetClause {
+            requirement: TargetRequirement::up_to(1, spec.clone()),
+            effects: vec![Effect::destroy(ObjectSelector::Target(spec))],
+        }
+    };
+    CardDefinition {
+        key: "mh1.sword_of_sinew_and_steel",
+        scryfall_id: "c081e5cf-81e2-4afb-a912-8267de29e88d",
+        printed: PrintedCharacteristics {
+            name: "Sword of Sinew and Steel".into(),
+            mana_cost: Some(ManaCost::parse("{3}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Equipment".into()],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(2, 2),
+                    Modification::GrantStatic(Box::new(StaticAbility::Protection(
+                        SourceQuality::Color(Color::Black),
+                    ))),
+                    Modification::GrantStatic(Box::new(StaticAbility::Protection(
+                        SourceQuality::Color(Color::Red),
+                    ))),
+                ],
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::DealsCombatDamage {
+                    subject: TriggerSubject::Attached,
+                    to: Some(Actor::AnyPlayer),
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                program: vec![
+                    destroy_up_to_one(CardType::Planeswalker),
+                    destroy_up_to_one(CardType::Artifact),
+                ]
+                .into(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

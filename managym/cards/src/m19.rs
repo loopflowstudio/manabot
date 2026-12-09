@@ -85,17 +85,10 @@ fn volley_veteran() -> CardDefinition {
             subtypes: vec!["Goblin".into(), "Warrior".into()],
             power: Some(4),
             toughness: Some(2),
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
-                intervening_if: None,
-                program: vec![Effect::deal_damage(
-                    ObjectSelector::each_you_control(CardPredicate::subtype("Goblin")).count(),
-                    ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
-                )]
-                .into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::deal_damage(
+                ObjectSelector::each_you_control(CardPredicate::subtype("Goblin")).count(),
+                ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
+            )])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -215,7 +208,7 @@ fn aggressive_mammoth() -> CardDefinition {
         scryfall_id: "323f3c76-5e79-43e6-ae78-f555810edbc3",
         printed: PrintedCharacteristics {
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate::creature()),
+                StaticScope::other_you_control(CardPredicate::creature()),
                 None,
                 vec![Modification::AddKeywords(Keywords::of(&[Keyword::Trample]))],
             )],

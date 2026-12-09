@@ -6,12 +6,15 @@ use crate::{
         event::{CombatPlayerHit, DamageTarget, EventSubject, GameEvent},
         game::Game,
         proposed_event::{EventResult, ProposedDamageTarget, ProposedEvent},
+        statics::Asker,
     },
     state::{
-        ability::DelayedExpiry,
+        ability::{DelayedExpiry, Whose},
         card::{Keyword, Keywords, StaticAbility},
+        effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId},
         permanent::CounterKind,
+        predicate::CardPredicate,
     },
 };
 
@@ -37,16 +40,12 @@ impl Game {
             let ProposedEvent::Damage {
                 source: Some(source),
                 amount,
-                target,
                 ..
             } = event.event
             else {
                 continue;
             };
-            if amount <= 0
-                || self.damage_is_prevented(target)
-                || !self.source_keywords(source).has(Keyword::Lifelink)
-            {
+            if amount <= 0 || !self.source_keywords(source).has(Keyword::Lifelink) {
                 continue;
             }
             let Some(controller) = self.source_controller(source) else {
@@ -63,11 +62,6 @@ impl Game {
             }
         }
         totals
-    }
-
-    fn damage_is_prevented(&self, target: ProposedDamageTarget) -> bool {
-        matches!(target, ProposedDamageTarget::Player(player) if self.player_has(player, &crate::state::effect::Modification::ProtectionFromEverything))
-            && self.damage_can_be_prevented()
     }
 
     /// Excess after replacement, measured against each applicable type (CR 120.10).
@@ -109,7 +103,7 @@ impl Game {
         combat: bool,
     ) -> EventResult {
         let mut result = EventResult::default();
-        if amount <= 0 || self.damage_is_prevented(target) {
+        if amount <= 0 {
             return result;
         }
         let keywords = source
@@ -229,6 +223,11 @@ impl Game {
             }
         }
 
+        if let Some(source) = source {
+            if let Ok(permanent) = self.lookup_current_permanent(source) {
+                self.state.record_damage_dealt(permanent);
+            }
+        }
         if let Some(source) = source.filter(|_| combat) {
             if let Ok(permanent) = self.lookup_current_permanent(source) {
                 self.state.record_combat_damage_dealt(permanent);
@@ -249,9 +248,7 @@ impl Game {
 
     pub(super) fn can_gain_life(&self, player: PlayerId) -> bool {
         !self.life_total_cant_change(player)
-            && !self.has_functioning_static(None, |_, ability| {
-                matches!(ability, StaticAbility::PlayersCantGainLife)
-            })
+            && !self.player_has(player, &Modification::CantGainLife)
     }
 
     /// Apply the change and return the signed amount that actually occurred.
@@ -282,8 +279,17 @@ impl Game {
         new_life - old_life
     }
     pub(crate) fn clear_damage(&mut self) {
+        let mut keepers = Vec::new();
+        self.for_each_functioning_static(None, |source, ability| {
+            if matches!(ability, StaticAbility::KeepMarkedDamage) {
+                keepers.extend(source.permanent);
+            }
+        });
         for index in 0..self.state.permanents.len() {
             let permanent_id = PermanentId(index);
+            if keepers.contains(&permanent_id) {
+                continue;
+            }
             self.state.clear_damage(permanent_id);
         }
     }
@@ -330,6 +336,40 @@ impl Game {
             })
     }
 
+    /// A damage source matches as it is or last existed, including the
+    /// controller and face of the spell that actually dealt the damage.
+    pub(super) fn damage_source_in_scope(
+        &self,
+        whose: Whose,
+        predicate: Option<&CardPredicate>,
+        you: PlayerId,
+        asker_source: ObjectId,
+        damage_source: Option<ObjectId>,
+    ) -> bool {
+        if whose.is_any() && predicate.is_none() {
+            return true;
+        }
+        let Some(damage_source) = damage_source else {
+            return false;
+        };
+        self.source_controller(damage_source)
+            .is_some_and(|controller| {
+                whose.matches(you, controller, || {
+                    self.object_lki(damage_source)
+                        .map(|lki| lki.owner)
+                        .or_else(|| {
+                            self.state
+                                .objects
+                                .provenance(damage_source)
+                                .map(|(_, owner, _)| owner)
+                        })
+                })
+            })
+            && predicate.is_none_or(|predicate| {
+                self.spell_matches_predicate(damage_source, predicate, Asker::Source(asker_source))
+            })
+    }
+
     #[cfg(test)]
     pub(crate) fn gain_life(&mut self, player: PlayerId, amount: i32) {
         if amount > 0 {
@@ -341,6 +381,9 @@ impl Game {
     /// "once each turn" limits and "dealt damage this turn" reset.
     pub(crate) fn end_turn_modifiers(&mut self) {
         self.end_turn_effects();
+        // "Until end of turn" control reverting is seen by this turn's delayed
+        // watchers before they expire (CR 514.2, 603.7).
+        self.process_game_events();
         self.expire_turn_cast_grants();
         self.end_skipped_combat_phases(self.active_player());
         if self
@@ -360,7 +403,7 @@ impl Game {
                 .is_some_and(|permanent| {
                     permanent.loyalty_activated_this_turn
                         || !permanent.activated_this_turn.is_empty()
-                        || permanent.damage_history.taken_this_turn()
+                        || permanent.damage_history.any_this_turn()
                 })
             {
                 self.state.clear_permanent_turn_history(permanent_id);

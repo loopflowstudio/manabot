@@ -39,26 +39,22 @@ replace the `.so` atomically. [Extension rebuild instructions](../managym/AGENTS
   `--no-frontend`, `--demo learn`.
 - `uv run etude train manabot/recipes/local.py` runs a training smoke.
 
-Use the locked Etude client (`etude-sdk>=0.5.1`, pinned to `0.5.1` in
-`uv.lock` and `play-runtime`) for synchronous evaluation alongside
-`torch>=2.15.0`.
+Use the locked Etude client (`etude-sdk>=0.7.0,<0.8`, locked to `0.7.0` in
+`uv.lock` and `play-runtime`) alongside `torch>=2.15.0`.
 
-Install the locked client and inspect its database:
+Install the locked client and verify declarations offline:
 
 ```bash
 uv sync --locked --python 3.13 --extra dev --extra artifacts
-uv run etude database status
+uv run etude check experiments/tla_trial_template.py
 ```
 
 When changing the dependency, update `pyproject.toml`, run `uv lock`, and commit
 both metadata and lock before preparing an experiment. Keep consumer install
-commands in `.github/workflows/release.yml` on the same release. Etude uses one
-`~/.etude/launcher.sqlite` across experiments and compatible branches. Installing
-a client does not migrate data: explicitly run `uv run etude database upgrade`
-when status reports pending migrations. Upgrades keep recovery backups and
-never launch or stop a worker. Recovery snapshots are not operational databases.
-This machine's historical files have already been consolidated; keep older
-clients in isolated homes so they cannot split the live ledger.
+commands in `.github/workflows/release.yml` on the same release. Hosted launches
+coordinate through Etude Server (`https://server.etude.gg`, configured with
+`ETUDE_SERVER_URL`/`ETUDE_SERVER_KEY`); check standing runs with
+`uv run etude status`.
 See [experiments](experiments.md#what-an-experiment-is).
 Training setup uses `uv sync --locked`; it never resolves a fresh branch head.
 Retained experiments keep their original source and lock, including the v7
@@ -160,7 +156,8 @@ diff. The common Rust routes appear below.
 | --- | --- |
 | Card source or behavior test | Its module in the owning Cargo test binary |
 | Card test root, set registration or bucket manifest | The owning binary |
-| Printing data (`reprints.tsv`, `boosters.tsv`) | Catalog tests |
+| Printing records (`printings/*.tsv`) | Printing and catalog tests and Oracle rulings guard |
+| Collation data (`collation/*.json`) | Catalog tests |
 | Rules, game state, shared card or token code, test support | All card targets, plus representative Rust or Python checks where CI selects them |
 | Observation rows, encoding, history, effects or vocabulary | Native observation and card observability tests, named-layout and capacity checks. Effect projection and vocabulary also select Python effect-token and admission tests. |
 | Vector or snapshot handling | Vector slot-load or replay-divergence tests and the corresponding Python checks |
@@ -478,26 +475,97 @@ engine and a warm launch cannot expose serialized startup.
 ### Card-batch handoff checks
 
 Run these checks on the final card slice. Together they cover registered cards
-against the Scryfall fixture, printings and set tables, native state edits,
-decision and field labels in LLM text, and policy input readings. Add new checks
-here when they enumerate a whole vocabulary.
+against the Scryfall fixture, printings and set tables, admitted-card test
+coverage, card-attached Oracle rulings, release-note mechanic rulings, Cranial
+Insertion judge Q&A closure, native state edits, decision and field labels in
+LLM text, and policy input readings.
+Add new checks here when they enumerate a whole vocabulary.
+
+Rebuild and atomically install the native extension for the current catalog
+([extension rebuild instructions](../managym/AGENTS.md#rust-commands-and-bindings)).
+When cards, meld results, or printed tokens were added, refresh printing
+records (`managym/cards/src/printings/<set>.tsv`) and the line-per-printing Scryfall snapshot
+(`managym/tests/fixtures/scryfall_cards/<set>.jsonl`) before running the catalog,
+Scryfall, and rulings checks:
+
+```bash
+uv run python scripts/cards/refresh_printings.py
+uv run python scripts/refresh_card_fixture.py --bulk .cache/scryfall/default-cards.jsonl.gz
+```
+
+(`refresh_printings.py` downloads `.cache/scryfall/default-cards.jsonl.gz` when
+absent; pass a path explicitly to override, or omit `--bulk` on
+`refresh_card_fixture.py` to fetch live via batched Scryfall
+`/cards/collection`.) Printing records, the Scryfall snapshot and rulings
+ledgers use per-set files. The printing refresh appends newly admitted cards.
+Local `lf sync` union-merges additions within a set. GitHub can require
+that sync when two PRs insert into the same gap. Readers accept any line order
+and reject duplicate keys. Adding unrelated cards leaves Academy fixtures,
+conformance receipts, tactics admissions, and `.lf/wave/coverage/review.jsonl`
+untouched.
 
 Run the Rust commands in `managym/` so Cargo picks up the workspace configuration.
 
 ```bash
 (cd managym && cargo test --test conformance_tests)
+(cd managym && cargo test -p managym-cards --lib printings::)
 (cd managym && cargo test -p managym-cards --test catalog scryfall::)
+(cd managym && cargo test --test rules_tests oracle_rulings)
+(cd managym && cargo test --test rules_tests mechanic_rulings -- --nocapture)
 (cd managym && cargo test -p managym-engine --lib state_edit)
 ```
 
-Rebuild and atomically install the native extension to check the current
-catalog, then run the Python commands from the repository root.
-[Extension rebuild instructions](../managym/AGENTS.md#rust-commands-and-bindings)
+For an `admitted_untested` failure, see the [card coverage guide](../managym/cards/tests/cards/README.md#coverage).
+
+**Mechanic closure.** A mechanic (and so a set) is closed only when every
+ruling in its Wizards release-notes section is `tested` or `out-of-scope` in
+`managym/tests/fixtures/mechanic_rulings/<set>.jsonl` (known rules bugs stay `tested`
+with `#[ignore = "<bug task ID>: …"]` and do not block playable cards). For a newly
+closing set, add its `(set, url, count)` row to `SETS` in
+`managym/tests/rules/mechanic_rulings_ledger.rs`. A PR that closes a mechanic
+or set pastes the guard's per-`(set, mechanic)` count table
+(`total / tested / ignored / needs / out-of-scope`) and lists any divergences
+fixed or filed. [Release-note mechanic rulings ledger](../managym/README.md#release-note-mechanic-rulings-ledger)
+
+**Limited collation closure.** Complete these steps on the closing PR.
+
+1. Generate `managym/cards/src/collation/<set>.json` with
+   `scripts/cards/refresh_collation.py` and register it in `SOURCES` in
+   `managym/cards/src/collation.rs`.
+2. Remove the host's `SHEETS` entries and split sheet TSVs. Run
+   `uv run python scripts/cards/coverage.py refresh --bulk <default-cards.jsonl.gz>`
+   to generate its booster worklist and
+   `uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>`
+   to remove the host from uncollated booster membership in the printing records.
+3. Run `uv run python scripts/cards/coverage.py report --set <set> --close <set>`.
+   An exit code of 0 clears the collation gates. Add the set to
+   `CLOSED_LIMITED_SETS` in `scripts/cards/coverage.py` and `CLOSED_COLLATIONS`
+   in `managym/cards/tests/cards/scryfall.rs` to enforce them on future runs.
+4. Compare the set against 17Lands unopened packs with
+   `uv run python -m scripts.cards.validate_collation --table --set <set>`
+   and paste the table in the PR. `tests/training/test_pack_collation.py`
+   checks the comparison against the accepted tolerances.
+   [Booster collation](../managym/cards/tests/cards/README.md#booster-collation)
+
+Then run the Python checks from the repository root:
 
 ```bash
+uv run --extra dev pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py -q
+uv run --no-project python scripts/rulings_census.py --set <set>
+uv run --no-project python scripts/judge_qa_census.py check
 uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
 uv run --extra dev pytest tests/model/test_input_scales.py -q
 ```
+
+For a cross-set change, omit `--set` to audit the whole catalog. Report the
+snapshot, status counts, ignored witnesses, and divergences fixed or filed in
+the PR. When a set closes, pin its verified ruling count in `CLOSED_SETS`.
+Update the pin when new cards or upstream rulings change the count.
+[Oracle rulings ledger](../managym/README.md#oracle-rulings-ledger)
+
+Resolve missing or stale judge Q&A rows reported by `judge_qa_census.py check`
+in the card PR.
+[Judge rules Q&A ledger](../managym/README.md#judge-rules-qa-ledger)
 
 When Python edit surfaces also changed, run:
 
@@ -588,7 +656,8 @@ test file is covered by a directory or explicit file selection; add missing
 files to the group with the most room.
 Engine Budget is the exception: it builds and measures the change and its
 reference on one runner and keeps that shape, whatever it takes. The macOS
-nightly reuses the same groups without this limit.
+nightly reuses the same groups. Their step and job timeouts allow for slower
+macOS runners.
 
 **Selection.** Detect Changes pipes the NUL-delimited diff (`--no-renames`, so
 both sides of a rename) into `.github/ci/select-tests.sh`. Manual dispatch, an
@@ -600,9 +669,15 @@ neither skipped nor succeeded.
 | Change | Selected jobs |
 |---|---|
 | Native engine, `content/`, `conformance/`, shared Python/Cargo dependencies, CI selector or `ci.yml` | All |
-| `managym/tests/` | Rust, semantic conformance |
+| `managym/cards/src/printings/` | Rust, Integration |
+| `managym/tests/fixtures/scryfall_cards/<set>.jsonl` | Rust, Python unit, semantic conformance |
+| `managym/tests/fixtures/scryfall_exceptions.json`, `managym/tests/fixtures/judge_qa_index.json` | Python unit |
+| `managym/tests/fixtures/judge_qa.jsonl` | Rust, Python unit |
+| `managym/tests/fixtures/oracle_rulings/`, `managym/tests/fixtures/mechanic_rulings/` | Rust |
+| `managym/cards/tests/fixtures/rust_literals.*` | Rust, Python unit |
+| `managym/tests/`, `managym/cards/tests/` | Rust, semantic conformance |
 | `managym/.config/nextest.toml` | Rust |
-| `managym/examples/bench_footprint.rs` | Rust |
+| `managym/examples/bench_footprint.rs`, `managym/examples/bench_states.rs`, `managym/examples/bench_states/` | Rust |
 | Other `managym/examples/bench_*.rs`, `managym/examples/curated/` | Rust, engine budget |
 | `protocol/` | Rust, protocol, UI, semantic conformance |
 | Curated packs and UI fixtures | All but Python unit |
@@ -617,8 +692,10 @@ neither skipped nor succeeded.
 | `manabot/README.md` (published API table), other `manabot/`, other training/eval/sim/belief/semantic/model/verify/config tests, `tests/academy/test_qwen_policy.py`, `tests/test_public_api_contract.py`, `tests/public_api.json`, other `scripts/`, `experiments/`, `ops/`, benchmark docs, `docs/experiment-metrics.md` | Integration |
 | `manabot/infra/`, `tests/infra/test_external_consumer.py` | Python unit, integration |
 | `scripts/verify_plan.py`, `scripts/card_tests.py`, `scripts/build_managym_extension.py` | Rust, Python unit |
-| `scripts/bench_card_rebuild.py` | Python unit |
-| `engine-budget.yml`, `managym/examples/curated/`, `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `scripts/engine_budget.py` also Python unit) |
+| `scripts/bench_card_rebuild.py`, `scripts/external_census.py`, `scripts/judge_qa_census.py`, `scripts/nightly_report.py`, `scripts/rulings_census.py`, `scripts/refresh_card_fixture.py`, `scripts/stress_states.py`, `managym/perf/stress_states.json`, `stress-states-nightly.yml`, `ability-coverage-nightly.yml`, `macos-nightly.yml`, `baseline.yml` | Python unit |
+| `manabot-integration.yml` | Python unit, integration |
+| `academy-integration.yml` | Python unit, Academy integration |
+| `engine-budget.yml`, `managym/examples/curated/`, other `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `scripts/engine_budget.py` also Python unit) |
 | `AGENTS.md`, `CLAUDE.md`, `*/AGENTS.md`, `*/CLAUDE.md`, `experiments/ledger.tsv`, `manabot/RESEARCH.md` | Python unit |
 | `website/`, `tests/infra/`, rules audit | Python unit |
 | Other docs and Markdown, `.lf/`, `paper/`, `scratch/`, other workflows | Detection and aggregate only |
@@ -632,12 +709,68 @@ when adding a package or consumer.
 **Other workflows.** `macos-nightly.yml` reruns both integration suites on
 `macos-latest` nightly. `ability-coverage-nightly.yml` runs the full-catalog
 debug `semantic_conformance coverage --sets all` sweep nightly (and on manual
-dispatch) on `ubuntu-latest`, uploading its JSON report and any failure
-receipts as `ability-coverage-nightly`. `baseline.yml` trains the CPU test
-variant nightly on seeds 197, 281 and 419 and combines them with
-`manabot.verify.learning_regression`. `card-evaluation.yml` (manual) verifies
-1024 native games with `manabot.eval.cards verify` (see
+dispatch) on `ubuntu-latest`, uploading its JSON report, `summary.md`, and any
+failure receipts as `ability-coverage-nightly`. `stress-states-nightly.yml` runs
+the registered [stress states](#stress-states) nightly and on manual dispatch.
+`baseline.yml` trains the CPU test variant nightly on seeds 197, 281 and 419
+and combines them with `manabot.verify.learning_regression`. All four publish
+commit-range summaries and [nightly failure alerts](#nightly-reports-and-failure-alerts).
+`card-evaluation.yml` (manual) verifies 1024 native games with `manabot.eval.cards verify` (see
 [evaluation](evaluation.md)). `release.yml` is described next.
+
+### Nightly reports and failure alerts
+
+The Actions job summary lists up to 50 commits since the last successful
+scheduled run on `main`, with a link to the full comparison. On a failed run,
+the **Failing jobs** section in the summary and alert issue links each failing
+job or matrix cell and names its failed steps. If no step identifies the
+failure, the row shows the job conclusion. One macOS run reported this failure.
+
+- [`Integration / Integration (macos-latest, sim)`](https://github.com/manabot-community/manabot/actions/runs/47799086021/job/146560216562): `Simulation, belief and semantic tests`
+
+Stress States and Ability Coverage also upload `summary.md`. macOS Integration
+and Baseline Learning list each upstream job result above the producer report,
+when one is available. For baseline, that report comes from the
+`baseline-result` artifact.
+
+A scheduled failure opens one `nightly-failure` issue per workflow. It links
+the run, includes reproduction commands when available, and mentions linked
+non-bot commit authors. If no author is available, the reporter uses the
+repository variable `NIGHTLY_ALERT_OWNERS` (comma- or whitespace-separated
+GitHub logins, with optional `@`), then `GITHUB_TRIGGERING_ACTOR`.
+
+A later failure refreshes the issue and mentions authors of new commits since
+the previous failure. A green run comments and closes it. For workflows with
+several jobs, any failure alerts, even if another job was cancelled. All jobs
+must succeed to close the issue. Other result combinations, manual dispatches,
+and reruns of older scheduled runs only publish the summary.
+
+To preview an alert, run this from the checkout with an authenticated `gh`.
+It reads GitHub history, prints the proposed issue action, and writes the
+summary locally. Set `GITHUB_RUN_ID` to the failed run you want to inspect.
+
+```bash
+GITHUB_REPOSITORY=manabot-community/manabot GITHUB_SHA=$(git rev-parse origin/main) \
+GITHUB_EVENT_NAME=schedule GITHUB_RUN_ID=47799086021 GITHUB_SERVER_URL=https://github.com \
+GITHUB_TRIGGERING_ACTOR=$(gh api user --jq .login) \
+uv run --no-project --python 3.13 python scripts/nightly_report.py \
+  --workflow macos-nightly.yml --title "macOS Integration" \
+  --job "Integration=failure" --job "Academy Integration=success" \
+  --summary-md /tmp/macos-nightly-summary.md --dry-run
+```
+
+To adopt the reporter, copy the publish step from
+[Stress States](../.github/workflows/stress-states-nightly.yml) for one job
+(`NIGHTLY_JOB_STATUS: ${{ job.status }}`). For several jobs, copy the final
+`report` job from [macOS Integration](../.github/workflows/macos-nightly.yml).
+List its dependencies in `needs` and pass each result through `env` to a
+`--job "Name=$RESULT"` argument. Grant `issues: write` only to the reporting
+job in a multi-job workflow.
+
+Set `--workflow`, `--title`, and `--summary-md` for the new workflow. Disable
+checkout credential persistence and pass `GH_TOKEN` only to the publish step.
+Keep run-step timeouts within the job limit so a hung step can report failure.
+GitHub API errors appear as warnings in the log and summary.
 
 ## Pinned pilots
 
@@ -776,21 +909,15 @@ After syncing a sibling Task, compare the candidate commit in
 integrated head to the PR and wait for its Engine Budget comparison before
 acting on a regression or moving the reference.
 
-**Current reference: smart automatic payments with manual source choices.**
-Commit `657deddd8f` is adopted from
-[PR #524 CI run 44140856590](https://github.com/loopflowstudio/manabot/actions/runs/44140856590)
-(2026-11-17 UTC, Intel Xeon Platinum 8573C). Smarter automatic source selection changes
-all three search digests and the step digest, with 124,687 decisions instead
-of 127,974 across 512 games. The rebuilt previous reference reproduces every
-committed digest. Every same-runner timing limit passes; the **10% tolerance**
-is unchanged. Changed gameplay means these figures compare different workloads,
-rather than isolating the cost of source selection.
-
-| Metric | Previous reference `d35d1a421d` | Adopted candidate |
-|---|---:|---:|
-| Worst search reply | 4.652 s | 4.757 s (+2.3%) |
-| Total search | 153.379 s | 164.071 s (+7.0%) |
-| Step throughput | 16,316.8/s | 16,214.1/s |
+**Current reference for deferred mana spending.** Commit `8337d4279d`
+keeps produced mana in the pool until the cost is paid and retains priority
+for the player who acted. The paired run against the priority-only reference
+changes all three Search-64 digests and records 115,326 steps instead of
+115,786 across 512 games. Worst reply is 2.038 → 2.040 s, total search time
+80.722 → 85.107 s, and throughput 27,715 → 26,434 steps/s. All three pass
+at the same 10% tolerance. The changed trajectories mean these timings do
+not isolate the cost of the matcher.
+[PR #824 CI run 47643278904](https://github.com/loopflowstudio/manabot/actions/runs/47643278904)
 
 **Previous reference: MTG-382 manual source choices.** Commit `d35d1a421d` is
 adopted from [PR #554 CI run 44134904565](https://github.com/loopflowstudio/manabot/actions/runs/44134904565)
@@ -989,11 +1116,12 @@ and `benchmark_payments.rs`. They exist only in `benchmark` builds, never in
 wheels. *ms* is the median of repeated runs and is comparable only between two
 builds on one machine. The closing digest folds every state's legal actions and
 first payment witnesses, so an optimization that changes behavior shows as a
-changed digest beside its faster numbers. It also folds engine state digests,
-which hash the serialized game, card definition ids included, so adding cards or
-changing a rules type moves every state's digest without changing behavior;
-across such a change, compare the rows' `work` (witness digests included)
-instead.
+changed digest beside its faster numbers. It also folds engine state digests
+versioned by `MATCH_STATE_HASH_VERSION`. These serialize stable card keys and bind
+only the definitions referenced by the state, so adding unrelated cards leaves
+unaffected state digests unchanged; changing a referenced card, a rules type,
+or the hash format still moves digests, in which case compare the rows' `work`
+(witness digests included) instead.
 
 Use `--allocations` with the same state, size and layer arguments for a separate
 allocation diagnostic. It runs each operation once and reports `allocations`
@@ -1025,17 +1153,52 @@ Preserve legal actions, first payment witnesses and the `bench_steps` and
 `bench_search` digests, and validate in debug: debug builds recompute cached
 views and assert they match.
 
-A mechanic that no state reaches gets a state: add a recipe to
-`managym/examples/bench_states.rs` from defined cards, with the shape that
-makes it expensive. A large constructed board is a workload, not induced load
-([TESTING.md](../TESTING.md)); keep sizes small enough that the whole harness
-finishes in about a minute, and stop a state at the size where its cost is
-already clear.
+A mechanic that no state reaches gets a state: add a cohort recipe under
+`managym/examples/bench_states/` from defined cards, with the shape that
+makes it expensive. Keep the descriptions, default sizes, setup, checkpoints,
+and directed tests in the cohort file. Append one entry to `cohorts!` in
+`managym/examples/bench_states/cohorts.rs` for a new cohort. Local Git merges
+keep independent additions through `merge=union`. Keep existing entries in
+order so combined workload digests stay comparable. The nightly discovers new
+states through `bench_states --list-json`.
 
-The harness is not a CI job and asserts no ceiling. Nothing fails when a
-number grows; the table is read by whoever changes the code under it.
-`bench_payment boards` (its source mixes) and `bench_layers` remain for
-attributing one layer in detail once a state has pointed at it.
+A large constructed board is a workload. Follow [TESTING.md](../TESTING.md)
+and keep sizes small enough that the whole harness finishes in about a
+minute. Stop a state at the size where its cost is already clear.
+
+**Nightly CI.** Before merging a new state, check it with the release runner.
+This example selects two states.
+
+```bash
+CARGO_BUILD_JOBS=2 cargo build --release --locked --features benchmark \
+  --manifest-path managym/Cargo.toml --example bench_states
+uv run --no-project --python 3.13 python scripts/stress_states.py \
+  --states teamwork-elves,diverse-mana
+```
+
+Omit `--states` to run the whole catalog. Manual dispatch accepts the same
+`states`, `suites`, `sizes` and `layers` filters, for example
+`gh workflow run stress-states-nightly.yml --ref <branch> -f states=<name>`.
+
+The runner finishes the remaining states after a benchmark error, a per-state
+timeout (30 s), or a work count above its ceiling, then exits with a failure.
+Ceilings live in `managym/perf/stress_states.json`. When a state exceeds
+half a default, set its `known_heavy` override to the smallest value of the
+form 1, 2 or 5 times a power of ten that is at least twice the measured peak.
+An unfiltered run also checks that every override names a registered state.
+
+The job summary shows slowest cells, work peaks by suite and state, and per-state
+reproduction commands (`scripts/stress_states.py --states <name>`) under
+`## Failures` when a state fails. The `stress-states` artifact retains
+`summary.md`, `summary.json`, `rows.jsonl` and any `failures.json` for 30 days.
+Locally, pass `--artifact <dir>` to write the same files. See
+[nightly failure alerts](#nightly-reports-and-failure-alerts) for CI reporting.
+Compare work counts across machines. For PR timing comparisons, run the affected states before and
+after on the same machine and put both tables in the PR. macOS also records
+retired instructions via `/usr/bin/time -l`. On hosted Linux,
+`instructions_retired` is `null`. `bench_payment boards` (its source mixes) and
+`bench_layers` remain for attributing one layer in detail once a state has
+pointed at it.
 
 #### The reported game
 
@@ -1140,9 +1303,9 @@ The platform-specific `managym` wheels contain the compiled engine; its sdist
 needs Rust and a C linker (`--only-binary :all:` refuses source builds).
 `manabot` is a pure-Python wheel and gets the engine through its exact dependency.
 The engine's runtime requirements are NumPy and Pydantic. `manabot` retains its
-training requirements, including `torch>=2.15.0` and `etude-sdk>=0.5.1`.
-These minimums allow newer versions to resolve; they do not certify every future
-dependency release. Keep your project's lockfile for reproducibility. If
+training requirements, including `torch>=2.15.0` and `etude-sdk>=0.7.0,<0.8`
+(which bundles DuckDB and S3 support in base).
+Keep your project's lockfile for reproducibility. If
 resolution fails, check for an incompatible Python version, an older exact
 Torch/Etude pin in your project, or a missing wheel on the selected backend.
 Do not bypass dependency checks with `--no-deps`.
@@ -1152,8 +1315,7 @@ Choose extras for the features you use:
 | Extra | Use |
 |---|---|
 | `academy` | The same as `managym[academy]`: the server dependencies for `managym academy`, the [browser UI](academy.md#running-academy) that the engine wheel carries |
-| `evaluation` | Etude evaluation |
-| `reports` | Reports and Etude S3 report sources |
+| `evaluation`, `reports` | Compatibility extras. The base install includes evaluation and report sources. |
 | `artifacts` | Artifact-store access |
 | `llm` | Local transformer inference |
 | `openrouter` | OpenRouter inference |
@@ -1299,7 +1461,7 @@ publishers with these exact fields:
 | Field | Engine | Training |
 |---|---|---|
 | PyPI project | `managym` | `manabot` |
-| Repository owner | `loopflowstudio` | `loopflowstudio` |
+| Repository owner | `manabot-community` | `manabot-community` |
 | Repository name | `manabot` | `manabot` |
 | Workflow filename | `release.yml` | `release.yml` |
 | Environment | `pypi` | `pypi` |

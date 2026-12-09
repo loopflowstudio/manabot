@@ -4,8 +4,8 @@ use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::payment::How;
 use managym_state::{
     ability::{
-        Ability, Actor, CompareOp, Condition, Effect, EffectValue, Except, ObjectSelector,
-        PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
+        Ability, CompareOp, Condition, Effect, EffectValue, Except, ObjectClause, ObjectSelector,
+        PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
@@ -19,6 +19,7 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         liliana_dreadhorde_general(),
+        dovins_veto(),
         bolt_bend(),
         finale_of_revelation(),
         mayhem_devil(),
@@ -66,8 +67,8 @@ fn liliana_dreadhorde_general() -> CardDefinition {
         .chain([Effect::Sacrifice {
             who: PlayerSelector::You,
             what: ObjectSelector::Each {
-                of: Scope::controlled_by(Actor::You),
-                predicate: CardPredicate::permanent(),
+                clause: ObjectClause::permanent_you_control(CardPredicate::permanent()),
+                controller: None,
                 except: Some(Except::Remembered),
                 max_mana_value: None,
                 exact_mana_value: None,
@@ -138,7 +139,7 @@ fn finale_of_revelation() -> CardDefinition {
                         Effect::ShuffleGraveyardIntoLibrary,
                         Effect::draw_cards(EffectValue::X),
                         Effect::select_cards(
-                            ObjectSelector::each(Scope::BATTLEFIELD, land),
+                            ObjectSelector::each(ObjectClause::permanent(land)),
                             CardPredicate::default(),
                             0,
                             5.into(),
@@ -148,7 +149,7 @@ fn finale_of_revelation() -> CardDefinition {
                             vec![],
                         ),
                         Effect::indefinitely(
-                            ObjectSelector::You,
+                            ObjectSelector::you(),
                             Modification::MaxHandSize(MaxHandSize::Unlimited),
                         ),
                     ],
@@ -213,8 +214,31 @@ fn bolt_bend() -> CardDefinition {
                     1,
                 ))
                 .into()],
-            spell_effects: vec![Effect::ChangeTarget { may_keep: false, target: TargetSpec::spell_or_ability_with_single_target() }],
+            spell_effects: vec![Effect::ChangeTarget { may_keep: false, what: ObjectSelector::Target(TargetSpec::spell_or_ability_with_single_target()) }],
             text_box: "This spell costs {3} less to cast if you control a creature with power 4 or greater.\nChange the target of target spell or ability with a single target.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn dovins_veto() -> CardDefinition {
+    let text_box = "This spell can't be countered.\nCounter target noncreature spell.";
+    let spell = || TargetSpec::spell_matching(CardPredicate::noncreature());
+    CardDefinition {
+        key: "war.dovins_veto",
+        scryfall_id: "5d6b5054-2224-4f68-9d82-3ed17c5dacc4",
+        printed: PrintedCharacteristics {
+            name: "Dovin's Veto".into(),
+            mana_cost: Some(ManaCost::parse("{W}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            statics: vec![StaticAbility::CantBeCountered],
+            targeting: vec![TargetRequirement::one(spell())],
+            spell_effects: vec![Effect::Counter {
+                what: ObjectSelector::Target(spell()),
+                exile_if: None,
+            }],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

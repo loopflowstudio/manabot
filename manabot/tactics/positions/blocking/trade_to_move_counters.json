@@ -1,0 +1,42 @@
+{
+  "name": "trade_to_move_counters",
+  "category": "blocking",
+  "note": "Trade the countered Protectors with the Raider, moving its counter to Buzzard-Wasp Colony. The Colony then flies over for three.",
+  "decks": {
+    "hero": {"Buzzard-Wasp Colony": 1, "Earth Kingdom Protectors": 1, "Swamp": 38},
+    "villain": {"Fire Nation Raider": 1, "Plains": 39}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "battlefield": [
+        {"name": "Earth Kingdom Protectors", "counters": {"plus_one_plus_one": 1}},
+        {"name": "Buzzard-Wasp Colony"}
+      ]
+    },
+    "villain": {
+      "life": 3,
+      "battlefield": [
+        {"name": "Fire Nation Raider"}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "decline"},
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "attack", "card": "Fire Nation Raider"}
+  ],
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "decline"},
+    {"kind": "block", "card": "Earth Kingdom Protectors", "attacker": "Fire Nation Raider"},
+    {"kind": "pass"},
+    {"kind": "play_land", "card": "Swamp"},
+    {"kind": "attack", "card": "Buzzard-Wasp Colony"}
+  ],
+  "traps": [
+    [{"kind": "block", "card": "Buzzard-Wasp Colony", "attacker": "Fire Nation Raider"}]
+  ],
+  "win_by": 3
+}

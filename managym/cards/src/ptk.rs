@@ -1,13 +1,10 @@
 use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
 use managym_state::{
-    ability::{
-        Ability, Effect, ObjectSelector, PlayerSelector, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerSubject,
-    },
+    ability::{Ability, Effect, ObjectSelector, TargetRequirement, TargetSpec},
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
-        PrintedCharacteristics,
+        PrintedCharacteristics, Restriction,
     },
     effect::{EffectDuration, Modification},
     mana::ManaCost,
@@ -35,17 +32,10 @@ fn corrupt_court_official() -> CardDefinition {
             subtypes: vec!["Human".into(), "Advisor".into()],
             power: Some(1),
             toughness: Some(1),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
-                program: vec![Effect::Discard {
-                    what: ObjectSelector::Target(TargetSpec::opponent()),
-                    count: 1,
-                }]
-                .into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::Discard {
+                what: ObjectSelector::Target(TargetSpec::opponent()),
+                count: 1.into(),
+            }])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -102,13 +92,10 @@ fn empty_city_ruse() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{W}")),
             types: CardTypes::new([CardType::Sorcery]),
             targeting: vec![TargetRequirement::one(TargetSpec::opponent())],
-            spell_effects: vec![Effect::ForPlayer {
-                player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
-                effects: vec![Effect::ApplyContinuous {
-                    affected: ObjectSelector::You,
-                    modification: Modification::SkipsCombatPhasesNextTurn,
-                    duration: EffectDuration::Indefinite,
-                }],
+            spell_effects: vec![Effect::ApplyContinuous {
+                affected: ObjectSelector::Target(TargetSpec::opponent()),
+                modification: Modification::SkipsCombatPhasesNextTurn,
+                duration: EffectDuration::Indefinite,
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -129,7 +116,7 @@ fn taunting_challenge() -> CardDefinition {
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             spell_effects: vec![Effect::ApplyContinuous {
                 affected: ObjectSelector::Target(TargetSpec::creature()),
-                modification: Modification::MustBeBlockedByAllAble,
+                modification: Modification::Restriction(Restriction::MustBeBlockedByAllAble),
                 duration: EffectDuration::EndOfTurn,
             }],
             text_box: text_box.into(),

@@ -11,14 +11,17 @@
 //! changed: after each event batch, before each instruction of a
 //! resolution and before it suspends on a choice, at every stabilization,
 //! and in the untap step after phasing.
-//! A daybound card entering at night is proposed with its back face
-//! (CR 702.145), so entry replacements see the face that enters.
+//! A daybound card entering at night enters transformed once any copy
+//! replacement has applied (CR 616.1c-d), so later entry replacements see
+//! the face that enters.
 //! Each change is announced as `GameEvent::DayNightChanged`.
 
 use crate::{
-    cards::content_pack::default_content_pack,
-    flow::{event::GameEvent, game::Game, proposed_event::EntryFace, zones::TransformCause},
-    state::{ability::DayNight, card::Keyword, game_object::ObjectId},
+    flow::{event::GameEvent, game::Game, zones::TransformCause},
+    state::{
+        ability::{DayNight, HistoryTurn, TurnCount},
+        card::Keyword,
+    },
 };
 
 impl Game {
@@ -27,10 +30,13 @@ impl Game {
     /// cast two or more, it becomes day. The game's first turn has no
     /// previous turn.
     pub(crate) fn check_day_night_at_untap(&mut self) {
-        let Some(previous) = self.state.turn.casts.previous.as_ref() else {
+        let Some(previous) = self.state.turn.last_turn_player() else {
             return;
         };
-        let spells = previous.casts[previous.active_player.0].len();
+        let spells = self
+            .state
+            .turn
+            .count(previous, HistoryTurn::LastTurn, TurnCount::SpellsCast);
         match self.state.turn.day_night {
             Some(DayNight::Day) if spells == 0 => self.set_day_night(DayNight::Night),
             Some(DayNight::Night) if spells >= 2 => self.set_day_night(DayNight::Day),
@@ -98,26 +104,6 @@ impl Game {
             }
             changed = true;
             self.commit_transforms(&turning);
-        }
-    }
-
-    /// The face a battlefield entrant shows: at night a transforming
-    /// double-faced card proposed front face up with daybound enters
-    /// transformed (CR 702.145b, 712.11a), so replacements see that face.
-    /// A token copy is no card, so it enters front face up and then
-    /// transforms like any other permanent; a face-down entry shows no face
-    /// to choose.
-    pub(crate) fn night_entry_face(&self, object: ObjectId, face: EntryFace) -> EntryFace {
-        let card = self.state.entry_object(object);
-        if face == EntryFace::Front
-            && self.state.turn.day_night == Some(DayNight::Night)
-            && card.is_card()
-            && card.keywords.has(Keyword::Daybound)
-            && default_content_pack().transforming_faces(card).is_some()
-        {
-            EntryFace::Transformed
-        } else {
-            face
         }
     }
 }

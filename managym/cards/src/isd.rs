@@ -1,8 +1,8 @@
 //! Innistrad.
 use managym_cards_shared::werewolf_upkeeps;
 use managym_state::ability::{
-    Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectProperty,
-    ObjectSelector, PaymentCost, Per, PlayerSelector, Scope, TargetSpec, TriggerCondition,
+    Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectClause,
+    ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerSelector, TargetSpec, TriggerCondition,
     TriggerSubject, TurnStep,
 };
 use managym_state::card::{
@@ -47,11 +47,12 @@ fn essence_of_the_wild() -> CardDefinition {
             power: Some(6),
             toughness: Some(6),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                on: managym_state::card::EntryCopyScope::OtherYouControl(Box::new(
+                on: managym_state::card::EntryCopyScope::other_you_control(
                     CardPredicate::creature(),
-                )),
+                ),
                 exceptions: vec![],
                 additional_counters: None,
+                then: Vec::new(),
             }],
             text_box: "Creatures you control enter as a copy of this creature.".into(),
             ..Default::default()
@@ -126,21 +127,17 @@ fn mentor_of_the_meek() -> CardDefinition {
             subtypes: vec!["Human".into(), "Soldier".into()],
             power: Some(2),
             toughness: Some(2),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::another_you_control(CardPredicate {
-                        max_power: Some(2),
-                        ..CardPredicate::creature()
-                    }),
-                },
-                program: vec![Effect::OptionalPayment {
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(CardPredicate {
+                    max_power: Some(2),
+                    ..CardPredicate::creature()
+                }),
+                vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::parse("{1}")),
                     if_paid: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     if_declined: vec![],
-                }]
-                .into(),
-            }],
+                }],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -181,12 +178,12 @@ fn blasphemous_act() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             statics: vec![CostModification::reduce(
                 CostSubject::This,
-                ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()).count(),
+                ObjectSelector::each(ObjectClause::creature()).count(),
             )
             .into()],
             spell_effects: vec![Effect::deal_damage(
                 13,
-                ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
+                ObjectSelector::each(ObjectClause::creature()),
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -206,7 +203,7 @@ fn diregraf_ghoul() -> CardDefinition {
             subtypes: vec!["Zombie".into()],
             power: Some(2),
             toughness: Some(2),
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: "This creature enters tapped.".into(),
             ..Default::default()
         },
@@ -313,6 +310,7 @@ fn altar_s_reap() -> CardDefinition {
                 count: 1,
                 predicate: CardPredicate::creature(),
                 another: false,
+                attached_to_source: false,
             }))],
             spell_effects: vec![Effect::draw_cards(2.into())],
             text_box:
@@ -337,7 +335,7 @@ fn heartless_summoning() -> CardDefinition {
             statics: vec![
                 CostModification::reduce(CostSubject::spells(CardPredicate::creature()), 2).into(),
                 StaticAbility::continuous(
-                    StaticScope::YouControl(CardPredicate::creature()),
+                    StaticScope::you_control(CardPredicate::creature()),
                     None,
                     vec![Modification::pump(-1, -1)],
                 ),
@@ -379,7 +377,7 @@ fn delver_of_secrets() -> CardDefinition {
                                 CompareOp::Eq,
                                 1,
                             ),
-                            then: vec![Effect::TransformSource],
+                            then: vec![Effect::transform_this()],
                             otherwise: vec![],
                         },
                     ],
@@ -441,7 +439,7 @@ fn instigator_gang() -> CardDefinition {
     let [(front_upkeep, front_text), (back_upkeep, back_text)] = werewolf_upkeeps();
     let boost_attackers = |power| {
         StaticAbility::continuous(
-            StaticScope::YouControl(CardPredicate {
+            StaticScope::you_control(CardPredicate {
                 attacking: true,
                 ..CardPredicate::creature()
             }),

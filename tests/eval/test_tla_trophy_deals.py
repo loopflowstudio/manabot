@@ -3,14 +3,16 @@
 from collections.abc import Iterator, Sequence
 from dataclasses import replace
 from hashlib import sha256
+import json
 from pathlib import Path
 
+from etude.eval.query import statsdb
 from etude.eval.records import (
     Benchmark,
     Match,
 )
 from etude.eval.result import Result, Tables
-from etude.eval.tournament import evaluating, stored_runs
+from etude.eval.tournament import evaluating
 import pytest
 
 from experiments import eval_throughput, tla_trial_template, tla_trophies
@@ -104,6 +106,24 @@ def test_evaluation_environment_binds_the_loaded_catalog(
     assert changed.identity != original.identity
 
 
+def test_scorer_source_paths_match_in_the_etude_archive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tracked = {
+        path.relative_to(tla_trophy_deals.ROOT)
+        for path in tla_trophy_deals.scoring_sources()
+    }
+    for relative in tracked:
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    monkeypatch.setattr(tla_trophy_deals, "ROOT", tmp_path)
+    archived = {
+        path.relative_to(tmp_path) for path in tla_trophy_deals.scoring_sources()
+    }
+    assert archived == tracked
+
+
 @pytest.mark.parametrize("delivered", [False, True], ids=["checkout", "delivered"])
 def test_worker_keeps_corpus_positions_and_records_the_selected_policy_target(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, delivered: bool
@@ -179,7 +199,7 @@ def test_worker_keeps_corpus_positions_and_records_the_selected_policy_target(
     caches = {"cpu": agents.policy_cache("cpu"), "mlx": agents.policy_cache("mlx")}
     # Scoring is injected, so the scheduled remote refs need no delivery.
     monkeypatch.setattr(batch_play, "match_checkpoints", lambda _: ())
-    monkeypatch.setattr(batch_play, "select_device", lambda **_: target)
+    monkeypatch.setattr(batch_play, "select_device", lambda _device, **_: target)
     monkeypatch.setattr(agents, "_worker_policies", caches.__getitem__)
     played: list[str] = []
 
@@ -221,11 +241,11 @@ def test_worker_keeps_corpus_positions_and_records_the_selected_policy_target(
 
     unsupported.add(selected_card)
     tla_trophy_deals.play_batch([match, other], collect)
-    assert played == [other.key]
     error = outcomes[key]
     assert isinstance(error, ValueError)
     assert str(error) == f"pool {selected.id} has unsupported cards: {selected_card}"
     assert isinstance(outcomes[other.key], Result)
+    assert played == [other.key]
     with pytest.raises(ValueError, match=f"pool {selected.id} has unsupported cards"):
         eval_throughput.local_pairings([match])
 
@@ -249,14 +269,16 @@ def test_worker_keeps_corpus_positions_and_records_the_selected_policy_target(
         ) as active:
             tla_trophy_deals.play_batch([match], active.store)
 
-        stored = stored_runs(EXPERIMENT, directory=directory)
-        (folder,) = stored.folders
-        (record,) = stored.records(folder)
-        assert record.match.key == key
-        assert record.execution == {
+        with statsdb(EXPERIMENT, directory) as db:
+            row = db.execute("select match, execution from matches").fetchone()
+        assert row is not None
+        recorded_match, recorded_execution = row
+        assert recorded_match == key
+        assert json.loads(recorded_execution) == {
             **fingerprints,
             "backend": backend,
             "device": device,
+            "precision": expected_pair.precision,
         }
         assert checked == {
             *pools[match.config.first].human_build,

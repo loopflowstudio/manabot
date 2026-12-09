@@ -15,6 +15,7 @@ jobs:
   academy-integration:
     name: Academy Integration (${{ inputs.runner }}, ${{ matrix.group }})
     runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -41,16 +42,19 @@ jobs:
           python-version: '3.13'
 
       - name: Install dependencies
+        timeout-minutes: 5
         run: |
           uv sync --python 3.13 --no-install-package managym \
             --no-default-groups --group play-runtime \
             --extra dev --extra play --extra artifacts --extra reports
 
       - name: Build managym extension
+        timeout-minutes: 15
         run: uv run maturin develop --features python --manifest-path managym/Cargo.toml
 
       - name: World bindings, roster admission and replay contracts
         if: matrix.group == 'contracts'
+        timeout-minutes: 20
         run: |
           uv run pytest -n logical --dist loadscope --durations=20 \
             tests/model/test_world.py \
@@ -67,6 +71,7 @@ jobs:
 
       - name: Academy play, recovery and session contracts
         if: matrix.group == 'play'
+        timeout-minutes: 20
         run: |
           uv run pytest -n logical --dist loadscope --durations=20 \
             tests/academy/ \
