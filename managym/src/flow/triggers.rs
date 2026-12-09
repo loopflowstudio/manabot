@@ -881,7 +881,7 @@ impl Game {
             target_req_indices: trigger.targets.clauses,
             target_divisions: trigger.targets.divisions,
             context: trigger.context,
-            departed_spell: trigger.departed_spell,
+            departed: trigger.departed,
             player: trigger.player,
             kicked: trigger.kicked,
             x: trigger.x,

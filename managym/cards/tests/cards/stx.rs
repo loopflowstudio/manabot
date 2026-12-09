@@ -1061,10 +1061,7 @@ fn ward_counter_preserves_the_copy_and_groups_later_forest_payments() {
     let [StackObject::TriggeredAbility(teach)] = s.game().state.stack_objects.as_slice() else {
         panic!("only Teach by Example's delayed trigger remains");
     };
-    let copy = teach
-        .departed_spell
-        .as_ref()
-        .expect("trigger retains the copy");
+    let copy = teach.departed.as_ref().expect("trigger retains the copy");
     assert_eq!(copy.spell.object, spell);
     assert_eq!(copy.spell.targets, [Target::Permanent(aerialist)]);
     assert!(copy.spell.spent.mana().is_empty());

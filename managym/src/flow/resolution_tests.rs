@@ -412,22 +412,22 @@ fn departed_spell_is_shared_through_placement_copy_and_reflexive_resolution() {
     let StackObject::TriggeredAbility(parent) = &game.state.stack_objects[0] else {
         unreachable!();
     };
-    let copy = parent.departed_spell.as_ref().unwrap();
+    let copy = parent.departed.as_ref().unwrap();
     let placement = game.state.trigger_placement.as_ref().unwrap();
     for waiting in [
         &game.state.pending_triggers[0],
         &placement.remaining[0],
         placement.placing.as_ref().unwrap(),
     ] {
-        assert!(Arc::ptr_eq(waiting.departed_spell.as_ref().unwrap(), copy));
+        assert!(Arc::ptr_eq(waiting.departed.as_ref().unwrap(), copy));
     }
-    assert!(game.state.pending_triggers[1].departed_spell.is_none());
+    assert!(game.state.pending_triggers[1].departed.is_none());
     let copy = Arc::downgrade(copy);
     assert_eq!(copy.strong_count(), 4);
 
     let hash = game.state.deterministic_hash();
     let mut fork = game.clone();
-    fork.state.pending_triggers[0].departed_spell = None;
+    fork.state.pending_triggers[0].departed = None;
     assert_ne!(hash, fork.state.deterministic_hash());
     drop(fork);
     game.state.pending_triggers_mut().clear();
@@ -566,7 +566,7 @@ fn stack(
             target_req_indices: indices,
             target_divisions: Vec::new(),
             context: None,
-            departed_spell: None,
+            departed: None,
             player: None,
             chosen_modes: Vec::new(),
             inline: Some(Box::new(InlineTrigger::new(TriggerEvent::Delayed, effects))),
@@ -1154,7 +1154,7 @@ fn counter_spell_cannot_affect_an_ability() {
         target_req_indices: Vec::new(),
         target_divisions: Vec::new(),
         context: Some(Target::StackAbility(ability)),
-        departed_spell: None,
+        departed: None,
         player: None,
         chosen_modes: Vec::new(),
         inline: Some(Box::new(InlineTrigger::new(

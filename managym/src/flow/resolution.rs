@@ -3276,7 +3276,7 @@ impl Game {
                 }
             }
             Effect::CopyTriggeringObject => {
-                let departed = self.frame_departed_spell(frame).cloned();
+                let departed = self.frame_departed(frame).cloned();
                 self.choose_copy_targets(frame.context?, frame.controller, &[], departed.as_deref())
             }
             Effect::ChangeTarget { what, may_keep } => {
@@ -3347,7 +3347,7 @@ impl Game {
                     return None;
                 }
                 let resolved = self.resolve_copy_exceptions(exceptions, frame);
-                let departed = self.frame_departed_spell(frame).cloned();
+                let departed = self.frame_departed(frame).cloned();
                 let selector = match targets {
                     CopyTargets::MayChooseNew => {
                         return self.choose_copy_targets(
@@ -4233,7 +4233,7 @@ impl Game {
             Effect::WhenYouDo { x, program } => {
                 let source = frame.source_identity?;
                 let x = x.as_ref().map_or(frame.x, |x| self.effect_value(x, frame));
-                let departed = self.frame_departed_spell(frame).cloned();
+                let departed = self.frame_departed(frame).cloned();
                 // A spell's reflexive trigger has its card as its source.
                 let trigger = self.enqueue_inline_trigger(
                     source,
@@ -4251,7 +4251,7 @@ impl Game {
                         .any(|departure| departure.object == source)
                 });
                 trigger.remembered = frame.remembered.clone();
-                trigger.departed_spell = departed;
+                trigger.departed = departed;
                 trigger.kicked = frame.kicked;
                 trigger.x = x;
                 trigger.spent = frame.spent.clone();

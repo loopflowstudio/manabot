@@ -4580,7 +4580,7 @@ impl Game {
                         .filter_map(|object| self.state.permanent_of(*object))
                         .map(Target::Permanent)
                         .collect();
-                    let departed = self.frame_departed_spell(&suspended.frame).cloned();
+                    let departed = self.frame_departed(&suspended.frame).cloned();
                     self.publish_spell_copies(
                         *spell,
                         *player,

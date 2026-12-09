@@ -1351,7 +1351,7 @@ impl Game {
                         target_req_indices,
                         target_divisions: Vec::new(),
                         context: None,
-                        departed_spell: None,
+                        departed: None,
                         player: None,
                         kicked: announced.kicked,
                         x: i32::from(x),

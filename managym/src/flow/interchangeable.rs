@@ -55,7 +55,7 @@ use crate::{
         permanent::{EntryChoice, Permanent, PermanentDamageHistory, SpellEntry},
         player::Player,
         stack_object::{
-            ActivatedAbilityOnStack, SpellOnStack, StackObject, TriggeredAbilityOnStack,
+            ActivatedAbilityOnStack, Departed, SpellOnStack, StackObject, TriggeredAbilityOnStack,
         },
         zone::ZoneType,
     },
@@ -798,7 +798,7 @@ impl<'a> ReferenceCensus<'a> {
             target_req_indices: _,
             target_divisions: _,
             context,
-            departed_spell,
+            departed,
             player: _,
             kicked: _,
             x: _,
@@ -827,8 +827,10 @@ impl<'a> ReferenceCensus<'a> {
             )
         });
         self.mark_opt_target(*context);
-        if let Some(spell) = departed_spell {
-            self.walk_spell_on_stack(&spell.spell);
+        match departed.as_deref() {
+            Some(Departed::Spell(copy)) => self.walk_spell_on_stack(&copy.spell),
+            Some(Departed::Ability(ability)) => self.walk_stack_object(ability),
+            None => {}
         }
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
         self.mark_opt_grant_key(*acquired);
@@ -879,7 +881,7 @@ impl<'a> ReferenceCensus<'a> {
             id: _,
             ordering_class: _,
             context,
-            departed_spell,
+            departed,
             player: _,
             kicked: _,
             x: _,
@@ -913,8 +915,10 @@ impl<'a> ReferenceCensus<'a> {
             })
         });
         self.mark_opt_target(*context);
-        if let Some(spell) = departed_spell {
-            self.walk_spell_on_stack(&spell.spell);
+        match departed.as_deref() {
+            Some(Departed::Spell(copy)) => self.walk_spell_on_stack(&copy.spell),
+            Some(Departed::Ability(ability)) => self.walk_stack_object(ability),
+            None => {}
         }
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
         self.mark_opt_permanent(*attacker);

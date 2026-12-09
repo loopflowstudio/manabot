@@ -782,7 +782,8 @@ mod exhaust {
             ability::{Effect, ObjectSelector, TargetRequirement, TargetSpec},
             game_object::Target,
         };
-        let mut s = five_color_unfunded_setup(&["Pit Automaton", "Rangers' Refueler", "Lightning Bolt"]);
+        let mut s =
+            five_color_unfunded_setup(&["Pit Automaton", "Rangers' Refueler", "Lightning Bolt"]);
         let automaton = s.force_permanent_on_battlefield(0, "Pit Automaton");
         clear_summoning_sickness(&mut s, automaton);
         let refueler = s.force_permanent_on_battlefield(0, "Rangers' Refueler");
@@ -801,7 +802,12 @@ mod exhaust {
             .state
             .stack_objects
             .iter()
-            .find(|o| matches!(o, managym::state::stack_object::StackObject::ActivatedAbility(_)))
+            .find(|o| {
+                matches!(
+                    o,
+                    managym::state::stack_object::StackObject::ActivatedAbility(_)
+                )
+            })
             .map(|o| o.id())
             .expect("the exhaust ability is on the stack");
         let instant = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
@@ -817,7 +823,7 @@ mod exhaust {
         settle(&mut s);
         assert_eq!(
             counters_of(&s, refueler, CounterKind::PlusOnePlusOne),
-            2,
+            1,
             "the copy resolves though the original was countered"
         );
     }
@@ -5381,7 +5387,8 @@ mod molt_tender {
     #[test]
     fn two_tenders_need_two_graveyard_cards_to_pay_two_generic() {
         use crate::support::{game::force_new_card_in_hand, play::castable};
-        let mut s = five_color_unfunded_setup(&["Molt Tender", "Runeclaw Bear", "Gray Ogre", "Hill Giant"]);
+        let mut s =
+            five_color_unfunded_setup(&["Molt Tender", "Runeclaw Bear", "Gray Ogre", "Hill Giant"]);
         ready_tender(&mut s);
         ready_tender(&mut s);
         let bear = force_new_card_in_hand(&mut s, 0, "Runeclaw Bear");
@@ -5394,7 +5401,12 @@ mod molt_tender {
     #[test]
     fn a_tender_and_a_mana_creature_are_distinct_sources() {
         use crate::support::{game::force_new_card_in_hand, play::castable};
-        let mut s = five_color_unfunded_setup(&["Molt Tender", "Llanowar Elves", "Runeclaw Bear", "Gray Ogre"]);
+        let mut s = five_color_unfunded_setup(&[
+            "Molt Tender",
+            "Llanowar Elves",
+            "Runeclaw Bear",
+            "Gray Ogre",
+        ]);
         ready_tender(&mut s);
         let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
         clear_summoning_sickness(&mut s, elves);
@@ -5410,7 +5422,12 @@ mod molt_tender {
     #[test]
     fn delve_never_double_spends_a_card_the_tender_would_exile() {
         use crate::support::{game::force_new_card_in_hand, play::castable};
-        let mut s = five_color_unfunded_setup(&["Molt Tender", "Teval, Arbiter of Virtue", "Runeclaw Bear", "Gray Ogre"]);
+        let mut s = five_color_unfunded_setup(&[
+            "Molt Tender",
+            "Teval, Arbiter of Virtue",
+            "Runeclaw Bear",
+            "Gray Ogre",
+        ]);
         ready_tender(&mut s);
         s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
         let bear = force_new_card_in_hand(&mut s, 0, "Runeclaw Bear");

@@ -578,7 +578,7 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
         target_req_indices: Vec::new(),
         target_divisions: Vec::new(),
         context: None,
-        departed_spell: None,
+        departed: None,
         player: None,
         kicked: false,
         x: 0,

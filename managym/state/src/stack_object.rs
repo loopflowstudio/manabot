@@ -79,6 +79,25 @@ pub struct CopiableSpell {
     pub values: super::game_object::CopiableValues,
 }
 
+/// What a trigger's copy effect copies once its triggering stack object has
+/// left the stack: the final spell face and choices, or the ability as it
+/// last was (CR 707.10, 608.2h).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(untagged)]
+pub enum Departed {
+    Spell(CopiableSpell),
+    Ability(StackObject),
+}
+
+impl Departed {
+    pub fn spell(&self) -> Option<&CopiableSpell> {
+        match self {
+            Departed::Spell(copy) => Some(copy),
+            Departed::Ability(_) => None,
+        }
+    }
+}
+
 /// A spell as it is on the stack or last existed there (CR 608.2h): what
 /// "its controller", "the mana spent to cast that spell" and "its mana value"
 /// read after the spell is countered, resolves or otherwise leaves. Copies of
@@ -214,8 +233,8 @@ pub struct TriggeredAbilityOnStack {
     /// reference (e.g. the spell that targeted a warded permanent).
     pub context: Option<Target>,
     /// Final copy choices when the triggering spell has already left.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub departed_spell: Option<std::sync::Arc<CopiableSpell>>,
+    #[serde(rename = "departed_spell", skip_serializing_if = "Option::is_none")]
+    pub departed: Option<std::sync::Arc<Departed>>,
     /// The trigger's player ("they": the caster of the triggering spell).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub player: Option<PlayerId>,
