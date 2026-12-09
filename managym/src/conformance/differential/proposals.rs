@@ -698,6 +698,31 @@ mod tests {
     }
 
     #[test]
+    fn audit_sees_both_duplicate_life_gain_replacements_before_folding() {
+        let (mut game, _, object) = fixture();
+        game.state[object]
+            .replacement_effects
+            .extend([(), ()].map(|()| ReplacementEffect::ModifyLifeGain {
+                who: Actor::AnyPlayer,
+                multiplier: 1,
+                additional: 1,
+            }));
+        let mut checked = ReplacementChecks::default();
+        audit_proposal(
+            &game,
+            "Life gain",
+            life_change(PlayerId(0), 1),
+            &mut ChaCha8Rng::seed_from_u64(1),
+            &mut checked,
+        )
+        .unwrap();
+        // Folding hides the second copy from the prompt, not from the audit.
+        assert_eq!(checked.candidates, 6);
+        assert_eq!(checked.applied, 2);
+        assert_eq!(checked.choices, 0);
+    }
+
+    #[test]
     fn affected_player_is_the_stolen_permanents_or_stack_spells_controller_and_offboard_owner() {
         let (mut game, _, object) = fixture();
         let owner = PlayerId(0);
