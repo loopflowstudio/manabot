@@ -21,7 +21,7 @@ CHAMPION = Preset(
     checkpoint_every=CHECKPOINT_EVERY,
     seeds=(SEED,),
     max_hours=None,
-    max_usd=Decimal("8.00"),
+    max_usd=Decimal("3.00"),
     max_attempts=2,
 )
 
@@ -101,6 +101,62 @@ ARMS: dict[str, ChampionArm] = {
         parent_run="tla_scene_compiled_swiglu_v2/scene-w256l8-p2@40903",
         sha256="520c71409c633a3c8160bc9ec3b77b2abb63a7793cd397987ceb87c53e952e74",
         size_bytes=200114360,
+    ),
+    "swiglu-w384l8-p4": ChampionArm(
+        scene=SceneConfig(
+            384,
+            6,
+            8,
+            encoder="transformer",
+            program_depth=4,
+            mlp_mult=4,
+            backbone="rmsnorm_swiglu",
+        ),
+        parent_run="tla_scene_compiled_swiglu_v2/scene-w384l8-p4@40903",
+        sha256="8d1c5b058fbfcb019ea6700fdebce3ccb35735d6c6ba1dd6153bc57f43176a1d",
+        size_bytes=464522416,
+    ),
+    "relu-w256l8-p6": ChampionArm(
+        scene=SceneConfig(
+            256,
+            4,
+            8,
+            encoder="transformer",
+            program_depth=6,
+            mlp_mult=4,
+            backbone="layernorm_relu",
+        ),
+        parent_run="tla_scene_compiled_relu/scene-w256l8-p6@40903",
+        sha256="535a933ccfc6430bbc1c6ac2702e1e95c920690e6eecb5fa0fc153d13c30b6ce",
+        size_bytes=232626688,
+    ),
+    "relu-w256l8-p4": ChampionArm(
+        scene=SceneConfig(
+            256,
+            4,
+            8,
+            encoder="transformer",
+            program_depth=4,
+            mlp_mult=4,
+            backbone="layernorm_relu",
+        ),
+        parent_run="tla_scene_compiled_relu_v2/scene-w256l8-p4@40903",
+        sha256="7f08ff76d5dba2dd40d60e402cab77a968321f8debee44a43bc32ea977ecece5",
+        size_bytes=216044248,
+    ),
+    "relu-w256l12-p4": ChampionArm(
+        scene=SceneConfig(
+            256,
+            4,
+            12,
+            encoder="transformer",
+            program_depth=4,
+            mlp_mult=4,
+            backbone="layernorm_relu",
+        ),
+        parent_run="tla_scene_compiled_relu/scene-w256l12-p4@40903",
+        sha256="da840a7ba8c5c092aa34155495d01d7677761f9b169e47ea13ebe0d2615e0960",
+        size_bytes=287349904,
     ),
 }
 
