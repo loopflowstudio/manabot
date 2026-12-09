@@ -2836,6 +2836,56 @@ fn champion_of_the_clachan_exiling_a_token_returns_nothing() {
     assert_eq!(s.battlefield_permanents_named(0, "Kithkin Token").len(), 1);
 }
 
+/// CR 707.2 + 607.2a: a Clone of Champion of the Clachan is a new object that
+/// exiled nothing, so it leaving returns nothing; only the original does.
+#[test]
+fn a_clone_of_champion_of_the_clachan_has_no_linked_exiled_card() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{cast_clone_as, move_and_settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Champion of the Clachan", "Kinsbaile Aspirant", "Clone"]);
+    let aspirant = force_new_card_in_hand(&mut s, 0, "Kinsbaile Aspirant");
+    cast_champion(&mut s, "Champion of the Clachan", aspirant, "WWWW");
+    let champion = s.battlefield_permanents_named(0, "Champion of the Clachan")[0];
+    s.set_player_mana_pool(0, "UUUU");
+    let copy = cast_clone_as(&mut s, champion);
+    let copy_card = s.game().state.permanents
+        [crate::support::inspect::permanent_of(&s, copy).unwrap()]
+    .as_ref()
+    .unwrap()
+    .object;
+    move_and_settle(&mut s, copy_card, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, aspirant), Some(ZoneType::Exile));
+    let original = s.game().state.permanents[champion].as_ref().unwrap().object;
+    move_and_settle(&mut s, original, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, aspirant), Some(ZoneType::Hand));
+}
+
+/// CR 400.7 + 607.2a: a Champion that is flickered returns its exiled card
+/// when it leaves, and the Champion that comes back is a new object whose
+/// later departure returns nothing.
+#[test]
+fn a_flickered_champion_of_the_clachan_has_no_linked_exiled_card() {
+    use crate::support::{inspect::zone_of, play::move_and_settle};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Champion of the Clachan", "Kinsbaile Aspirant"]);
+    let aspirant = force_new_card_in_hand(&mut s, 0, "Kinsbaile Aspirant");
+    cast_champion(&mut s, "Champion of the Clachan", aspirant, "WWWW");
+    let champion = s.battlefield_permanents_named(0, "Champion of the Clachan")[0];
+    let card = s.game().state.permanents[champion].as_ref().unwrap().object;
+    move_and_settle(&mut s, card, ZoneType::Exile);
+    assert_eq!(zone_of(&s, aspirant), Some(ZoneType::Hand));
+    let returned = crate::support::inspect::now(&s, card);
+    move_and_settle(&mut s, returned, ZoneType::Battlefield);
+    let again = s.battlefield_permanents_named(0, "Champion of the Clachan")[0];
+    let again_card = s.game().state.permanents[again].as_ref().unwrap().object;
+    assert!(s.game().state.exile_links.is_empty());
+    move_and_settle(&mut s, again_card, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, aspirant), Some(ZoneType::Hand));
+}
+
 /// A countered Champion never links its exiled card (CR 400.7d): it stays exiled.
 #[test]
 fn champion_of_the_clachan_countered_leaves_the_beheld_card_exiled() {
@@ -3831,6 +3881,49 @@ fn burdened_stoneback_grants_indestructible() {
     assert!(keywords(&s, ogre).has(Keyword::Indestructible));
 }
 
+/// "Remove a counter from this creature" with several kinds present asks which
+/// kind to remove; removing the Flying counter keeps both -1/-1 counters.
+#[test]
+fn burdened_stoneback_asks_which_counter_kind_to_remove() {
+    use crate::support::game::set_counters;
+    let mut s = five_color_setup(&["Burdened Stoneback", "Gray Ogre"]);
+    let giant = enter_shrunken(&mut s, "Burdened Stoneback");
+    set_counters(&mut s, giant, CounterKind::Flying, 1);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "WW");
+    clear_summoning_sickness(&mut s, giant);
+    activate(&mut s, giant, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let card = card_of(&s, giant);
+    select_card(&mut s, card);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    let flying = CounterKind::Flying as usize;
+    let minus_one = CounterKind::MinusOneMinusOne as usize;
+    let modes: Vec<usize> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        modes.contains(&flying) && modes.contains(&minus_one),
+        "{modes:?}"
+    );
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == flying),
+    );
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::Flying), 0);
+    assert_eq!(minus(&s, giant), 2);
+}
+
 /// Gnarlbark Elm removes two counters to give -2/-2, killing a 2/2.
 #[test]
 fn gnarlbark_elm_spends_two_counters_for_minus_two() {
@@ -4732,13 +4825,10 @@ fn wither_damage_is_prevented_before_it_becomes_counters() {
 /// doubled amount is what becomes -1/-1 counters.
 #[test]
 fn wither_damage_doubled_by_collective_inferno_places_doubled_counters() {
-    let (s, _, blocker) = wither_clash_after(
-        &[],
-        "Gigantosaurus",
-        false,
-        &["Collective Inferno"],
-        |s| cast_choosing_type(s, "Collective Inferno", "Ogre"),
-    );
+    let (s, _, blocker) =
+        wither_clash_after(&[], "Gigantosaurus", false, &["Collective Inferno"], |s| {
+            cast_choosing_type(s, "Collective Inferno", "Ogre")
+        });
     assert_eq!(counters_of(&s, blocker, CounterKind::MinusOneMinusOne), 4);
     assert_eq!(
         s.game().state.permanents[blocker].as_ref().unwrap().damage,
@@ -4780,9 +4870,10 @@ fn noncombat_wither_damage_is_doubled_by_doubling_season() {
 
 #[test]
 fn combat_wither_damage_is_not_doubled_by_doubling_season() {
-    let (s, _, blocker) = wither_clash_after(&[], "Gigantosaurus", false, &["Doubling Season"], |s| {
-        s.force_permanent_on_battlefield(1, "Doubling Season");
-    });
+    let (s, _, blocker) =
+        wither_clash_after(&[], "Gigantosaurus", false, &["Doubling Season"], |s| {
+            s.force_permanent_on_battlefield(1, "Doubling Season");
+        });
     assert_eq!(counters_of(&s, blocker, CounterKind::MinusOneMinusOne), 2);
 }
 
