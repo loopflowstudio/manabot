@@ -26,8 +26,9 @@ use crate::{
         mana::{Color, Mana, ManaCost},
         payment::{How, Toward},
         permanent::CounterKind,
-        player::ManaFloats,
+        player::{ManaFloats, ManaPayment},
         predicate::CardPredicate,
+        stack_object::StackObject,
         zone::ZoneType,
     },
 };
@@ -2308,4 +2309,78 @@ fn convoke_pip(pip: CostPip) {
     finish_payment(&mut game);
     assert_eq!(game.state.stack_objects.len(), 1);
     assert!(game.state.permanents[creature].as_ref().unwrap().tapped);
+}
+
+/// Ozai makes every tap stateful (the coupled model), which empties the help
+/// actions while a fixed land is still needed. Every waterbend still has an
+/// action: `Auto` and `Manual` with floats off both finish the payment.
+#[test]
+fn coupled_announced_waterbend_always_offers_a_legal_action() {
+    for (generic, creatures) in [(2u8, 1usize), (5, 4)] {
+        for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+            let mut game = payment_game(
+                371,
+                [
+                    ("Swamp", 20),
+                    ("Gray Ogre", 20),
+                    ("Ozai, the Phoenix King", 1),
+                ],
+            );
+            game.keep_opening_hands();
+            game.mana_payment[PAYER.0] = mode;
+            game.mana_floats[PAYER.0] = ManaFloats::Off;
+            put(&mut game, "Ozai, the Phoenix King");
+            put(&mut game, "Swamp");
+            for _ in 0..creatures {
+                put(&mut game, "Gray Ogre");
+            }
+            let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+            game.state[spell].mana_cost = Some(ManaCost::parse("0"));
+            game.state[spell].additional_costs =
+                vec![AdditionalCost::Pay(PaymentCost::waterbend(generic))];
+            game.scenario_refresh_priority().unwrap();
+            let cast = game
+                .action_space()
+                .unwrap()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::CastSpell { object, .. } if *object == spell))
+                .expect("waterbend cast is offered");
+            game.step(cast).unwrap();
+            let on_stack = |game: &Game| {
+                matches!(game.state.stack_objects.as_slice(), [StackObject::Spell(_)])
+            };
+            for _ in 0..40 {
+                if on_stack(&game) {
+                    break;
+                }
+                let space = game.action_space().unwrap();
+                assert!(!space.actions.is_empty(), "{mode:?} waterbend {generic}");
+                let pick = space
+                    .actions
+                    .iter()
+                    .position(|a| matches!(a, Action::WaterbendTap { .. } | Action::PayCost { .. }))
+                    .or_else(|| {
+                        space
+                            .actions
+                            .iter()
+                            .position(|a| matches!(a, Action::TapForMana { .. }))
+                    })
+                    .unwrap_or(0);
+                game.step(pick).unwrap();
+                if game
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Stack, PAYER)
+                    .contains(spell)
+                {
+                    break;
+                }
+            }
+            assert!(
+                on_stack(&game),
+                "{mode:?} waterbend {generic} finished casting"
+            );
+        }
+    }
 }

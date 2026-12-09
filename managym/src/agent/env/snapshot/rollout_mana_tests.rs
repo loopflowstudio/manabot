@@ -173,3 +173,62 @@ fn rollout_auto_mana_resumes_a_committed_payment_from_its_color_choice() {
     assert!(decision(&auto).is_none());
     assert!(matches!(decision(&env), Some(Decision::ManaChoice { .. })));
 }
+
+#[test]
+fn rollout_auto_mana_pays_a_coupled_waterbend_restored_mid_payment() {
+    use crate::state::ability::{Effect, EffectValue, PaymentCost};
+    let mut env = Env::new(23, false, false);
+    env.reset(GameSetup {
+        mana_floats: [ManaFloats::Off; 2],
+        ..vec![
+            PlayerConfig::new(
+                "payer",
+                [
+                    ("Swamp".into(), 20),
+                    ("Gray Ogre".into(), 19),
+                    ("Ozai, the Phoenix King".into(), 1),
+                ]
+                .into(),
+            ),
+            PlayerConfig::new("opponent", [("Plains".into(), 40)].into()),
+        ]
+        .into()
+    })
+    .unwrap();
+    let game = env.game.as_mut().unwrap();
+    game.keep_opening_hands();
+    let player = crate::state::game_object::PlayerId(0);
+    for name in ["Ozai, the Phoenix King", "Swamp", "Gray Ogre", "Gray Ogre"] {
+        game.scenario_force_battlefield(player, name, true).unwrap();
+    }
+    game.run_frame(EffectFrame::new(
+        player,
+        vec![Effect::OptionalPayment {
+            cost: PaymentCost::waterbend(2),
+            if_paid: vec![Effect::draw_cards(EffectValue::Fixed(2))],
+            if_declined: Vec::new(),
+        }],
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    let hand_before = game.state.zones.size(ZoneType::Hand, player);
+    let root = env.snapshot().unwrap();
+    let mut auto = root.restore(auto_rollout()).unwrap();
+    for _ in 0..8 {
+        if decision(&auto).is_none() {
+            break;
+        }
+        step_offer(&mut auto, |a| {
+            matches!(a, Action::PayCost { .. } | Action::WaterbendTap { .. })
+        });
+    }
+    assert!(decision(&auto).is_none());
+    assert_eq!(
+        auto.game
+            .as_ref()
+            .unwrap()
+            .state
+            .zones
+            .size(ZoneType::Hand, player),
+        hand_before + 2
+    );
+}
