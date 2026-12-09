@@ -1012,6 +1012,8 @@ impl PendingEvent {
 pub(crate) struct EventBatch {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub lifelink_proposed: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_mill: bool,
     pub events: Vec<PendingEvent>,
     pub cursor: usize,
     pub binding: EventBinding,
@@ -1689,13 +1691,20 @@ impl Game {
         binding: EventBinding,
         events: impl IntoIterator<Item = ProposedEvent>,
     ) -> EventBatch {
+        let mut has_mill = false;
+        let events = events
+            .into_iter()
+            .enumerate()
+            .filter_map(|(ordinal, event)| {
+                let pending = self.pending_event(ordinal, event)?;
+                has_mill |= matches!(pending.event, ProposedEvent::Mill { .. });
+                Some(pending)
+            })
+            .collect();
         EventBatch {
             lifelink_proposed: false,
-            events: events
-                .into_iter()
-                .enumerate()
-                .filter_map(|(ordinal, event)| self.pending_event(ordinal, event))
-                .collect(),
+            has_mill,
+            events,
             cursor: 0,
             binding,
         }
@@ -1773,13 +1782,49 @@ impl Game {
         effect_controller: Option<PlayerId>,
     ) -> Option<Decision> {
         loop {
-            let questions = self.member_questions(batch, effect_controller);
+            let mut questions = Vec::new();
+            while let Some(pending) = batch.events.get_mut(batch.cursor) {
+                let member = batch.cursor;
+                if let Some(question) = self.member_question(
+                    member,
+                    pending,
+                    &batch.binding,
+                    effect_controller,
+                    |_, _| true,
+                ) {
+                    questions.push(question);
+                } else if let ProposedEvent::CreateTokens {
+                    definition,
+                    controller,
+                    count,
+                    added,
+                    entry,
+                } = &pending.event
+                {
+                    // CR 616.1g: replace the creation with its entries only after
+                    // its own replacements finish. Earlier question indices stay valid.
+                    let ordinal = pending.ordinal;
+                    let mut entries = self.allocate_tokens(definition, *controller, *count, entry);
+                    for (source, extra) in added.as_deref().into_iter().flatten() {
+                        entries.extend(self.allocate_tokens(source, *controller, *extra, entry));
+                    }
+                    batch.events.splice(
+                        member..=member,
+                        entries
+                            .into_iter()
+                            .filter_map(|event| self.pending_event(ordinal, event)),
+                    );
+                    continue;
+                }
+                batch.cursor += 1;
+            }
             if !questions.is_empty() {
                 return self.next_question(batch, questions);
             }
-            if !self.expand_mills(batch) {
+            if !batch.has_mill {
                 return None;
             }
+            self.expand_mills(batch);
         }
     }
 
@@ -1787,14 +1832,10 @@ impl Game {
     /// choose, each mill becomes the moves of the top cards of its library, and
     /// those moves get their own replacements. Reading the libraries only now
     /// keeps every unseen card out of the batch while a choice is pending.
-    fn expand_mills(&mut self, batch: &mut EventBatch) -> bool {
-        if !batch
-            .events
-            .iter()
-            .any(|pending| matches!(pending.event, ProposedEvent::Mill { .. }))
-        {
-            return false;
-        }
+    #[cold]
+    #[inline(never)]
+    fn expand_mills(&mut self, batch: &mut EventBatch) {
+        batch.has_mill = false;
         let events = std::mem::take(&mut batch.events);
         for pending in events {
             let ProposedEvent::Mill { player, count } = pending.event else {
@@ -1815,51 +1856,6 @@ impl Game {
             }
         }
         batch.cursor = 0;
-        true
-    }
-
-    fn member_questions(
-        &mut self,
-        batch: &mut EventBatch,
-        effect_controller: Option<PlayerId>,
-    ) -> Vec<MemberQuestion> {
-        let mut questions = Vec::new();
-        while let Some(pending) = batch.events.get_mut(batch.cursor) {
-            let member = batch.cursor;
-            if let Some(question) = self.member_question(
-                member,
-                pending,
-                &batch.binding,
-                effect_controller,
-                |_, _| true,
-            ) {
-                questions.push(question);
-            } else if let ProposedEvent::CreateTokens {
-                definition,
-                controller,
-                count,
-                added,
-                entry,
-            } = &pending.event
-            {
-                // CR 616.1g: replace the creation with its entries only after
-                // its own replacements finish. Earlier question indices stay valid.
-                let ordinal = pending.ordinal;
-                let mut entries = self.allocate_tokens(definition, *controller, *count, entry);
-                for (source, extra) in added.as_deref().into_iter().flatten() {
-                    entries.extend(self.allocate_tokens(source, *controller, *extra, entry));
-                }
-                batch.events.splice(
-                    member..=member,
-                    entries
-                        .into_iter()
-                        .filter_map(|event| self.pending_event(ordinal, event)),
-                );
-                continue;
-            }
-            batch.cursor += 1;
-        }
-        questions
     }
 
     /// Inspect the unfiltered round before choosing or applying a replacement.

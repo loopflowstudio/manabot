@@ -1550,6 +1550,7 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_event_batch(&mut self, batch: &EventBatch) {
         let EventBatch {
             lifelink_proposed: _,
+            has_mill: _,
             events,
             cursor: _,
             binding,
