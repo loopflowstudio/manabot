@@ -1062,9 +1062,10 @@ fn ward_counter_preserves_the_copy_and_groups_later_forest_payments() {
         panic!("only Teach by Example's delayed trigger remains");
     };
     let copy = teach.departed.as_ref().expect("trigger retains the copy");
-    assert_eq!(copy.spell.object, spell);
-    assert_eq!(copy.spell.targets, [Target::Permanent(aerialist)]);
-    assert!(copy.spell.spent.mana().is_empty());
+    let copied = copy.spell().expect("trigger retains a spell copy");
+    assert_eq!(copied.spell.object, spell);
+    assert_eq!(copied.spell.targets, [Target::Permanent(aerialist)]);
+    assert!(copied.spell.spent.mana().is_empty());
     assert_eq!(s.game().state.spell_lki[&spell].spent.total(), 1);
     let copy = std::sync::Arc::downgrade(copy);
 
