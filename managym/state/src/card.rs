@@ -3267,6 +3267,7 @@ impl PrintedCharacteristics {
     /// CR 117.1a, 702.8 — Instants and cards with flash use instant timing.
     /// Printed instant timing; a conditional `StaticAbility::FlashIf` is checked by
     /// `Game::has_instant_timing`.
+    #[inline]
     pub fn is_instant_speed(&self) -> bool {
         self.types.is_instant() || self.keywords.has(Keyword::Flash)
     }

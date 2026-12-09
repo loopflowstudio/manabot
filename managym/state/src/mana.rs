@@ -1231,11 +1231,15 @@ impl ManaCost {
     /// `value` generic mana.
     pub fn with_x(&self, value: u8) -> ManaCost {
         let mut out = self.clone();
-        out.cost[Color::Generic as usize] =
-            out.generic().saturating_add(self.x.saturating_mul(value));
-        out.x = 0;
-        out.update_mana_value();
+        out.announce_x(value);
         out
+    }
+
+    /// Replace every {X} in this payment with its announced generic amount.
+    pub fn announce_x(&mut self, value: u8) {
+        let generic = self.generic().saturating_add(self.x.saturating_mul(value));
+        self.x = 0;
+        self.set_generic(generic);
     }
 
     /// Preserve the spending restriction and X while allowing any mana type for every pip.
@@ -1301,18 +1305,28 @@ impl ManaCost {
     /// This cost with the generic component replaced by `generic`.
     pub fn with_generic(&self, generic: u8) -> ManaCost {
         let mut out = self.clone();
-        out.cost[Color::Generic as usize] = generic;
-        out.update_mana_value();
+        out.set_generic(generic);
         out
     }
 
+    /// Replace the generic component and reprice the resulting cost.
+    #[inline]
+    pub fn set_generic(&mut self, generic: u8) {
+        self.cost[Color::Generic as usize] = generic;
+        self.update_mana_value();
+    }
+
+    #[inline]
     fn update_mana_value(&mut self) {
-        self.mana_value = self
+        // The twelve fixed pip counts fit in u16. Clamp their sum once.
+        let fixed: u16 = self
             .cost
             .iter()
-            .copied()
-            .chain(self.phyrexian)
-            .fold(self.phyrexian_any, u8::saturating_add)
+            .chain(&self.phyrexian)
+            .map(|&count| u16::from(count))
+            .sum();
+        self.mana_value = u8::try_from(fixed + u16::from(self.phyrexian_any))
+            .unwrap_or(u8::MAX)
             .saturating_add(u8::try_from(self.hybrid.len()).unwrap_or(u8::MAX))
             .saturating_add(
                 u8::try_from(self.monocolored_hybrid().len())
@@ -2585,6 +2599,19 @@ mod tests {
         let paid = cost.with_x(2);
         assert_eq!((paid.x, paid.mana_value, paid.generic()), (0, 5, 2));
         assert_eq!(ManaCost::parse("{X}{X}{B}").with_x(3).generic(), 6);
+    }
+
+    #[test]
+    fn repricing_saturated_costs_keeps_non_generic_pips() {
+        let mut cost = ManaCost::parse("{X}{X}{4}{R}{C}{B/P}{U/W}{2/G}");
+        cost.announce_x(200);
+        assert_eq!((cost.x, cost.generic(), cost.mana_value), (0, 255, 255));
+        cost.set_generic(1);
+        assert_eq!(cost, ManaCost::parse("{1}{R}{C}{B/P}{U/W}{2/G}"));
+
+        cost.phyrexian_any = 250;
+        cost.set_generic(0);
+        assert_eq!(cost.mana_value, 255);
     }
 
     #[test]

@@ -1854,7 +1854,7 @@ impl Game {
                 },
                 if reads_power { power(id) } else { 0 },
                 self.graveyard_arrival(id, reads_arrival),
-                source,
+                source.as_ref(),
             )
         }
     }
@@ -1996,7 +1996,7 @@ impl Game {
                     .map_or(0, |cost| cost.mana_value),
                 power,
                 None,
-                source,
+                source.as_ref(),
             )
         })
     }
@@ -2056,7 +2056,7 @@ impl Game {
             .expect("recorded provenance");
         let spell = self.recorded_spell_printing(object, profile);
         self.with_predicate_source(asker, predicate, |source| {
-            predicate.matches_printed_spell(spell, kind, source)
+            predicate.matches_printed_spell(spell, kind, source.as_ref())
         })
     }
 

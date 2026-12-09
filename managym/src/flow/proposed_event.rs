@@ -400,14 +400,18 @@ impl TokenSource {
                 .token_id(key)
                 .and_then(|id| pack.definition(id))
                 .is_some_and(|row| {
-                    predicate.matches_printed_spell(&row.printed, ObjectKind::Token, source)
+                    predicate.matches_printed_spell(
+                        &row.printed,
+                        ObjectKind::Token,
+                        source.as_ref(),
+                    )
                 }),
             Self::Copy { values, exceptions } => {
                 let mut face = std::borrow::Cow::Borrowed(&*values.definition.printed);
                 for exception in exceptions {
                     exception.apply(face.to_mut());
                 }
-                predicate.matches_printed_spell(&face, ObjectKind::Token, source)
+                predicate.matches_printed_spell(&face, ObjectKind::Token, source.as_ref())
             }
         }
     }

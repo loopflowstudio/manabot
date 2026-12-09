@@ -8239,11 +8239,12 @@ fn production_alternatives(mut outputs: Vec<Mana>, bonuses: &[TriggeredManaOutpu
 /// when nothing else could.
 fn tap_obligations(cost: &ManaCost, keyword: u8, waterbend: u8, convoke: bool) -> Vec<Obligation> {
     let generic = |amount: u8| {
-        ManaCost {
+        let mut generic = ManaCost {
             purpose: cost.purpose.clone(),
             ..ManaCost::default()
-        }
-        .with_generic(amount)
+        };
+        generic.set_generic(amount);
+        generic
     };
     let taps = if convoke && !Taps::Convoke.convoke_pips(cost).is_empty() {
         Taps::Convoke
