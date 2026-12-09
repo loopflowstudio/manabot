@@ -792,6 +792,20 @@ impl ReplacementCandidate {
     /// A replacement printed at `definition_index` of the source's
     /// `replacement_effects`.
     fn printed(source: ObjectId, definition_index: usize, effect: ReplacementEffect) -> Self {
+        Self::declared(
+            source,
+            definition_index,
+            CandidateEffect::Declared(effect),
+            true,
+        )
+    }
+
+    fn declared(
+        source: ObjectId,
+        definition_index: usize,
+        effect: CandidateEffect,
+        printed: bool,
+    ) -> Self {
         Self {
             identity: ReplacementId {
                 source,
@@ -800,8 +814,8 @@ impl ReplacementCandidate {
                 effect: None,
                 copy_definition: None,
             },
-            effect: CandidateEffect::Declared(effect),
-            printed: true,
+            effect,
+            printed,
             source_definition: None,
             effect_controller: None,
         }
@@ -809,10 +823,7 @@ impl ReplacementCandidate {
 
     /// CR 715.3d: exile the resolving Adventure, ordered with the other rule replacements.
     fn adventure_exile(source: ObjectId, text: &[ReplacementEffect]) -> Self {
-        let mut candidate = Self::printed(source, text.len(), prevent_all_damage());
-        candidate.effect = CandidateEffect::AdventureExile;
-        candidate.printed = false;
-        candidate
+        Self::declared(source, text.len(), CandidateEffect::AdventureExile, false)
     }
 
     /// Rule replacements share the source's identity space but come after its
