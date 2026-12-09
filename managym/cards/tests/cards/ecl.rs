@@ -4651,3 +4651,52 @@ fn abigale_loss_persists_after_she_leaves_and_later_abilities_are_kept() {
     );
     assert!(keywords(&s, ogre).has(Keyword::Trample), "later gain kept");
 }
+
+/// Nightmare Sower shrinks a creature when its controller casts a spell on an
+/// opponent's turn, and stays quiet on its controller's own turn.
+#[test]
+fn nightmare_sower_triggers_only_on_spells_cast_during_an_opponents_turn() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Nightmare Sower", "Gigantosaurus", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Nightmare Sower");
+    let ogre = s.force_permanent_on_battlefield(1, "Gigantosaurus");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "R");
+    let own_turn = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, own_turn);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::MinusOneMinusOne), 0);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "R");
+    let theirs = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, theirs);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::MinusOneMinusOne), 1);
+}
+
+/// Flitterwing Nuisance's delayed trigger draws when any creature its
+/// controller controls deals combat damage to a player this turn.
+#[test]
+fn flitterwing_nuisance_draws_when_a_creature_deals_combat_damage_to_a_player() {
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Flitterwing Nuisance", "Gray Ogre"]);
+    let faerie = enter_shrunken(&mut s, "Flitterwing Nuisance");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::Main);
+    spend_ability(&mut s, faerie, 0, "UUU", None);
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    resolve_everything(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
+}
