@@ -92,7 +92,8 @@ rust_job_times 46831485159/1 46845060963/1 46848134049/1 46852209998/1 \
 ### Reproduce
 
 Use the [installed Loopflow hook](worktree-seeding.md) with an idle built
-sibling and cargo-nextest installed. Run from the repository root.
+sibling and cargo-nextest installed. These revisions author cards in Rust, so
+run the driver from a checkout of the measured revision, at its root.
 
 ```bash
 uv run --no-project --python 3.13 python scripts/bench_card_rebuild.py \
@@ -101,7 +102,7 @@ uv run --no-project --python 3.13 python scripts/bench_card_rebuild.py \
 
 Each arm uses the same source revision, checkout hook and shared sccache.
 The candidate passes `--config profile.test.incremental=true` to Cargo
-for tests. The current profile already enables incremental compilation for
+for tests. The measured profile already enables incremental compilation for
 the `managym-cards` catalog crate. The dev profile stays as shipped in both
 arms. The benchmark runs Cargo from `managym/` and requires Cargo's target
 directory to match the hook's seed before recording a seeded sample.
@@ -178,9 +179,10 @@ Rust Tests job is included in the [timing sample](#ubuntu-rust-tests-on-the-reta
 
 ### Reproduce
 
-Run from the repository root with the installed Loopflow hook and an active
-CPython 3.13 environment containing Maturin. The split comparison also uses
-cargo-nextest to check the card-test inventory.
+Run from the root of a checkout of the candidate revision, whose cards are
+Rust sources, with the installed Loopflow hook and an active CPython 3.13
+environment containing Maturin. The split comparison also uses cargo-nextest to
+check the card-test inventory.
 
 ```bash
 uv run --no-project python scripts/bench_card_rebuild.py --python-split \

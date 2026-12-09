@@ -5,7 +5,8 @@ Read when the change touches the card coverage audit (`scripts/cards/coverage.py
 ## Reach it
 
 - The report imports the live engine. Check `managym/_managym*.so` is newer
-  than the last change under `managym/cards/src` (`stat`, `git log -1`);
+  than the last change under `managym/cards/src` or `managym/cards/data` (`stat`,
+  `git log -1`);
   otherwise rebuild once in dev before trusting admitted counts.
 - Bulk input is the gitignored `.cache/scryfall/default-cards.jsonl.gz`
   (download with `curl` from Scryfall's bulk-data API when absent). A full
@@ -40,7 +41,7 @@ an unknown name fails before anything is written.
   the only literal for a card in its set test file. Run `coverage.py report`
   and check for exit 1 and an `admitted_untested` line naming that file on stderr.
 - `refresh_printings.py` writes into `<root>/managym/cards/src/printings`, so run it in a
-  scratch root too (copy `scripts/cards`, `managym/cards/src` and
+  scratch root too (copy `scripts/cards`, `managym/cards/src`, `managym/cards/data` and
   `managym/cards/tests`). Compare uncollated booster membership using column 4
   of the printing records. A line diff also shows bulk-data drift.
 - `--set` accepts any case; an unknown code fails "Unknown target or authored

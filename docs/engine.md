@@ -1863,6 +1863,11 @@ An [`ObjectClause`](../managym/state/src/ability.rs) selects card objects by
 zone, owner, controller, and `CardPredicate`. An empty clause matches nothing.
 The same clause can describe four instructions.
 
+In [authoring JSON](../managym/cards/data/), `ObjectClause.any_of` is written
+`any_clause_of`, so it cannot collide with the predicate's `any_of` in the same
+object. `Repeat` and `OnNthResolutionThisTurn` write their nested effect as
+`then`.
+
 ```rust
 let creature = ObjectClause::creature_opponent_controls();
 let target = ObjectSelector::Target(creature.clone().into());
