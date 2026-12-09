@@ -34,8 +34,8 @@ FLOW_SOURCE = "managym/src/flow/game.rs"
 AGENT_SOURCE = "managym/src/agent/observation_encoder.rs"
 BINDINGS_SOURCE = "managym/src/python/bindings.rs"
 CARD_TESTS = {
-    "lea": "lea::ancestral_recall_draws_three",
-    "vow": "scryfall::printing_tables_name_sorted_catalog_keys_and_set_codes",
+    "lea": "lea::ancestral_recall_draws_three_for_the_target_player",
+    "vow": "scryfall::every_vow_definition_is_in_the_vow_booster_pool",
     "sos": "sos::sanar_makes_treasure_after_an_instant_and_wild_idea_finds_one",
     "fra": "fra::prepared_insets_cast_from_exile",
     "fdn": "fdn::kellan_upgrades_replace_types_keep_trigger_and_pay_real_costs",
