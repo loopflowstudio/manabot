@@ -769,34 +769,6 @@ mod exhaust {
         settle(&mut s);
         assert_eq!(counters_of(&s, refueler, CounterKind::PlusOnePlusOne), 2);
     }
-
-    /// A mana-ability exhaust activation does not use up the delayed trigger (CR 605.3b).
-    #[test]
-    fn pit_automaton_waits_past_an_exhaust_mana_ability() {
-        use crate::support::game::clear_summoning_sickness;
-        let mut s = five_color_unfunded_setup(&[
-            "Pit Automaton",
-            "Loot, the Pathfinder",
-            "Rangers' Refueler",
-        ]);
-        let automaton = s.force_permanent_on_battlefield(0, "Pit Automaton");
-        clear_summoning_sickness(&mut s, automaton);
-        let loot = s.force_permanent_on_battlefield(0, "Loot, the Pathfinder");
-        clear_summoning_sickness(&mut s, loot);
-        let refueler = s.force_permanent_on_battlefield(0, "Rangers' Refueler");
-        s.game_mut().mana_payment[0] = ManaPayment::Auto;
-        s.allow_priority_floats();
-        s.set_player_mana_pool(0, "2");
-        activate(&mut s, automaton, 1);
-        settle(&mut s);
-        s.set_player_mana_pool(0, "G");
-        activate(&mut s, loot, 0);
-        settle(&mut s);
-        s.set_player_mana_pool(0, "4");
-        activate(&mut s, refueler, 0);
-        settle(&mut s);
-        assert_eq!(counters_of(&s, refueler, CounterKind::PlusOnePlusOne), 2);
-    }
 }
 
 mod mobility {
@@ -4439,21 +4411,6 @@ mod batch_e_private_zones {
         assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
     }
 
-    /// A target that left the battlefield makes the spell fizzle: no loot (CR 608.2b).
-    #[test]
-    fn broadside_barrage_fizzles_without_draw_or_discard() {
-        let mut s = five_color_setup(&["Broadside Barrage", "Gray Ogre"]);
-        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        let card = card_of(&s, ogre);
-        cast(&mut s, "Broadside Barrage");
-        assert!(s.choose_target(Target::Permanent(ogre)));
-        crate::support::game::move_card(&mut s, card, ZoneType::Hand);
-        let hand = s.zone_size(0, ZoneType::Hand);
-        settle(&mut s);
-        assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "no draw, no discard");
-        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1, "only the spell");
-    }
-
     /// Broodheart Engine sacrifices itself at sorcery speed to return a creature.
     #[test]
     fn broodheart_engine_returns_a_creature_card_from_the_graveyard() {
@@ -4748,7 +4705,7 @@ mod slice_6b_vehicles {
     };
     use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
 
-    fn cast_and_resolve_enter(s: &mut crate::support::game::Scenario, name: &str) {
+    pub(super) fn cast_and_resolve_enter(s: &mut crate::support::game::Scenario, name: &str) {
         cast(s, name);
         spend_colorless(s);
         resolve_top(s);
@@ -4870,66 +4827,6 @@ mod slice_6b_vehicles {
         assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
     }
 
-    /// Lifelink and evasion persist after the target's power rises past 2.
-    #[test]
-    fn apocalypse_runner_keeps_lifelink_and_unblockable_after_power_rises() {
-        let mut s = five_color_unfunded_setup(&["Apocalypse Runner", "Llanowar Elves"]);
-        let runner = s.force_permanent_on_battlefield(0, "Apocalypse Runner");
-        clear_summoning_sickness(&mut s, runner);
-        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
-        s.game_mut().mana_payment[0] = ManaPayment::Auto;
-        activate(&mut s, runner, 1);
-        settle(&mut s);
-        crate::support::game::set_counters(
-            &mut s,
-            elves,
-            managym::state::permanent::CounterKind::PlusOnePlusOne,
-            3,
-        );
-        assert!(s.game().characteristics(elves).power >= 3);
-        assert!(s
-            .game()
-            .characteristics(elves)
-            .keywords
-            .has(managym::state::card::Keyword::Lifelink));
-        assert!(s.game().cant_be_blocked(elves));
-    }
-
-    /// Activating after blockers are declared does not unblock the creature.
-    #[test]
-    fn apocalypse_runner_does_not_unblock_an_already_blocked_creature() {
-        use managym::agent::action::{Action, ActionSpaceKind};
-        use managym::flow::turn::StepKind;
-        let mut s =
-            five_color_unfunded_setup(&["Apocalypse Runner", "Llanowar Elves", "Gray Ogre"]);
-        let runner = s.force_permanent_on_battlefield(0, "Apocalypse Runner");
-        clear_summoning_sickness(&mut s, runner);
-        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
-        clear_summoning_sickness(&mut s, elves);
-        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        s.game_mut().mana_payment[0] = ManaPayment::Auto;
-        s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        crate::support::play::attack_with_group(&mut s, &[elves]);
-        s.advance_until(
-            |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
-            "blockers".into(),
-        );
-        while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
-            crate::support::play::choose(&mut s, |a| match a {
-                Action::DeclareBlocker {
-                    blocker, attacker, ..
-                } if *blocker == ogre => *attacker == Some(elves),
-                Action::DeclareBlocker { attacker: None, .. } => true,
-                _ => false,
-            });
-        }
-        activate(&mut s, runner, 1);
-        settle(&mut s);
-        s.advance_to_active_step(0, StepKind::EndOfCombat);
-        assert_eq!(s.life(1), 20, "still blocked: no damage reaches the player");
-        assert_eq!(s.life(0), 21, "lifelink from damage dealt to the blocker");
-    }
-
     #[test]
     fn spotcycle_scouter_scry_two_bottoms_one_and_keeps_one_on_top() {
         use crate::support::{
@@ -4974,19 +4871,6 @@ mod slice_6b_vehicles {
             pair, seen,
             "one scried card on top, the other on the bottom"
         );
-    }
-
-    #[test]
-    fn burner_rocket_pumps_another_creature_when_it_enters() {
-        let mut s = five_color_setup(&["Burner Rocket", "Hill Giant"]);
-        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
-        let base = s.game().characteristics(giant).power;
-        cast_and_resolve_enter(&mut s, "Burner Rocket");
-        // The uncrewed Rocket is not a creature, so only the Giant is a legal target.
-        settle(&mut s);
-        let c = s.game().characteristics(giant);
-        assert_eq!(c.power, base + 2);
-        assert!(c.keywords.has(managym::state::card::Keyword::Trample));
     }
 
     #[test]
@@ -5158,33 +5042,6 @@ mod batch_c_activation {
     }
 
     #[test]
-    fn gastal_blockbuster_sacrifice_destroys_an_opposing_artifact() {
-        let mut s =
-            five_color_unfunded_setup(&["Gastal Blockbuster", "Hill Giant", "Camera Launcher"]);
-        let _giant = s.force_permanent_on_battlefield(0, "Hill Giant");
-        let giant_card = crate::support::inspect::owned_card(&s, 0, "Hill Giant");
-        s.force_permanent_on_battlefield(1, "Camera Launcher");
-        let blockbuster = force_new_card_in_hand(&mut s, 0, "Gastal Blockbuster");
-        s.set_player_mana_pool(0, "2R");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        crate::support::play::cast_card(&mut s, blockbuster);
-        while s.action_space().kind != managym::agent::action::ActionSpaceKind::LookAndSelect {
-            s.pass_priority();
-        }
-        crate::support::play::select_card(&mut s, giant_card);
-        settle(&mut s);
-        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
-        assert!(s
-            .battlefield_permanents_named(1, "Camera Launcher")
-            .is_empty());
-        assert_eq!(
-            s.battlefield_permanents_named(0, "Gastal Blockbuster")
-                .len(),
-            1
-        );
-    }
-
-    #[test]
     fn sita_varma_exhaust_counters_then_sets_others_base_stats() {
         let mut s = five_color_unfunded_setup(&["Sita Varma, Masked Racer", "Hill Giant"]);
         let sita = s.force_permanent_on_battlefield(0, "Sita Varma, Masked Racer");
@@ -5310,7 +5167,7 @@ mod batch_c_activation {
             .is_empty());
     }
 
-    fn attack_with_giant_beside(
+    pub(super) fn attack_with_giant_beside(
         s: &mut crate::support::game::Scenario,
         vehicle: &str,
     ) -> (
@@ -5342,21 +5199,6 @@ mod batch_c_activation {
         crate::support::play::attack_with_group(&mut s, &[buggy]);
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
-    }
-
-    #[test]
-    fn boosted_sloop_loots_when_you_attack() {
-        let mut s = five_color_unfunded_setup(&["Boosted Sloop", "Hill Giant", "Forest"]);
-        let hand = s.zone_size(0, ZoneType::Hand);
-        let graveyard = s.zone_size(0, ZoneType::Graveyard);
-        attack_with_giant_beside(&mut s, "Boosted Sloop");
-        settle(&mut s);
-        assert_eq!(
-            s.zone_size(0, ZoneType::Hand),
-            hand,
-            "draw one, discard one"
-        );
-        assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 1);
     }
 
     #[test]
@@ -5484,4 +5326,171 @@ mod molt_tender {
         assert_eq!(s.zone_size(0, ZoneType::Graveyard), before + 1);
         let _ = card_of(&s, tender);
     }
+}
+
+/// Activating after blockers are declared does not unblock the creature.
+#[test]
+fn apocalypse_runner_does_not_unblock_an_already_blocked_creature() {
+    use crate::support::game::clear_summoning_sickness;
+    use crate::support::play::activate;
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::flow::turn::StepKind;
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_unfunded_setup(&["Apocalypse Runner", "Llanowar Elves", "Gray Ogre"]);
+    let runner = s.force_permanent_on_battlefield(0, "Apocalypse Runner");
+    clear_summoning_sickness(&mut s, runner);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    clear_summoning_sickness(&mut s, elves);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    crate::support::play::attack_with_group(&mut s, &[elves]);
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+        "blockers".into(),
+    );
+    while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+        crate::support::play::choose(&mut s, |a| match a {
+            Action::DeclareBlocker {
+                blocker, attacker, ..
+            } if *blocker == ogre => *attacker == Some(elves),
+            Action::DeclareBlocker { attacker: None, .. } => true,
+            _ => false,
+        });
+    }
+    activate(&mut s, runner, 1);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    assert_eq!(s.life(1), 20, "still blocked: no damage reaches the player");
+    assert_eq!(s.life(0), 21, "lifelink from damage dealt to the blocker");
+}
+
+/// Lifelink and evasion persist after the target's power rises past 2.
+#[test]
+fn apocalypse_runner_keeps_lifelink_and_unblockable_after_power_rises() {
+    use crate::support::game::clear_summoning_sickness;
+    use crate::support::play::activate;
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_unfunded_setup(&["Apocalypse Runner", "Llanowar Elves"]);
+    let runner = s.force_permanent_on_battlefield(0, "Apocalypse Runner");
+    clear_summoning_sickness(&mut s, runner);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    activate(&mut s, runner, 1);
+    settle(&mut s);
+    crate::support::game::set_counters(
+        &mut s,
+        elves,
+        managym::state::permanent::CounterKind::PlusOnePlusOne,
+        3,
+    );
+    assert!(s.game().characteristics(elves).power >= 3);
+    assert!(s
+        .game()
+        .characteristics(elves)
+        .keywords
+        .has(managym::state::card::Keyword::Lifelink));
+    assert!(s.game().cant_be_blocked(elves));
+}
+
+#[test]
+fn boosted_sloop_loots_when_you_attack() {
+    let mut s = five_color_unfunded_setup(&["Boosted Sloop", "Hill Giant", "Forest"]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    batch_c_activation::attack_with_giant_beside(&mut s, "Boosted Sloop");
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand,
+        "draw one, discard one"
+    );
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 1);
+}
+
+/// A target that left the battlefield makes the spell fizzle: no loot (CR 608.2b).
+#[test]
+fn broadside_barrage_fizzles_without_draw_or_discard() {
+    use crate::support::inspect::card_of;
+    use crate::support::play::cast;
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Broadside Barrage", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    cast(&mut s, "Broadside Barrage");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::game::move_card(&mut s, card, ZoneType::Hand);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "no draw, no discard");
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1, "only the spell");
+}
+
+#[test]
+fn burner_rocket_pumps_another_creature_when_it_enters() {
+    let mut s = five_color_setup(&["Burner Rocket", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let base = s.game().characteristics(giant).power;
+    slice_6b_vehicles::cast_and_resolve_enter(&mut s, "Burner Rocket");
+    // The uncrewed Rocket is not a creature, so only the Giant is a legal target.
+    settle(&mut s);
+    let c = s.game().characteristics(giant);
+    assert_eq!(c.power, base + 2);
+    assert!(c.keywords.has(managym::state::card::Keyword::Trample));
+}
+
+#[test]
+fn gastal_blockbuster_sacrifice_destroys_an_opposing_artifact() {
+    use crate::support::game::force_new_card_in_hand;
+    let mut s = five_color_unfunded_setup(&["Gastal Blockbuster", "Hill Giant", "Camera Launcher"]);
+    let _giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let giant_card = crate::support::inspect::owned_card(&s, 0, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Camera Launcher");
+    let blockbuster = force_new_card_in_hand(&mut s, 0, "Gastal Blockbuster");
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::cast_card(&mut s, blockbuster);
+    while s.action_space().kind != managym::agent::action::ActionSpaceKind::LookAndSelect {
+        s.pass_priority();
+    }
+    crate::support::play::select_card(&mut s, giant_card);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
+    assert!(s
+        .battlefield_permanents_named(1, "Camera Launcher")
+        .is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Gastal Blockbuster")
+            .len(),
+        1
+    );
+}
+
+/// A mana-ability exhaust activation does not use up the delayed trigger (CR 605.3b).
+#[test]
+fn pit_automaton_waits_past_an_exhaust_mana_ability() {
+    use crate::support::game::clear_summoning_sickness;
+    use crate::support::inspect::counters_of;
+    use crate::support::play::activate;
+    use managym::state::permanent::CounterKind;
+    use managym::state::player::ManaPayment;
+    let mut s =
+        five_color_unfunded_setup(&["Pit Automaton", "Loot, the Pathfinder", "Rangers' Refueler"]);
+    let automaton = s.force_permanent_on_battlefield(0, "Pit Automaton");
+    clear_summoning_sickness(&mut s, automaton);
+    let loot = s.force_permanent_on_battlefield(0, "Loot, the Pathfinder");
+    clear_summoning_sickness(&mut s, loot);
+    let refueler = s.force_permanent_on_battlefield(0, "Rangers' Refueler");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.allow_priority_floats();
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, automaton, 1);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "G");
+    activate(&mut s, loot, 0);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "4");
+    activate(&mut s, refueler, 0);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, refueler, CounterKind::PlusOnePlusOne), 2);
 }
