@@ -290,9 +290,7 @@ impl TriggerProgram {
     }
 
     pub fn reads(&self, read: ContextRead) -> bool {
-        self.modes()
-            .and_then(|modes| modes.up_to.as_ref())
-            .is_some_and(|limit| limit.reads(read))
+        self.modes().is_some_and(|modes| modes.reads_header(read))
             || read.in_effects(self.all_effects())
     }
 }
@@ -1292,6 +1290,18 @@ pub enum ContextRead {
 }
 
 impl ContextRead {
+    /// Reads of the ability's source, which a deferred program keeps.
+    pub fn is_source(self) -> bool {
+        matches!(
+            self,
+            Self::SourceObject
+                | Self::SourceLki
+                | Self::SourcePower
+                | Self::SourceAttachment
+                | Self::SourceRecordedState
+        )
+    }
+
     pub fn in_effects<'a>(self, effects: impl IntoIterator<Item = &'a Effect>) -> bool {
         effects.into_iter().any(|effect| effect.reads(self))
     }
@@ -1389,7 +1399,7 @@ impl Condition {
         )
     }
 
-    fn reads(&self, read: ContextRead) -> bool {
+    pub(crate) fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::Compare { left, right, .. } => left.reads(read) || right.reads(read),
             Self::ObjectsShareColor { of } => of.reads(read),
@@ -1407,9 +1417,9 @@ impl Condition {
                 ContextRead::TriggeringObject | ContextRead::TriggeringSpellManaSources
             ),
             Self::Not(inner) => inner.reads(read),
-            Self::PaidToward(_)
-            | Self::CastWithKeyword(_)
-            | Self::CastFrom { .. } => read == ContextRead::SourceCastPayment,
+            Self::PaidToward(_) | Self::CastWithKeyword(_) | Self::CastFrom { .. } => {
+                read == ContextRead::SourceCastPayment
+            }
             Self::SourceTapped | Self::SourceMatches(_) => read == ContextRead::SourceLki,
             Self::OwnsMeldPair { .. }
             | Self::SourceDealtCombatDamage
@@ -3124,6 +3134,23 @@ pub enum WhenKicked {
 }
 
 impl Modes {
+    /// What choosing the bullets reads: the record of earlier choices, how the
+    /// source was cast, and the limit on how many are chosen.
+    pub fn reads_header(&self, read: ContextRead) -> bool {
+        let Self {
+            modes: _,
+            min: _,
+            up_to,
+            unchosen,
+            unchosen_this_turn,
+            when_kicked,
+            costs: _,
+        } = self;
+        ((*unchosen || *unchosen_this_turn) && read == ContextRead::SourceRecordedState)
+            || (when_kicked.is_some() && read == ContextRead::SourceCastPayment)
+            || up_to.as_ref().is_some_and(|limit| limit.reads(read))
+    }
+
     /// The bullets chosen without a choice, when a kicked or unkicked cast
     /// fixes them (`WhenKicked`).
     pub fn fixed_for(&self, kicked: bool) -> Option<Vec<usize>> {
@@ -5082,7 +5109,7 @@ impl Except {
 }
 
 impl PaymentCost {
-    fn reads(&self, read: ContextRead) -> bool {
+    pub(crate) fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::LifeValue(value) => value.reads(read),
             Self::All(parts) | Self::AnyOf(parts) => parts.iter().any(|part| part.reads(read)),
@@ -5202,10 +5229,14 @@ impl TargetRequirement {
             || total_mana_value_at_most
                 .as_ref()
                 .is_some_and(|v| v.reads(read))
-            || [max_value.as_deref(), max_mana_value.as_deref(), exact_mana_value.as_deref()]
-                .into_iter()
-                .flatten()
-                .any(|v| v.reads(read))
+            || [
+                max_value.as_deref(),
+                max_mana_value.as_deref(),
+                exact_mana_value.as_deref(),
+            ]
+            .into_iter()
+            .flatten()
+            .any(|v| v.reads(read))
     }
 
     /// `max` for "any number of targets" (CR 601.2c): the legal candidates
@@ -5325,129 +5356,339 @@ impl Effect {
     }
 
     pub fn reads(&self, read: ContextRead) -> bool {
-        if self
-            .find_selector(|s| s.reads(read).then_some(()))
+        self.find_selector(|s| s.reads(read).then_some(()))
             .is_some()
             || self
                 .find_player_selector(|s| s.reads(read).then_some(()))
                 .is_some()
-            || self.amount().is_some_and(|amount| amount.reads(read))
-        {
-            return true;
-        }
-        let modification_reads = |modification: &Modification<EffectValue>| match modification {
-            Modification::SetBasePt { power, toughness } => [power, toughness]
-                .into_iter()
-                .flatten()
-                .any(|v| v.reads(read)),
-            Modification::ModifyPt { power, toughness } => {
-                power.reads(read) || toughness.reads(read)
-            }
-            _ => false,
-        };
+            || self.find_value(|v| v.reads(read).then_some(())).is_some()
+            || self.reads_directly(read)
+            || self.any_child_effect(|effect| effect.reads(read))
+    }
+
+    /// What this instruction reads from its context beyond the selectors,
+    /// values and child instructions it holds.
+    fn reads_directly(&self, read: ContextRead) -> bool {
         match self {
-            Self::MayExileTriggeringWithSource | Self::CopyTriggeringObject => {
-                read == ContextRead::TriggeringObject
+            Self::Train
+            | Self::SetClassLevel(_)
+            | Self::CumulativeUpkeep { .. }
+            | Self::ExileMeldPair { .. }
+            | Self::RecordSourceChoice { .. } => read == ContextRead::SourceObject,
+            Self::ApplyContinuous { duration, .. } | Self::GainControl { duration, .. } => {
+                duration.reads_source(read)
             }
-            Self::ChooseExiledWithSource { .. } | Self::HaveAbilitiesOf { .. } => {
-                read == ContextRead::SourceRecordedState
+            Self::BecomeCopy { duration, .. } => duration
+                .as_ref()
+                .is_some_and(|duration| duration.reads_source(read)),
+            Self::Sacrifice { exploit, .. } => *exploit && read == ContextRead::SourceObject,
+            Self::Move { linked, .. } => linked.is_some() && read == ContextRead::SourceObject,
+            Self::ExileUntil { linked, .. } => *linked && read == ContextRead::SourceObject,
+            Self::ExileLinked { until, terms, .. } => {
+                read == ContextRead::SourceObject || until.reads_source(read) || terms.reads(read)
             }
-            Self::TargetClause { requirement, .. } if requirement.reads(read) => true,
-            Self::OptionalPayment { cost, .. } if cost.reads(read) => true,
-            Self::CounterUnlessPays { cost, x, .. }
-                if cost.reads(read)
-                    || x.as_ref().is_some_and(|v| v.reads(read))
-                    || (read == ContextRead::AnnouncedX && x.is_none() && cost.has_x()) =>
-            {
-                true
+            Self::GrantPlay { until, terms, .. } => until.reads_source(read) || terms.reads(read),
+            Self::MayLookAtWhileExiled {
+                viewer, condition, ..
+            } => {
+                (*viewer == ExileViewer::SourceController && read == ContextRead::SourceObject)
+                    || condition
+                        .as_ref()
+                        .is_some_and(|condition| condition.reads(read))
             }
-            Self::WhenYouDo { x: Some(x), .. } | Self::CreateDelayedTrigger { x: Some(x), .. }
-                if x.reads(read) =>
-            {
-                true
+            Self::MayExileTriggeringWithSource => matches!(
+                read,
+                ContextRead::TriggeringObject | ContextRead::SourceObject
+            ),
+            Self::CopyTriggeringObject => read == ContextRead::TriggeringObject,
+            Self::ChooseExiledWithSource { .. }
+            | Self::HaveAbilitiesOf { .. }
+            | Self::MayOnceEachTurn { .. }
+            | Self::OnNthResolutionThisTurn { .. } => read == ContextRead::SourceRecordedState,
+            Self::OwnerPutsIntoLibrary { target, .. } => {
+                target.exiled_with_source && read == ContextRead::SourceRecordedState
             }
-            Self::EachPlayerChooses { min, max, .. }
-                if min.reads(read) || max.as_ref().is_some_and(|v| v.reads(read)) =>
-            {
-                true
-            }
-            Self::MayCast(window) if window.reads(read) => true,
-            Self::ApplyContinuous { modification, .. } => modification_reads(modification),
-            Self::Move {
-                entry_modifications,
-                with_counter,
+            Self::AddOneColorManaValue {
+                chosen_color,
+                creature_purposes,
                 ..
             } => {
-                with_counter
-                    .as_ref()
-                    .is_some_and(|counters| counters.count.reads(read))
-                    || entry_modifications.iter().any(modification_reads)
+                (*chosen_color || !creature_purposes.is_empty())
+                    && read == ContextRead::SourceRecordedState
             }
-            Self::CreateTokenCopy {
-                count, exceptions, ..
-            } => {
-                count.reads(read)
-                    || exceptions
-                        .iter()
-                        .any(|exception| modification_reads(&exception.modification()))
+            Self::TargetClause { requirement, .. } => requirement.reads(read),
+            Self::OptionalPayment { cost, .. } => cost.reads(read),
+            Self::CounterUnlessPays { cost, x, .. } => {
+                cost.reads(read) || (read == ContextRead::AnnouncedX && x.is_none() && cost.has_x())
             }
-            Self::CopySpell { exceptions, .. } | Self::BecomeCopy { exceptions, .. } => exceptions
-                .iter()
-                .any(|exception| modification_reads(&exception.modification())),
-            Self::If { condition, .. } | Self::RepeatWhile { condition, .. }
-                if condition.reads(read) =>
-            {
-                true
+            Self::MayCast(window) => window.reads(read),
+            Self::If { condition, .. } | Self::RepeatWhile { condition, .. } => {
+                condition.reads(read)
             }
-            Self::Repeat { count, .. } if count.reads(read) => true,
-            // "an X/X token, where X is the mana spent to cast that spell"
-            Self::CreateToken {
-                base_pt: Some(pt), ..
-            } if pt.0.reads(read) || pt.1.reads(read) => true,
-            Self::SelectCards {
-                max,
-                max_mana_value,
-                max_total_mana_value,
+            Self::DealDamage { by, .. } => by.is_none() && read == ContextRead::SourceObject,
+            Self::Modal(modes) => modes.reads_header(read),
+            // The reflexive program resolves later with its own selection;
+            // it keeps this resolution's other context, and an announced X
+            // only when it captures none of its own.
+            Self::WhenYouDo { x, program } => {
+                read != ContextRead::Selected
+                    && !(read == ContextRead::AnnouncedX && x.is_some())
+                    && program.reads(read)
+            }
+            // Deferred programs run later from this source.
+            Self::CreateDelayedTrigger {
+                intervening_if,
+                program,
                 ..
-            } if max.reads(read)
-                || [max_mana_value, max_total_mana_value]
-                    .into_iter()
-                    .flatten()
-                    .any(|v| v.reads(read)) =>
-            {
-                true
+            } => {
+                read.is_source()
+                    && (intervening_if
+                        .as_ref()
+                        .is_some_and(|condition| condition.reads(read))
+                        || program.reads(read))
             }
-            Self::Modal(Modes {
-                up_to: Some(limit), ..
-            }) if limit.reads(read) => true,
-            Self::DealDamage { by: None, .. } if read == ContextRead::SourceObject => true,
-            _ => self.any_child_effect(|effect| effect.reads(read)),
+            Self::TakeExtraTurn { during } => read.is_source() && read.in_effects(during),
+            Self::PutCounters { .. }
+            | Self::PutCountersFrom { .. }
+            | Self::Tap { .. }
+            | Self::Prepare { .. }
+            | Self::Unprepare { .. }
+            | Self::Unattach { .. }
+            | Self::Harness { .. }
+            | Self::Suspect { .. }
+            | Self::Untap { .. }
+            | Self::RemoveAllCounters { .. }
+            | Self::CreateTokenCopy { .. }
+            | Self::ExchangeLifeTotals { .. }
+            | Self::RevealTopCrossLoseLife { .. }
+            | Self::DrainLife { .. }
+            | Self::MillCards { .. }
+            | Self::MillUntil { .. }
+            | Self::SelectCards { .. }
+            | Self::SelectTargetRequirement { .. }
+            | Self::Discard { .. }
+            | Self::DiscardHand { .. }
+            | Self::Destroy { .. }
+            | Self::Airbend { .. }
+            | Self::AdditionalCombatPhase { .. }
+            | Self::AdditionalEndStep
+            | Self::EachPlayerMay { .. }
+            | Self::PayLifeBid { .. }
+            | Self::ChooseValue { .. }
+            | Self::OpponentChoosesRevealed { .. }
+            | Self::EachPlayerChooses { .. }
+            | Self::NameAndExileFromTargetPlayer { .. }
+            | Self::ExileNamed { .. }
+            | Self::SearchAndExileNamed { .. }
+            | Self::OptionalManaPaymentX { .. }
+            | Self::EndTheTurn
+            | Self::LoseGame
+            | Self::WinGame
+            | Self::ControlPlayer { .. }
+            | Self::Transform { .. }
+            | Self::SetDayNight(_)
+            | Self::MeldExiled { .. }
+            | Self::ExchangeControl { .. }
+            | Self::Remember { .. }
+            | Self::ShuffleGraveyardIntoLibrary
+            | Self::Reveal { .. }
+            | Self::RevealUntil { .. }
+            | Self::RevealHandDiscardChosen { .. }
+            | Self::Counter { .. }
+            | Self::DrawCards { .. }
+            | Self::Connive { .. }
+            | Self::LoseLife { .. }
+            | Self::CreateEmblem { .. }
+            | Self::CreateToken { .. }
+            | Self::Amass { .. }
+            | Self::Attach { .. }
+            | Self::DistributeCountersToTappedOpponentCreatures { .. }
+            | Self::ForPlayer { .. }
+            | Self::RestoreController(_)
+            | Self::GainLife { .. }
+            | Self::ChangeSpeed { .. }
+            | Self::Repeat { .. }
+            | Self::Scry { .. }
+            | Self::ManifestDread
+            | Self::SeparatePiles { .. }
+            | Self::Surveil { .. }
+            | Self::Proliferate
+            | Self::AddCounterOfEachKind { .. }
+            | Self::FlipCoin
+            | Self::RevealLibraryTop
+            | Self::PutTopCardsInHand { .. }
+            | Self::CopySpell { .. }
+            | Self::ChangeTarget { .. }
+            | Self::Learn
+            | Self::Earthbend { .. }
+            | Self::AddMana { .. }
+            | Self::AddManaCombination { .. }
+            | Self::Fight { .. }
+            | Self::ShuffleLibrary
+            | Self::ShuffleAndPlace { .. }
+            | Self::ShuffleIntoLibrary { .. }
+            | Self::RemoveCounters { .. }
+            | Self::ForEachTarget { .. }
+            | Self::Simultaneously { .. }
+            | Self::AddManaPerColor { .. }
+            | Self::AddSpellEntryCounters { .. }
+            | Self::MoveCounters { .. } => false,
         }
     }
 
-    /// The quantity this instruction acts by ("deals N damage", "gain N
-    /// life"), when it has one.
-    fn amount(&self) -> Option<&EffectValue> {
+    /// The first `Some` among the values this instruction acts by ("deals N
+    /// damage", "an X/X token", "that many times"), in field order.
+    fn find_value<'a, T>(&'a self, mut f: impl FnMut(&'a EffectValue) -> Option<T>) -> Option<T> {
         match self {
-            Self::DealDamage { amount, .. }
+            Self::ApplyContinuous { modification, .. } => modification.find_amount(f),
+            Self::Move {
+                with_counter,
+                entry_modifications,
+                ..
+            } => with_counter
+                .as_ref()
+                .and_then(|counters| f(&counters.count))
+                .or_else(|| {
+                    entry_modifications
+                        .iter()
+                        .find_map(|modification| modification.find_amount(&mut f))
+                }),
+            Self::CreateTokenCopy {
+                count, exceptions, ..
+            } => f(count).or_else(|| {
+                exceptions
+                    .iter()
+                    .find_map(|exception| exception.find_amount(&mut f))
+            }),
+            Self::BecomeCopy { exceptions, .. } | Self::CopySpell { exceptions, .. } => exceptions
+                .iter()
+                .find_map(|exception| exception.find_amount(&mut f)),
+            Self::SelectCards {
+                max_mana_value,
+                max_total_mana_value,
+                max,
+                ..
+            } => [max_mana_value, max_total_mana_value]
+                .into_iter()
+                .flatten()
+                .find_map(|value| f(value))
+                .or_else(|| f(max)),
+            Self::EachPlayerChooses { min, max, .. } => f(min).or_else(|| max.as_ref().and_then(f)),
+            Self::CreateToken { count, base_pt, .. } => f(count).or_else(|| {
+                base_pt
+                    .as_deref()
+                    .and_then(|(power, toughness)| f(power).or_else(|| f(toughness)))
+            }),
+            Self::WhenYouDo { x, .. }
+            | Self::CreateDelayedTrigger { x, .. }
+            | Self::CounterUnlessPays { x, .. } => x.as_deref().and_then(f),
+            Self::Modal(modes) => modes.up_to.as_ref().and_then(f),
+            Self::PutCounters { amount, .. }
+            | Self::DealDamage { amount, .. }
             | Self::LoseLife { amount, .. }
             | Self::GainLife { amount }
-            | Self::PutCounters { amount, .. }
+            | Self::DrainLife { amount }
+            | Self::AddMana { amount, .. }
+            | Self::AddOneColorManaValue { amount, .. }
+            | Self::AddManaCombination { amount, .. }
             | Self::AddSpellEntryCounters { amount, .. }
             | Self::MoveCounters { count: amount, .. }
             | Self::DrawCards { count: amount, .. }
             | Self::Discard { count: amount, .. }
             | Self::MillCards { count: amount, .. }
             | Self::Earthbend { count: amount, .. }
-            | Self::DrainLife { amount }
-            | Self::AddMana { amount, .. }
-            | Self::CreateToken { count: amount, .. }
-            | Self::AddOneColorManaValue { amount, .. }
-            | Self::AddManaCombination { amount, .. }
             | Self::Amass { count: amount, .. }
             | Self::Surveil { count: amount }
-            | Self::RemoveCounters { count: amount, .. } => Some(amount),
-            _ => None,
+            | Self::RemoveCounters { count: amount, .. }
+            | Self::Repeat { count: amount, .. } => f(amount),
+            Self::Train
+            | Self::PutCountersFrom { .. }
+            | Self::Sacrifice { .. }
+            | Self::Tap { .. }
+            | Self::Prepare { .. }
+            | Self::Unprepare { .. }
+            | Self::Unattach { .. }
+            | Self::SetClassLevel(_)
+            | Self::Harness { .. }
+            | Self::Suspect { .. }
+            | Self::Untap { .. }
+            | Self::RemoveAllCounters { .. }
+            | Self::OptionalPayment { .. }
+            | Self::CumulativeUpkeep { .. }
+            | Self::ExchangeLifeTotals { .. }
+            | Self::RevealTopCrossLoseLife { .. }
+            | Self::MillUntil { .. }
+            | Self::TargetClause { .. }
+            | Self::SelectTargetRequirement { .. }
+            | Self::DiscardHand { .. }
+            | Self::Destroy { .. }
+            | Self::Airbend { .. }
+            | Self::AdditionalCombatPhase { .. }
+            | Self::AdditionalEndStep
+            | Self::EachPlayerMay { .. }
+            | Self::PayLifeBid { .. }
+            | Self::ChooseValue { .. }
+            | Self::OpponentChoosesRevealed { .. }
+            | Self::NameAndExileFromTargetPlayer { .. }
+            | Self::ExileNamed { .. }
+            | Self::SearchAndExileNamed { .. }
+            | Self::OptionalManaPaymentX { .. }
+            | Self::MayExileTriggeringWithSource
+            | Self::ChooseExiledWithSource { .. }
+            | Self::HaveAbilitiesOf { .. }
+            | Self::TakeExtraTurn { .. }
+            | Self::EndTheTurn
+            | Self::LoseGame
+            | Self::WinGame
+            | Self::ControlPlayer { .. }
+            | Self::Transform { .. }
+            | Self::SetDayNight(_)
+            | Self::ExileMeldPair { .. }
+            | Self::MeldExiled { .. }
+            | Self::GainControl { .. }
+            | Self::ExchangeControl { .. }
+            | Self::GrantPlay { .. }
+            | Self::MayLookAtWhileExiled { .. }
+            | Self::Remember { .. }
+            | Self::RecordSourceChoice { .. }
+            | Self::ExileLinked { .. }
+            | Self::MayCast(_)
+            | Self::ShuffleGraveyardIntoLibrary
+            | Self::OwnerPutsIntoLibrary { .. }
+            | Self::Reveal { .. }
+            | Self::RevealUntil { .. }
+            | Self::ExileUntil { .. }
+            | Self::RevealHandDiscardChosen { .. }
+            | Self::MayOnceEachTurn { .. }
+            | Self::If { .. }
+            | Self::RepeatWhile { .. }
+            | Self::Counter { .. }
+            | Self::Connive { .. }
+            | Self::CreateEmblem { .. }
+            | Self::Attach { .. }
+            | Self::DistributeCountersToTappedOpponentCreatures { .. }
+            | Self::ForPlayer { .. }
+            | Self::RestoreController(_)
+            | Self::ChangeSpeed { .. }
+            | Self::OnNthResolutionThisTurn { .. }
+            | Self::Scry { .. }
+            | Self::ManifestDread
+            | Self::SeparatePiles { .. }
+            | Self::Proliferate
+            | Self::AddCounterOfEachKind { .. }
+            | Self::FlipCoin
+            | Self::RevealLibraryTop
+            | Self::PutTopCardsInHand { .. }
+            | Self::CopyTriggeringObject
+            | Self::ChangeTarget { .. }
+            | Self::Learn
+            | Self::Fight { .. }
+            | Self::ShuffleLibrary
+            | Self::ShuffleAndPlace { .. }
+            | Self::ShuffleIntoLibrary { .. }
+            | Self::ForEachTarget { .. }
+            | Self::Simultaneously { .. }
+            | Self::AddManaPerColor { .. } => None,
         }
     }
 
@@ -5455,7 +5696,7 @@ impl Effect {
     /// cost. A pending ability publishes the current value, using last known
     /// information for a payer that has left the battlefield (CR 608.2h).
     pub fn paid_cost_amount(&self) -> Option<EffectValue> {
-        if let Some(amount) = self.amount().filter(|a| a.reads(ContextRead::PaidCost)) {
+        if let Some(amount) = self.find_value(|v| v.reads(ContextRead::PaidCost).then_some(v)) {
             return Some(amount.clone());
         }
         let mut found = None;
@@ -6829,7 +7070,7 @@ impl EffectValue {
         }
     }
 
-    fn reads(&self, read: ContextRead) -> bool {
+    pub(crate) fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::Property { of, property, .. } => match (of.as_ref(), property) {
                 (ObjectSelector::This, ObjectProperty::Power) => read == ContextRead::SourcePower,
@@ -7575,8 +7816,8 @@ mod tests {
             TargetRequirement, TargetSpec,
         };
         use crate::card::{LoyaltyCost, SacrificeCost};
-        use crate::predicate::CardPredicate;
         use crate::payment::Toward;
+        use crate::predicate::CardPredicate;
 
         let chosen = |except| ObjectSelector::Chosen {
             clause: ObjectClause::default(),
@@ -7644,5 +7885,109 @@ mod tests {
         assert!(this_power.reads(R::SourcePower));
         assert!(!this_power.reads(R::SourceLki));
         assert!(!EffectValue::Fixed(1).reads(R::SourcePower));
+    }
+
+    #[test]
+    fn effects_report_values_durations_and_deferred_programs() {
+        use super::{
+            ContextRead as R, Effect, EffectDuration, EffectValue, Modes, ObjectSelector,
+            TriggerProgram,
+        };
+        use crate::effect::{CopyException, Modification};
+        use crate::permission::{PlayDuration, PlayTerms};
+
+        let paid = || EffectValue::StationAmount;
+        let token = |count, base_pt| Effect::CreateToken {
+            token: "token.test".into(),
+            count,
+            tapped_and_attacking: false,
+            tapped: false,
+            base_pt,
+        };
+        let copy = |count, exceptions| Effect::CreateTokenCopy {
+            count,
+            of: ObjectSelector::This,
+            exceptions,
+            tapped: false,
+            tapped_and_attacking: false,
+        };
+
+        // Every direct value slot publishes the paid-cost amount.
+        let geralf = token(EffectValue::Fixed(1), Some(Box::new((paid(), paid()))));
+        assert_eq!(geralf.paid_cost_amount(), Some(paid()));
+        assert_eq!(copy(paid(), vec![]).paid_cost_amount(), Some(paid()));
+        let repeat = Effect::Repeat {
+            count: paid(),
+            effect: Box::new(Effect::Learn),
+        };
+        assert_eq!(repeat.paid_cost_amount(), Some(paid()));
+        let pump = Effect::until_end_of_turn(
+            ObjectSelector::This,
+            Modification::ModifyPt {
+                power: paid(),
+                toughness: EffectValue::Fixed(0),
+            },
+        );
+        assert_eq!(pump.paid_cost_amount(), Some(paid()));
+        let exception = copy(
+            EffectValue::Fixed(1),
+            vec![CopyException::SetBasePt {
+                power: Some(paid()),
+                toughness: None,
+            }],
+        );
+        assert_eq!(exception.paid_cost_amount(), Some(paid()));
+        assert_eq!(token(EffectValue::Fixed(1), None).paid_cost_amount(), None);
+
+        // Source-bound durations read the source object.
+        let affected = |duration| Effect::ApplyContinuous {
+            affected: ObjectSelector::Triggering,
+            modification: Modification::SwitchPt,
+            duration,
+        };
+        assert!(affected(EffectDuration::WhileSourceOnBattlefield).reads(R::SourceObject));
+        assert!(!affected(EffectDuration::EndOfTurn).reads(R::SourceObject));
+        let grant = |until| Effect::GrantPlay {
+            what: ObjectSelector::Triggering,
+            until,
+            terms: Box::new(PlayTerms::default()),
+        };
+        assert!(grant(PlayDuration::WhileSourceFunctions).reads(R::SourceObject));
+        assert!(!grant(PlayDuration::ThisTurn).reads(R::SourceObject));
+
+        // Instructions that touch the source or its records.
+        assert!(Effect::Train.reads(R::SourceObject));
+        assert!(!Effect::Learn.reads(R::SourceObject));
+        assert!(Effect::MayOnceEachTurn { effects: vec![] }.reads(R::SourceRecordedState));
+        let modal = |unchosen| {
+            Effect::Modal(Modes {
+                unchosen,
+                ..Modes::default()
+            })
+        };
+        assert!(modal(true).reads(R::SourceRecordedState));
+        assert!(!modal(false).reads(R::SourceRecordedState));
+
+        // A reflexive trigger keeps its program's reads but not the selection.
+        let when_you_do = |x| Effect::WhenYouDo {
+            x,
+            program: TriggerProgram::Effects(vec![Effect::until_end_of_turn(
+                ObjectSelector::Selected,
+                Modification::ModifyPt {
+                    power: EffectValue::X,
+                    toughness: EffectValue::Fixed(0),
+                },
+            )]),
+        };
+        assert!(when_you_do(None).reads(R::AnnouncedX));
+        assert!(!when_you_do(Some(Box::new(EffectValue::Fixed(1)))).reads(R::AnnouncedX));
+        assert!(!when_you_do(None).reads(R::Selected));
+
+        // A delayed trigger runs later from this source, with only its reads.
+        let delayed = Effect::TakeExtraTurn {
+            during: vec![Effect::Train],
+        };
+        assert!(delayed.reads(R::SourceObject));
+        assert!(!delayed.reads(R::TriggeringObject));
     }
 }
