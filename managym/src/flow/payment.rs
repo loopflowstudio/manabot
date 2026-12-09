@@ -1697,7 +1697,7 @@ impl Game {
     /// merely a spell that has sneak (CR 702.190a).
     fn is_sneak_cast(&self, spell: ObjectId) -> bool {
         self.spell_on_stack(spell)
-            .is_some_and(|on_stack| on_stack.sneaked)
+            .is_some_and(|on_stack| on_stack.spent.was_cast_with(crate::state::permission::PlayKeyword::Sneak))
     }
 
     pub(super) fn exile_payment_objects(

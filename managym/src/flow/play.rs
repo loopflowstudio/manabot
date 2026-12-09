@@ -144,7 +144,9 @@ fn copiable_activation(ability: &ActivatedAbilityDefinition) -> Arc<CopyExceptio
 
 impl SpellTargeting {
     fn write_choices_to(self, spell: &mut SpellOnStack, sneaked: bool) {
-        spell.sneaked = sneaked;
+        if sneaked {
+            spell.spent.cast_with(PlayKeyword::Sneak);
+        }
         spell.x = self.cast.x;
         spell.kicked = self.cast.kicked;
         spell.chosen_modes = self.chosen_modes;
