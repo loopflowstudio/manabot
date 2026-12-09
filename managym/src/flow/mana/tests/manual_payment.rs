@@ -1,6 +1,7 @@
 //! Constructed positions for manual mana activations, their callers and their costs.
 mod coupled_boards;
 
+use crate::state::card::{ManaPaymentAssist, ManaPaymentAssists};
 use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::state::{ability::PaymentCost, payment::How};
 use crate::{
@@ -378,15 +379,14 @@ fn counted_sacrifices_offer_only_cards_that_can_fund_delve() {
         game.live_permanent(id).object
     });
     game.state[spell].mana_cost = Some(ManaCost::parse("2"));
-    game.state[spell].additional_costs = vec![
-        AdditionalCost::Delve,
-        AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
+    game.state[spell].mana_assists = ManaPaymentAssists::new([ManaPaymentAssist::Delve]);
+    game.state[spell].additional_costs =
+        vec![AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
             predicate: CardPredicate::creature(),
             another: false,
             count: 2,
             attached_to_source: false,
-        })),
-    ];
+        }))];
     game.scenario_refresh_priority().unwrap();
     let cast = game
         .action_space()

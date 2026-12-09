@@ -7,6 +7,7 @@
 //! frozen semantic observation/digest contract stays intact.
 
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
+use crate::flow::play::CastCostPrompt;
 use crate::{
     agent::{
         ability_description::{cost_description, predicate_description},
@@ -27,7 +28,7 @@ use crate::{
         retarget::Retargeted,
     },
     state::{
-        card::{AdditionalCost, SpellProfile},
+        card::{AdditionalCost, AlternativeCost, SpellProfile},
         game_object::{ObjectId, PlayerId, Target},
         payment::{PaidWith, PaymentReceipt, Toward},
         stack_object::StackObject,
@@ -714,19 +715,20 @@ impl Game {
         // The optional cost choice is named for what the card
         // offers: `CastCostChoice` asks bargain and alternative costs too.
         let cast_option = match &self.pending_choice {
-            Some(PendingChoice::CastCostChoice { object, cast, web_slinging_index, .. }) => self.describe_cast_cost(*object, *cast, *web_slinging_index, |cost| match cost {
-                Some(AdditionalCost::FlashSurcharge(cost)) => format!("Choose whether to pay {} more to cast as though it had flash.", cost_description(cost)),
-                Some(AdditionalCost::ExileFromHandAlternative { .. }) => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
-                Some(AdditionalCost::WebSlinging(cost)) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
-                Some(AdditionalCost::AlternativeMana { cost, .. }) => format!("Choose whether to pay {} rather than the mana cost.", cost_description(cost)),
-                Some(AdditionalCost::Evoke(cost)) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
-                Some(AdditionalCost::Bargain) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
-                Some(AdditionalCost::Gift(gift)) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
-                Some(AdditionalCost::Optional(crate::state::ability::PaymentCost::TapPower { power, toward: Toward::Teamwork })) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
-                Some(AdditionalCost::Sneak(cost)) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
-                Some(AdditionalCost::Kicker(_)) => "Choose whether to pay the kicker cost.".into(),
-                Some(AdditionalCost::Optional(_)) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
-                Some(AdditionalCost::Pay(_) | AdditionalCost::Replicate(_) | AdditionalCost::Convoke | AdditionalCost::Improvise | AdditionalCost::Delve | AdditionalCost::Cleave(_)) | None => String::new(),
+            Some(PendingChoice::CastCostChoice { object, cast, step, .. }) => self.describe_cast_cost(*object, *cast, *step, |prompt| match prompt {
+                Some(CastCostPrompt::Alternative(cost @ AlternativeCost::Pay { .. })) if cost.exile_from_hand().is_some() => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
+                Some(CastCostPrompt::Alternative(cost @ AlternativeCost::Pay { .. })) => format!("Choose whether to pay {} rather than the mana cost.", cost_description(&cost.mana())),
+                Some(CastCostPrompt::Alternative(AlternativeCost::WebSlinging(cost))) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
+                Some(CastCostPrompt::Alternative(AlternativeCost::Evoke(cost))) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
+                Some(CastCostPrompt::Alternative(AlternativeCost::Sneak(cost))) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
+                Some(CastCostPrompt::Alternative(AlternativeCost::Cleave(_))) | None => String::new(),
+                Some(CastCostPrompt::Additional(AdditionalCost::FlashSurcharge(cost))) => format!("Choose whether to pay {} more to cast as though it had flash.", cost_description(cost)),
+                Some(CastCostPrompt::Additional(AdditionalCost::Bargain)) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
+                Some(CastCostPrompt::Additional(AdditionalCost::Gift(gift))) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
+                Some(CastCostPrompt::Additional(AdditionalCost::Optional(crate::state::ability::PaymentCost::TapPower { power, toward: Toward::Teamwork }))) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
+                Some(CastCostPrompt::Additional(AdditionalCost::Kicker(_))) => "Choose whether to pay the kicker cost.".into(),
+                Some(CastCostPrompt::Additional(AdditionalCost::Optional(_))) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
+                Some(CastCostPrompt::Additional(AdditionalCost::Pay(_) | AdditionalCost::Replicate(_))) => String::new(),
             }),
             _ => String::new(),
         };
@@ -762,7 +764,7 @@ impl Game {
                     ("additional_cost", "Choose a card to exile as a cost.")
                 }
                 CostComponent::AnyOf(_) => ("additional_cost", "Choose how to pay the cost."),
-                CostComponent::ExileFromHand => (
+                CostComponent::ExileFromHand(_) => (
                     "additional_cost",
                     "Choose a card in hand to exile instead of paying the spell's mana cost.",
                 ),

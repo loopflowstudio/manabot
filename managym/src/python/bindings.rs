@@ -2222,6 +2222,10 @@ impl PyPermanent {
         self.data.kicked
     }
     #[getter]
+    fn cast_with(&self) -> Option<String> {
+        self.data.cast_with.clone()
+    }
+    #[getter]
     fn entered_this_turn(&self) -> bool {
         self.data.entered_this_turn
     }
@@ -2694,6 +2698,10 @@ impl PyStackObject {
     #[setter]
     fn set_kicked(&mut self, value: bool) {
         self.data.kicked = value;
+    }
+    #[getter]
+    fn cast_with(&self) -> Option<String> {
+        self.data.cast_with.clone()
     }
     #[getter]
     fn sneak_defender(&self) -> Option<i32> {

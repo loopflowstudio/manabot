@@ -239,6 +239,11 @@ impl PlayCost {
     pub fn is_alternative(&self) -> bool {
         *self != Self::Normal
     }
+
+    /// The non-mana cost this alternative pays with its mana.
+    pub fn nonmana(&self) -> Option<crate::ability::PaymentCost> {
+        matches!(self, Self::Sneak(_)).then(crate::card::AlternativeCost::sneak_return)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]

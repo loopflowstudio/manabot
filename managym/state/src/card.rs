@@ -2562,10 +2562,16 @@ pub enum StaticAbility {
     /// untaps in its controller's opponents' untap steps as well as theirs.
     UntapsDuringOtherUntapSteps,
     /// "[Predicate] spells you cast have [convoke, improvise or delve]": the
-    /// spell is paid as though it printed `cost`.
-    SpellsHave {
+    /// spell is paid as though it printed `assist`.
+    SpellsHaveAssist {
         predicate: crate::predicate::CardPredicate,
-        cost: AdditionalCost,
+        assist: ManaPaymentAssist,
+    },
+    /// "[Predicate] spells you cast have web-slinging {cost}": the spell may
+    /// be cast for `cost` as though it printed it.
+    SpellsHaveAlternative {
+        predicate: crate::predicate::CardPredicate,
+        cost: Box<AlternativeCost>,
     },
 }
 
@@ -2824,64 +2830,211 @@ pub enum AdditionalCost {
     Optional(PaymentCost),
     /// Optional additional cost to cast as though the spell had flash.
     FlashSurcharge(ManaCost),
-    /// "[If it's not your turn,] you may exile a [predicate] card from your
-    /// hand rather than pay this spell's mana cost" (CR 118.9): chosen like
-    /// kicker, which marks the spell kicked; it then costs no mana, and its
-    /// caster exiles another matching card from hand as it is paid.
-    ExileFromHandAlternative {
-        predicate: crate::predicate::CardPredicate,
-        not_your_turn: bool,
-    },
     /// Replicate (CR 702.56): an optional cost paid any number of times,
-    /// announced like X (the spell's announced X holds the count). When the
+    /// announced like X (stored on `CastChoices.replicate` / `SpellOnStack.replicate`,
+    /// independent of announced X). When the
     /// spell is cast, a trigger copies it once per payment; each copy may
     /// take new targets. Payments add to the total cost, not the mana value.
     Replicate(ManaCost),
-    /// Convoke (CR 702.51): each creature its caster taps while casting it
-    /// pays for {1} or one mana of that creature's color.
-    Convoke,
-    /// Improvise (CR 702.126): each artifact its caster taps while casting
-    /// it pays for {1}.
-    Improvise,
-    /// Sneak (CR 702.190a): "You may cast this spell for [cost] if you also
-    /// return an unblocked attacker you control to its owner's hand during
-    /// the declare blockers step." Chosen like kicker, which marks the spell
-    /// kicked; the cost replaces the mana cost (CR 118.9). Not a yes-or-no
-    /// choice: the cast is forced to sneak exactly when timing needs it.
-    Sneak(ManaCost),
-    /// Delve (CR 702.66): each card its caster exiles from their graveyard
-    /// while casting it pays for {1}.
-    Delve,
     /// Bargain (CR 702.166): "You may sacrifice an artifact, enchantment, or
     /// token as you cast this spell." Chosen like kicker, which marks the
     /// spell kicked ("if this spell was bargained").
     Bargain,
-    /// "You may pay [cost] rather than pay this spell's mana cost if
-    /// [condition]" (CR 118.9): chosen like kicker, which marks the spell
-    /// kicked. Its mana value is unchanged (CR 118.9c).
-    AlternativeMana {
-        cost: ManaCost,
-        condition: Condition,
-    },
-    /// Evoke (CR 702.74a): "You may cast this spell for its evoke cost."
-    /// Chosen like kicker; the spell is not marked kicked and its mana value
-    /// is unchanged. The sacrifice is `Ability::evoke()`.
-    Evoke(ManaCost),
-    /// Web-slinging (CR 702.188a): "You may cast this spell by paying
-    /// [cost] and returning a tapped creature you control to its owner's
-    /// hand rather than paying its mana cost." Chosen like kicker; the spell
-    /// is not marked kicked.
-    WebSlinging(ManaCost),
     /// Gift (CR 702.174): the caster may promise an opponent a gift as the
     /// spell is cast. Chosen like kicker, which marks the spell kicked ("if
     /// the gift was promised"); the opponent gets it before the spell's other
     /// effects as it resolves.
     Gift(GiftKind),
+}
+
+/// An alternative cost of casting a spell (CR 118.9): paid rather than the
+/// mana cost, one at most per cast (CR 118.9a). It composes with additional
+/// costs (CR 118.9d) and leaves the mana value unchanged (CR 118.9c).
+#[allow(clippy::large_enum_variant)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+pub enum AlternativeCost {
+    /// "You may [cost] rather than pay this spell's mana cost [if
+    /// condition]": a mana price (Blasphemous Edict's {B}), or a non-mana
+    /// cost (Force of Negation's exile of a blue card from hand, offered
+    /// only when it is not your turn).
+    Pay {
+        cost: PaymentCost,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
+    },
+    /// Evoke (CR 702.74a). The sacrifice is `Ability::evoke()`.
+    Evoke(ManaCost),
+    /// Sneak (CR 702.190a): "You may cast this spell for [cost] if you also
+    /// return an unblocked attacker you control to its owner's hand during
+    /// the declare blockers step." Not a yes-or-no choice: the cast is
+    /// forced to sneak exactly when timing needs it.
+    Sneak(ManaCost),
+    /// Web-slinging (CR 702.188a): "You may cast this spell by paying
+    /// [cost] and returning a tapped creature you control to its owner's
+    /// hand rather than paying its mana cost."
+    WebSlinging(ManaCost),
     /// Cleave (CR 702.148): "You may cast this spell by paying [cost] rather
     /// than paying its mana cost." A cleaved cast selects the card's
-    /// [`InsetSpell::Cleave`] text, which keeps this ability; its mana cost,
-    /// and so its mana value, are unchanged (CR 118.9c).
+    /// [`InsetSpell::Cleave`] text, which keeps this ability.
     Cleave(ManaCost),
+}
+
+impl AlternativeCost {
+    /// "Rather than pay this spell's mana cost, pay `cost`."
+    pub fn pay_mana(cost: ManaCost, condition: Condition) -> Self {
+        Self::Pay {
+            cost: PaymentCost::Mana(cost),
+            condition: Some(condition),
+        }
+    }
+
+    /// "If it's not your turn, you may exile a [predicate] card from your
+    /// hand rather than pay this spell's mana cost."
+    pub fn exile_from_hand_off_turn(predicate: crate::predicate::CardPredicate) -> Self {
+        Self::Pay {
+            cost: PaymentCost::ExileFromHand(Box::new(predicate)),
+            condition: Some(Condition::not(Condition::YourTurn)),
+        }
+    }
+
+    /// The mana this alternative replaces the mana cost with; none for an
+    /// alternative that costs no mana.
+    pub fn mana(&self) -> ManaCost {
+        match self {
+            Self::Pay { cost, .. } => cost.mana().unwrap_or_default(),
+            Self::Evoke(cost)
+            | Self::Sneak(cost)
+            | Self::WebSlinging(cost)
+            | Self::Cleave(cost) => cost.clone(),
+        }
+    }
+
+    /// The non-mana cost paid with this alternative's mana: web-slinging's
+    /// return of a tapped creature (CR 702.188a), sneak's return of an
+    /// unblocked attacker (CR 702.190a), or a `Pay` cost that spends no mana.
+    pub fn nonmana(&self) -> Option<PaymentCost> {
+        match self {
+            Self::WebSlinging(_) => Some(PaymentCost::ReturnToHand(SacrificeCost {
+                count: 1,
+                predicate: crate::predicate::CardPredicate {
+                    card_types_any: vec![CardType::Creature],
+                    tapped: true,
+                    ..Default::default()
+                },
+                another: false,
+                attached_to_source: false,
+            })),
+            Self::Sneak(_) => Some(Self::sneak_return()),
+            Self::Pay { cost, .. } if cost.mana().is_none() => Some(cost.clone()),
+            _ => None,
+        }
+    }
+
+    /// Sneak's return of a creature (CR 702.190a); the payer may choose only
+    /// an unblocked attacker.
+    pub fn sneak_return() -> PaymentCost {
+        PaymentCost::ReturnToHand(SacrificeCost {
+            count: 1,
+            predicate: crate::predicate::CardPredicate::creature(),
+            another: false,
+            attached_to_source: false,
+        })
+    }
+
+    /// The predicate of the card this alternative exiles from its caster's
+    /// hand as it is paid.
+    pub fn exile_from_hand(&self) -> Option<&crate::predicate::CardPredicate> {
+        match self {
+            Self::Pay {
+                cost: PaymentCost::ExileFromHand(predicate),
+                ..
+            } => Some(predicate),
+            _ => None,
+        }
+    }
+
+    /// Whether this is cleave, chosen by the face cast rather than a prompt.
+    pub fn is_cleave(&self) -> bool {
+        matches!(self, Self::Cleave(_))
+    }
+
+    /// The condition under which this alternative is offered.
+    pub fn condition(&self) -> Option<&Condition> {
+        match self {
+            Self::Pay { condition, .. } => condition.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// The keyword a spell cast this way records as `cast_with`.
+    pub fn keyword(&self) -> Option<PlayKeyword> {
+        match self {
+            Self::Sneak(_) => Some(PlayKeyword::Sneak),
+            Self::Evoke(_) => Some(PlayKeyword::Evoke),
+            Self::Pay { .. } | Self::WebSlinging(_) | Self::Cleave(_) => None,
+        }
+    }
+
+    /// Whether some way of paying this cost spends mana.
+    pub fn may_spend_mana(&self) -> bool {
+        let spends = |cost: &ManaCost| cost.mana_value > 0 || cost.x > 0;
+        match self {
+            Self::Pay { cost, .. } => cost.may_spend_mana(),
+            Self::Evoke(cost)
+            | Self::Sneak(cost)
+            | Self::WebSlinging(cost)
+            | Self::Cleave(cost) => spends(cost),
+        }
+    }
+}
+
+/// A way to help pay a spell's mana cost without mana (CR 702.51, 702.66,
+/// 702.126), applied to the total cost (CR 601.2f) as it is paid (CR 601.2h).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+#[repr(u8)]
+pub enum ManaPaymentAssist {
+    /// Convoke: each creature its caster taps pays for {1} or one mana of
+    /// that creature's color.
+    Convoke = 1,
+    /// Improvise: each artifact its caster taps pays for {1}.
+    Improvise = 2,
+    /// Delve: each card its caster exiles from their graveyard pays for {1}.
+    Delve = 4,
+}
+
+impl ManaPaymentAssist {
+    pub const ALL: [Self; 3] = [Self::Convoke, Self::Improvise, Self::Delve];
+}
+
+/// A spell's mana payment assists as an inline bitset (no allocation on the
+/// casting path). Serializes as a sequence in [`ManaPaymentAssist::ALL`] order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, crate::walk::Walk)]
+pub struct ManaPaymentAssists(u8);
+
+impl ManaPaymentAssists {
+    pub fn new(assists: impl IntoIterator<Item = ManaPaymentAssist>) -> Self {
+        Self(assists.into_iter().fold(0, |bits, a| bits | a as u8))
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0 == 0
+    }
+
+    pub fn has(self, assist: ManaPaymentAssist) -> bool {
+        self.0 & assist as u8 != 0
+    }
+
+    pub fn iter(self) -> impl Iterator<Item = ManaPaymentAssist> {
+        ManaPaymentAssist::ALL
+            .into_iter()
+            .filter(move |assist| self.has(*assist))
+    }
+}
+
+impl serde::Serialize for ManaPaymentAssists {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.iter())
+    }
 }
 
 /// The printed spell chosen at announcement and retained through resolution.
@@ -2976,8 +3129,12 @@ pub struct PrintedCharacteristics {
     /// spells. When empty, a single requirement is derived from the first
     /// targeted spell effect.
     pub targeting: Vec<TargetRequirement>,
+    /// Alternative costs of casting this spell (CR 118.9).
+    pub alternative_costs: Vec<AlternativeCost>,
     /// Additional costs of casting this spell (CR 601.2b, 601.2f).
     pub additional_costs: Vec<AdditionalCost>,
+    /// Convoke, improvise and delve (CR 601.2h).
+    pub mana_assists: ManaPaymentAssists,
     pub keywords: Keywords,
     /// Explicit color identity for objects without a mana cost (tokens).
     pub color_override: Option<Colors>,
@@ -3151,7 +3308,11 @@ struct DefinitionWire<'a> {
     spell_effects: &'a Vec<Effect>,
     targeting: &'a Vec<TargetRequirement>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    alternative_costs: &'a Vec<AlternativeCost>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     additional_costs: &'a Vec<AdditionalCost>,
+    #[serde(skip_serializing_if = "ManaPaymentAssists::is_empty")]
+    mana_assists: ManaPaymentAssists,
     keywords: &'a Keywords,
     color_override: &'a Option<Colors>,
     is_token: bool,
@@ -3241,7 +3402,9 @@ impl PrintedCharacteristics {
             activated_abilities: &self.activated_abilities,
             spell_effects: &self.spell_effects,
             targeting: &self.targeting,
+            alternative_costs: &self.alternative_costs,
             additional_costs: &self.additional_costs,
+            mana_assists: self.mana_assists,
             keywords: &self.keywords,
             color_override: &self.color_override,
             is_token: matches!(
@@ -3325,19 +3488,13 @@ impl GiftKind {
 }
 
 impl AdditionalCost {
-    /// Precedence among the yes-or-no tail choices one spell may offer
-    /// (CR 601.2b): lower asks first. One `PendingChoice::CastCostChoice`
-    /// records the answer for every kind: an optional additional cost sets
-    /// `CastChoices.kicked`, an alternative cost sets `CastChoices.alternative`.
-    /// `None` for web-slinging, which is settled before the tail across every
-    /// price the spell has, and for costs that are not a choice.
+    /// Precedence among the yes-or-no additional costs one spell may offer
+    /// (CR 601.2b): lower asks first. An answer sets
+    /// `CastChoices.kicked`, except the flash surcharge. `None` for costs
+    /// that are not a choice.
     pub fn tail_choice_rank(&self) -> Option<u8> {
         match self {
             Self::FlashSurcharge(_) => Some(0),
-            Self::ExileFromHandAlternative { .. } => Some(1),
-            Self::AlternativeMana { .. } => Some(2),
-            Self::Evoke(_) => Some(3),
-            Self::Sneak(_) => Some(4),
             Self::Optional(PaymentCost::TapPower {
                 toward: Toward::Teamwork,
                 ..
@@ -3345,41 +3502,13 @@ impl AdditionalCost {
             Self::Bargain => Some(6),
             Self::Gift(_) => Some(7),
             Self::Kicker(_) | Self::Optional(_) => Some(8),
-            Self::WebSlinging(_)
-            | Self::Pay(_)
-            | Self::Replicate(_)
-            | Self::Convoke
-            | Self::Improvise
-            | Self::Delve
-            | Self::Cleave(_) => None,
+            Self::Pay(_) | Self::Replicate(_) => None,
         }
     }
 
     /// Whether answering this cost is a yes-or-no choice of the cast.
     pub fn is_cast_choice(&self) -> bool {
-        matches!(self, Self::WebSlinging(_)) || self.tail_choice_rank().is_some()
-    }
-
-    /// Whether this is an alternative cost offered in the tail choice.
-    pub fn is_tail_alternative(&self) -> bool {
-        match self {
-            Self::ExileFromHandAlternative { .. }
-            | Self::AlternativeMana { .. }
-            | Self::Evoke(_)
-            | Self::Sneak(_) => true,
-            Self::FlashSurcharge(_)
-            | Self::WebSlinging(_)
-            | Self::Kicker(_)
-            | Self::Optional(_)
-            | Self::Bargain
-            | Self::Gift(_)
-            | Self::Pay(_)
-            | Self::Replicate(_)
-            | Self::Convoke
-            | Self::Improvise
-            | Self::Delve
-            | Self::Cleave(_) => false,
-        }
+        self.tail_choice_rank().is_some()
     }
 
     /// Whether some way of paying this cost spends mana.
@@ -3387,42 +3516,18 @@ impl AdditionalCost {
         let spends = |cost: &ManaCost| cost.mana_value > 0 || cost.x > 0;
         match self {
             Self::Pay(cost) | Self::Kicker(cost) | Self::Optional(cost) => cost.may_spend_mana(),
-            Self::FlashSurcharge(cost)
-            | Self::WebSlinging(cost)
-            | Self::Evoke(cost)
-            | Self::Sneak(cost)
-            | Self::Cleave(cost)
-            | Self::Replicate(cost)
-            | Self::AlternativeMana { cost, .. } => spends(cost),
-            Self::ExileFromHandAlternative { .. }
-            | Self::Bargain
-            | Self::Gift(_)
-            | Self::Convoke
-            | Self::Improvise
-            | Self::Delve => false,
+            Self::FlashSurcharge(cost) | Self::Replicate(cost) => spends(cost),
+            Self::Bargain | Self::Gift(_) => false,
         }
     }
 
-    /// Whether taking this cost sets the stack's `kicked` bit
-    /// (`CastChoices::marks_kicked`).
+    /// Whether taking this cost sets the stack's `kicked` bit: exactly the
+    /// optional additional costs (CR 118.8). Never the flash surcharge, and
+    /// never an alternative cost.
     pub fn marks_kicked(&self) -> bool {
         match self {
-            Self::Kicker(_)
-            | Self::Optional(_)
-            | Self::Bargain
-            | Self::Gift(_)
-            | Self::Sneak(_)
-            | Self::AlternativeMana { .. }
-            | Self::ExileFromHandAlternative { .. } => true,
-            Self::WebSlinging(_)
-            | Self::FlashSurcharge(_)
-            | Self::Evoke(_)
-            | Self::Cleave(_)
-            | Self::Pay(_)
-            | Self::Replicate(_)
-            | Self::Convoke
-            | Self::Improvise
-            | Self::Delve => false,
+            Self::Kicker(_) | Self::Optional(_) | Self::Bargain | Self::Gift(_) => true,
+            Self::FlashSurcharge(_) | Self::Pay(_) | Self::Replicate(_) => false,
         }
     }
 
@@ -3438,20 +3543,8 @@ impl AdditionalCost {
             }) => ("cast using teamwork", "teamwork"),
             Self::Optional(_) => ("cast with its optional cost paid", "optional cost"),
             Self::Bargain => ("bargained", "bargain"),
-            Self::Sneak(_) => ("cast using sneak", "sneak"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),
-            Self::AlternativeMana { .. } | Self::ExileFromHandAlternative { .. } => {
-                ("cast for its alternative cost", "alternative cost")
-            }
-            Self::WebSlinging(_)
-            | Self::FlashSurcharge(_)
-            | Self::Evoke(_)
-            | Self::Cleave(_)
-            | Self::Pay(_)
-            | Self::Replicate(_)
-            | Self::Convoke
-            | Self::Improvise
-            | Self::Delve => return None,
+            Self::FlashSurcharge(_) | Self::Pay(_) | Self::Replicate(_) => return None,
         })
     }
 
@@ -3581,40 +3674,23 @@ impl PrintedCharacteristics {
         })
     }
 
-    /// The sneak cost (CR 702.190a), paid rather than the mana cost.
-    pub fn sneak_cost(&self) -> Option<&ManaCost> {
-        self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::Sneak(cost) => Some(cost),
-            _ => None,
-        })
-    }
-
     /// Whether the spell has bargain.
     pub fn bargain(&self) -> bool {
         self.additional_costs.contains(&AdditionalCost::Bargain)
     }
 
+    /// The sneak cost (CR 702.190a), paid rather than the mana cost.
+    pub fn sneak_cost(&self) -> Option<&ManaCost> {
+        self.alternative_costs.iter().find_map(|cost| match cost {
+            AlternativeCost::Sneak(cost) => Some(cost),
+            _ => None,
+        })
+    }
+
     /// The printed evoke cost (CR 702.74a).
     pub fn evoke_cost(&self) -> Option<&ManaCost> {
-        self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::Evoke(cost) => Some(cost),
-            _ => None,
-        })
-    }
-
-    /// The mana that may be paid rather than the mana cost, and when.
-    pub fn alternative_mana(&self) -> Option<(&ManaCost, &Condition)> {
-        self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::AlternativeMana { cost, condition } => Some((cost, condition)),
-            _ => None,
-        })
-    }
-
-    /// The web-slinging cost (CR 702.188a), paid with a returned tapped
-    /// creature rather than the mana cost.
-    pub fn web_slinging(&self) -> Option<&ManaCost> {
-        self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::WebSlinging(cost) => Some(cost),
+        self.alternative_costs.iter().find_map(|cost| match cost {
+            AlternativeCost::Evoke(cost) => Some(cost),
             _ => None,
         })
     }
@@ -3622,20 +3698,8 @@ impl PrintedCharacteristics {
     /// The cleave cost (CR 702.148a), paid rather than the mana cost when
     /// the cleaved text is cast.
     pub fn cleave_cost(&self) -> Option<&ManaCost> {
-        self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::Cleave(cost) => Some(cost),
-            _ => None,
-        })
-    }
-
-    /// The exile-from-hand alternative cost and whether it is offered only
-    /// outside its caster's turn.
-    pub fn exile_alternative(&self) -> Option<(&crate::predicate::CardPredicate, bool)> {
-        self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::ExileFromHandAlternative {
-                predicate,
-                not_your_turn,
-            } => Some((predicate, *not_your_turn)),
+        self.alternative_costs.iter().find_map(|cost| match cost {
+            AlternativeCost::Cleave(cost) => Some(cost),
             _ => None,
         })
     }
@@ -3769,7 +3833,9 @@ impl PrintedCharacteristics {
             activated_abilities,
             spell_effects,
             targeting: _,
+            alternative_costs: _,
             additional_costs: _,
+            mana_assists: _,
             keywords,
             color_override: _,
             replacement_effects,

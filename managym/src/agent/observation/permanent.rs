@@ -206,9 +206,12 @@ pub struct PermanentData<D: Detail> {
     pub dealt_damage_this_turn: bool,
     pub entered_this_turn: bool,
     pub attacked_this_turn: bool,
-    /// It was cast with its additional cost paid (kicker, Sneak; CR 400.7d keeps
-    /// the choice on the permanent). Hidden while face down.
+    /// It was cast with an optional additional cost paid (kicker; CR 400.7d
+    /// keeps the choice on the permanent). Hidden while face down.
     pub kicked: bool,
+    /// The keyword whose alternative cost paid for the cast (`Sneak`).
+    /// Hidden while face down.
+    pub cast_with: Option<String>,
     /// Continuous effects on this permanent, in timestamp order; the
     /// effective values above already apply them.
     pub effects: D::Effects,

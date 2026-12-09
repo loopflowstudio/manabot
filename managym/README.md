@@ -1234,8 +1234,11 @@ mana-ability window. On a coupled board, a waterbend payment therefore offers
 legal fixed-source `TapForMana` steps so mana production can finish ahead of
 waterbend taps; uncoupled boards keep waterbend spaces without extra fixed-land
 taps. A creature can still tap toward a cost before being
-sacrificed for another part of it. `AdditionalCost::{Convoke, Improvise, Delve}` give
-a spell the keyword and `StaticAbility::SpellsHave` gives it to other spells.
+sacrificed for another part of it. `PrintedCharacteristics.mana_assists`
+(`ManaPaymentAssists` over `ManaPaymentAssist::{Convoke, Improvise, Delve}`)
+gives a spell those keywords and `StaticAbility::SpellsHaveAssist` gives them
+to other spells; per CR 601.2f–h and 702.51b, payment assists apply only after
+the spell's total cost is determined.
 The same witness reserves a creature tapped for a colored pip, including
 while a nested mana ability is being paid. For example, Airship Engine Room
 can supply generic mana while a white creature remains available to convoke
@@ -1256,47 +1259,71 @@ life on `PaymentReceipt.life` when payment completes. A creature of the
 matching color can also convoke a printed Phyrexian pip.
 [Phyrexian mana and life-for-mana substitution](../docs/engine.md#phyrexian-mana-and-life-for-mana-substitution)
 
+Spell costs on `PrintedCharacteristics` separate the three Comprehensive Rules
+layers:
+
+- **`alternative_costs: Vec<AlternativeCost>` (CR 118.9)** — mutually exclusive
+  replacements for the mana cost (`Pay { cost, condition }`, `Evoke`, `Sneak`,
+  `WebSlinging`, `Cleave`), plus battlefield grants via
+  `StaticAbility::SpellsHaveAlternative`. For example, Force of Negation uses
+  `AlternativeCost::Pay` with `PaymentCost::ExileFromHand` and
+  `Condition::not(Condition::YourTurn)`; Blasphemous Edict uses
+  `AlternativeCost::Pay` with `PaymentCost::Mana({B})` and a 13-creature
+  condition; Leonardo, Leader in Blue uses `AlternativeCost::Sneak({3}{W}{W})`
+  and checks `Condition::CastWithKeyword(PlayKeyword::Sneak)`.
+- **`additional_costs: Vec<AdditionalCost>` (CR 118.8)** — mandatory and
+  optional additive costs (`Pay`, `Kicker`, `Optional`, `FlashSurcharge`,
+  `Replicate`, `Bargain`, `Gift`) that still compose with any chosen
+  alternative (CR 118.9d).
+- **`mana_assists: ManaPaymentAssists` (CR 601.2h)** — 1-byte bitset
+  (`Convoke`, `Improvise`, `Delve`), plus `StaticAbility::SpellsHaveAssist`.
+
 Casting Goblin Bushwhacker under World War Hulk's `NextSpellFree` opens
 `PendingChoice::FreeCastChoice` before X and optional cast costs: choosing the
-waiver records `AlternativeCost::Free`, still asks kicker (`kicked = true`,
-total `{R}`), and rejects any second alternative such as cleave, web-slinging,
-or sneak on spells that offer one (CR 118.9a). `CastChoices` enforces that
-exclusivity with one `alternative: Option<AlternativeCost>` field (`Free`,
-`Permission`, `Cleave`, `WebSlinging(usize)`, `Sneak`, `AlternativeMana`,
-`ExileFromHand`), written only through `CastChoices::choose_alternative`.
-`AdditionalCost` is the single cast-cost model across card definitions,
-`PendingChoice::CastCostChoice`, payment compilation, prompt and offer text,
-scene projection, and catalog metadata. `CastCostChoice` offers printed and
-granted `AdditionalCost::WebSlinging` costs first in announcement order
-(keeping its offer cursor on `CastCostChoice.web_slinging_index` rather than
-`CastChoices`), then the spell's remaining tail choice in
-`AdditionalCost::tail_choice_rank` order (`FlashSurcharge`,
-`ExileFromHandAlternative`, `AlternativeMana`, `Evoke`, `Sneak`, teamwork,
-`Bargain`, `Gift`, `Kicker`, or `Optional`). A new choice is one
-`AdditionalCost` variant: the exhaustive matches in `tail_choice_rank`,
-`marks_kicked`, `kicked_words`, `may_spend_mana`, `is_tail_alternative`, and
-`CastChoices::answer_cast_cost` fail to compile until it is wired. Optional
-additional costs and `Bargain` compile through `Game::spell_cost_branches`
-beside the mandatory `Pay` costs: kicker and optional costs
-(`PrintedCharacteristics::optional_payment`, mana kickers included) and
-`Bargain`'s sacrifice join the selected branch, and a spell with no `AnyOf`
-component keeps its single branch. `CastChoices.kicked` records only optional
-additional costs; `CastChoices::marks_kicked()` combines `kicked` with `Sneak`,
-`AlternativeMana`, and `ExileFromHand` when writing `SpellOnStack.kicked` or
-checking kicked-dependent target and mode rules, and
-`AdditionalCost::marks_kicked` states the same per cost. The chosen
-`AdditionalCost` supplies its instructions and offer labels directly, and
-`PrintedCharacteristics::kicked_cost` with `AdditionalCost::kicked_words`
-populate catalog `public["cast_option"]` (never for web-slinging, flash
-surcharge, or evoke, which do not set `kicked`);
-`PrintedCharacteristics::has_cast_choice` reports any offered choice. Optional
-waterbend labels as `"optional cost"` and still feeds `v11` `kicker_cost` via
-`PrintedCharacteristics::optional_cost`.
-[Casting rules](../docs/engine.md#zone-changes)
+waiver records `CastAlternative::Free`, still asks kicker (`kicked = true`,
+total `{R}`, CR 118.9d), and never offers a second alternative such as cleave,
+web-slinging, or sneak on spells that have one (CR 118.9a). `CastChoices`
+enforces that exclusivity with one `alternative: Option<CastAlternative>` field
+(`Free`, `Permission`, `Warp`, `Cleave`, `Cost(usize)`), written only through
+`CastChoices::choose_alternative`. `Cost(i)` indexes the spell's unified
+alternative-cost list (`Game::alternative_costs(object, cast)`): printed
+`alternative_costs` followed by functioning `SpellsHaveAlternative` grants in
+announcement order, deduplicated by value (CR 702.188b). `PendingChoice::CastCostChoice`
+advances through `CastChoiceStep::Alternative(usize)` over that list (skipping
+closed, unpayable, and face-bound `Cleave` entries; web-slinging prices ordered
+first) — accepting any alternative skips all remaining alternatives and moves
+straight to `CastChoiceStep::Additional`, while declining moves to the next
+alternative and then to additional costs over the base mana cost.
 
-Mandatory and optional additional costs share the `PaymentCost` vocabulary an
-activation uses via `AdditionalCost::Pay`, `AdditionalCost::Kicker`, and
-`AdditionalCost::Optional`: "sacrifice a creature" is `Sacrifice`, "discard a
+`AlternativeCost` answers `mana()`, `nonmana()`, `condition()`, and
+`keyword()` (matching `PlayCost::nonmana()` for permission-granted alternatives
+such as graveyard sneak), so casting flow never branches on printed keyword
+variants. `Game::spell_cost_branches` compiles every non-mana component —
+chosen alternative non-mana costs (`PaymentCost::ExileFromHand`,
+`web_slinging_return()`, `sneak_return()`), permission extras, mandatory
+`AdditionalCost::Pay`, and chosen optional additional costs (`Kicker`,
+`Optional`, `Bargain`) — through `CostComponent::resolving_toward`, keeping a
+single branch when no `AnyOf` component is present and avoiding allocations on
+plain spells. `CastChoices.kicked` records only optional additional costs
+(`Kicker`, `Optional`, `Bargain`, `Gift`), never `FlashSurcharge` or any
+alternative cost (`Sneak`, `Evoke`, `WebSlinging`, `AlternativeCost::Pay`).
+Replicate tracks its replication count separately from announced `{X}`
+(CR 702.56a). Keyword alternatives record their `PlayKeyword` on the payment
+receipt's `cast_with` (propagating through stack copies and
+`SpellEntry.cast_keyword` to `Condition::CastWithKeyword`) and project
+`cast_with` across Scene, `Experience`, and `text_observation` without setting
+`kicked`. Catalog `public["cast_option"]` reads
+`PrintedCharacteristics::kicked_cost` strictly from optional additional costs
+that set `kicked` (never alternative costs or flash surcharges). Optional
+waterbend labels as `"optional cost"` and still feeds frozen `v11`
+`kicker_cost` via `PrintedCharacteristics::optional_cost`.
+[Spell costs](../docs/engine.md#spell-costs) · [Casting rules](../docs/engine.md#zone-changes)
+
+Alternative costs (`AlternativeCost::Pay` and keyword return constructors) and
+mandatory or optional additional costs (`AdditionalCost::Pay`, `Kicker`,
+`Optional`) share the `PaymentCost` vocabulary an activation uses: "sacrifice a
+creature" is `Sacrifice`, "exile a blue card from your hand" is
+`ExileFromHand` (excluding the spell being cast), "discard a
 card" is `Discard` (every card in hand but the spell being cast), "waterbend
 {X}" is `Waterbend { x: 1, .. }` with its {X} announced with the spell's,
 optional waterbend is `PaymentCost::waterbend(n)`, teamwork is
@@ -1952,8 +1979,8 @@ Two objects in the same zone (or outside-game sideboard entries for
 - **Same object state.** Same zone, owner, controller, definition, object kind
   and form, neither face down, and — on the battlefield — equal layered
   characteristics and permanent state. A settled permanent's `spell_entry`
-  compares whether it was paid, whether it was kicked, its X value, and the
-  zone it was cast from.
+  compares whether it was paid, whether it was kicked, its X value, the
+  zone it was cast from, and its cast keyword.
   Plain non-creature, non-animating lands ignore summoning sickness; creatures,
   non-lands, and self-animating lands (such as Soulstone Sanctuary) compare it.
   Per-object history facts are checked only when gated in below.

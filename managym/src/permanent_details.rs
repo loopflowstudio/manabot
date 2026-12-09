@@ -33,6 +33,7 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
             )
         }
         PaymentCost::Reveal(_) => "Reveal a card".into(),
+        PaymentCost::ExileFromHand(_) => "Exile a card from your hand".into(),
         PaymentCost::Discard | PaymentCost::DiscardMatching(_) => "Discard a card".into(),
         PaymentCost::Waterbend { .. } => {
             format!("Waterbend {}", cost.waterbend_symbols().unwrap_or_default())

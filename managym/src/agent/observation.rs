@@ -571,6 +571,8 @@ pub struct StackObjectData {
     pub granted_keywords: Option<KeywordData>,
     /// Whether a spell's kicker cost was paid (CR 702.33).
     pub kicked: bool,
+    /// The keyword whose alternative cost paid for the cast, such as `Sneak`.
+    pub cast_with: Option<String>,
     /// The player or permanent a Sneak spell will enter attacking (CR 702.190b),
     /// in the shared object-reference space; absent for every other spell.
     pub sneak_defender: Option<i32>,
@@ -2032,6 +2034,12 @@ impl Observation {
             face_down,
             dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),
             attacked_this_turn: game.state.turn.attack_count(permanent.object) > 0,
+            cast_with: permanent
+                .spell_entry
+                .as_deref()
+                .filter(|_| !face_down)
+                .and_then(|entry| entry.cast_keyword)
+                .map(|keyword| format!("{keyword:?}")),
             kicked: !face_down
                 && permanent
                     .spell_entry
@@ -2312,6 +2320,13 @@ impl Observation {
                     (!crate::state::is_zero(&keywords))
                         .then(|| KeywordData::from_keywords(&keywords))
                 }
+                _ => None,
+            },
+            cast_with: match stack_object {
+                StackObject::Spell(spell) => spell
+                    .spent
+                    .cast_keyword()
+                    .map(|keyword| format!("{keyword:?}")),
                 _ => None,
             },
             kicked: stack_object.kicked(),

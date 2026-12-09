@@ -87,8 +87,6 @@ pub enum Toward {
     GraveyardExile,
     /// The creature tapped to teamwork (CR 702.194a).
     Teamwork,
-    /// The tapped creature returned to hand to web-sling (CR 702.188a).
-    WebSlinging,
     /// A card exiled to pay the cost of a spell whose permanent is linked to it
     /// (CR 607.2a): "behold a Kithkin and exile it".
     LinkedExile,
@@ -219,7 +217,7 @@ impl PaymentReceipt {
         for paid in self
             .contributions()
             .iter()
-            .filter(|paid| !matches!(paid.toward, Toward::WebSlinging | Toward::LinkedExile))
+            .filter(|paid| !matches!(paid.toward, Toward::Alternative | Toward::LinkedExile))
         {
             receipt.contribute(paid.object, paid.how, paid.toward);
         }

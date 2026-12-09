@@ -92,11 +92,11 @@ use managym::{
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost,
-            AdditionalTriggerEvent, AdditionalTriggers, BlockRestriction, CardType,
-            DamageRecipient, DamageSource, DamageTransform, EntryScope, GiftKind,
-            InheritedAbilitySource, InsetSpell, Keyword, Keywords, ObjectDefinition,
-            PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost,
-            SetCharacteristics, StaticAbility, StaticKeywordGrant, StaticLandType,
+            AdditionalTriggerEvent, AdditionalTriggers, AlternativeCost, BlockRestriction,
+            CardType, DamageRecipient, DamageSource, DamageTransform, EntryScope, GiftKind,
+            InheritedAbilitySource, InsetSpell, Keyword, Keywords, ManaPaymentAssist,
+            ObjectDefinition, PrintedCharacteristics, ReplacementEffect, Restriction,
+            SacrificeCost, SetCharacteristics, StaticAbility, StaticKeywordGrant, StaticLandType,
             StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
             TriggeredManaAbility, TriggeredManaOutput,
         },
@@ -2032,7 +2032,7 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::not(Condition::YourTurn),
         Condition::Kicked,
-        Condition::PaidToward(managym::state::payment::Toward::WebSlinging),
+        Condition::PaidToward(managym::state::payment::Toward::Alternative),
         Condition::CastWithKeyword(managym::state::permission::PlayKeyword::Mayhem),
         Condition::AllTargetsLegal,
         Condition::target_matches(CardPredicate::creature()),
@@ -2263,12 +2263,19 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         StaticAbility::CastOnlyIf(_) => witnessed(
             "StaticAbility::CastOnlyIf", Seen::Actions("threshold opens the cast"), "Proft, Sinister Mastermind", "fra", "proft_needs_threshold_to_cast_but_not_to_activate",
         ),
-        StaticAbility::SpellsHave { .. } => witnessed(
-            "StaticAbility::SpellsHave",
+        StaticAbility::SpellsHaveAssist { .. } => witnessed(
+            "StaticAbility::SpellsHaveAssist",
             Seen::Actions("a spell castable only with the granted help is offered; then its taps or exiles, each a receipt reference"),
             "Teval, Arbiter of Virtue",
             "tdm",
             "teval_grants_delve_and_takes_life_equal_to_mana_value",
+        ),
+        StaticAbility::SpellsHaveAlternative { .. } => witnessed(
+            "StaticAbility::SpellsHaveAlternative",
+            Seen::Actions("the granted alternative cost is offered as a cast choice for matching spells"),
+            "Amazing Spider-Man",
+            "spm",
+            "amazing_spider_man_grants_web_slinging_to_colored_legendary_spells",
         ),
         StaticAbility::UntapsDuringOtherUntapSteps => witnessed(
             "StaticAbility::UntapsDuringOtherUntapSteps",
@@ -2350,20 +2357,6 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "countersculpt_announces_payable_additional_costs",
         ),
         AdditionalCost::FlashSurcharge(_) => witnessed("AdditionalCost::FlashSurcharge", Seen::Actions("timing-dependent total casting cost"), "Harbinger of the Tides","ori","harbinger_requires_its_surcharge_only_for_its_own_flash_permission"),
-        AdditionalCost::Evoke(_) => witnessed(
-            "AdditionalCost::Evoke",
-            Seen::Actions("the cast offers a yes-or-no evoke cost taken rather than the mana cost; the evoked permanent is sacrificed as it enters"),
-            "Catharsis",
-            "ecl",
-            "catharsis_evoked_with_white_makes_kithkin_then_is_sacrificed",
-        ),
-        AdditionalCost::Sneak(_) => witnessed(
-            "AdditionalCost::Sneak",
-            Seen::Actions("the cast is offered at its caster's declare blockers step while they control an unblocked attacker; paying returns that attacker, a receipt reference"),
-            "Elektra, Daughter of the Hand",
-            "msh",
-            "elektra_sneaks_in_tapped_and_attacking_by_returning_an_unblocked_attacker",
-        ),
         AdditionalCost::Kicker(_) => witnessed(
             "AdditionalCost::Kicker",
             Seen::Card(card::KICKER_COST),
@@ -2385,40 +2378,12 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "ecl",
             "cinder_strike_blights_a_chosen_creature_to_deal_four",
         ),
-        AdditionalCost::ExileFromHandAlternative { .. } => witnessed(
-            "AdditionalCost::ExileFromHandAlternative",
-            Seen::Actions("the alternative is offered only while another matching card is in hand outside your turn, then its exile choices"),
-            "Force of Negation",
-            "mh1",
-            "force_of_negation_offers_its_alternative_only_outside_your_turn",
-        ),
         AdditionalCost::Replicate(_) => witnessed(
             "AdditionalCost::Replicate",
             Seen::Actions("the announcement offers each payable replicate count; the stack spell's announced X shows it"),
             "Shattering Spree",
             "gpt",
             "shattering_spree_replicated_twice_destroys_three_artifacts",
-        ),
-        AdditionalCost::Convoke => witnessed(
-            "AdditionalCost::Convoke",
-            Seen::Actions("the cast is offered when creatures can pay; each convoke tap is an action and a receipt reference"),
-            "Appeal to Eirdu",
-            "ecl",
-            "appeal_to_eirdu_convokes_for_generic_and_for_white",
-        ),
-        AdditionalCost::Improvise => witnessed(
-            "AdditionalCost::Improvise",
-            Seen::Actions("the cast is offered when artifacts can pay; each improvise tap is an action and a receipt reference"),
-            "Ironheart, Clever Champion",
-            "msh",
-            "ironheart_improvises_with_artifacts_and_grants_it_to_noncreature_spells",
-        ),
-        AdditionalCost::Delve => witnessed(
-            "AdditionalCost::Delve",
-            Seen::Actions("the cast is offered when the graveyard can pay; each exiled card is an action and a receipt reference"),
-            "Teval, Arbiter of Virtue",
-            "tdm",
-            "teval_grants_delve_and_takes_life_equal_to_mana_value",
         ),
         AdditionalCost::Gift(_) => witnessed(
             "AdditionalCost::Gift",
@@ -2434,22 +2399,49 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "woe",
             "archons_glory_gains_flying_and_lifelink_only_when_bargained",
         ),
-        AdditionalCost::AlternativeMana { .. } => witnessed(
-            "AdditionalCost::AlternativeMana",
+    }
+}
+
+/// No wildcard: a new `AlternativeCost` must be named here.
+fn alternative_cost_seen(cost: &AlternativeCost) -> Witnessed {
+    match cost {
+        AlternativeCost::Evoke(_) => witnessed(
+            "AlternativeCost::Evoke",
+            Seen::Actions("the cast offers a yes-or-no evoke cost taken rather than the mana cost; the evoked permanent is sacrificed as it enters"),
+            "Catharsis",
+            "ecl",
+            "catharsis_evoked_with_white_makes_kithkin_then_is_sacrificed",
+        ),
+        AlternativeCost::Sneak(_) => witnessed(
+            "AlternativeCost::Sneak",
+            Seen::Actions("the cast is offered at its caster's declare blockers step while they control an unblocked attacker; paying returns that attacker, a receipt reference"),
+            "Elektra, Daughter of the Hand",
+            "msh",
+            "elektra_sneaks_in_tapped_and_attacking_by_returning_an_unblocked_attacker",
+        ),
+        AlternativeCost::Pay { cost: PaymentCost::ExileFromHand(_), .. } => witnessed(
+            "AlternativeCost::Pay",
+            Seen::Actions("the alternative is offered only while another matching card is in hand outside your turn, then its exile choices"),
+            "Force of Negation",
+            "mh1",
+            "force_of_negation_offers_its_alternative_only_outside_your_turn",
+        ),
+        AlternativeCost::Pay { .. } => witnessed(
+            "AlternativeCost::Pay",
             Seen::Actions("the alternative is a cast choice only while its condition holds; the receipt holds the mana paid"),
             "Blasphemous Edict",
             "fdn",
             "blasphemous_edict_costs_one_black_at_thirteen_creatures",
         ),
-        AdditionalCost::WebSlinging(_) => witnessed(
-            "AdditionalCost::WebSlinging",
+        AlternativeCost::WebSlinging(_) => witnessed(
+            "AlternativeCost::WebSlinging",
             Seen::Actions("web-slinging is a cast choice while a tapped creature can be returned; the returned creature is an action"),
             "Spider-Man, Web-Slinger",
             "spm",
             "web_slinging_returns_a_tapped_creature_for_the_alternative_cost",
         ),
-        AdditionalCost::Cleave(_) => witnessed(
-            "AdditionalCost::Cleave",
+        AlternativeCost::Cleave(_) => witnessed(
+            "AlternativeCost::Cleave",
             Seen::Actions("a cleaved cast is its own offer with the cleaved spell profile, which announcement frames and stack rows also carry"),
             "Lantern Flare",
             "vow",
@@ -2532,9 +2524,13 @@ fn static_witnesses() -> Vec<StaticAbility> {
             unless: None,
         }),
         StaticAbility::UntapsDuringOtherUntapSteps,
-        StaticAbility::SpellsHave {
+        StaticAbility::SpellsHaveAssist {
             predicate: CardPredicate::default(),
-            cost: AdditionalCost::Delve,
+            assist: ManaPaymentAssist::Delve,
+        },
+        StaticAbility::SpellsHaveAlternative {
+            predicate: CardPredicate::default(),
+            cost: Box::new(AlternativeCost::WebSlinging(ManaCost::parse("{W}"))),
         },
         StaticAbility::CastOnlyIf(Condition::YourTurn),
         StaticAbility::TypeGrant(StaticTypeGrant {
@@ -2610,17 +2606,10 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
         AdditionalCost::Optional(PaymentCost::Blight(1)),
         AdditionalCost::Pay(PaymentCost::Waterbend { generic: 0, x: 1 }),
         AdditionalCost::Replicate(ManaCost::parse("{R}")),
-        AdditionalCost::Convoke,
-        AdditionalCost::Improvise,
-        AdditionalCost::Delve,
         AdditionalCost::Pay(PaymentCost::AnyOf(vec![
             PaymentCost::Life(5),
             PaymentCost::Mana(ManaCost::parse("{2}")),
         ])),
-        AdditionalCost::ExileFromHandAlternative {
-            predicate: CardPredicate::default(),
-            not_your_turn: true,
-        },
         AdditionalCost::Bargain,
         AdditionalCost::Gift(GiftKind::Treasure),
         AdditionalCost::Pay(PaymentCost::AnyOf(vec![
@@ -2631,11 +2620,17 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
             PaymentCost::Forage,
             PaymentCost::Mana(ManaCost::parse("{B}")),
         ])),
-        AdditionalCost::AlternativeMana {
-            cost: ManaCost::parse("{B}"),
-            condition: Condition::Always,
-        },
-        AdditionalCost::Cleave(ManaCost::parse("{X}{R}{W}")),
+    ]
+}
+
+fn alternative_cost_witnesses() -> Vec<AlternativeCost> {
+    vec![
+        AlternativeCost::Evoke(ManaCost::parse("{2}{W}")),
+        AlternativeCost::Sneak(ManaCost::parse("{1}{B}{B}")),
+        AlternativeCost::exile_from_hand_off_turn(CardPredicate::default()),
+        AlternativeCost::pay_mana(ManaCost::parse("{B}"), Condition::Always),
+        AlternativeCost::WebSlinging(ManaCost::parse("{W}")),
+        AlternativeCost::Cleave(ManaCost::parse("{X}{R}{W}")),
     ]
 }
 
@@ -3720,9 +3715,9 @@ fn function_body<'a>(source: &'a str, name: &str) -> Option<&'a str> {
 
 /// The cost a static ability gives other spells ("spells you cast have
 /// delve"): its card prints that cost as much as a spell with the keyword.
-fn granted_cost(ability: &StaticAbility) -> Option<&AdditionalCost> {
+fn granted_cost(ability: &StaticAbility) -> Option<&AlternativeCost> {
     match ability {
-        StaticAbility::SpellsHave { cost, .. } => Some(cost),
+        StaticAbility::SpellsHaveAlternative { cost, .. } => Some(cost),
         _ => None,
     }
 }
@@ -3768,11 +3763,20 @@ fn every_static_and_cost_variant_names_a_real_card_and_its_behavior_test() {
         let printed = card
             .additional_costs
             .iter()
+            .any(|candidate| std::mem::discriminant(candidate) == std::mem::discriminant(&cost));
+        (row, printed)
+    });
+    let alternatives = alternative_cost_witnesses().into_iter().map(|cost| {
+        let row = alternative_cost_seen(&cost);
+        let card = card_definition(row.card);
+        let printed = card
+            .alternative_costs
+            .iter()
             .chain(card.statics.iter().filter_map(granted_cost))
             .any(|candidate| std::mem::discriminant(candidate) == std::mem::discriminant(&cost));
         (row, printed)
     });
-    for (row, printed) in statics.chain(costs) {
+    for (row, printed) in statics.chain(costs).chain(alternatives) {
         assert!(printed, "{} does not print {}", row.card, row.token);
         let path = format!("{}/tests/cards/{}.rs", env!("CARGO_MANIFEST_DIR"), row.file);
         let source = std::fs::read_to_string(&path).unwrap();
@@ -3862,12 +3866,27 @@ fn every_static_and_cost_variant_reaches_the_learning_tokens() {
         };
         let printed = Arc::make_mut(&mut stripped.printed);
         printed.additional_costs.retain(differs);
+        let without = tokens_of(&stripped);
+        assert_ne!(tokens, without, "{}", row.card);
+        assert!(tokens.contains(&variant(row.token)), "{}", row.card);
+        assert!(!without.contains(&variant(row.token)), "{}", row.token);
+    }
+    for cost in alternative_cost_witnesses() {
+        let row = alternative_cost_seen(&cost);
+        let card = card_definition(row.card);
+        let tokens = tokens_of(&card);
+        let mut stripped = card.clone();
+        let differs = |candidate: &AlternativeCost| {
+            std::mem::discriminant(candidate) != std::mem::discriminant(&cost)
+        };
+        let printed = Arc::make_mut(&mut stripped.printed);
+        printed.alternative_costs.retain(differs);
         printed
             .statics
-            .retain(|ability| granted_cost(ability).is_none_or(differs));
+            .retain(|ability| granted_cost(ability).is_none_or(|cost| differs(cost)));
         // A cleaved spell keeps its cleave ability (CR 702.148a).
         if let Some(InsetSpell::Cleave(cleaved)) = printed.inset.as_mut() {
-            Arc::make_mut(cleaved).additional_costs.retain(differs);
+            Arc::make_mut(cleaved).alternative_costs.retain(differs);
         }
         let without = tokens_of(&stripped);
         assert_ne!(tokens, without, "{}", row.card);
@@ -3906,6 +3925,12 @@ fn tensor_visible_statics_and_costs_move_their_named_columns() {
             let row = cost_seen(&cost);
             let edit: Box<dyn Fn(&mut PrintedCharacteristics)> =
                 Box::new(move |definition| definition.additional_costs.push(cost.clone()));
+            (row, edit)
+        }))
+        .chain(alternative_cost_witnesses().into_iter().map(|cost| {
+            let row = alternative_cost_seen(&cost);
+            let edit: Box<dyn Fn(&mut PrintedCharacteristics)> =
+                Box::new(move |definition| definition.alternative_costs.push(cost.clone()));
             (row, edit)
         }));
     let mut checked = 0;
@@ -4495,6 +4520,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         face_down => [column(Permanent, permanent::FACE_DOWN)],
         attacked_this_turn => [column(Permanent, permanent::ATTACKED_THIS_TURN)],
         kicked => [column(Permanent, permanent::KICKED)],
+        cast_with => [Excluded("v11 policy inputs are frozen")],
         entered_this_turn => [column(Permanent, permanent::ENTERED_THIS_TURN)],
         dealt_damage_this_turn => [column(Permanent, permanent::DEALT_DAMAGE_THIS_TURN)],
         combat_damage_to_players => [column(Permanent, permanent::COMBAT_DAMAGE_TO_ME), column(Permanent, permanent::COMBAT_DAMAGE_TO_OPPONENT)],
@@ -4559,6 +4585,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
             Columns(Relation, relation::FLYING, KEYWORD_COUNT),
         ],
         kicked => [column(Stack, stack::KICKED), column(Relation, relation::KICKED)],
+        cast_with => [Excluded("v11 policy inputs are frozen")],
         sneak_defender => [Join(Stack, stack::SNEAK_DEFENDER)],
         from_prepared => [column(Stack, stack::FROM_PREPARED)],
         flashback => [column(Stack, stack::FLASHBACK)],

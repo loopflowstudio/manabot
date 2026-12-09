@@ -242,7 +242,8 @@ fn amazing_spider_man_grants_web_slinging_to_colored_legendary_spells() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(
         can_cast(&s, teval),
-        "web-slinging {{G}}{{W}}{{U}} returning the tapped Gray Ogre"
+        "{} grants web-slinging {{G}}{{W}}{{U}} returning the tapped Gray Ogre",
+        "Amazing Spider-Man"
     );
 
     s.game_mut()
@@ -283,7 +284,11 @@ fn web_slinging_composes_with_an_optional_additional_cost() {
     };
     use managym::{
         agent::action::{Action, ActionSpaceKind},
-        state::{card::AdditionalCost, game_object::PlayerId, mana::ManaCost},
+        state::{
+            card::{AdditionalCost, AlternativeCost},
+            game_object::PlayerId,
+            mana::ManaCost,
+        },
     };
     let mut s =
         five_color_unfunded_setup(&["Peter Parker", "Teval, Arbiter of Virtue", "Gray Ogre"]);
@@ -297,10 +302,12 @@ fn web_slinging_composes_with_an_optional_additional_cost() {
     let ogre_object = s.game().permanent_object(ogre).unwrap();
     let teval = force_new_card_in_hand(&mut s, 0, "Teval, Arbiter of Virtue");
     // Fixture kicker on a catalog legendary spell.
-    s.game_mut().state[teval].additional_costs.extend([
-        AdditionalCost::kicker(ManaCost::parse("{R}")),
-        AdditionalCost::WebSlinging(ManaCost::parse("{G}{W}{U}")),
-    ]);
+    s.game_mut().state[teval]
+        .additional_costs
+        .push(AdditionalCost::kicker(ManaCost::parse("{R}")));
+    s.game_mut().state[teval]
+        .alternative_costs
+        .push(AlternativeCost::WebSlinging(ManaCost::parse("{G}{W}{U}")));
     s.game_mut().scenario_refresh_priority().unwrap();
 
     cast_card(&mut s, teval);
@@ -485,16 +492,18 @@ fn web_slinging_and_sneak_keep_their_own_timing_and_return() {
             let context = s.game().decision_context(PlayerId(0)).unwrap();
             assert!(context
                 .instruction
-                .starts_with("Choose whether to web-sling"));
+                .starts_with("Choose whether to cast with sneak"));
+            // Printed alternatives are asked before granted ones.
             command(&mut s, |a| match a {
-                Action::PayCost { .. } => web_sling,
-                Action::Decline { .. } => !web_sling,
+                Action::PayCost { .. } => !web_sling,
+                Action::Decline { .. } => web_sling,
                 _ => false,
             });
+            // Declining sneak leaves web-slinging the only payable route, so it is not asked.
         }
         pay_rest(&mut s);
         let spell = top_spell(&s);
-        assert_eq!(spell.kicked, !web_sling);
+        assert!(!spell.kicked);
         assert_eq!(spell.sneak_defender.is_some(), !web_sling);
         let returned = if web_sling { ogre_object } else { angel_object };
         assert_eq!(zone_of(&s, returned), Some(ZoneType::Hand));
@@ -547,8 +556,8 @@ fn web_slinging_leaves_other_payable_alternatives_on_decline() {
         play::{cast_card, pay_rest},
     };
     use managym::state::{
-        ability::{Condition, ObjectClause, ObjectSelector},
-        card::AdditionalCost,
+        ability::{Condition, ObjectClause, ObjectSelector, PaymentCost},
+        card::AlternativeCost,
         mana::ManaCost,
         predicate::CardPredicate,
     };
@@ -561,31 +570,30 @@ fn web_slinging_leaves_other_payable_alternatives_on_decline() {
         let other = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
         let spell = force_new_card_in_hand(&mut s, 0, teval);
         let alternative = if exile {
-            AdditionalCost::ExileFromHandAlternative {
-                predicate: CardPredicate::creature(),
-                not_your_turn: false,
+            AlternativeCost::Pay {
+                cost: PaymentCost::ExileFromHand(Box::new(CardPredicate::creature())),
+                condition: None,
             }
         } else {
-            AdditionalCost::AlternativeMana {
-                cost: ManaCost::parse("{B}"),
-                condition: Condition::at_least(
+            AlternativeCost::pay_mana(
+                ManaCost::parse("{B}"),
+                Condition::at_least(
                     ObjectSelector::each(ObjectClause::creature()).count(),
                     if payable { 2 } else { 3 },
                 ),
-            }
+            )
         };
-        s.game_mut().state[spell].additional_costs.push(alternative);
+        s.game_mut().state[spell]
+            .alternative_costs
+            .push(alternative);
         s.set_player_mana_pool(0, "GWUB");
         cast_card(&mut s, spell);
         if payable {
-            let context = s.game().decision_context(PlayerId(0)).unwrap();
-            assert!(context
-                .instruction
-                .starts_with("Choose whether to web-sling"));
-            command(&mut s, |a| matches!(a, Action::Decline { .. }));
+            // The printed alternative is asked before the granted web-slinging.
+            command(&mut s, |a| matches!(a, Action::PayCost { .. }));
         }
         pay_rest(&mut s);
-        assert_eq!(top_spell(&s).kicked, payable);
+        assert!(!top_spell(&s).kicked);
         assert_eq!(
             top_spell(&s).spent.total(),
             if exile {
@@ -2780,7 +2788,7 @@ fn web_slinging_reserves_life_for_the_creatures_tap_fee() {
     };
     use managym::state::{
         ability::{Effect, PaymentCost},
-        card::{ActivatedAbilityDefinition, AdditionalCost},
+        card::{ActivatedAbilityDefinition, AlternativeCost},
         mana::ManaCost,
         payment::How,
     };
@@ -2799,8 +2807,8 @@ fn web_slinging_reserves_life_for_the_creatures_tap_fee() {
         ..Default::default()
     }];
     let spell = force_new_card_in_hand(&mut s, 0, spider);
-    s.game_mut().state[spell].additional_costs =
-        vec![AdditionalCost::WebSlinging(ManaCost::parse("{B}"))];
+    s.game_mut().state[spell].alternative_costs =
+        vec![AlternativeCost::WebSlinging(ManaCost::parse("{B}"))];
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(
         !can_cast(&s, spell),
@@ -2951,14 +2959,25 @@ fn web_slinging_taps_a_non_mana_creature_by_convoke_or_waterbend() {
         play::{cast_card, pay_rest},
     };
     use managym::state::{
-        ability::PaymentCost, card::AdditionalCost, mana::ManaCost, player::ManaPayment,
+        ability::PaymentCost,
+        card::{AdditionalCost, AlternativeCost, ManaPaymentAssist, ManaPaymentAssists},
+        mana::ManaCost,
+        player::ManaPayment,
     };
     let spider = "Spider-Man, Web-Slinger";
     for mode in [ManaPayment::Manual, ManaPayment::Auto] {
-        for (help, mana) in [
-            (AdditionalCost::Convoke, "{1}{W}"),
+        for (assists, help, mana) in [
             (
-                AdditionalCost::Pay(PaymentCost::Waterbend { generic: 1, x: 0 }),
+                ManaPaymentAssists::new([ManaPaymentAssist::Convoke]),
+                None,
+                "{1}{W}",
+            ),
+            (
+                ManaPaymentAssists::default(),
+                Some(AdditionalCost::Pay(PaymentCost::Waterbend {
+                    generic: 1,
+                    x: 0,
+                })),
                 "{W}",
             ),
         ] {
@@ -2974,8 +2993,10 @@ fn web_slinging_taps_a_non_mana_creature_by_convoke_or_waterbend() {
             let ogre_object = s.game().permanent_object(ogre).unwrap();
             let lantern = s.force_permanent_on_battlefield(0, "Soul-Guide Lantern");
             let spell = force_new_card_in_hand(&mut s, 0, spider);
-            s.game_mut().state[spell].additional_costs =
-                vec![AdditionalCost::WebSlinging(ManaCost::parse(mana)), help];
+            s.game_mut().state[spell].mana_assists = assists;
+            s.game_mut().state[spell].alternative_costs =
+                vec![AlternativeCost::WebSlinging(ManaCost::parse(mana))];
+            s.game_mut().state[spell].additional_costs = help.into_iter().collect();
             s.game_mut().scenario_refresh_priority().unwrap();
             assert!(can_cast(&s, spell));
             cast_card(&mut s, spell);
@@ -3013,7 +3034,10 @@ fn web_slinging_filters_teamwork_taps_against_convoke() {
         game::force_new_card_in_hand,
         play::{cast_card, pay_rest},
     };
-    use managym::state::{card::AdditionalCost, player::ManaPayment};
+    use managym::state::{
+        card::{AdditionalCost, ManaPaymentAssist, ManaPaymentAssists},
+        player::ManaPayment,
+    };
     let spider = "Spider-Man, Web-Slinger";
     for mode in [ManaPayment::Manual, ManaPayment::Auto] {
         let mut s = five_color_unfunded_setup(&[spider, "Gray Ogre", "Savannah Lions"]);
@@ -3023,10 +3047,11 @@ fn web_slinging_filters_teamwork_taps_against_convoke() {
         let ogre_object = s.game().permanent_object(ogre).unwrap();
         let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
         let spell = force_new_card_in_hand(&mut s, 0, spider);
-        s.game_mut().state[spell].additional_costs = vec![
-            AdditionalCost::Convoke,
-            AdditionalCost::Optional(managym::state::ability::PaymentCost::teamwork(2)),
-        ];
+        s.game_mut().state[spell].mana_assists =
+            ManaPaymentAssists::new([ManaPaymentAssist::Convoke]);
+        s.game_mut().state[spell].additional_costs = vec![AdditionalCost::Optional(
+            managym::state::ability::PaymentCost::teamwork(2),
+        )];
         s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, spell);
         command(&mut s, |a| matches!(a, Action::PayCost { .. }));
@@ -3057,16 +3082,16 @@ fn web_slinging_filters_teamwork_taps_against_convoke() {
 
 fn grant_white_web_slinging(s: &mut Scenario, granter: PermanentId) {
     use managym::state::{
-        card::{AdditionalCost, StaticAbility},
+        card::{AlternativeCost, StaticAbility},
         mana::ManaCost,
         predicate::CardPredicate,
     };
     let object = s.game().permanent_object(granter).unwrap();
     s.game_mut().state[object]
         .statics
-        .push(StaticAbility::SpellsHave {
+        .push(StaticAbility::SpellsHaveAlternative {
             predicate: CardPredicate::default(),
-            cost: AdditionalCost::WebSlinging(ManaCost::parse("{W}")),
+            cost: Box::new(AlternativeCost::WebSlinging(ManaCost::parse("{W}"))),
         });
 }
 
@@ -3078,7 +3103,7 @@ fn web_slinging_keeps_the_creature_tap_after_paying_life_for_mana() {
     };
     use managym::{
         agent::action::ActionSpaceKind,
-        state::{card::AdditionalCost, mana::ManaCost, player::ManaPayment},
+        state::{card::AlternativeCost, mana::ManaCost, player::ManaPayment},
     };
     let spider = "Spider-Man, Web-Slinger";
     let krrik = "K'rrik, Son of Yawgmoth";
@@ -3089,8 +3114,8 @@ fn web_slinging_keeps_the_creature_tap_after_paying_life_for_mana() {
     clear_summoning_sickness(&mut s, elves);
     let elves_object = s.game().state.permanents[elves].as_ref().unwrap().object;
     let spell = force_new_card_in_hand(&mut s, 0, spider);
-    s.game_mut().state[spell].additional_costs =
-        vec![AdditionalCost::WebSlinging(ManaCost::parse("{B}"))];
+    s.game_mut().state[spell].alternative_costs =
+        vec![AlternativeCost::WebSlinging(ManaCost::parse("{B}"))];
     s.game_mut().scenario_refresh_priority().unwrap();
 
     cast_card(&mut s, spell);
