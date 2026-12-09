@@ -3188,7 +3188,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             selector_description(triggering, what),
             condition.as_ref().map(|condition| format!(" if {}", condition_text_in(triggering, condition))).unwrap_or_default()
         ),
-        ExileLinked { chooser, zone, predicate, up_to, terms, target, .. } => format!("{} {} {} {} from {}; {}", match chooser { LinkedChooser::Controller => "You exile", LinkedChooser::TargetPlayer => "That player exiles" }, if *up_to { "up to one" } else { "a" }, predicate_description(predicate, "card"), match zone { ZoneType::Battlefield => "they control", ZoneType::Hand => "they reveal from hand", _ => "" }, target_description(target), match &terms.cost { PlayCost::WaterbendManaValue => "for as long as you control this, you may cast it during your turn by waterbending {X}, where X is its mana value", _ if terms.flash => "during your turn, you may cast it as though it had flash, spending mana of any type", _ => "while this permanent’s controller meets its condition, they may cast it spending mana of any type" }),
+        ExileLinked { chooser, zone, predicate, up_to, terms, player, .. } => format!("{} {} {} {} from {}; {}", match chooser { LinkedChooser::Controller => "You exile", LinkedChooser::TargetPlayer => "That player exiles" }, if *up_to { "up to one" } else { "a" }, predicate_description(predicate, "card"), match zone { ZoneType::Battlefield => "they control", ZoneType::Hand => "they reveal from hand", _ => "" }, player_description(triggering, player), match &terms.cost { PlayCost::WaterbendManaValue => "for as long as you control this, you may cast it during your turn by waterbending {X}, where X is its mana value", _ if terms.flash => "during your turn, you may cast it as though it had flash, spending mana of any type", _ => "while this permanent’s controller meets its condition, they may cast it spending mana of any type" }),
         CumulativeUpkeep { each } => format!("Sacrifice this unless you pay {} for each age counter on it", cost_description(each)),
         MayCast(window) => cast_window_description(triggering, window),
         Modal(modes) => modes_description(triggering, modes),
@@ -3199,7 +3199,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Transform { what, may } => format!("{}ransform {}", if *may { "You may t" } else { "T" }, selector_description(triggering, what)),
         SetDayNight(DayNight::Day) => "It becomes day".into(),
         SetDayNight(DayNight::Night) => "It becomes night".into(),
-        ControlPlayer { what, duration } => format!("You control {} during their next {}", selector_description(triggering, what), match duration {
+        ControlPlayer { player, duration } => format!("You control {} during their next {}", player_description(triggering, player), match duration {
             crate::state::ability::PlayerControlDuration::NextCombat => "combat phase",
             crate::state::ability::PlayerControlDuration::NextTurn => "turn",
         }),
@@ -3222,12 +3222,12 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         MayExileTriggeringWithSource => "You may exile it".into(),
         ChooseExiledWithSource { predicate } => format!("Choose a {} exiled with this", predicate_description(predicate, "card")),
         HaveAbilitiesOf { .. } => "This has all activated and triggered abilities of the chosen card".into(),
-        NameAndExileFromTargetPlayer { count, artifact_only } => {
+        NameAndExileFromTargetPlayer { player, count, artifact_only } => {
             let kind = if *artifact_only { "an artifact card" } else { "a card" };
             let limit = count.map_or_else(|| "any number of".into(), |n| format!("up to {n}"));
-            format!("Choose {kind} name. Search target opponent's graveyard, hand, and library for {limit} cards with that name and exile them. Then that player shuffles")
+            format!("Choose {kind} name. Search the graveyard, hand, and library of {} for {limit} cards with that name and exile them. Then that player shuffles", player_description(triggering, player))
         }
-        ExileNamed { name, count } => {
+        ExileNamed { name, count, .. } => {
             let limit = count.map_or_else(|| "any number of".into(), |n| format!("up to {n}"));
             format!("Exile {limit} cards named {name} from that player's graveyard, hand, and library, then they shuffle")
         }
@@ -3245,10 +3245,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ),
         EachPlayerChooses { from, own, starting_with_you, chooser, per_chooser, min, max, max_total_power, effects } => format!(
             "{} chooses {}{} from among {}{}{}. Then: {}",
-            match chooser {
-                Some(chooser) => player_description(triggering, chooser),
-                None if *starting_with_you => "Starting with you, each player".into(),
-                None => "Each player".into(),
+            match (chooser, *starting_with_you) {
+                (PlayerSelector::EachPlayer, true) => "Starting with you, each player".into(),
+                (chooser, true) => format!("Starting with you, {}", player_description(triggering, chooser)),
+                (chooser, false) => player_description(triggering, chooser),
             },
             match (min, max) {
                 (_, None) => "any number".to_string(),
@@ -3334,7 +3334,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             predicate_description(predicate, "card"),
             effects_description_in(triggering, effects)
         ),
-        RevealHandDiscardChosen { target, predicate, optional } => format!("{} reveals their hand. You {} a {} from it; that player discards it", target_description(target), if *optional { "may choose" } else { "choose" }, predicate_description(predicate, "card")),
+        RevealHandDiscardChosen { player, predicate, optional } => format!("{} reveals their hand. You {} a {} from it; that player discards it", player_description(triggering, player), if *optional { "may choose" } else { "choose" }, predicate_description(predicate, "card")),
         OwnerPutsIntoLibrary { target, top: true, .. } => format!("The owner of {} puts it on their choice of the top or bottom of their library", target_description(target)),
         OwnerPutsIntoLibrary { target, top: false, .. } => format!("The owner of {} puts it into their library second from the top or on the bottom", target_description(target)),
         MayOnceEachTurn { effects } => format!(

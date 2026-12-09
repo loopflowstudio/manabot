@@ -195,7 +195,7 @@ fn players_selector_for_opponent_restricts_controls_and_discards() {
                 effects: vec![Effect::GainLife { amount: 1.into() }],
             },
             Effect::ControlPlayer {
-                what: opponent.clone(),
+                player: PlayerSelector::EachOpponent,
                 duration: PlayerControlDuration::NextTurn,
             },
             Effect::Discard {
@@ -231,7 +231,7 @@ fn players_selector_without_trigger_resolves_to_no_recipients() {
         vec![
             Effect::until_end_of_turn(nobody.clone(), Modification::CantGainLife),
             Effect::ControlPlayer {
-                what: nobody.clone(),
+                player: PlayerSelector::TriggeringPlayer,
                 duration: PlayerControlDuration::NextTurn,
             },
             Effect::deal_damage(5, nobody.clone()),
@@ -276,7 +276,7 @@ fn players_selector_discards_bind_this_way_without_exporting_nested_choice_resul
                 from: ObjectSelector::Zone(ZoneType::Hand),
                 own: true,
                 starting_with_you: false,
-                chooser: None,
+                chooser: PlayerSelector::EachPlayer,
                 per_chooser: false,
                 min: 2.into(),
                 max: Some(2.into()),

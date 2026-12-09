@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use managym_state::ability::ObjectSelector;
 use managym_state::ability::{
-    Ability, Actor, Effect, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+    Ability, Actor, Effect, PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
     CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
@@ -137,10 +137,10 @@ fn dispossess() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::NameAndExileFromTargetPlayer {
+                player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                 count: None,
                 artifact_only: true,
             }],
-            targeting: vec![TargetRequirement::one(TargetSpec::opponent())],
             text_box: text_box.into(),
             ..Default::default()
         },

@@ -1215,7 +1215,7 @@ fn construct_a_cosmic_cube() -> CardDefinition {
                         Effect::if_you_do(vec![Effect::WhenYouDo {
                             x: None,
                             program: vec![Effect::ControlPlayer {
-                                what: ObjectSelector::Target(TargetSpec::opponent()),
+                                player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                                 duration: PlayerControlDuration::NextTurn,
                             }]
                             .into(),
@@ -5721,7 +5721,7 @@ fn klaw_sonic_subjugator() -> CardDefinition {
                 from: ObjectSelector::Zone(ZoneType::Hand),
                 own: true,
                 starting_with_you: false,
-                chooser: Some(PlayerSelector::Target(Box::new(TargetSpec::player()))),
+                chooser: PlayerSelector::Target(Box::new(TargetSpec::player())),
                 per_chooser: false,
                 min: reveal.clone(),
                 max: Some(reveal),
@@ -5822,7 +5822,7 @@ fn worlds_within_worlds() -> CardDefinition {
                     from: ObjectSelector::Zone(ZoneType::Hand).matching(CardPredicate::creature()),
                     own: true,
                     starting_with_you: false,
-                    chooser: None,
+                    chooser: PlayerSelector::EachPlayer,
                     per_chooser: false,
                     min: 0.into(),
                     max: None,

@@ -1371,7 +1371,7 @@ fn azula_cunning_usurper() -> CardDefinition {
                             spending: Some(ManaSpending::AnyType),
                             ..PlayTerms::default()
                         }),
-                        target: TargetSpec::opponent(),
+                        player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                     },
                     Effect::ExileLinked {
                         chooser: LinkedChooser::TargetPlayer,
@@ -1385,7 +1385,7 @@ fn azula_cunning_usurper() -> CardDefinition {
                             spending: Some(ManaSpending::AnyType),
                             ..PlayTerms::default()
                         }),
-                        target: TargetSpec::opponent(),
+                        player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                     },
                 ]),
             ],
@@ -2543,7 +2543,7 @@ fn dai_li_indoctrination() -> CardDefinition {
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![Effect::choose_one(vec![
                 vec![Effect::RevealHandDiscardChosen {
-                    target: TargetSpec::opponent(),
+                    player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                     predicate: CardPredicate {
                         none_of: vec![
                             CardPredicate::card_type(CardType::Land),
@@ -2681,7 +2681,7 @@ fn destined_confrontation() -> CardDefinition {
                 from: ObjectSelector::each(ObjectClause::creature()),
                 own: true,
                 starting_with_you: false,
-                chooser: None,
+                chooser: PlayerSelector::EachPlayer,
                 per_chooser: false,
                 min: 0.into(),
                 max: None,
@@ -4615,7 +4615,7 @@ fn hama_the_bloodbender() -> CardDefinition {
                         cost: PlayCost::WaterbendManaValue,
                         ..PlayTerms::default()
                     }),
-                    target: TargetSpec::opponent(),
+                    player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                 },
             ])],
             text_box: text_box.into(),
@@ -7802,11 +7802,11 @@ fn secret_of_bloodbending() -> CardDefinition {
                 Effect::If {
                     condition: Condition::Kicked,
                     then: vec![Effect::ControlPlayer {
-                        what: ObjectSelector::Target(TargetSpec::opponent()),
+                        player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                         duration: PlayerControlDuration::NextTurn,
                     }],
                     otherwise: vec![Effect::ControlPlayer {
-                        what: ObjectSelector::Target(TargetSpec::opponent()),
+                        player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                         duration: PlayerControlDuration::NextCombat,
                     }],
                 },
@@ -9065,7 +9065,7 @@ fn the_legend_of_yangchen() -> CardDefinition {
                         )),
                         own: false,
                         starting_with_you: true,
-                        chooser: None,
+                        chooser: PlayerSelector::EachPlayer,
                         per_chooser: false,
                         min: 0.into(),
                         max: Some(1.into()),
@@ -9241,12 +9241,10 @@ fn the_rise_of_sozin() -> CardDefinition {
                 ),
                 Ability::chapter(
                     2,
-                    vec![Effect::TargetClause {
-                        requirement: TargetRequirement::one(TargetSpec::opponent()),
-                        effects: vec![Effect::NameAndExileFromTargetPlayer {
-                            count: Some(4),
-                            artifact_only: false,
-                        }],
+                    vec![Effect::NameAndExileFromTargetPlayer {
+                        player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
+                        count: Some(4),
+                        artifact_only: false,
                     }],
                 ),
                 Ability::chapter(3, Effect::exile_and_return_transformed(None, None)),
