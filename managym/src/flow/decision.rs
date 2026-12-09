@@ -69,6 +69,9 @@ pub struct ManaUpfrontActivation {
     /// and sacrificed with the other costs (CR 601.2h, 605.3b).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) sacrifice: Option<SacrificeCost>,
+    /// Cards of the controller's graveyard exiled with the other costs.
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub(crate) graveyard_exile: u8,
     /// The permanents chosen for counted taps and sacrifices, owed until completion.
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub(crate) chosen: PaymentReceipt,
@@ -88,6 +91,7 @@ impl ManaUpfrontActivation {
             life: raw.life_cost().into(),
             source_departure: raw.source_departure(),
             sacrifice: raw.sacrifice().cloned(),
+            graveyard_exile: raw.mana_graveyard_exile().unwrap_or(0),
             chosen: PaymentReceipt::default(),
             output: output.clone(),
             suffix: suffix.to_vec(),
@@ -2376,6 +2380,7 @@ impl Game {
                         {
                             ability.source_object = source;
                         }
+                        let ability_id = ability.id;
                         let target = Target::StackAbility(ability.id);
                         let controller = ability.controller;
                         self.emit_targeted(&ability.targets, target, controller);
@@ -2418,7 +2423,12 @@ impl Game {
                         if let Some(event) = loyalty {
                             self.emit(event);
                         }
-                        self.emit_ability_activated(controller, activated_from, |_| exhaust);
+                        self.emit_ability_activated(
+                            controller,
+                            activated_from,
+                            Some(ability_id),
+                            |_| exhaust,
+                        );
                         if let Some(event) = cycled {
                             self.emit_trigger_event(event);
                         }
@@ -3916,7 +3926,7 @@ impl Game {
                                 EntryChoice::Parity(crate::state::permanent::Parity::ALL[row])
                             }
                             EntryChoiceKind::Riot => unreachable!("riot answers apply directly"),
-                            EntryChoiceKind::CardName => {
+                            EntryChoiceKind::CardName | EntryChoiceKind::NonlandCardName => {
                                 unreachable!("card naming has its own vocabulary")
                             }
                         };
@@ -4570,7 +4580,7 @@ impl Game {
                         .filter_map(|object| self.state.permanent_of(*object))
                         .map(Target::Permanent)
                         .collect();
-                    let departed = self.frame_departed_spell(&suspended.frame).cloned();
+                    let departed = self.frame_departed(&suspended.frame).cloned();
                     self.publish_spell_copies(
                         *spell,
                         *player,

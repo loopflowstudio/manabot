@@ -198,6 +198,7 @@ fn fixed_fee_tap(ability: &ManaActivation) -> bool {
         && ability.source_departure.is_none()
         && ability.life_cost == 0
         && ability.life_delta == 0
+        && ability.graveyard_exile == 0
         && ability.counter_cost.is_none()
         && !ability.facts.counters
         && !ability.facts.life
@@ -222,6 +223,7 @@ fn counted_unit_cost(ability: &ManaActivation) -> Option<&ChosenObjects> {
         && ability.source_departure.is_none()
         && ability.life_cost == 0
         && ability.life_delta == 0
+        && ability.graveyard_exile == 0
         && !ability.facts.life
         && !ability.facts.unverified_suffix
         && ability.outputs.iter().all(|out| out.total() == 1))
@@ -735,7 +737,7 @@ pub(super) struct Demand<'a> {
 
 impl<'a> Demand<'a> {
     pub(super) fn new(
-        mut life: LifeBudget,
+        mut life: CostBudget,
         obligations: &'a [Obligation],
         policy: SourcePolicy,
         life_colors: u8,

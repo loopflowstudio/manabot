@@ -441,6 +441,7 @@ impl HistoryReads {
                         }
                         ("crewed_source_this_turn", Value::Bool(true)) => Self::CREWED,
                         ("attacked_this_turn", Value::Bool(true)) => Self::ATTACKS,
+                        ("AttackedThisCombat", _) => Self::ATTACKS,
                         ("AttackedThisTurn", predicate) => {
                             if *predicate == *ANY_PREDICATE {
                                 Player::Attacked.bit(ThisTurn)
@@ -449,7 +450,9 @@ impl HistoryReads {
                             }
                         }
                         ("entered_this_turn", Value::Bool(true)) => Self::ENTRY,
-                        ("PermanentsEnteredThisTurnAtLeast", _) => Self::ENTERED_PERMANENTS,
+                        ("PermanentsEnteredThisTurnAtLeast" | "PermanentsEnteredThisTurn", _) => {
+                            Self::ENTERED_PERMANENTS
+                        }
                         ("PermanentEnteredThisTurn", predicate) => {
                             if *predicate == *LAND_PREDICATE {
                                 Player::LandEntered.bit(ThisTurn)

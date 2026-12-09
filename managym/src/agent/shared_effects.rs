@@ -349,6 +349,7 @@ pub(super) fn duration_code(duration: &str) -> Option<i64> {
         "UntilEndOfYourNextTurn" => Some(8),
         name if name.starts_with("WhileAffectedHasCounter(") => Some(9),
         "EndOfCombat" => Some(10),
+        "YourNextUntapStep" => Some(11),
         _ => None,
     }
 }

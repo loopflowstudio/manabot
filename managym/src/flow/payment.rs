@@ -368,7 +368,11 @@ impl CostComponent {
                     choosing_from: None,
                 }]
             }
-            PaymentCost::RemoveCounters { .. } | PaymentCost::RemoveCountersX { .. } => Vec::new(),
+            // Fixed to a count once X is announced (`with_announced_x`).
+            PaymentCost::RemoveCounters { .. }
+            | PaymentCost::RemoveCountersX { .. }
+            | PaymentCost::SacrificeX(_)
+            | PaymentCost::ExileFromGraveyardX { .. } => Vec::new(),
             PaymentCost::Reveal(predicate) => vec![Self::Reveal(Box::new(predicate.clone()))],
             PaymentCost::Behold {
                 predicate,
@@ -1743,7 +1747,7 @@ impl Game {
 
     /// A card source committed to moving for its own cost cannot also pay
     /// the graveyard-exile cost (CR 601.2h, 602.2b).
-    fn graveyard_exile_matches<'a>(
+    pub(super) fn graveyard_exile_matches<'a>(
         &'a self,
         player: PlayerId,
         source: Option<ObjectId>,
@@ -2195,7 +2199,13 @@ impl Game {
                     owed.push(CostComponent::Source(How::Tapped));
                 }
                 // The source's own costs last, in one fixed order.
-                for how in [How::Sacrificed, How::Exiled, How::Returned, How::Discarded] {
+                for how in [
+                    How::Exerted,
+                    How::Sacrificed,
+                    How::Exiled,
+                    How::Returned,
+                    How::Discarded,
+                ] {
                     if ability.pays_with(&ObjectSelector::This, how) {
                         owed.push(CostComponent::Source(how));
                     }
@@ -3165,6 +3175,10 @@ impl Game {
                                 .contribute(source_object, how, Toward::Printed);
                             match how {
                                 How::Tapped | How::Sacrificed => continue,
+                                How::Exerted => {
+                                    self.exert_permanent(source_object, player);
+                                    continue;
+                                }
                                 How::Discarded => {
                                     self.discard_proposal(source_object, DiscardCause::Cost(player))
                                 }

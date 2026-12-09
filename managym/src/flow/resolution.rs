@@ -769,6 +769,21 @@ impl ValueEnv for GameValueEnv<'_> {
         })
     }
 
+    fn entered_permanents(&self, predicate: &CardPredicate) -> usize {
+        self.game
+            .state
+            .turn
+            .entered_this_turn
+            .iter()
+            .filter(|&&(object, entered_under)| {
+                entered_under == self.controller
+                    && self
+                        .game
+                        .recorded_object_matches_predicate(object, predicate, self.asker)
+            })
+            .count()
+    }
+
     fn atom(&self, value: &EffectValue) -> Option<i32> {
         if matches!(value, EffectValue::SharedCardTypesWithExiledWithSource) {
             let spell = self.cast_spell?;
@@ -3302,7 +3317,7 @@ impl Game {
                 }
             }
             Effect::CopyTriggeringObject => {
-                let departed = self.frame_departed_spell(frame).cloned();
+                let departed = self.frame_departed(frame).cloned();
                 self.choose_copy_targets(frame.context?, frame.controller, &[], departed.as_deref())
             }
             Effect::ChangeTarget { what, may_keep } => {
@@ -3355,7 +3370,7 @@ impl Game {
             } => {
                 let original = self.select_stack_target(what, frame)?;
                 let resolved = self.resolve_copy_exceptions(exceptions, frame);
-                let departed = self.frame_departed_spell(frame).cloned();
+                let departed = self.frame_departed(frame).cloned();
                 let selector = match targets {
                     CopyTargets::MayChooseNew => {
                         return self.choose_copy_targets(
@@ -4236,7 +4251,7 @@ impl Game {
             Effect::WhenYouDo { x, program } => {
                 let source = frame.source_identity?;
                 let x = x.as_ref().map_or(frame.x, |x| self.effect_value(x, frame));
-                let departed = self.frame_departed_spell(frame).cloned();
+                let departed = self.frame_departed(frame).cloned();
                 // A spell's reflexive trigger has its card as its source.
                 let trigger = self.enqueue_inline_trigger(
                     source,
@@ -4254,7 +4269,7 @@ impl Game {
                         .any(|departure| departure.object == source)
                 });
                 trigger.remembered = frame.remembered.clone();
-                trigger.departed_spell = departed;
+                trigger.departed = departed;
                 trigger.kicked = frame.kicked;
                 trigger.x = x;
                 trigger.spent = frame.spent.clone();
@@ -5143,8 +5158,10 @@ impl Game {
                     self.current_mana_output(
                         effect,
                         frame,
-                        self.source_permanent_id(frame)
-                            .and_then(|s| self.live_permanent(s).chosen.as_deref()),
+                        frame.chosen_value.as_deref().or_else(|| {
+                            self.source_permanent_id(frame)
+                                .and_then(|s| self.live_permanent(s).chosen.as_deref())
+                        }),
                     )
                     .into_iter(),
                 );

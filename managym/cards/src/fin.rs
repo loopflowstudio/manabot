@@ -27,7 +27,7 @@ use managym_state::{
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction, SpendPredicate},
     permanent::CounterKind,
     permission::{PlayDuration, PlayScope, PlayTerms, StaticPlay},
-    predicate::CardPredicate,
+    predicate::{CardPredicate, CounterPresence},
     zone::ZoneType,
 };
 use std::sync::Arc;
@@ -8297,7 +8297,7 @@ fn demon_wall() -> CardDefinition {
                 scope: StaticScope::This,
                 rule: CombatRule::AttacksDespiteDefender,
                 condition: Some(Condition::not(Condition::SourceMatches(CardPredicate {
-                    no_counters: true,
+                    counters: CounterPresence::Absent,
                     ..Default::default()
                 }))),
             }],

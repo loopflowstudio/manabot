@@ -3179,6 +3179,10 @@ impl Game {
                 )
         } else if let Some(kind) = ability.remove_counters_x() {
             source.counter_count(kind)
+        } else if let Some(predicate) = ability.exile_from_graveyard_x() {
+            let source_object = self.permanent_object(permanent);
+            self.graveyard_exile_matches(player, source_object, None, predicate)
+                .count() as i32
         } else {
             i32::from(u8::MAX)
         };
@@ -3218,10 +3222,21 @@ impl Game {
         let board = (ability.mana_cost.x > 0).then(|| self.layer_board());
         (first..=last)
             .map_while(move |x| {
+                let counted = ability.with_announced_x(x);
                 let Some(board) = &board else {
-                    return Some((x, Cow::Borrowed(ability)));
+                    let Some(counted) = counted else {
+                        return Some((x, Cow::Borrowed(ability)));
+                    };
+                    let payable = self.activation_payable(
+                        player,
+                        source,
+                        ability_index,
+                        &counted,
+                        u8::try_from(x).unwrap_or(u8::MAX),
+                    );
+                    return payable.then_some((x, Cow::Owned(counted)));
                 };
-                let mut announced = ability.clone();
+                let mut announced = counted.unwrap_or_else(|| ability.clone());
                 let payable = match source {
                     ActivationSource::Permanent(permanent) => {
                         announced.mana_cost = self.price_activation_cost(

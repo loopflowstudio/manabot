@@ -54,7 +54,7 @@ use crate::{
         permanent::{EntryChoice, Permanent, PermanentDamageHistory, SpellEntry},
         player::Player,
         stack_object::{
-            ActivatedAbilityOnStack, SpellOnStack, StackObject, TriggeredAbilityOnStack,
+            ActivatedAbilityOnStack, Departed, SpellOnStack, StackObject, TriggeredAbilityOnStack,
         },
         zone::ZoneType,
     },
@@ -555,6 +555,7 @@ impl<'a> ReferenceCensus<'a> {
             first_strikers,
             regular_damage_step: _,
             attack_targets,
+            attacked: _, // per-object membership compared in `same_permanent_state_cheap`
             attacker_removed: _,
             orphaned_blockers,
             attacker_to_blockers,
@@ -797,7 +798,7 @@ impl<'a> ReferenceCensus<'a> {
             target_req_indices: _,
             target_divisions: _,
             context,
-            departed_spell,
+            departed,
             player: _,
             kicked: _,
             x: _,
@@ -826,8 +827,10 @@ impl<'a> ReferenceCensus<'a> {
             )
         });
         self.mark_opt_target(*context);
-        if let Some(spell) = departed_spell {
-            self.walk_spell_on_stack(&spell.spell);
+        match departed.as_deref() {
+            Some(Departed::Spell(copy)) => self.walk_spell_on_stack(&copy.spell),
+            Some(Departed::Ability(ability)) => self.walk_stack_object(ability),
+            None => {}
         }
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
         self.mark_opt_grant_key(*acquired);
@@ -878,7 +881,7 @@ impl<'a> ReferenceCensus<'a> {
             id: _,
             ordering_class: _,
             context,
-            departed_spell,
+            departed,
             player: _,
             kicked: _,
             x: _,
@@ -912,8 +915,10 @@ impl<'a> ReferenceCensus<'a> {
             })
         });
         self.mark_opt_target(*context);
-        if let Some(spell) = departed_spell {
-            self.walk_spell_on_stack(&spell.spell);
+        match departed.as_deref() {
+            Some(Departed::Spell(copy)) => self.walk_spell_on_stack(&copy.spell),
+            Some(Departed::Ability(ability)) => self.walk_stack_object(ability),
+            None => {}
         }
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
         self.mark_opt_permanent(*attacker);
@@ -1064,6 +1069,7 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 source_object,
                 exhaust: _,
+                stack_ability: _,
             } => self.mark_object(*source_object),
             GameEvent::DeathBatch { deaths } => {
                 for death in deaths {
@@ -2746,10 +2752,15 @@ impl Game {
             return false;
         }
         let turn = &self.state.turn;
-        if reads.reads(HistoryReads::ATTACKS)
-            && turn.attack_count(left.object) != turn.attack_count(right.object)
-        {
-            return false;
+        if reads.reads(HistoryReads::ATTACKS) {
+            if turn.attack_count(left.object) != turn.attack_count(right.object) {
+                return false;
+            }
+            if self.state.combat.as_deref().is_some_and(|combat| {
+                combat.attacked.contains(&left.object) != combat.attacked.contains(&right.object)
+            }) {
+                return false;
+            }
         }
         if reads.reads(HistoryReads::ENTRY)
             && left.entered_this_turn(turn.turn_number) != right.entered_this_turn(turn.turn_number)

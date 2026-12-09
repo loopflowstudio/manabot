@@ -1214,6 +1214,7 @@ impl CoupledSearch<'_, '_> {
                 game.change_life(player, -(amount.amount as i32));
                 self.visit(game, tail, None)
             }
+            Obligation::Exile(_) => self.visit(game, tail, None),
             Obligation::Output { .. } => unreachable!("the native activation owns its output"),
         }
     }

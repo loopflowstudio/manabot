@@ -297,7 +297,7 @@ fn mirrorwing_dragon_copies_resolve_in_the_casters_chosen_order() {
     let stack = &s.game().state.stack_objects;
     assert!(matches!(
         stack.as_slice(),
-        [StackObject::TriggeredAbility(trigger)] if trigger.departed_spell.is_some()
+        [StackObject::TriggeredAbility(trigger)] if trigger.departed.is_some()
     ));
     assert_eq!(
         s.game().decision_context(PlayerId(0)).unwrap().stage,

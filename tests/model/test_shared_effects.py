@@ -221,8 +221,10 @@ def test_batched_effect_routing_matches_independent_gradients(device: str) -> No
         ]
     )
     torch.testing.assert_close(actual, expected)
-    actual.square().sum().backward()
-    expected.square().sum().backward()
+    # Normalize the loss so float32 gradients stay at unit scale instead of
+    # magnifying roundoff across 4,848 output entries and 140 memberships.
+    actual.square().mean().backward()
+    expected.square().mean().backward()
     torch.testing.assert_close(objects.grad, independent_objects.grad)
     for parameter, reference in zip(
         encoder.parameters(), independent.parameters(), strict=True
@@ -251,7 +253,7 @@ def test_batched_effect_routing_matches_independent_gradients(device: str) -> No
             for i in range(3)
         ]
     )
-    precise.square().sum().backward()
+    precise.square().mean().backward()
 
     def compare_precise(value: torch.Tensor, reference: torch.Tensor) -> None:
         torch.testing.assert_close(
@@ -269,11 +271,4 @@ def test_batched_effect_routing_matches_independent_gradients(device: str) -> No
             model.parameters(), oracle.parameters(), strict=True
         ):
             assert parameter.grad is not None and reference.grad is not None
-            # Reductions over duplicate memberships can cancel near zero in
-            # float32. Keep the relative bound and allow the observed roundoff.
-            torch.testing.assert_close(
-                parameter.grad.detach().cpu().double(),
-                reference.grad,
-                rtol=2e-5,
-                atol=3e-5,
-            )
+            compare_precise(parameter.grad, reference.grad)

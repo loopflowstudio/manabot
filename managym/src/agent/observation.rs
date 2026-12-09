@@ -2685,7 +2685,7 @@ impl Observation {
             (Action::ChooseMode { mode, .. }, Some(Decision::NameCard { names, scope, .. })) => {
                 match names.option(*scope, *mode) {
                     Some(NameOption::Group(group)) => {
-                        (None, None, Some(names.bounds(group)), group.artifact_only)
+                        (None, None, Some(names.bounds(group)), group.artifact_only())
                     }
                     Some(NameOption::Name(row)) => (
                         Some(row),
