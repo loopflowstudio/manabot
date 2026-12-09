@@ -5315,7 +5315,7 @@ impl Game {
             );
         }
         let help_actions: Vec<Action> =
-            if tail_payable && (permissions.help != Help::default() || permissions.waterbend > 0) {
+            if tail_payable && (!permissions.help.is_empty() || permissions.waterbend > 0) {
                 self.help_taps(
                     player,
                     cost,
@@ -5486,7 +5486,7 @@ impl Game {
         if missing == 0 {
             return PaymentTaps::Determined(Vec::new());
         }
-        let helped = help != Help::default();
+        let helped = !help.is_empty();
         let color_matters = pool.usable_total(cost) > spendable
             || self
                 .paying()

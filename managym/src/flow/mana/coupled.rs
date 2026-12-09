@@ -859,18 +859,24 @@ impl CoupledSearch<'_, '_> {
     fn closed_waterbend_shortfall(
         &self,
         model: &PaymentModel<'_>,
+        profile: BoardArithmeticProfile,
         pool: &Mana,
         obligations: &[Obligation],
     ) -> bool {
-        let [Obligation::Helped(helped)] = obligations else {
+        let [Obligation::Helped(helped), ..] = obligations else {
             return false;
         };
         let cost = &helped.cost;
+        // A tap can change a tapped-reading static's types, control or
+        // abilities, so the helper count is not fixed.
+        if profile.reads().tapped && profile.writes_non_pt {
+            return false;
+        }
         if helped.permissions.stage.mana_abilities_open()
             || helped.permissions.waterbend == 0
             || helped.permissions.help.keyworded()
-            || cost.generic() != cost.mana_value
             || helped.life.amount > 0
+            || LifePayment::available(cost, model.life_colors)
             || model
                 .sources
                 .iter()
@@ -879,8 +885,10 @@ impl CoupledSearch<'_, '_> {
             return false;
         }
         let eligible = model.sources.iter().filter(|source| source.waterbend).count();
-        let taps = eligible.min(usize::from(helped.permissions.waterbend));
-        u64::from(pool.usable_total(cost)) + (taps as u64) < u64::from(cost.generic())
+        let taps = eligible
+            .min(usize::from(helped.permissions.waterbend))
+            .min(usize::from(cost.generic())) as u8;
+        !pool.can_pay(&cost.reduced_generic(taps))
     }
 
     fn reserved_model<'a>(
@@ -1043,7 +1051,7 @@ impl CoupledSearch<'_, '_> {
         {
             return None;
         }
-        if !funding && self.closed_waterbend_shortfall(&model, &pool, obligations) {
+        if !funding && self.closed_waterbend_shortfall(&model, profile, &pool, obligations) {
             return None;
         }
         let loses_rules = model
