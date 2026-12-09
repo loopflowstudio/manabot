@@ -74,16 +74,18 @@ Arm = Literal["pure-rl", "exit-pure", "exit-hybrid"]
 Cohort = Literal["u400", "u1600"]
 ARMS: tuple[Arm, ...] = get_args(Arm)
 COHORTS: tuple[Cohort, ...] = get_args(Cohort)
-SEED = 79101
+PROBE_SEED = 79101
+SEED = 79102
 HOUR = 3600
 ACTIVE_SECONDS = 6 * HOUR
 RAW_DEALS = range(64)
-# 14 hourly shards fund one grouped rental: 14 x 0.35 = 4.90, inside the ~4.97
-# left under the USD 25 cap after six training caps (6 x 3.60) and the probe.
-RAW_SHARD_USD = Decimal("0.35")
+# 14 hourly shards fund one grouped rental: 14 x 0.30 = 4.20, inside the ~4.50
+# left under the USD 25 cap after prior spend (~3.70) and settled 6h training.
+RAW_SHARD_USD = Decimal("0.30")
 PROBE_MAX_USD = Decimal("6.10")
-# Covers an even share of rp-pro6000-s8 at its 2.75/h ceiling over 7.5 h.
-TRAINING_MAX_USD = Decimal("3.60")
+# Dollar-only packed cap (max_hours=None): 6 x 3.15 = 18.90 pools into ~7.0h on
+# one rp-pro6000-s8 ($2.69/h) while staying under the $25.00 experiment limit.
+TRAINING_MAX_USD = Decimal("3.15")
 TRAINING_RESOURCES = Resources(vram_gb=12, ram_gb=9, vcpus=2)  # probe peak 5.1 GiB RSS
 TEACHER = SearchTeacher(
     worlds=16, depth=48, turn_horizon=1, gate="no_mana_payment", beta=0.05
@@ -450,7 +452,7 @@ def training_jobs(
                 smoke=smoke if fixture else None,
                 repo=None if fixture else root,
                 revision=revision,
-                seeds=(SEED,),
+                seeds=(PROBE_SEED if probe else SEED,),
                 inputs=()
                 if fixture
                 else (tla_trophy.corpus_input(), anchor_input(group)),
@@ -468,7 +470,7 @@ def training_jobs(
                     Variable(name=name, value=str(smoke.threads if fixture else 2))
                     for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")
                 ),
-                max_hours=2.0 if probe else 7.5,
+                max_hours=2.0 if probe else None,
                 max_usd=PROBE_MAX_USD if probe else TRAINING_MAX_USD,
                 max_attempts=1,
                 resources=None if probe else TRAINING_RESOURCES,

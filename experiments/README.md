@@ -81,7 +81,7 @@ has not been run, so typing the command again launches what is new.
 | [search_ladder](search_ladder.py) | matched-wall-time search evaluation and compute-scaling curves ([guide](../docs/evaluation.md#search-evaluation)) | — | calibrated open-deck TLA trophy deals against raw and native-v4 across pinned deployments | [leaderboard](reports/search_program.md) |
 | [search_u1868_meta](search_u1868_meta.py) | strong-policy (`u1868`) search meta-parameter sweep and per-bucket attribution across TLA and FDN ([guide](../docs/evaluation.md#decision-bucket-attribution-and-selective-search)) | — | open-deck TLA (`380..435`) and FDN (`200..255`) screen, confirm, and selective-gate ablation deals | [report](reports/search_u1868_meta.md) |
 | [search_auto_mana](search_auto_mana.py) | rollout-only automatic mana payment in `flat_mirror` search and live `auto` vs `manual` parity on `u1868` ([guide](../docs/evaluation.md#rollout-only-automatic-mana-payment)) | — | closed-deck TLA/FDN (`0..63`) live parity and open-deck TLA (`380..395`, `404..435`) / FDN (`200..215`, `224..255`) rollout benchmarks | [report](reports/search_auto_mana.md) |
-| [search_exit](search_exit.py) | Search Expert Iteration (ExIt) throughput optimization and 6-hour ExIt vs pure-RL trial on `u400` and `u1600` ([loop guide](../docs/training-loop.md#search-expert-iteration-exit)) | `throughput-opt` probe (`--probe`) or matched 6-hour `pure-rl`, `exit-pure`, and `exit-hybrid` arms on `--cohort {u400,u1600,all}` (seed `79101`) | hourly (`0h` anchor + `1h..6h`) 64-deal closed-deck TLA `vs native-v4` and pairwise H2H on hosted GPU, plus `vs anchor` at `6h` | throughput breakdown and cohort-separated `0h -> 6h` learning curves |
+| [search_exit](search_exit.py) | Search Expert Iteration (ExIt) throughput optimization and 6-hour ExIt vs pure-RL trial on `u400` and `u1600` ([loop guide](../docs/training-loop.md#search-expert-iteration-exit)) | `throughput-opt` probe (`--probe`, seed `79101`) or matched 6-hour `pure-rl`, `exit-pure`, and `exit-hybrid` arms on `--cohort {u400,u1600,all}` (seed `79102`) | hourly (`0h` anchor + `1h..6h`) 64-deal closed-deck TLA `vs native-v4` and pairwise H2H on hosted GPU, plus `vs anchor` at `6h` | throughput breakdown and cohort-separated `0h -> 6h` learning curves |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
 a language model against a frozen checkpoint over the Elemental decks; they are
@@ -429,12 +429,13 @@ doppler run -p manabot -c prd -- \
   `updates_per_hour`, GPU utilization, and peak RAM/VRAM.
 - **6-hour matched cohorts (`--cohort {u400,u1600,all}`):** Compares
   `{cohort}-pure-rl`, `{cohort}-exit-pure`, and `{cohort}-exit-hybrid` for
-  `21,600 s` active training time on seed `79101` starting from either
+  `21,600 s` active training time on seed `79102` starting from either
   `u400` (mid-ramp pure-TLA `w384l8` from `tla_w384l8_promotion/w384l8-qk@40902`)
   or `u1600` (late-stage `g4_champion_credit/champion-u4000@65501`). Each job
-  reserves `12 GiB` VRAM, `10 GiB` RAM, and `2` vCPUs. Across both cohorts
-  that is `72 GiB` VRAM, `60 GiB` RAM, and `12` vCPUs on one `rp-pro6000-s8`.
-  Each arm publishes hourly checkpoints via `checkpoint_every_seconds=3600.0`.
+  reserves `12 GiB` VRAM, `9 GiB` RAM, and `2` vCPUs with `max_hours=None` and
+  a dollar-only cap so Etude pools all six shares onto one `rp-pro6000-s8`
+  (`72 GiB` VRAM, `54 GiB` RAM, `12` vCPUs). Each arm publishes hourly
+  checkpoints via `checkpoint_every_seconds=3600.0`.
 - **Hourly evaluations and readout:** Once a cohort's three lines finish,
   `eval_jobs(state)` scores the `0h` anchor (`vs native-v4`) and hourly
   `1h..6h` checkpoints (`vs native-v4`, all three pairwise arm H2Hs per hour,

@@ -5035,11 +5035,14 @@ impl Game {
                 SourcePolicy::All,
             )
             .ok_or_else(|| AgentError("committed cost has no payment witness".into()))?;
-        let next = if self
-            .paying()
-            .is_some_and(|(_, payment, _)| payment.waterbends())
-            && self.state.suspended_decision.is_none()
-        {
+        let waterbends = match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
+            Some(Decision::Payment(progress)) => progress.waterbends(),
+            None => self
+                .paying()
+                .is_some_and(|(_, payment, _)| payment.waterbends()),
+            _ => false,
+        };
+        let next = if waterbends {
             // Mana abilities are activated before a tap pays (CR 601.2g-h),
             // wherever the witness names them.
             path.iter()

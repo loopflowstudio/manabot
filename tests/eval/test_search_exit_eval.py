@@ -2,6 +2,7 @@
 
 from collections import Counter
 from dataclasses import replace
+from datetime import UTC, datetime
 from decimal import Decimal
 from functools import partial
 from pathlib import Path
@@ -11,10 +12,12 @@ from etude.eval.records import CheckpointPlayer, Code, Match, Scheduled, assembl
 from etude.eval.result import Result
 from etude.eval.tournament import evaluating
 from etude.jobs import Checkpoints, EvalJob, ExperimentState, TrainingRunSummary
-from etude.launch.records import GPU
+from etude.launch.records import GPU, Capacity, MachineTemplate, Offer, OnDemand
+from etude.launch.scheduler.placement import quote_new_rental
 from etude.launch.scheduler.resources import effective_capacity
 from etude.reconciler.declarations import asked, read_experiment
 from etude.records import ArtifactRef
+from etude.spec import RunRequest
 from etude.train.read import read
 import numpy as np
 import pytest
@@ -142,18 +145,51 @@ def test_training_cohorts_bind_distinct_anchors_and_fit_one_blackwell() -> None:
         assert config.teacher.gate == "no_mana_payment"
         assert config.teacher.rollout_mana_payment == "auto"
         assert config.search_probability == 0.50
-        assert job.seeds == (79101,)
+        assert job.seeds == (search_exit.SEED,)
         assert job.resources is not None
         assert job.resources.vcpus == config.workers
-        assert job.max_hours == 7.5 and job.max_usd == search_exit.TRAINING_MAX_USD
-    usable = effective_capacity(
-        None, offer=GPU(id="NVIDIA RTX PRO 6000", vram_gb=80, min_vcpus=16, min_memory_gb=64)
+        assert job.max_hours is None and job.max_usd == search_exit.TRAINING_MAX_USD
+    gpu = GPU(
+        id="NVIDIA RTX PRO 6000",
+        vram_gb=80,
+        min_vcpus=16,
+        min_memory_gb=64,
     )
+    usable = effective_capacity(None, offer=gpu)
     resources = [job.resources for job in jobs if job.resources]
     assert sum(r.vram_gb for r in resources) <= usable.vram_gb
     assert sum(r.ram_gb for r in resources) <= usable.ram_gb
     assert sum(r.vcpus for r in resources) <= usable.vcpus
-    assert sum(job.max_usd for job in jobs) + Decimal("2.53") <= Decimal("25")
+    assert sum(job.max_usd for job in jobs) + Decimal("3.70") <= Decimal("25")
+    ondemand = OnDemand(
+        name="rp-pro6000-s8",
+        provider="runpod",
+        max_machines=1,
+        capacity=Capacity(),
+        template=MachineTemplate(provider="runpod", hardware=gpu),
+    )
+    quote = quote_new_rental(
+        [
+            RunRequest(
+                id=f"search_exit/{job.name}@{search_exit.SEED}",
+                job=job,
+                seed=search_exit.SEED,
+            )
+            for job in jobs
+        ],
+        ondemand,
+        Offer(available=True, usd_per_hour=Decimal("2.69"), hardware=gpu),
+        datetime.now(UTC),
+        longest=12 * 3600,
+        startup_reserve=900,
+        reservation_hours=0,
+    )
+    assert len(quote.machines) == len(jobs)
+    assert all(len(machine.alongside) == len(jobs) - 1 for machine in quote.machines)
+    assert all(
+        machine.funded_seconds is not None and machine.funded_seconds >= 24_000
+        for machine in quote.machines
+    )
 
 
 def test_probe_warms_then_times_matched_updates(
@@ -220,7 +256,7 @@ def test_etude_seats_hourly_checkpoints_for_each_finished_cohort() -> None:
     assert discover is not None
     jobs = asked(discover, state)
     assert {job.name for job in jobs} == {
-        f"raw-{cohort}-{hour}h-s79101"
+        f"raw-{cohort}-{hour}h-s{search_exit.SEED}"
         for cohort in search_exit.COHORTS
         for hour in range(7)
     }
@@ -246,7 +282,7 @@ def test_etude_seats_hourly_checkpoints_for_each_finished_cohort() -> None:
                 else:
                     ref = player.checkpoint
                     assert ref.policy.job == f"{cohort}-{player.name}"
-                    assert ref.policy.seed == 79101
+                    assert ref.policy.seed == search_exit.SEED
                     assert ref.at["updates"] == hour
                     assert hour * 3600 <= ref.at["training_seconds"] < (hour + 1) * 3600
         assert {call.match.config["seed"] for call in scheduled(job)} == set(
@@ -336,7 +372,7 @@ def test_selected_raw_seat_replays_four_closed_deck_cpu_legs(
         raw = next(
             job
             for job in search_exit.eval_jobs(full_state(ref.artifact))
-            if job.name == "raw-u400-1h-s79101"
+            if job.name == f"raw-u400-1h-s{search_exit.SEED}"
         )
         (call, *_) = scheduled(raw)
         assert isinstance(call.match.players[0], CheckpointPlayer)

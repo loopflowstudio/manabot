@@ -6890,6 +6890,53 @@ mod payment_tests {
     }
 
     #[test]
+    fn automatic_resolution_waterbend_activates_mana_before_tapping_creatures() {
+        let player = PlayerId(0);
+        for land_name in ["Island", "Airship Engine Room"] {
+            for creature_first in [true, false] {
+                let mut game = payment_game_with_deck(
+                    PaymentCost::waterbend(2),
+                    BTreeMap::from([
+                        ("Gray Ogre".into(), 20),
+                        (land_name.into(), 20),
+                    ]),
+                );
+                let (creature, land) = if creature_first {
+                    let creature = game
+                        .scenario_force_battlefield(player, "Gray Ogre", true)
+                        .unwrap();
+                    let land = game
+                        .scenario_force_battlefield(player, land_name, true)
+                        .unwrap();
+                    (creature, land)
+                } else {
+                    let land = game
+                        .scenario_force_battlefield(player, land_name, true)
+                        .unwrap();
+                    let creature = game
+                        .scenario_force_battlefield(player, "Gray Ogre", true)
+                        .unwrap();
+                    (creature, land)
+                };
+                game.mana_payment[0] = crate::state::player::ManaPayment::Auto;
+                game.tick().unwrap();
+                let before = game.state.zones.size(ZoneType::Hand, player);
+                let actions = &game.action_space().unwrap().actions;
+                assert!(
+                    actions.contains(&Action::PayCost { player }),
+                    "expected PayCost for {land_name} (creature_first={creature_first}): {actions:?}"
+                );
+                assert!(actions.contains(&Action::Decline { player }));
+                apply_payment_action(&mut game, |a| matches!(a, Action::PayCost { .. }));
+                assert!(game.state.suspended_decision.is_none());
+                assert!(game.state.permanents[creature].as_ref().unwrap().tapped);
+                assert!(game.state.permanents[land].as_ref().unwrap().tapped);
+                assert_eq!(game.state.zones.size(ZoneType::Hand, player), before + 5);
+            }
+        }
+    }
+
+    #[test]
     fn phyrexian_resolution_payment_defers_life_while_funding_the_rest() {
         let player = PlayerId(0);
         let mut game = payment_game(PaymentCost::Mana(ManaCost::parse("{1}{B/P}")));
