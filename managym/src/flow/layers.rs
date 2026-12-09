@@ -4238,6 +4238,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         self.view_mut(id).is_legendary = true;
                     }
                 }
+                // Resolved to `SetColors` from the source's choice before it
+                // reaches a layer; an unresolved one changes nothing.
+                Modification::SetChosenColor => {}
                 Modification::SetColors(colors) => {
                     if self.view(id).colors != *colors {
                         self.view_mut(id).details_mut().colors = colors.clone();
