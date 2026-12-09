@@ -1014,6 +1014,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/AdditionalCost::ForageOr", None),
     (Variant, "AdditionalCost::RequiredWaterbend", None),
     (Structure, "/AdditionalCost::RequiredWaterbend", None),
+    // Optional waterbend and teamwork are `AdditionalCost::Optional` payments.
+    (Variant, "AdditionalCost::Waterbend", None),
+    (Structure, "/AdditionalCost::Waterbend", None),
+    (Variant, "AdditionalCost::Teamwork", None),
+    (Structure, "/AdditionalCost::Teamwork", None),
     (Variant, "AdditionalCost::Discard", None),
     (Field, "or_mana", None),
     // Player damage uses the committed noncombat-damage count in turn history.
@@ -1734,6 +1739,30 @@ mod tests {
                 let key = (kind as u16, name_value(new));
                 assert!(PROGRAM_VOCABULARY.contains(&key), "{old} -> {new}");
             }
+        }
+    }
+
+    #[test]
+    fn waterbend_and_teamwork_additional_costs_retire_into_optional_payments() {
+        for old in [
+            "AdditionalCost::Waterbend",
+            "/AdditionalCost::Waterbend",
+            "AdditionalCost::Teamwork",
+            "/AdditionalCost::Teamwork",
+        ] {
+            let kind = if old.starts_with('/') {
+                Structure
+            } else {
+                Variant
+            };
+            assert!(
+                token_renames().any(|entry| entry == (kind, old, None)),
+                "{old}"
+            );
+            assert!(
+                !PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))),
+                "{old}"
+            );
         }
     }
 

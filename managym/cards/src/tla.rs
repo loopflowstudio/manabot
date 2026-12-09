@@ -7633,7 +7633,7 @@ fn ruinous_waterbending() -> CardDefinition {
                     otherwise: vec![],
                 },
             ],
-            additional_costs: vec![AdditionalCost::Waterbend(ManaCost::parse("{4}"))],
+            additional_costs: vec![AdditionalCost::Optional(PaymentCost::waterbend(4))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -7798,7 +7798,7 @@ fn secret_of_bloodbending() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{U}{U}{U}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
             subtypes: vec!["Lesson".into()],
-            additional_costs: vec![AdditionalCost::Waterbend(ManaCost::parse("{10}"))],
+            additional_costs: vec![AdditionalCost::Optional(PaymentCost::waterbend(10))],
             spell_effects: vec![
                 Effect::If {
                     condition: Condition::Kicked,
@@ -8366,7 +8366,7 @@ fn spirit_water_revival() -> CardDefinition {
                 },
                 Effect::exile(ObjectSelector::This),
             ],
-            additional_costs: vec![AdditionalCost::Waterbend(ManaCost::parse("{6}"))],
+            additional_costs: vec![AdditionalCost::Optional(PaymentCost::waterbend(6))],
             text_box: text_box.into(),
             ..Default::default()
         },

@@ -1639,7 +1639,9 @@ fn teamwork_spell(
         name: name.into(),
         mana_cost: Some(ManaCost::parse(cost)),
         types,
-        additional_costs: vec![AdditionalCost::Teamwork(teamwork)],
+        additional_costs: vec![AdditionalCost::Optional(PaymentCost::teamwork(i32::from(
+            teamwork,
+        )))],
         text_box: teamwork_text(teamwork, text).into(),
         ..Default::default()
     };

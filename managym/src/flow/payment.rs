@@ -6,6 +6,7 @@
 // life steps; a new cost kind is one `CostComponent` variant, its line in
 // `Game::cost_components` and its arms here.
 
+use super::history_reads::PlayerHistoryFact;
 use std::borrow::Borrow;
 
 use crate::{
@@ -2034,10 +2035,6 @@ impl Game {
         if cast.alternative == Some(crate::flow::game::AlternativeCost::ExileFromHand) {
             owed.push(CostComponent::ExileFromHand);
         }
-        let card = cast.spell(&self.state[object]);
-        if cast.kicked && card.bargain() {
-            owed.push(CostComponent::Sacrifice(bargain_cost(), Toward::Bargain));
-        }
         if cast.alternative == Some(crate::flow::game::AlternativeCost::Sneak) {
             owed.push(CostComponent::ReturnToHand(
                 SacrificeCost {
@@ -2048,13 +2045,6 @@ impl Game {
                 },
                 Toward::Printed,
             ));
-        }
-        if let Some(power) = card.teamwork().filter(|_| cast.kicked) {
-            owed.push(CostComponent::TapPower {
-                power: i64::from(power),
-                toward: Toward::Teamwork,
-                selected: Vec::new(),
-            });
         }
         // The selected branch's mana is priced with the spell's;
         // its life is paid as the payment completes.
@@ -3105,9 +3095,13 @@ impl Game {
                 let cycling = ability.cycling;
                 let exhaust = ability.restrictions.exhaust;
                 if ability.equip {
-                    self.state
-                        .turn_history_mut(player)
-                        .equip_abilities_activated += 1;
+                    super::turn::saturating_bump(
+                        &mut self
+                            .state
+                            .record_player(player, PlayerHistoryFact::EquipActivations)
+                            .equip_abilities_activated,
+                        1,
+                    );
                 }
                 let mut ability = match source {
                     ActivationSource::Permanent(permanent) => self.prepare_activated_ability(
