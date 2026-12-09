@@ -198,9 +198,14 @@ fn rollout_auto_mana_pays_a_coupled_waterbend_restored_mid_payment() {
     let game = env.game.as_mut().unwrap();
     game.keep_opening_hands();
     let player = crate::state::game_object::PlayerId(0);
+    let mut swamp = None;
     for name in ["Ozai, the Phoenix King", "Swamp", "Gray Ogre", "Gray Ogre"] {
-        game.scenario_force_battlefield(player, name, true).unwrap();
+        let id = game.scenario_force_battlefield(player, name, true).unwrap();
+        if name == "Swamp" {
+            swamp = Some(id);
+        }
     }
+    let swamp = swamp.unwrap();
     game.run_frame(EffectFrame::new(
         player,
         vec![Effect::OptionalPayment {
@@ -230,5 +235,12 @@ fn rollout_auto_mana_pays_a_coupled_waterbend_restored_mid_payment() {
             .zones
             .size(ZoneType::Hand, player),
         hand_before + 2
+    );
+    // Two creatures cover waterbend {2}; the Swamp stays untapped.
+    assert!(
+        !auto.game.as_ref().unwrap().state.permanents[swamp]
+            .as_ref()
+            .unwrap()
+            .tapped
     );
 }

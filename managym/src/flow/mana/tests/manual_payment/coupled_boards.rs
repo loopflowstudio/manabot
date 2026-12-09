@@ -2316,7 +2316,7 @@ fn convoke_pip(pip: CostPip) {
 /// action: `Auto` and `Manual` with floats off both finish the payment.
 #[test]
 fn coupled_announced_waterbend_always_offers_a_legal_action() {
-    for (generic, creatures) in [(2u8, 1usize), (5, 4)] {
+    for (generic, creatures) in [(3u8, 1usize), (6, 4)] {
         for mode in [ManaPayment::Auto, ManaPayment::Manual] {
             let mut game = payment_game(
                 371,
@@ -2330,7 +2330,7 @@ fn coupled_announced_waterbend_always_offers_a_legal_action() {
             game.mana_payment[PAYER.0] = mode;
             game.mana_floats[PAYER.0] = ManaFloats::Off;
             put(&mut game, "Ozai, the Phoenix King");
-            put(&mut game, "Swamp");
+            let swamp = put(&mut game, "Swamp");
             for _ in 0..creatures {
                 put(&mut game, "Gray Ogre");
             }
@@ -2348,7 +2348,8 @@ fn coupled_announced_waterbend_always_offers_a_legal_action() {
                 .expect("waterbend cast is offered");
             game.step(cast).unwrap();
             let on_stack = |game: &Game| {
-                matches!(game.state.stack_objects.as_slice(), [StackObject::Spell(_)])
+                game.paying().is_none()
+                    && matches!(game.state.stack_objects.as_slice(), [StackObject::Spell(_)])
             };
             for _ in 0..40 {
                 if on_stack(&game) {
@@ -2380,6 +2381,11 @@ fn coupled_announced_waterbend_always_offers_a_legal_action() {
             assert!(
                 on_stack(&game),
                 "{mode:?} waterbend {generic} finished casting"
+            );
+            // Ozai and the Ogres alone fall one short, so the Swamp must have paid.
+            assert!(
+                game.state.permanents[swamp].as_ref().unwrap().tapped,
+                "{mode:?} waterbend {generic} taps the Swamp"
             );
         }
     }
