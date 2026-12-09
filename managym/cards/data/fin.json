@@ -218,7 +218,7 @@
     "key": "fin.aerith_rescue_mission",
     "scryfall_id": "3123d16c-e1e6-4659-a7a3-2ec6efc6bf08",
     "notes": [
-      "\"One of them\": a choice among the clause's legal\ntargets as the spell resolves (CR 608.2b)."
+      "\"One of them\": a choice among the clause's legal targets as the spell resolves (CR 608.2b)."
     ],
     "name": "Aerith Rescue Mission",
     "mana_cost": "{3}{W}",
@@ -1932,7 +1932,7 @@
   {
     "key": "fin.clash_of_the_eikons",
     "scryfall_id": "75c18134-f517-4a68-8640-0426b3cd4f6c",
-    "notes": ["Each mode is its own \"target\", so both may name one\nSaga (CR 115.3)."],
+    "notes": ["Each mode is its own \"target\", so both may name one Saga (CR 115.3)."],
     "name": "Clash of the Eikons",
     "mana_cost": "{G}",
     "types": ["Sorcery"],
@@ -2892,7 +2892,7 @@
     "key": "fin.delivery_moogle",
     "scryfall_id": "f58840dc-c641-4092-8b67-9c0d449af715",
     "notes": [
-      "A library search may fail to find (CR 701.23b) and then also look\nthrough the graveyard; searching only the public graveyard must find."
+      "A library search may fail to find (CR 701.23b) and then also look through the graveyard; searching only the public graveyard must find."
     ],
     "name": "Delivery Moogle",
     "mana_cost": "{3}{W}",
@@ -4484,7 +4484,7 @@
     "key": "fin.gilgamesh_master_at_arms",
     "scryfall_id": "1eb81329-fb7a-4347-b96c-9960a5c48e87",
     "notes": [
-      "CR 603.12: one reflexive trigger, only when an Equipment\nactually arrived; \"one of them\" is chosen as it resolves."
+      "CR 603.12: one reflexive trigger, only when an Equipment actually arrived; \"one of them\" is chosen as it resolves."
     ],
     "name": "Gilgamesh, Master-at-Arms",
     "mana_cost": "{4}{R}{R}",
@@ -7366,7 +7366,7 @@
     "key": "fin.ninjas_blades",
     "scryfall_id": "a6b5af82-3646-44f9-ac12-1d7fa698f037",
     "notes": [
-      "\"draw a card, then discard a card. That player loses life equal to the\ndiscarded card's mana value\": the discard binds `CardsThisWay`."
+      "\"draw a card, then discard a card. That player loses life equal to the discarded card's mana value\": the discard binds `CardsThisWay`."
     ],
     "name": "Ninja's Blades",
     "mana_cost": "{2}{B}",
@@ -7714,7 +7714,7 @@
     "key": "fin.phoenix_down",
     "scryfall_id": "62e299b0-9ef6-49d3-aa79-384325fed89e",
     "notes": [
-      "\"Choose one\" of an activated ability is chosen as it is activated\n(CR 700.2a), so each mode is its own ability with the shared cost."
+      "\"Choose one\" of an activated ability is chosen as it is activated (CR 700.2a), so each mode is its own ability with the shared cost."
     ],
     "name": "Phoenix Down",
     "mana_cost": "{W}",
@@ -8756,7 +8756,7 @@
   {
     "key": "fin.rook_turret",
     "scryfall_id": "4572884d-0c0e-41e7-b219-f76b95fdbd01",
-    "notes": ["\"If you do\" reads the draw that happened, so a\nreplaced draw discards nothing."],
+    "notes": ["\"If you do\" reads the draw that happened, so a replaced draw discards nothing."],
     "name": "Rook Turret",
     "mana_cost": "{3}{U}",
     "types": ["Creature", "Artifact"],
@@ -9296,7 +9296,7 @@
     "key": "fin.sazh_katzroy",
     "scryfall_id": "1e2a3566-1390-457e-8077-d776a8671319",
     "notes": [
-      "Doubling puts as many +1/+1 counters as it has now\n(CR 122.8), each placement replaced independently."
+      "Doubling puts as many +1/+1 counters as it has now (CR 122.8), each placement replaced independently."
     ],
     "name": "Sazh Katzroy",
     "mana_cost": "{3}{G}",

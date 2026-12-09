@@ -1511,6 +1511,9 @@ a strict JSON serialization of `managym-state`'s types:
   with the file, card key, and JSON path. Run `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`
   from `managym/` to rewrite edited data files in canonical key and card order.
 
+The Rust snippets below name engine types and constructors. A data file writes
+the same variants and fields as JSON.
+
 `PrintedCharacteristics` is what a card and a token share: name, cost, types,
 colors, keywords, abilities, text and power/toughness as printed. It is the
 input to the layer system; `Game::characteristics(id)` returns the layered
@@ -1551,11 +1554,11 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   ([`managym/cards/data/ktk.json`](../managym/cards/data/ktk.json)) is the cast event
   with you as the actor:
 
-  ```rust
-  condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+  ```json
+  {"when": "Casts", "who": "You", "predicate": {"none_of": [{"card_type": "Creature"}]}}
   ```
 
-  `casts` builds `Casts { who, predicate, nth: None }`. Changing `who` to
+  Changing `who` to
   `Actor::Opponent` or `Actor::AnyPlayer` gives "whenever an opponent casts" or
   "whenever a player casts"; `nth: Some(2)` gives "your second spell each
   turn". `SpellTargetFilter::TargetsMatching` reads every announced target on
@@ -1600,29 +1603,28 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   ([`managym/cards/data/fdn.json`](../managym/cards/data/fdn.json)) pairs an
   intervening "if" with a modal `TriggerProgram`:
 
-  ```rust
-  Ability::Triggered {
-      condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-      intervening_if: Some(Condition::this_turn_at_least(
-          PlayerSelector::EachPlayer,
-          TurnCount::CreaturesDied,
-          1,
-      )),
-      program: TriggerProgram::Modes(Modes {
-          min: 0,
-          modes: vec![
-              vec![Effect::gain_life(2)],
-              vec![
-                  Effect::draw_cards(EffectValue::Fixed(1)),
-                  Effect::LoseLife {
-                      player: PlayerSelector::You,
-                      amount: EffectValue::Fixed(1),
-                  },
-              ],
-          ],
-          up_to: None,
-          unchosen: false,
-      }),
+  ```json
+  {
+    "Triggered": {
+      "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+      "intervening_if": {
+        "if": "Compare",
+        "left": {"value": "TurnHistory", "who": "EachPlayer", "count": "CreaturesDied"},
+        "op": "Ge",
+        "right": 1
+      },
+      "program": {
+        "Modes": {
+          "modes": [
+            [{"effect": "GainLife", "amount": 2}],
+            [
+              {"effect": "DrawCards", "count": 1},
+              {"effect": "LoseLife", "player": "You", "amount": 1}
+            ]
+          ]
+        }
+      }
+    }
   }
   ```
 
@@ -1646,32 +1648,54 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   ([`managym/cards/data/fdn.json`](../managym/cards/data/fdn.json)) all build from
   the same pieces:
 
-  ```rust
-  // The Great Henge: costs {X} less, where X is the greatest power among
-  // creatures you control (5 with a 5/5; clamped to 0 if all have negative power)
-  CostModification::reduce(
-      CostSubject::This,
-      ObjectSelector::each_you_control(CardPredicate::creature())
-          .property(ObjectProperty::Power, Aggregate::Max)
-          .non_negative(),
-  )
-  .into()
-
-  // Diligent Zookeeper: each non-Human creature you control gets +1/+1
-  // for each of its creature types, to a maximum of 10.
-  let bonus = ObjectSelector::Affected
-      .property(
-          ObjectProperty::Subtypes(SubtypeCategory::Creature),
-          Aggregate::Distinct,
-      )
-      .at_most(10);
-
-  // Elenda, Saint of Dusk: holds at 30+ life when starting life is 20
-  Condition::at_least(
-      EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal)
-          .minus(EffectValue::player(PlayerSelector::You, PlayerQuantity::StartingLife)),
-      10,
-  )
+  ```jsonc
+  // The Great Henge's cost change: costs {X} less, where X is the greatest power
+  // among creatures you control, floored at 0.
+  {
+    "value": "Arithmetic",
+    "op": "Max",
+    "left": {
+      "value": "Property",
+      "of": {
+        "select": "Each",
+        "clause": {
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature"
+        }
+      },
+      "property": "Power",
+      "aggregate": "Max"
+    },
+    "right": 0
+  }
+  
+  // Diligent Zookeeper's power and toughness bonus: the affected creature's
+  // creature types, to a maximum of 10.
+  {
+    "value": "Arithmetic",
+    "op": "Min",
+    "left": {
+      "value": "Property",
+      "of": "Affected",
+      "property": {"Subtypes": "Creature"},
+      "aggregate": "Distinct"
+    },
+    "right": 10
+  }
+  
+  // Elenda, Saint of Dusk's second condition: 10 or more above your starting life.
+  {
+    "if": "Compare",
+    "left": {
+      "value": "Arithmetic",
+      "op": "Sub",
+      "left": {"value": "Player", "who": "You", "quantity": "LifeTotal"},
+      "right": {"value": "Player", "who": "You", "quantity": "StartingLife"}
+    },
+    "op": "Ge",
+    "right": 10
+  }
   ```
 
   - **Object reads.** `selector.count()` (`EffectValue::Objects`) counts the
@@ -1743,12 +1767,26 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   the stack. Emperor Crocodile triggers when its controller has no other
   creatures.
 
-  ```rust
-  condition: TriggerCondition::State(Condition::compare(
-      ObjectSelector::each_other_you_control(CardPredicate::creature()).count(),
-      CompareOp::Eq,
-      0,
-  )),
+  ```json
+  {
+    "State": {
+      "if": "Compare",
+      "left": {
+        "value": "Objects",
+        "of": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "except": "This"
+        }
+      },
+      "op": "Eq",
+      "right": 0
+    }
+  }
   ```
 
   When Airbender Ascension exiles your only other creature and returns it,

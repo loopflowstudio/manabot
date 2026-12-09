@@ -3068,7 +3068,7 @@
     "key": "fra.flourishing_grapple",
     "scryfall_id": "f71958e9-6d6d-4393-8b49-567103b50877",
     "notes": [
-      "\"That permanent\" is the first clause's target, so the second\nclause reaches it only while it is still legal (CR 608.2b)."
+      "\"That permanent\" is the first clause's target, so the second clause reaches it only while it is still legal (CR 608.2b)."
     ],
     "name": "Flourishing Grapple",
     "mana_cost": "{G}",
@@ -10124,7 +10124,7 @@
     "key": "fra.twisted_fates",
     "scryfall_id": "c7c0765d-38fd-4d7b-bfb4-49b10ff5939b",
     "notes": [
-      "Two clauses bind two targets; either can become illegal\nwithout stopping the other (CR 608.2b)."
+      "Two clauses bind two targets; either can become illegal without stopping the other (CR 608.2b)."
     ],
     "name": "Twisted Fates",
     "mana_cost": "{2}{W}{W}{B}",
@@ -10402,7 +10402,7 @@
     "key": "fra.vigorbloom_charm",
     "scryfall_id": "2b198e10-b507-4314-a29c-a219f06e48b7",
     "notes": [
-      "Each creature is its own clause: the counter lands\nwhile the opposing creature alone is illegal, and no\nfight happens unless both are still legal (CR 701.14b)."
+      "Each creature is its own clause: the counter lands while the opposing creature alone is illegal, and no fight happens unless both are still legal (CR 701.14b)."
     ],
     "name": "Vigorbloom Charm",
     "mana_cost": "{W}{G}",
@@ -11581,7 +11581,7 @@
     "key": "fra.way_of_the_warlord",
     "scryfall_id": "6d86e410-20c4-4248-96bf-5780ece6274a",
     "notes": [
-      "Two independent target clauses (CR 601.2c): the player is still\ndealt damage when no creature or planeswalker is chosen."
+      "Two independent target clauses (CR 601.2c): the player is still dealt damage when no creature or planeswalker is chosen."
     ],
     "name": "Way of the Warlord",
     "mana_cost": "{2}{R}",

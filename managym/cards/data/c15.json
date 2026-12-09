@@ -2,7 +2,7 @@
   {
     "key": "c15.dread_summons",
     "scryfall_id": "b2c20cb1-3e3d-4fea-b617-bd6d796c8d10",
-    "notes": ["A milled card a replacement exiled was not put into a\ngraveyard this way."],
+    "notes": ["A milled card a replacement exiled was not put into a graveyard this way."],
     "name": "Dread Summons",
     "mana_cost": "{X}{B}{B}",
     "types": ["Sorcery"],

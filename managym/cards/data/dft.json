@@ -4686,7 +4686,7 @@
     "key": "dft.outpace_oblivion",
     "scryfall_id": "c22e415f-636f-4394-9b21-600ab720ac98",
     "notes": [
-      "Damage to every player below max speed is one simultaneous event\n(CR 120.4), so the speed checks nest around one `deal_damage` per set."
+      "Damage to every player below max speed is one simultaneous event (CR 120.4), so the speed checks nest around one `deal_damage` per set."
     ],
     "name": "Outpace Oblivion",
     "mana_cost": "{2}{R}",

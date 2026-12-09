@@ -2,7 +2,7 @@
 
 use std::any::Any;
 
-use super::{put, Authoring, AuthoringError, Fields, Json, Keys, Object, Path};
+use super::{Authoring, AuthoringError, Fields, Json, Object, Path};
 use crate::{
     card::{
         CardDefinition, EmblemDefinition, MeldResultDefinition, PrintedCharacteristics,
@@ -20,91 +20,40 @@ pub struct Authored<T> {
     pub definition: T,
 }
 
-/// A definition a data file holds one per row: its identity keys come first,
-/// then the row's notes, then everything else.
-pub trait Definition: Sized {
-    fn write_identity(&self, out: &mut Object);
-    fn write_body(&self, out: &mut Object);
-    fn take(fields: &mut Fields, at: &mut Path) -> Result<Self, AuthoringError>;
+/// A definition a data file holds one per row.
+pub trait Definition: Authoring {
     /// What a well-formed row must satisfy beyond its shape.
     fn validate(&self) -> Result<(), String>;
 }
 
+/// Notes sit between a row's identity keys and its characteristics.
 impl<T: Definition> Authoring for Authored<T> {
     fn to_json(&self) -> Json {
         let mut out = Object::new();
-        self.definition.write_identity(&mut out);
-        put(&mut out, "notes", &self.notes);
-        self.definition.write_body(&mut out);
+        self.definition.write_fields(&mut out);
+        if !self.notes.is_empty() {
+            let name = out.iter().position(|(key, _)| key == "name");
+            let at = name.unwrap_or(out.len());
+            out.insert(at, ("notes".to_string(), self.notes.to_json()));
+        }
         Json::Object(out)
     }
 
     fn from_json(value: Json, at: &mut Path) -> Result<Self, AuthoringError> {
         let mut fields = Fields::new(value, at)?;
-        let definition = T::take(&mut fields, at)?;
         let notes = fields.take("notes", at)?;
+        let definition = T::take_fields(&mut fields, at)?;
         fields.finish(at)?;
         Ok(Self { notes, definition })
     }
 }
 
-/// A bare definition reads and writes as a row without notes.
-macro_rules! rows {
-    ($($ty:ty),+) => {$(
-        impl Authoring for $ty {
-            fn to_json(&self) -> Json {
-                let mut out = Object::new();
-                self.write_identity(&mut out);
-                self.write_body(&mut out);
-                Json::Object(out)
-            }
-
-            fn from_json(value: Json, at: &mut Path) -> Result<Self, AuthoringError> {
-                let mut fields = Fields::new(value, at)?;
-                let out = <$ty as Definition>::take(&mut fields, at)?;
-                fields.finish(at)?;
-                Ok(out)
-            }
-        }
-    )+};
-}
-
-rows!(
-    CardDefinition,
-    TokenDefinition,
-    EmblemDefinition,
-    MeldResultDefinition
-);
-
 const _: () = assert!(
-    Keys {
-        own: &["key", "scryfall_id", "label", "notes", "back_face"],
-        flat: &[],
-    }
-    .disjoint(&<PrintedCharacteristics as Authoring>::KEYS),
-    "a row key shares its name with a characteristic"
+    !<PrintedCharacteristics as Authoring>::KEYS.contains("notes"),
+    "a characteristic shares its name with the row notes"
 );
 
 impl Definition for CardDefinition {
-    fn write_identity(&self, out: &mut Object) {
-        put(out, "key", &self.key);
-        put(out, "scryfall_id", &self.scryfall_id);
-    }
-
-    fn write_body(&self, out: &mut Object) {
-        self.printed.write_fields(out);
-        put(out, "back_face", &self.back_face);
-    }
-
-    fn take(fields: &mut Fields, at: &mut Path) -> Result<Self, AuthoringError> {
-        Ok(Self {
-            key: fields.take("key", at)?,
-            scryfall_id: fields.take("scryfall_id", at)?,
-            printed: PrintedCharacteristics::take_fields(fields, at)?,
-            back_face: fields.take("back_face", at)?,
-        })
-    }
-
     fn validate(&self) -> Result<(), String> {
         card_key(self.key)?;
         uuid(self.scryfall_id)?;
@@ -121,23 +70,6 @@ impl Definition for CardDefinition {
 }
 
 impl Definition for TokenDefinition {
-    fn write_identity(&self, out: &mut Object) {
-        put(out, "key", &self.key);
-        put(out, "scryfall_id", &self.scryfall_id);
-    }
-
-    fn write_body(&self, out: &mut Object) {
-        self.printed.write_fields(out);
-    }
-
-    fn take(fields: &mut Fields, at: &mut Path) -> Result<Self, AuthoringError> {
-        Ok(Self {
-            key: fields.take("key", at)?,
-            scryfall_id: fields.take("scryfall_id", at)?,
-            printed: PrintedCharacteristics::take_fields(fields, at)?,
-        })
-    }
-
     fn validate(&self) -> Result<(), String> {
         prefixed(self.key, "token.")?;
         self.scryfall_id.map_or(Ok(()), uuid)?;
@@ -147,23 +79,6 @@ impl Definition for TokenDefinition {
 }
 
 impl Definition for EmblemDefinition {
-    fn write_identity(&self, out: &mut Object) {
-        put(out, "key", &self.key);
-        put(out, "label", &self.label);
-    }
-
-    fn write_body(&self, out: &mut Object) {
-        self.printed.write_fields(out);
-    }
-
-    fn take(fields: &mut Fields, at: &mut Path) -> Result<Self, AuthoringError> {
-        Ok(Self {
-            key: fields.take("key", at)?,
-            label: fields.take("label", at)?,
-            printed: PrintedCharacteristics::take_fields(fields, at)?,
-        })
-    }
-
     fn validate(&self) -> Result<(), String> {
         prefixed(self.key, "emblem.")?;
         if self.label.is_empty() {
@@ -174,23 +89,6 @@ impl Definition for EmblemDefinition {
 }
 
 impl Definition for MeldResultDefinition {
-    fn write_identity(&self, out: &mut Object) {
-        put(out, "key", &self.key);
-        put(out, "scryfall_id", &self.scryfall_id);
-    }
-
-    fn write_body(&self, out: &mut Object) {
-        self.printed.write_fields(out);
-    }
-
-    fn take(fields: &mut Fields, at: &mut Path) -> Result<Self, AuthoringError> {
-        Ok(Self {
-            key: fields.take("key", at)?,
-            scryfall_id: fields.take("scryfall_id", at)?,
-            printed: PrintedCharacteristics::take_fields(fields, at)?,
-        })
-    }
-
     fn validate(&self) -> Result<(), String> {
         if !self.key.is_empty() {
             card_key(self.key)?;

@@ -213,7 +213,7 @@ dev wheel.
 This sample uses the earlier benchmark's edit shape. Starting at `c10b56909`
 in a fresh seeded worktree, add a comment at `CardType` in
 `managym/state/src/card.rs` and append text to the first print text box in
-`managym/cards/src/tla.rs`. Run `uv run --no-sync python scripts/verify_plan.py
+`managym/cards/src/tla.rs` (today `managym/cards/data/tla.json`). Run `uv run --no-sync python scripts/verify_plan.py
 run --base HEAD` from that checkout. The sample uses a prepared CPython 3.13 uv
 environment. Wall time includes checkout, edits, and receipt publication, and
 CPU time sums the checkout and verifier commands. The earlier paired table

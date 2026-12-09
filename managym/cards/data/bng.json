@@ -49,7 +49,7 @@
     "key": "bng.searing_blood",
     "scryfall_id": "bb43fd07-d281-447d-88bf-c53498c2cf20",
     "notes": [
-      "The watcher is created before the damage, so a creature this\ndamage kills is still watched as it dies."
+      "The watcher is created before the damage, so a creature this damage kills is still watched as it dies."
     ],
     "name": "Searing Blood",
     "mana_cost": "{R}{R}",

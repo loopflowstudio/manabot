@@ -236,7 +236,7 @@
     "key": "xln.settle_the_wreckage",
     "scryfall_id": "9cbd346e-098a-4cf6-a72f-468376fd2e8f",
     "notes": [
-      "\"That many\" counts every exiled creature, tokens included.\nNot searching leaves their library unshuffled."
+      "\"That many\" counts every exiled creature, tokens included. Not searching leaves their library unshuffled."
     ],
     "name": "Settle the Wreckage",
     "mana_cost": "{2}{W}{W}",

@@ -23,10 +23,7 @@ use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 use smallvec::SmallVec;
 
 use crate::{
-    card::{
-        CardType, CardTypes, Keyword, Keywords, ManaPaymentAssist, ManaPaymentAssists,
-        PrintedCharacteristics,
-    },
+    card::{CardType, CardTypes, Keyword, Keywords, ManaPaymentAssist, ManaPaymentAssists},
     mana::{Color, Mana, ManaClass, ManaCost, SpendPredicates},
     zone::{ZoneSet, ZoneType},
 };
@@ -262,10 +259,6 @@ impl Fields {
             }),
             other => Err(at.expected("an object", &other)),
         }
-    }
-
-    pub fn has(&self, name: &str) -> bool {
-        self.left.iter().flatten().any(|(key, _)| key == name)
     }
 
     pub fn remove(&mut self, name: &str) -> Option<Json> {
@@ -652,117 +645,6 @@ impl<A: Authoring, B: Authoring> Authoring for (A, B) {
             at.index(0, |at| A::from_json(items.next().expect("two"), at))?,
             at.index(1, |at| B::from_json(items.next().expect("two"), at))?,
         ))
-    }
-}
-
-impl Authoring for PrintedCharacteristics {
-    const MERGES: bool = true;
-    const KEYS: Keys = Keys {
-        own: &[
-            "name",
-            "mana_cost",
-            "color_override",
-            "supertypes",
-            "types",
-            "subtypes",
-            "power",
-            "toughness",
-            "loyalty",
-            "keywords",
-            "additional_costs",
-            "alternative_costs",
-            "mana_assists",
-            "targeting",
-            "spell_effects",
-            "abilities",
-            "activated_abilities",
-            "mana_abilities",
-            "triggered_mana_abilities",
-            "statics",
-            "replacement_effects",
-            "inset",
-            "text_box",
-            "modal_back",
-        ],
-        flat: &[],
-    };
-
-    fn to_json(&self) -> Json {
-        let mut out = Object::new();
-        self.write_fields(&mut out);
-        Json::Object(out)
-    }
-
-    fn from_json(value: Json, at: &mut Path) -> Result<Self, AuthoringError> {
-        let mut fields = Fields::new(value, at)?;
-        let out = Self::take_fields(&mut fields, at)?;
-        fields.finish(at)?;
-        Ok(out)
-    }
-
-    fn absent() -> Option<Self> {
-        None
-    }
-
-    /// In the order a card is read, which is not the struct's.
-    fn write_fields(&self, out: &mut Object) {
-        put(out, "name", &self.name);
-        put(out, "mana_cost", &self.mana_cost);
-        put(out, "color_override", &self.color_override);
-        put(out, "supertypes", &self.supertypes);
-        put(out, "types", &self.types);
-        put(out, "subtypes", &self.subtypes);
-        put(out, "power", &self.power);
-        put(out, "toughness", &self.toughness);
-        put(out, "loyalty", &self.loyalty);
-        put(out, "keywords", &self.keywords);
-        put(out, "additional_costs", &self.additional_costs);
-        put(out, "alternative_costs", &self.alternative_costs);
-        put(out, "mana_assists", &self.mana_assists);
-        put(out, "targeting", &self.targeting);
-        put(out, "spell_effects", &self.spell_effects);
-        put(out, "abilities", &self.abilities);
-        put(out, "activated_abilities", &self.activated_abilities);
-        put(out, "mana_abilities", &self.mana_abilities);
-        put(
-            out,
-            "triggered_mana_abilities",
-            &self.triggered_mana_abilities,
-        );
-        put(out, "statics", &self.statics);
-        put(out, "replacement_effects", &self.replacement_effects);
-        put(out, "inset", &self.inset);
-        put(out, "text_box", &self.text_box);
-        put(out, "modal_back", &self.modal_back);
-    }
-
-    fn take_fields(fields: &mut Fields, at: &mut Path) -> Result<Self, AuthoringError> {
-        Ok(Self {
-            name: fields.take("name", at)?,
-            mana_cost: fields.take("mana_cost", at)?,
-            color_override: fields.take("color_override", at)?,
-            supertypes: fields.take("supertypes", at)?,
-            types: fields.take("types", at)?,
-            subtypes: fields.take("subtypes", at)?,
-            power: fields.take("power", at)?,
-            toughness: fields.take("toughness", at)?,
-            loyalty: fields.take("loyalty", at)?,
-            keywords: fields.take("keywords", at)?,
-            additional_costs: fields.take("additional_costs", at)?,
-            alternative_costs: fields.take("alternative_costs", at)?,
-            mana_assists: fields.take("mana_assists", at)?,
-            targeting: fields.take("targeting", at)?,
-            spell_effects: fields.take("spell_effects", at)?,
-            abilities: fields.take("abilities", at)?,
-            activated_abilities: fields.take("activated_abilities", at)?,
-            mana_abilities: fields.take("mana_abilities", at)?,
-            triggered_mana_abilities: fields.take("triggered_mana_abilities", at)?,
-            statics: fields.take("statics", at)?,
-            replacement_effects: fields.take("replacement_effects", at)?,
-            inset: fields.take("inset", at)?,
-            text_box: fields.take("text_box", at)?,
-            modal_back: fields.take("modal_back", at)?,
-        })
     }
 }
 

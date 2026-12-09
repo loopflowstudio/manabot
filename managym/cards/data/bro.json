@@ -57,8 +57,8 @@
     "key": "bro.cityscape_leveler",
     "scryfall_id": "67a87278-4c82-4056-8354-253d86b0ef3d",
     "notes": [
-      "The token's creator is the target's controller as it last existed, so\nan indestructible or already-destroyed permanent's controller still\ngets one.",
-      "Unearth `cost` (CR 702.84a): \"Return this card from your graveyard to the\nbattlefield. It gains haste. Exile it at the beginning of the next end step\nor if it would leave the battlefield. Unearth only as a sorcery.\" The\nreturned object is `Moved`; its haste and exile replacement are records on\nthat exact incarnation, and the delayed trigger remembers it."
+      "The token's creator is the target's controller as it last existed, so an indestructible or already-destroyed permanent's controller still gets one.",
+      "Unearth `cost` (CR 702.84a): \"Return this card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.\" The returned object is `Moved`; its haste and exile replacement are records on that exact incarnation, and the delayed trigger remembers it."
     ],
     "name": "Cityscape Leveler",
     "mana_cost": "{8}",

@@ -1760,7 +1760,7 @@
     "key": "eoe.unravel",
     "scryfall_id": "e8978214-c853-453d-872d-af56bdaaa3d7",
     "notes": [
-      "Both amounts are the countered spell's as it last existed on\nthe stack (CR 608.2h)."
+      "Both amounts are the countered spell's as it last existed on the stack (CR 608.2h)."
     ],
     "name": "Unravel",
     "mana_cost": "{1}{U}{U}",

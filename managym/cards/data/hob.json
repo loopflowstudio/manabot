@@ -1008,7 +1008,7 @@
     "key": "hob.bolgs_company",
     "scryfall_id": "ea3f5644-f7e3-40de-ada5-cea2e9113cfb",
     "notes": [
-      "A mana ability: it sacrifices another Goblin and adds mana\nwithout using the stack (CR 605.1a)."
+      "A mana ability: it sacrifices another Goblin and adds mana without using the stack (CR 605.1a)."
     ],
     "name": "Bolg's Company",
     "mana_cost": "{B}{R}",
@@ -1461,7 +1461,7 @@
     "key": "hob.dain_ironfoot",
     "scryfall_id": "7112e460-9160-4535-ad94-93f1f4ac04cf",
     "notes": [
-      "CR 603.12: one reflexive trigger attaches every Axe created\nthis way, so a doubled creation still asks for one target."
+      "CR 603.12: one reflexive trigger attaches every Axe created this way, so a doubled creation still asks for one target."
     ],
     "name": "Dáin Ironfoot",
     "mana_cost": "{2}{R}",
@@ -1655,7 +1655,7 @@
     "key": "hob.desert_were_worm",
     "scryfall_id": "fc12c22a-11ff-4fb0-bc42-dd8490b8efb7",
     "notes": [
-      "\"For the first time each turn\" counts the player's attacks\nbefore this creature was on the battlefield too."
+      "\"For the first time each turn\" counts the player's attacks before this creature was on the battlefield too."
     ],
     "name": "Desert Were-Worm",
     "mana_cost": "{4}{R}{R}",
@@ -1726,7 +1726,7 @@
     "key": "hob.desolation_of_smaug",
     "scryfall_id": "2462358b-52c8-49b2-8d97-d65a9188f8f7",
     "notes": [
-      "Four one-color picks reach every combination with five\noffers each, instead of one 70-mode choice."
+      "Four one-color picks reach every combination with five offers each, instead of one 70-mode choice."
     ],
     "name": "Desolation of Smaug",
     "mana_cost": "{2}{R}{R}",
@@ -2484,7 +2484,7 @@
     "key": "hob.elven_passage",
     "scryfall_id": "dd1fd2ab-2565-4798-a832-fc849df82f74",
     "notes": [
-      "\"That land\" is the move in the search scope. Beholding\nis optional even when the search finds nothing."
+      "\"That land\" is the move in the search scope. Beholding is optional even when the search finds nothing."
     ],
     "name": "Elven Passage",
     "types": ["Land"],
@@ -4316,7 +4316,7 @@
     "key": "hob.last_light_of_durins_day",
     "scryfall_id": "df29484b-de4b-4bab-995a-7605745780d9",
     "notes": [
-      "The player already sees their hand. A library search can fall back\nto the hand before shuffling, while a hand-only search skips the shuffle."
+      "The player already sees their hand. A library search can fall back to the hand before shuffling, while a hand-only search skips the shuffle."
     ],
     "name": "Last Light of Durin's Day",
     "mana_cost": "{1}{R}",
@@ -5380,7 +5380,7 @@
     "key": "hob.part_in_friendship",
     "scryfall_id": "b4ff1eac-6d97-40ab-9b7c-c2fdca0917d9",
     "notes": [
-      "With no creature revealed, nothing is selected and both\nmoves of the match do nothing."
+      "With no creature revealed, nothing is selected and both moves of the match do nothing."
     ],
     "name": "Part in Friendship",
     "mana_cost": "{4}{G}",
@@ -5604,7 +5604,7 @@
     "key": "hob.radagast_of_rhosgobel",
     "scryfall_id": "5741bbad-a6e4-45e0-b827-73f48c9975bf",
     "notes": [
-      "Casts this turn include those before Radagast entered; the spell\nbeing cast is recorded only after its timing and cost are locked in\n(CR 601.2a, 601.2f, 601.2i)."
+      "Casts this turn include those before Radagast entered; the spell being cast is recorded only after its timing and cost are locked in (CR 601.2a, 601.2f, 601.2i)."
     ],
     "name": "Radagast of Rhosgobel",
     "mana_cost": "{2}{G}{G}",
@@ -6492,7 +6492,7 @@
     "key": "hob.sting_bilbos_sword",
     "scryfall_id": "d6a8d698-c454-42c4-ad4e-9a7625d5569f",
     "notes": [
-      "Each target is its own clause, so either can become illegal\nwithout stopping the other (CR 608.2b)."
+      "Each target is its own clause, so either can become illegal without stopping the other (CR 608.2b)."
     ],
     "name": "Sting, Bilbo's Sword",
     "mana_cost": "{2}",
@@ -6902,7 +6902,7 @@
     "key": "hob.the_eagles_are_coming",
     "scryfall_id": "0bda1b62-47fc-42c2-a841-ccad8ea0db48",
     "notes": [
-      "CR 603.7c: the count is fixed now; returned tokens count\neven after they cease to exist."
+      "CR 603.7c: the count is fixed now; returned tokens count even after they cease to exist."
     ],
     "name": "The Eagles Are Coming!",
     "mana_cost": "{1}{W}",
@@ -7489,7 +7489,7 @@
     "key": "hob.thorin_mountain_king",
     "scryfall_id": "117347af-0dd7-4350-901d-8c8a81387e22",
     "notes": [
-      "CR 603.12: one reflexive trigger, only when an\nEquipment actually became attached (CR 701.3b)."
+      "CR 603.12: one reflexive trigger, only when an Equipment actually became attached (CR 701.3b)."
     ],
     "name": "Thorin, Mountain-king",
     "mana_cost": "{3}{R}",
@@ -7974,7 +7974,7 @@
     "key": "hob.troll_negotiations",
     "scryfall_id": "ca0f7bf4-b8a2-4ec4-ad7e-b639de9fa76a",
     "notes": [
-      "Each creature is its own clause: the counters land while the\nopposing creature alone is illegal, and no fight happens\nunless both are still legal (CR 701.14b)."
+      "Each creature is its own clause: the counters land while the opposing creature alone is illegal, and no fight happens unless both are still legal (CR 701.14b)."
     ],
     "name": "Troll Negotiations",
     "mana_cost": "{2}{G}{G}",

@@ -38,7 +38,7 @@
     "key": "m10.elvish_archdruid",
     "scryfall_id": "544bc214-e32d-4370-a15f-62812a0420be",
     "notes": [
-      "A mana ability whose amount is read as it is activated (CR\n605.1a, 605.3a): characteristics finalize it to concrete mana."
+      "A mana ability whose amount is read as it is activated (CR 605.1a, 605.3a): characteristics finalize it to concrete mana."
     ],
     "name": "Elvish Archdruid",
     "mana_cost": "{1}{G}{G}",

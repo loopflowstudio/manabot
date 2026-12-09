@@ -98,7 +98,7 @@
   {
     "key": "emn.imprisoned_in_the_moon",
     "scryfall_id": "7990ebba-e9f2-4ba4-a352-e26ec81d4bed",
-    "notes": ["One effect across layers 4, 5 and 6; the loss precedes the grant\nit keeps."],
+    "notes": ["One effect across layers 4, 5 and 6; the loss precedes the grant it keeps."],
     "name": "Imprisoned in the Moon",
     "mana_cost": "{2}{U}",
     "types": ["Enchantment"],

@@ -2059,7 +2059,7 @@
     "key": "ecl.flitterwing_nuisance",
     "scryfall_id": "ad0f6536-5295-4835-8883-35d711dfe6de",
     "notes": [
-      "\"Whenever a creature you control deals combat damage to a player or\nplaneswalker this turn\": one watcher per kind of recipient."
+      "\"Whenever a creature you control deals combat damage to a player or planeswalker this turn\": one watcher per kind of recipient."
     ],
     "name": "Flitterwing Nuisance",
     "mana_cost": "{U}",

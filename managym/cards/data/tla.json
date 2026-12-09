@@ -2556,7 +2556,7 @@
     "key": "tla.day_of_black_sun",
     "scryfall_id": "d0e24797-3e45-4c2b-b4b0-1ef44d42eaee",
     "notes": [
-      "\"Those creatures\": the same set, fixed as each instruction\nresolves; nothing resolves between the two."
+      "\"Those creatures\": the same set, fixed as each instruction resolves; nothing resolves between the two."
     ],
     "name": "Day of Black Sun",
     "mana_cost": "{X}{B}{B}",
@@ -3600,7 +3600,7 @@
     "key": "tla.fire_lord_zuko",
     "scryfall_id": "e62d3bcc-7bb4-42be-90a9-caf3c1caa29d",
     "notes": [
-      "One printed ability with two trigger events (CR 603.2): no\nsingle event is both a cast and an entry from exile, so two\ntriggered abilities fire exactly when it does."
+      "One printed ability with two trigger events (CR 603.2): no single event is both a cast and an entry from exile, so two triggered abilities fire exactly when it does."
     ],
     "name": "Fire Lord Zuko",
     "mana_cost": "{W}{B}{R}",
@@ -3755,7 +3755,7 @@
     "key": "tla.fire_nation_engineer",
     "scryfall_id": "5daba108-277d-46c8-ac35-7610f4786813",
     "notes": [
-      "Attacking this turn cannot be undone, so the intervening-if\ncondition still holds as the ability resolves (CR 603.4)."
+      "Attacking this turn cannot be undone, so the intervening-if condition still holds as the ability resolves (CR 603.4)."
     ],
     "name": "Fire Nation Engineer",
     "mana_cost": "{2}{B}",
@@ -3855,7 +3855,7 @@
     "key": "tla.fire_nation_raider",
     "scryfall_id": "ede1bbdb-c726-46e3-aaf1-b8cf2be2c341",
     "notes": [
-      "Attacking this turn cannot be undone, so the intervening-if\ncondition still holds as the ability resolves (CR 603.4)."
+      "Attacking this turn cannot be undone, so the intervening-if condition still holds as the ability resolves (CR 603.4)."
     ],
     "name": "Fire Nation Raider",
     "mana_cost": "{3}{R}",
@@ -4936,7 +4936,7 @@
     "key": "tla.hermitic_herbalist",
     "scryfall_id": "5d0ee441-a057-41b5-abb8-dc86864ac248",
     "notes": [
-      "\"Add two mana in any combination of colors\": one mode per unordered pair\n(WW, WU, ..., GG), each restricted to `spend`.",
+      "\"Add two mana in any combination of colors\": one mode per unordered pair (WW, WU, ..., GG), each restricted to `spend`.",
       "Mana of `amounts` by slot, restricted to `spend` when set (CR 106.6)."
     ],
     "name": "Hermitic Herbalist",
@@ -6461,7 +6461,7 @@
     "key": "tla.long_feng_grand_secretariat",
     "scryfall_id": "a3eb92fe-bc59-4472-9028-f368bd015609",
     "notes": [
-      "Long Feng is no land, so \"another\" only ever excludes it as a\ncreature; a land creature matches once."
+      "Long Feng is no land, so \"another\" only ever excludes it as a creature; a land creature matches once."
     ],
     "name": "Long Feng, Grand Secretariat",
     "mana_cost": "{1}{B/G}{B/G}",

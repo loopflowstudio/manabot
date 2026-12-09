@@ -59,7 +59,8 @@ host was a shared 16-logical-CPU arm64 Mac with two Cargo build jobs. Load was
 within a table only. Each cell uses a warm target. Fresh worktrees, cold
 workspace builds and shared compiler caches were not measured.
 
-Raw receipts for the earlier per-set crate and engine/cards splits are in
+Raw receipts for the earlier Rust card layouts (per-set crates, and the
+engine/cards split) are in
 [card-rebuild-per-set.json](card-rebuild-per-set.json) and
 [card-rebuild.json](card-rebuild.json).
 

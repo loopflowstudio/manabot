@@ -53,9 +53,6 @@
   {
     "key": "emblem.chandra_dressed_to_kill",
     "label": "Emblem — Chandra, Dressed to Kill",
-    "notes": [
-      "\"Whenever you cast a red spell, this emblem deals X damage to any target,\nwhere X is the amount of mana spent to cast that spell\" (CR 601.2h)."
-    ],
     "abilities": [
       {
         "Triggered": {
@@ -75,7 +72,10 @@
         }
       }
     ],
-    "text_box": "Whenever you cast a red spell, this emblem deals X damage to any target, where X is the amount of mana spent to cast that spell."
+    "text_box": "Whenever you cast a red spell, this emblem deals X damage to any target, where X is the amount of mana spent to cast that spell.",
+    "notes": [
+      "\"Whenever you cast a red spell, this emblem deals X damage to any target, where X is the amount of mana spent to cast that spell\" (CR 601.2h)."
+    ]
   },
   {
     "key": "emblem.sephiroth",

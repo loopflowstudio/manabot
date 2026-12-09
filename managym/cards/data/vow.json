@@ -40,9 +40,6 @@
   {
     "key": "vow.alchemists_gambit",
     "scryfall_id": "a8fbf5d3-4677-4bf0-891f-57d6dcddaff7",
-    "notes": [
-      "---------------------------------------------------------------------------\nExtra turns, hand size, number choice and repeated processes\n---------------------------------------------------------------------------"
-    ],
     "name": "Alchemist's Gambit",
     "mana_cost": "{1}{R}{R}",
     "types": ["Sorcery"],
@@ -223,10 +220,7 @@
   {
     "key": "vow.ancestral_anger",
     "scryfall_id": "5dee47ab-d603-4346-97f4-a25dc3f47765",
-    "notes": [
-      "---------------------------------------------------------------------------\nCommons: red, green and multicolor\n---------------------------------------------------------------------------",
-      "Counted as it resolves: this spell is on the stack, not in the graveyard."
-    ],
+    "notes": ["Counted as it resolves: this spell is on the stack, not in the graveyard."],
     "name": "Ancestral Anger",
     "mana_cost": "{R}",
     "types": ["Sorcery"],
@@ -328,7 +322,7 @@
     "key": "vow.anje_maid_of_dishonor",
     "scryfall_id": "1bfac4ab-97f1-448c-8554-42ed03eb5656",
     "notes": [
-      "\"Anje and/or other Vampires\": Anje counts even if an effect\nremoves her Vampire type; once each turn, however many enter."
+      "\"Anje and/or other Vampires\": Anje counts even if an effect removes her Vampire type; once each turn, however many enter."
     ],
     "name": "Anje, Maid of Dishonor",
     "mana_cost": "{2}{B}{R}",
@@ -408,7 +402,7 @@
     "key": "vow.archghoul_of_thraben",
     "scryfall_id": "0cf81c9d-ddb2-470e-8a4a-590049713e95",
     "notes": [
-      "Looking is private; only a Zombie card put into the hand is\nrevealed. A card left on top may still go to the graveyard."
+      "Looking is private; only a Zombie card put into the hand is revealed. A card left on top may still go to the graveyard."
     ],
     "name": "Archghoul of Thraben",
     "mana_cost": "{2}{B}",
@@ -454,9 +448,6 @@
   {
     "key": "vow.arm_the_cathars",
     "scryfall_id": "2004a20c-e434-4691-8ef2-740846ce6a51",
-    "notes": [
-      "---------------------------------------------------------------------------\nCommons: white, blue, black and artifacts\n---------------------------------------------------------------------------"
-    ],
     "name": "Arm the Cathars",
     "mana_cost": "{1}{W}{W}",
     "types": ["Sorcery"],
@@ -827,7 +818,7 @@
     "key": "vow.biolume_egg",
     "scryfall_id": "57039230-bf5a-4489-9dc1-37e27b17bd84",
     "notes": [
-      "The delayed trigger remembers the card in the graveyard: once it\nleaves, it is a new object and does not return (CR 400.7)."
+      "The delayed trigger remembers the card in the graveyard: once it leaves, it is a new object and does not return (CR 400.7)."
     ],
     "name": "Biolume Egg",
     "mana_cost": "{2}{U}",
@@ -1106,7 +1097,7 @@
     "key": "vow.bloodsworn_squire",
     "scryfall_id": "a7cbdd54-7685-4921-ab60-dc36e647a4c5",
     "notes": [
-      "Bloodsworn Squire's and Knight's \"{1}{B}, Discard a card: This creature\ngains indestructible until end of turn. Tap it.\" with `then` after."
+      "Bloodsworn Squire's and Knight's \"{1}{B}, Discard a card: This creature gains indestructible until end of turn. Tap it.\" with `then` after."
     ],
     "name": "Bloodsworn Squire",
     "mana_cost": "{3}{B}",
@@ -1286,7 +1277,7 @@
     "key": "vow.bloodvial_purveyor",
     "scryfall_id": "4889c58b-8b84-42af-a56c-e886655aa997",
     "notes": [
-      "The game has two players, so the defending player is the attacking\nplayer's opponent (CR 506.2)."
+      "The game has two players, so the defending player is the attacking player's opponent (CR 506.2)."
     ],
     "name": "Bloodvial Purveyor",
     "mana_cost": "{2}{B}{B}",
@@ -1480,8 +1471,8 @@
     "key": "vow.brine_comber",
     "scryfall_id": "8d233bc5-8a08-4d38-abd4-21a112141afd",
     "notes": [
-      "Unlike the other disturbed Auras, its Oracle exile line reads \"this\nAura\" rather than its name.",
-      "\"[Whenever subject] becomes the target of an Aura spell, create a 1/1\nwhite Spirit creature token with flying\", also on entering."
+      "Unlike the other disturbed Auras, its Oracle exile line reads \"this Aura\" rather than its name.",
+      "\"[Whenever subject] becomes the target of an Aura spell, create a 1/1 white Spirit creature token with flying\", also on entering."
     ],
     "name": "Brine Comber",
     "mana_cost": "{1}{W}{U}",
@@ -1977,7 +1968,7 @@
     "key": "vow.chandra_dressed_to_kill",
     "scryfall_id": "681f7c73-92c6-47ba-af56-3ff032ac12da",
     "notes": [
-      "A loyalty ability is never a mana ability (CR 605.1a): the\nfirst +1 uses the stack and its target is chosen as activated.",
+      "A loyalty ability is never a mana ability (CR 605.1a): the first +1 uses the stack and its target is chosen as activated.",
       "\"If it's red\" reads the exiled card (its front face).",
       "\"Red spells from among them\" reads the spell being cast."
     ],
@@ -2106,9 +2097,6 @@
   {
     "key": "vow.chill_of_the_grave",
     "scryfall_id": "60222e91-a688-4113-a8c2-ab08f52bb6e1",
-    "notes": [
-      "---------------------------------------------------------------------------\nNext-untap-step freezes, relational P/T, land types and counter history\n---------------------------------------------------------------------------"
-    ],
     "name": "Chill of the Grave",
     "mana_cost": "{2}{U}",
     "types": ["Instant"],
@@ -2324,7 +2312,7 @@
     "key": "vow.consuming_tide",
     "scryfall_id": "5865f0f1-28a6-49ac-b61e-135845075d1f",
     "notes": [
-      "With one opponent, \"for each opponent who has more cards\" is one\ncard when that opponent has more."
+      "With one opponent, \"for each opponent who has more cards\" is one card when that opponent has more."
     ],
     "name": "Consuming Tide",
     "mana_cost": "{2}{U}{U}",
@@ -2453,7 +2441,7 @@
     "key": "vow.crawling_infestation",
     "scryfall_id": "0ab55dae-5393-4356-9f81-66d6ea5d23c0",
     "notes": [
-      "A batch of creature cards is one event per card; triggering\nonce each turn makes \"one or more\" a single token."
+      "A batch of creature cards is one event per card; triggering once each turn makes \"one or more\" a single token."
     ],
     "name": "Crawling Infestation",
     "mana_cost": "{2}{G}",
@@ -2489,7 +2477,7 @@
     "key": "vow.creepy_puppeteer",
     "scryfall_id": "0bd17b9f-fd93-47d4-9cc4-cd333d0004f5",
     "notes": [
-      "An exactly-two attack remembers the other declared attacker,\nnot one put onto the battlefield attacking later (CR 508.4)."
+      "An exactly-two attack remembers the other declared attacker, not one put onto the battlefield attacking later (CR 508.4)."
     ],
     "name": "Creepy Puppeteer",
     "mana_cost": "{3}{R}",
@@ -2556,7 +2544,7 @@
     "key": "vow.cultivator_colossus",
     "scryfall_id": "62dffe04-c431-440d-a8da-33c74b4bb683",
     "notes": [
-      "\"Repeat this process\" reads whether this pass put a land: the\nselection's movement becomes the loop's."
+      "\"Repeat this process\" reads whether this pass put a land: the selection's movement becomes the loop's."
     ],
     "name": "Cultivator Colossus",
     "mana_cost": "{4}{G}{G}{G}",
@@ -2951,7 +2939,7 @@
     "key": "vow.distracting_geist",
     "scryfall_id": "a7fc0939-6286-44de-a727-c83bfd3fa752",
     "notes": [
-      "\"Whenever this creature attacks, tap target creature defending player\ncontrols.\" In a two-player game the defending player is the attacking\ncreature's controller's opponent (CR 506.2)."
+      "\"Whenever this creature attacks, tap target creature defending player controls.\" In a two-player game the defending player is the attacking creature's controller's opponent (CR 506.2)."
     ],
     "name": "Distracting Geist",
     "mana_cost": "{2}{W}",
@@ -3125,7 +3113,7 @@
     "key": "vow.dollhouse_of_horrors",
     "scryfall_id": "396abc9e-a738-430d-85cc-448ace2548f9",
     "notes": [
-      "\"The exiled card\" is the card the cost exiled, in exile\n(CR 400.7j); its copiable values are its card's (CR 707.2)."
+      "\"The exiled card\" is the card the cost exiled, in exile (CR 400.7j); its copiable values are its card's (CR 707.2)."
     ],
     "name": "Dollhouse of Horrors",
     "mana_cost": "{5}",
@@ -3338,7 +3326,7 @@
     "key": "vow.dorothea_vengeful_victim",
     "scryfall_id": "8c927707-abb5-4a9d-ac53-25df182d6e9b",
     "notes": [
-      "\"Sacrifice [what] at end of combat\": a delayed trigger at the beginning\nof this turn's end of combat step (CR 511.2) for the remembered object."
+      "\"Sacrifice [what] at end of combat\": a delayed trigger at the beginning of this turn's end of combat step (CR 511.2) for the remembered object."
     ],
     "name": "Dorothea, Vengeful Victim",
     "mana_cost": "{W}{U}",
@@ -3861,9 +3849,6 @@
   {
     "key": "vow.eruth_tormented_prophet",
     "scryfall_id": "9f764077-df2d-4ac7-b507-2c8e08386d49",
-    "notes": [
-      "---------------------------------------------------------------------------\nDraw and token-creation replacements (CR 614.1a, 121.2)\n---------------------------------------------------------------------------"
-    ],
     "name": "Eruth, Tormented Prophet",
     "mana_cost": "{1}{U}{R}",
     "supertypes": ["Legendary"],
@@ -3923,9 +3908,6 @@
   {
     "key": "vow.faithbound_judge",
     "scryfall_id": "db791fb6-b0ff-4ded-bd3d-9447cf398312",
-    "notes": [
-      "---------------------------------------------------------------------------\nEnchant player Curses and omen counters\n---------------------------------------------------------------------------"
-    ],
     "name": "Faithbound Judge",
     "mana_cost": "{1}{W}{W}",
     "types": ["Creature"],
@@ -4331,7 +4313,7 @@
     "key": "vow.foreboding_statue",
     "scryfall_id": "a27b9d82-f613-4789-9e8b-f37db5597027",
     "notes": [
-      "The counter is part of the mana ability's effect, so it\nresolves at once, off the stack (CR 605.1a, 605.3b)."
+      "The counter is part of the mana ability's effect, so it resolves at once, off the stack (CR 605.1a, 605.3b)."
     ],
     "name": "Foreboding Statue",
     "mana_cost": "{3}",
@@ -4977,8 +4959,7 @@
     "key": "vow.gutter_skulker",
     "scryfall_id": "ceb84515-7b8f-444d-b6a9-61231621f9b7",
     "notes": [
-      "---------------------------------------------------------------------------\nAttacking alone, untap-step freezes and graveyard-exile costs\n---------------------------------------------------------------------------",
-      "\"This creature can't be blocked as long as it's attacking alone\"\n(CR 506.5): asked of the creature that has the ability."
+      "\"This creature can't be blocked as long as it's attacking alone\" (CR 506.5): asked of the creature that has the ability."
     ],
     "name": "Gutter Skulker",
     "mana_cost": "{3}{U}",
@@ -5138,7 +5119,7 @@
     "key": "vow.hamlet_vanguard",
     "scryfall_id": "f31e108b-8cb5-4f30-b68b-274aa7ac2a81",
     "notes": [
-      "Counted as it enters, before it is on the battlefield, so\n\"other\" needs no exception (CR 614.1c)."
+      "Counted as it enters, before it is on the battlefield, so \"other\" needs no exception (CR 614.1c)."
     ],
     "name": "Hamlet Vanguard",
     "mana_cost": "{2}{G}",
@@ -5596,9 +5577,6 @@
   {
     "key": "vow.howlpack_piper",
     "scryfall_id": "c7ceaf83-09c0-4492-a75d-4c47bd421858",
-    "notes": [
-      "---------------------------------------------------------------------------\nTransform triggers (CR 701.27)\n---------------------------------------------------------------------------"
-    ],
     "name": "Howlpack Piper",
     "mana_cost": "{3}{G}",
     "types": ["Creature"],
@@ -5779,7 +5757,6 @@
     "key": "vow.ill_tempered_loner",
     "scryfall_id": "f3d1e90b-0c99-46da-b4f6-4b7be27dbd5c",
     "notes": [
-      "---------------------------------------------------------------------------\nDamage recipients (CR 120.3)\n---------------------------------------------------------------------------",
       "\"Whenever [subject] is dealt damage, this deals that much damage to any target.\"",
       "\"{1}{R}: This creature gets +2/+0 until end of turn.\""
     ],
@@ -5888,7 +5865,7 @@
     "key": "vow.infestation_expert",
     "scryfall_id": "0936761c-7cdc-49ef-8a0d-ed79219f1056",
     "notes": [
-      "\"Whenever this creature enters or attacks, create N 1/1 green Insect\ncreature tokens.\""
+      "\"Whenever this creature enters or attacks, create N 1/1 green Insect creature tokens.\""
     ],
     "name": "Infestation Expert",
     "mana_cost": "{4}{G}",
@@ -6204,7 +6181,7 @@
     "key": "vow.katilda_dawnhart_martyr",
     "scryfall_id": "0ef240aa-2a88-4ec4-888a-918466372adb",
     "notes": [
-      "\"The number of permanents you control that are Spirits and/or\nenchantments\": a Spirit enchantment counts once."
+      "\"The number of permanents you control that are Spirits and/or enchantments\": a Spirit enchantment counts once."
     ],
     "name": "Katilda, Dawnhart Martyr",
     "mana_cost": "{1}{W}{W}",
@@ -6421,9 +6398,6 @@
   {
     "key": "vow.kessig_wolfrider",
     "scryfall_id": "180b1a4f-c071-4742-9c57-9d775be0ed4f",
-    "notes": [
-      "---------------------------------------------------------------------------\nGraveyard-exile costs and linked exile (CR 602.2b, 607.2a)\n---------------------------------------------------------------------------"
-    ],
     "name": "Kessig Wolfrider",
     "mana_cost": "{R}",
     "types": ["Creature"],
@@ -6797,9 +6771,6 @@
   {
     "key": "vow.magma_pummeler",
     "scryfall_id": "42f133d6-35c3-49b7-85f6-d6cfa6bac3d9",
-    "notes": [
-      "---------------------------------------------------------------------------\nCounter-removal prevention, linked-exile abilities and sized tokens\n---------------------------------------------------------------------------"
-    ],
     "name": "Magma Pummeler",
     "mana_cost": "{X}{R}{R}",
     "types": ["Creature"],
@@ -7616,7 +7587,7 @@
     "key": "vow.old_rutstein",
     "scryfall_id": "625b8023-2ef1-4b7b-9e48-4f774fee14e0",
     "notes": [
-      "Old Rutstein's mill: one token per kind of card the milled card is, so a\nland creature makes a Treasure and an Insect."
+      "Old Rutstein's mill: one token per kind of card the milled card is, so a land creature makes a Treasure and an Insect."
     ],
     "name": "Old Rutstein",
     "mana_cost": "{1}{B}{G}",
@@ -7685,7 +7656,7 @@
     "key": "vow.olivia_crimson_bride",
     "scryfall_id": "301dacc9-ef92-4515-b907-a70d6c3fd73e",
     "notes": [
-      "A state trigger (CR 603.8) the returned creature\nkeeps for as long as it is that object."
+      "A state trigger (CR 603.8) the returned creature keeps for as long as it is that object."
     ],
     "name": "Olivia, Crimson Bride",
     "mana_cost": "{4}{B}{R}",
@@ -8335,7 +8306,7 @@
     "key": "vow.ragged_recluse",
     "scryfall_id": "7fb728de-0d6e-4b32-b0c4-edd7382d1391",
     "notes": [
-      "Two players: the defending player (CR 506.2) is the\nopponent, whether it attacks them or their planeswalker."
+      "Two players: the defending player (CR 506.2) is the opponent, whether it attacks them or their planeswalker."
     ],
     "name": "Ragged Recluse",
     "mana_cost": "{1}{B}",
@@ -8457,8 +8428,7 @@
     "key": "vow.rending_flame",
     "scryfall_id": "51332c31-41df-4379-aa63-6a734a4df618",
     "notes": [
-      "---------------------------------------------------------------------------\nLifegain, Humans and the cohort's other colors\n---------------------------------------------------------------------------",
-      "State-based actions wait for resolution (CR 704.3), so a\nSpirit dealt lethal damage is still a Spirit when the second\ninstruction reads it."
+      "State-based actions wait for resolution (CR 704.3), so a Spirit dealt lethal damage is still a Spirit when the second instruction reads it."
     ],
     "name": "Rending Flame",
     "mana_cost": "{2}{R}",
@@ -8539,7 +8509,7 @@
     "key": "vow.resistance_squad",
     "scryfall_id": "093ae747-350f-4253-b903-8c6892d78c83",
     "notes": [
-      "An intervening \"if\" clause, checked as the trigger fires and\nagain on resolution (CR 603.4)."
+      "An intervening \"if\" clause, checked as the trigger fires and again on resolution (CR 603.4)."
     ],
     "name": "Resistance Squad",
     "mana_cost": "{2}{W}",
@@ -8768,7 +8738,7 @@
     "key": "vow.runo_stromkirk",
     "scryfall_id": "f6c0fca5-b759-4543-95e2-8d712aae5281",
     "notes": [
-      "Looking is private to Runo's controller; only a card they\nchoose to reveal becomes public (CR 701.20)."
+      "Looking is private to Runo's controller; only a card they choose to reveal becomes public (CR 701.20)."
     ],
     "name": "Runo Stromkirk",
     "mana_cost": "{1}{U}{B}",
@@ -9216,7 +9186,7 @@
     "key": "vow.serpentine_ambush",
     "scryfall_id": "b8214b1c-29f8-4986-89ac-2d7fc929edf3",
     "notes": [
-      "Layers 4, 5 and 7b. It keeps its card types and other\nnon-creature subtypes (CR 205.1b)."
+      "Layers 4, 5 and 7b. It keeps its card types and other non-creature subtypes (CR 205.1b)."
     ],
     "name": "Serpentine Ambush",
     "mana_cost": "{1}{U}",
@@ -9517,7 +9487,7 @@
     "key": "vow.skywarp_skaab",
     "scryfall_id": "73168804-3c22-4fcb-907a-2f08999c0cea",
     "notes": [
-      "With fewer than two creature cards there is nothing to choose:\nexiling one would not be \"if you do\"."
+      "With fewer than two creature cards there is nothing to choose: exiling one would not be \"if you do\"."
     ],
     "name": "Skywarp Skaab",
     "mana_cost": "{3}{U}{U}",
@@ -9865,10 +9835,7 @@
   {
     "key": "vow.stensia_uprising",
     "scryfall_id": "832a58cd-804d-4c1a-b24e-478357873b93",
-    "notes": [
-      "---------------------------------------------------------------------------\nRares composed from shared rules types\n---------------------------------------------------------------------------",
-      "\"You may [then]\": an optional instruction with nothing to pay."
-    ],
+    "notes": ["\"You may [then]\": an optional instruction with nothing to pay."],
     "name": "Stensia Uprising",
     "mana_cost": "{2}{R}{R}",
     "types": ["Enchantment"],
@@ -10094,7 +10061,7 @@
   {
     "key": "vow.supernatural_rescue",
     "scryfall_id": "960ca69c-916d-4af3-82a4-5f6fb614d6a4",
-    "notes": ["In a two-player game \"creatures you don't control\" are the\nopponent's."],
+    "notes": ["In a two-player game \"creatures you don't control\" are the opponent's."],
     "name": "Supernatural Rescue",
     "mana_cost": "{3}{W}",
     "types": ["Enchantment"],
@@ -10288,8 +10255,7 @@
     "key": "vow.toxrill_the_corrosive",
     "scryfall_id": "84e64f38-b1f3-47cd-8cfb-a4861369aca3",
     "notes": [
-      "---------------------------------------------------------------------------\nCounters as permissions, paid-exile copies and attachment pairs\n---------------------------------------------------------------------------",
-      "\"Dies\" reads the creature as it last existed (CR 603.10a),\nso the counters that killed it still count."
+      "\"Dies\" reads the creature as it last existed (CR 603.10a), so the counters that killed it still count."
     ],
     "name": "Toxrill, the Corrosive",
     "mana_cost": "{5}{B}{B}",
@@ -10486,7 +10452,7 @@
   {
     "key": "vow.undead_butler",
     "scryfall_id": "2c9b8582-8887-4652-82e2-f9b11ee21545",
-    "notes": ["Exiled before its reflexive trigger targets, it can't\nreturn itself."],
+    "notes": ["Exiled before its reflexive trigger targets, it can't return itself."],
     "name": "Undead Butler",
     "mana_cost": "{1}{B}",
     "types": ["Creature"],
@@ -10668,7 +10634,7 @@
   {
     "key": "vow.vilespawn_spider",
     "scryfall_id": "6ad9ae64-6526-4747-9b0c-77d113f58c33",
-    "notes": ["Counted as it resolves, after the sacrifice put this card into\nthe graveyard."],
+    "notes": ["Counted as it resolves, after the sacrifice put this card into the graveyard."],
     "name": "Vilespawn Spider",
     "mana_cost": "{U}{G}",
     "types": ["Creature"],
@@ -10717,7 +10683,7 @@
     "key": "vow.voice_of_the_blessed",
     "scryfall_id": "a16c0871-3f40-4d5a-9d21-e7f944b64a65",
     "notes": [
-      "\"As long as this creature has `count` or more +1/+1 counters on it, it\nhas [keywords].\""
+      "\"As long as this creature has `count` or more +1/+1 counters on it, it has [keywords].\""
     ],
     "name": "Voice of the Blessed",
     "mana_cost": "{W}{W}",
@@ -10773,7 +10739,7 @@
     "key": "vow.volatile_arsonist",
     "scryfall_id": "87a02ac1-c43a-43cc-9c2b-628cfdeb4cbf",
     "notes": [
-      "Choose the three optional targets independently (CR 601.2c), then deal\ndamage to the remaining legal targets in one batch (CR 608.2b)."
+      "Choose the three optional targets independently (CR 601.2c), then deal damage to the remaining legal targets in one batch (CR 608.2b)."
     ],
     "name": "Volatile Arsonist",
     "mana_cost": "{3}{R}{R}",
@@ -10870,8 +10836,8 @@
     "key": "vow.voldaren_bloodcaster",
     "scryfall_id": "ca5297a5-bcaa-41fd-a397-e44dc4e00ba3",
     "notes": [
-      "\"This creature or another nontoken creature\": the source\ncounts even as a token copy.",
-      "\"You create\" is a Blood token coming into being under\nyour control (CR 111.1), not a copied spell resolving as\none. A second creation that resolves after the flip leaves\nit alone (CR 701.27f)."
+      "\"This creature or another nontoken creature\": the source counts even as a token copy.",
+      "\"You create\" is a Blood token coming into being under your control (CR 111.1), not a copied spell resolving as one. A second creation that resolves after the flip leaves it alone (CR 701.27f)."
     ],
     "name": "Voldaren Bloodcaster",
     "mana_cost": "{1}{B}",

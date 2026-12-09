@@ -2422,7 +2422,7 @@
     "key": "msh.cosmic_cube",
     "scryfall_id": "d1cf1ead-fe91-4328-89ab-6d0bc9ff6cbe",
     "notes": [
-      "The six cards stay in the library, looked at privately; the ones not\ncast go on the bottom in a random order (CR 608.2g)."
+      "The six cards stay in the library, looked at privately; the ones not cast go on the bottom in a random order (CR 608.2g)."
     ],
     "name": "Cosmic Cube",
     "mana_cost": "{5}",
@@ -5851,7 +5851,7 @@
     "key": "msh.klaw_sonic_subjugator",
     "scryfall_id": "c79a86f8-24e9-49a2-8b1c-72a72fed1985",
     "notes": [
-      "The target player picks the cards to reveal from their own hand, so the\nrest stay hidden; `min == max` makes the count exact (or the whole hand)."
+      "The target player picks the cards to reveal from their own hand, so the rest stay hidden; `min == max` makes the count exact (or the whole hand)."
     ],
     "name": "Klaw, Sonic Subjugator",
     "mana_cost": "{2}{B}",
@@ -8788,7 +8788,7 @@
     "key": "msh.spider_man_to_the_rescue",
     "scryfall_id": "e5db6968-1ca3-46bd-8cf9-e2c411ab29c1",
     "notes": [
-      "Spider-Man taps himself as a resolving payment (not a {T} cost, so\nsummoning sickness is no bar, CR 302.6); only then does the reflexive\ntrigger shield another creature that is not attacking."
+      "Spider-Man taps himself as a resolving payment (not a {T} cost, so summoning sickness is no bar, CR 302.6); only then does the reflexive trigger shield another creature that is not attacking."
     ],
     "name": "Spider-Man, To the Rescue",
     "mana_cost": "{2}{G/W}",
@@ -9893,7 +9893,7 @@
     "key": "msh.the_astonishing_ant_man",
     "scryfall_id": "5d98073e-2828-4365-a8d6-f631aac0cca9",
     "notes": [
-      "Ant-Man grows when his controller draws; his ability removes any number\nof those counters (zero included, CR 107.1c) for that many Insects."
+      "Ant-Man grows when his controller draws; his ability removes any number of those counters (zero included, CR 107.1c) for that many Insects."
     ],
     "name": "The Astonishing Ant-Man",
     "mana_cost": "{U}{G}",
@@ -9981,7 +9981,7 @@
     "key": "msh.the_kingpin_of_crime",
     "scryfall_id": "495c08ea-5502-4bfe-aa15-fa85556755ae",
     "notes": [
-      "Extort (CR 702.101a); `LoseLife` then `LifeLostThisWay`\ngains nothing when the opponent's life total can't change."
+      "Extort (CR 702.101a); `LoseLife` then `LifeLostThisWay` gains nothing when the opponent's life total can't change."
     ],
     "name": "The Kingpin of Crime",
     "mana_cost": "{1}{W}{B}",
@@ -11263,7 +11263,7 @@
     "key": "msh.ultron_artificial_malevolence",
     "scryfall_id": "32ddd5ac-57ed-4e78-8932-a65980191f6e",
     "notes": [
-      "The token is copied as it is, then becomes a creature afterwards, so it\nnever enters as a creature and the animation is not copiable.",
+      "The token is copied as it is, then becomes a creature afterwards, so it never enters as a creature and the animation is not copiable.",
       "Last: the other two clauses select what is not yet a creature."
     ],
     "name": "Ultron, Artificial Malevolence",
@@ -11680,7 +11680,7 @@
     "key": "msh.vision_quest",
     "scryfall_id": "271ee6c8-164b-4d6a-a7c0-3aa8dea10b7d",
     "notes": [
-      "CR 701.23b: a library search may find nothing and then the graveyard is\nsearched; only a library search shuffles."
+      "CR 701.23b: a library search may find nothing and then the graveyard is searched; only a library search shuffles."
     ],
     "name": "Vision Quest",
     "mana_cost": "{X}{U}{R}",

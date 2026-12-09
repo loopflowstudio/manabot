@@ -3501,56 +3501,72 @@ impl InsetSpell {
 /// that prints it, and token status to its [`ObjectDefinition`] and game
 /// objects, so a copy effect copies these values and nothing else.
 #[derive(
-    managym_state_derive::CatalogBin, Clone, Debug, Default, PartialEq, Eq, crate::walk::Walk,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    crate::walk::Walk,
 )]
 pub struct PrintedCharacteristics {
-    /// Printed starting loyalty (CR 306.5b), including zero.
-    pub loyalty: Option<i32>,
-    /// The other catalog face can be cast in its own right (CR 712.11).
-    pub modal_back: bool,
-    pub inset: Option<InsetSpell>,
     pub name: String,
     pub mana_cost: Option<ManaCost>,
-    pub types: CardTypes,
+    /// Explicit color identity for objects without a mana cost (tokens).
+    pub color_override: Option<Colors>,
     pub supertypes: Vec<String>,
+    pub types: CardTypes,
     pub subtypes: Vec<String>,
-    pub abilities: Vec<Ability>,
-    /// Static abilities (CR 604), in printed order.
-    pub statics: Vec<StaticAbility>,
-    pub mana_abilities: Vec<ManaAbility>,
-    pub triggered_mana_abilities: Vec<TriggeredManaAbility>,
-    pub activated_abilities: Vec<ActivatedAbilityDefinition>,
-    pub spell_effects: Vec<Effect>,
+    pub power: Option<i32>,
+    pub toughness: Option<i32>,
+    /// Printed starting loyalty (CR 306.5b), including zero.
+    pub loyalty: Option<i32>,
+    pub keywords: Keywords,
+    /// Additional costs of casting this spell (CR 601.2b, 601.2f).
+    pub additional_costs: Vec<AdditionalCost>,
+    /// Alternative costs of casting this spell (CR 118.9).
+    pub alternative_costs: Vec<AlternativeCost>,
+    /// Convoke, improvise and delve (CR 601.2h).
+    pub mana_assists: ManaPaymentAssists,
     /// Explicit targeting clauses for multi-target or effect-decoupled
     /// spells. When empty, a single requirement is derived from the first
     /// targeted spell effect.
     pub targeting: Vec<TargetRequirement>,
-    /// Alternative costs of casting this spell (CR 118.9).
-    pub alternative_costs: Vec<AlternativeCost>,
-    /// Additional costs of casting this spell (CR 601.2b, 601.2f).
-    pub additional_costs: Vec<AdditionalCost>,
-    /// Convoke, improvise and delve (CR 601.2h).
-    pub mana_assists: ManaPaymentAssists,
-    pub keywords: Keywords,
-    /// Explicit color identity for objects without a mana cost (tokens).
-    pub color_override: Option<Colors>,
+    pub spell_effects: Vec<Effect>,
+    pub abilities: Vec<Ability>,
+    pub activated_abilities: Vec<ActivatedAbilityDefinition>,
+    pub mana_abilities: Vec<ManaAbility>,
+    pub triggered_mana_abilities: Vec<TriggeredManaAbility>,
+    /// Static abilities (CR 604), in printed order.
+    pub statics: Vec<StaticAbility>,
     /// Replacement/prevention definitions consumed by the proposed-event
     /// pipeline.
     pub replacement_effects: Vec<ReplacementEffect>,
+    pub inset: Option<InsetSpell>,
     /// Immutable printed text shared by this face and its observation rows.
     pub text_box: Arc<str>,
-    pub power: Option<i32>,
-    pub toughness: Option<i32>,
+    /// The other catalog face can be cast in its own right (CR 712.11).
+    pub modal_back: bool,
 }
 
 /// A card (CR 108.1), as its set file writes it.
-#[derive(Clone, Debug, Default, PartialEq, Eq, crate::catalog_bin::CatalogBin)]
+#[derive(
+    managym_state_derive::Authoring,
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    crate::catalog_bin::CatalogBin,
+)]
 pub struct CardDefinition {
     /// `<set>.<card>`: the set file of the card's first printing and its slug.
     pub key: &'static str,
     /// Scryfall card-object id of the printing in `key`'s set; Oracle text,
     /// rulings and images are reachable from it. Play never reads it.
     pub scryfall_id: &'static str,
+    #[author(flatten)]
     pub printed: PrintedCharacteristics,
     /// The back face of a transforming double-faced card (CR 712.1),
     /// registered by the content pack as its own row after the front.
@@ -3560,7 +3576,9 @@ pub struct CardDefinition {
 /// A token definition (CR 111.1): not a card, so it has its own catalog,
 /// keyed `token.<name>`. Effects create tokens by key, so two tokens may
 /// share a printed name.
-#[derive(Clone, Debug, PartialEq, Eq, crate::catalog_bin::CatalogBin)]
+#[derive(
+    managym_state_derive::Authoring, Clone, Debug, PartialEq, Eq, crate::catalog_bin::CatalogBin,
+)]
 pub struct TokenDefinition {
     /// `token.<name>`, unique in the token catalog.
     pub key: &'static str,
@@ -3568,6 +3586,7 @@ pub struct TokenDefinition {
     /// only for a token with no printing.
     pub scryfall_id: Option<&'static str>,
     /// What every token created from this definition starts with.
+    #[author(flatten)]
     pub printed: PrintedCharacteristics,
 }
 
@@ -3584,20 +3603,26 @@ pub fn default_token_name(subtypes: &[String]) -> String {
 }
 
 /// An emblem's catalog identity and its abilities (CR 114).
-#[derive(Clone, Debug, PartialEq, Eq, crate::catalog_bin::CatalogBin)]
+#[derive(
+    managym_state_derive::Authoring, Clone, Debug, PartialEq, Eq, crate::catalog_bin::CatalogBin,
+)]
 pub struct EmblemDefinition {
+    pub key: &'static str,
     /// Public label of the emblem printing, separate from its rules name.
     pub label: &'static str,
-    pub key: &'static str,
+    #[author(flatten)]
     pub printed: PrintedCharacteristics,
 }
 
 /// The combined back face of a meld pair (CR 713.5c), as its set file writes it.
-#[derive(Clone, Debug, PartialEq, Eq, crate::catalog_bin::CatalogBin)]
+#[derive(
+    managym_state_derive::Authoring, Clone, Debug, PartialEq, Eq, crate::catalog_bin::CatalogBin,
+)]
 pub struct MeldResultDefinition {
     /// A set-file key when assigned, otherwise empty.
     pub key: &'static str,
     pub scryfall_id: &'static str,
+    #[author(flatten)]
     pub printed: PrintedCharacteristics,
 }
 

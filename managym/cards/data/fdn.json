@@ -2093,7 +2093,7 @@
     "key": "fdn.fishing_pole",
     "scryfall_id": "c95ab836-3277-4223-9aaa-ef2c77256b65",
     "notes": [
-      "\"Remove a bait counter. If you do, ...\": with no effect that\nreplaces counter removal, removing one happens exactly when\nthe Pole still has one."
+      "\"Remove a bait counter. If you do, ...\": with no effect that replaces counter removal, removing one happens exactly when the Pole still has one."
     ],
     "name": "Fishing Pole",
     "mana_cost": "{1}",
@@ -2213,7 +2213,7 @@
     "key": "fdn.goblin_negotiation",
     "scryfall_id": "f2016585-e26c-4d13-b09f-af6383c192f7",
     "notes": [
-      "Excess is measured as the damage is dealt (CR 120.4a):\nprevented damage leaves none."
+      "Excess is measured as the damage is dealt (CR 120.4a): prevented damage leaves none."
     ],
     "name": "Goblin Negotiation",
     "mana_cost": "{X}{R}{R}",
@@ -2394,7 +2394,7 @@
     "key": "fdn.hare_apparent",
     "scryfall_id": "9fc6f0e9-eb5f-4bc0-b3d7-756644b66d12",
     "notes": [
-      "CR 201.5c: the count reads other creatures by name as the trigger\nresolves, whatever happened to this one."
+      "CR 201.5c: the count reads other creatures by name as the trigger resolves, whatever happened to this one."
     ],
     "name": "Hare Apparent",
     "mana_cost": "{1}{W}",
@@ -3824,7 +3824,7 @@
     "key": "fdn.raise_the_past",
     "scryfall_id": "6c6be129-56da-4fe7-a6bd-6a1d402c09e1",
     "notes": [
-      "One move of every card: the creatures enter together and see\neach other enter (CR 603.6a)."
+      "One move of every card: the creatures enter together and see each other enter (CR 603.6a)."
     ],
     "name": "Raise the Past",
     "mana_cost": "{2}{W}{W}",
@@ -3953,7 +3953,7 @@
     "key": "fdn.revenge_of_the_rats",
     "scryfall_id": "1f463c55-39a0-4f2f-aae3-0c5540bde5b7",
     "notes": [
-      "Counted as it resolves; cast with flashback, the spell is on\nthe stack and not among the creature cards (CR 702.34a)."
+      "Counted as it resolves; cast with flashback, the spell is on the stack and not among the creature cards (CR 702.34a)."
     ],
     "name": "Revenge of the Rats",
     "mana_cost": "{2}{B}{B}",

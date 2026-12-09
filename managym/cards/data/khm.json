@@ -172,7 +172,7 @@
     "key": "khm.koma_cosmos_serpent",
     "scryfall_id": "2de25ea4-284a-4c16-b823-048ff00c6a03",
     "notes": [
-      "\"Choose one\" of an activated ability is chosen as it is activated\n(CR 700.2a), so each mode is its own ability with the shared cost."
+      "\"Choose one\" of an activated ability is chosen as it is activated (CR 700.2a), so each mode is its own ability with the shared cost."
     ],
     "name": "Koma, Cosmos Serpent",
     "mana_cost": "{3}{U}{U}{G}{G}",
