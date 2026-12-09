@@ -3586,6 +3586,11 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
     let key = AbilityKey::printed(recipient, definition, 0);
     game.state.turn.ability_resolutions_this_turn.insert(key, 2);
     game.state.turn.ability_triggers_this_turn.insert(key, 1);
+    let creature_face = game.state[creature].definition_id;
+    game.state
+        .turn
+        .ability_resolutions_this_turn
+        .insert(AbilityKey::activated(creature, creature_face, 1), 3);
     let trigger = &default_content_pack()
         .definition(definition)
         .unwrap()
@@ -3649,6 +3654,14 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
                 expected.extend(program(trigger).unwrap());
                 assert!(scene.nodes[damaged.target].programs.contains(&expected));
             }
+            let mut counted = fact(TextTerm::AbilityResolved, number(3));
+            counted.extend(
+                program(&crate::cards::tokens::public_activation(
+                    &view.activated_abilities[1],
+                ))
+                .unwrap(),
+            );
+            assert!(scene.nodes[source].programs.contains(&counted));
             let hit = answers(&scene, "dealt_combat_damage_to").next().unwrap();
             assert!(matches!(&scene.nodes[hit.target].data, NodeData::Player(_)));
             assert_eq!(

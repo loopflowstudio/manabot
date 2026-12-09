@@ -189,6 +189,8 @@ pub struct PermanentData<D: Detail> {
     /// The live permanents this one chose, for its linked abilities (CR 607.2).
     pub chosen_permanents: Vec<i32>,
     pub ability_resolutions: Vec<(usize, u32)>,
+    /// Resolutions this turn of counted activated abilities, by index into its activated abilities.
+    pub activation_resolutions: Vec<(usize, u32)>,
     /// It was dealt damage this turn, whether or not that damage is still
     /// marked.
     pub dealt_damage_this_turn: bool,

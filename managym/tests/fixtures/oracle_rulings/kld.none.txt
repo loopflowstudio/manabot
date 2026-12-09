@@ -1,4 +1,5 @@
 kld.authority_of_the_consuls
+kld.blossoming_defense
 kld.brazen_scourge
 kld.cloudblazer
 kld.dramatic_reversal

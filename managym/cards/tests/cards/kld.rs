@@ -1356,3 +1356,49 @@ fn smugglers_copter_loots_when_it_blocks() {
     select_card(&mut s, offered[0]);
     assert_eq!(hand(&s, 1).len(), before);
 }
+
+/// Blossoming Defense gives +2/+2 and hexproof until end of turn, so an
+/// opposing targeted spell can no longer pick the creature.
+#[test]
+fn blossoming_defense_pumps_and_grants_hexproof() {
+    use crate::support::{game::force_new_card_in_hand, play::cast_card};
+    use managym::state::{card::Keyword, game_object::Target};
+    let mut s = five_color_setup(&["Blossoming Defense", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Blossoming Defense");
+    cast_card(&mut s, spell);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    settle(&mut s);
+    let c = s.game().characteristics(ogre);
+    assert_eq!((c.power, c.toughness), (4, 4));
+    assert!(c.keywords.has(Keyword::Hexproof));
+}
+
+#[test]
+fn blossoming_defense_hexproof_stops_an_opposing_removal_spell() {
+    use crate::support::{game::force_new_card_in_hand, inspect::offered_targets, play::cast_card};
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Blossoming Defense", "Lightning Bolt", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let other = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Blossoming Defense");
+    cast_card(&mut s, spell);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    settle(&mut s);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    if s.action_space().player != Some(PlayerId(1)) {
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    s.set_player_mana_pool(1, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    let offered = offered_targets(&s);
+    assert!(!offered.contains(&Target::Permanent(ogre)), "hexproof");
+    assert!(offered.contains(&Target::Permanent(other)));
+}

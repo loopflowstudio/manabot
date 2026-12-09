@@ -440,6 +440,50 @@ fn yawgmoth_can_be_targeted_by_a_player_spell() {
     assert_eq!(crate::support::inspect::permanent(&s, yawgmoth).damage, 3);
 }
 
+/// Graveshifter returns up to one creature card from the graveyard, or nothing.
+#[test]
+fn graveshifter_returns_a_creature_card_or_nothing() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        play::{enter_and_settle, enter_until_target, resolve_everything},
+    };
+    let mut s = five_color_unfunded_setup(&["Graveshifter", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Graveshifter");
+    assert_eq!(s.battlefield_permanents_named(0, "Graveshifter").len(), 1);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    enter_until_target(&mut s, "Graveshifter");
+    s.step_action(0);
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::select_card(&mut s, ogre);
+    resolve_everything(&mut s);
+    assert!(s.game().state.zones.contains(
+        crate::support::inspect::now(&s, ogre),
+        ZoneType::Hand,
+        PlayerId(0)
+    ));
+}
+
+/// "You may return target creature card": the target is mandatory when one exists, but
+/// the return itself is declined on resolution and the card stays in the graveyard.
+#[test]
+fn graveshifter_may_decline_the_return_it_targeted() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::zone_of,
+        play::{choose, enter_until_target, resolve_everything, resolve_top},
+    };
+    let mut s = five_color_unfunded_setup(&["Graveshifter", "Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    enter_until_target(&mut s, "Graveshifter");
+    s.step_action(0);
+    resolve_top(&mut s);
+    choose(&mut s, |a| {
+        matches!(a, managym::agent::action::Action::Decline { .. })
+    });
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
 /// Sword of Sinew and Steel: +2/+2, and a connecting equipped creature may
 /// destroy one planeswalker and one artifact (either controller's).
 #[test]

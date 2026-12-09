@@ -1626,6 +1626,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "face_down": "face down",
         "back_face_up": "double-faced with front or back face up",
         "ability_resolutions": "ability N resolved",
+        "activation_resolutions": "activated ability N resolved",
         "combat_damage_to_players": "seats dealt combat damage by the source this turn",
         "damaged_permanents": "dealt damage to each named permanent this turn",
         "crewed_vehicles": "crewed each named Vehicle this turn",
@@ -1958,6 +1959,7 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
         "attacking": True,
         "abilities_lost": True,
         "ability_resolutions": [[1, 2]],
+        "activation_resolutions": [[0, 3]],
         "used_abilities": [0],
         "dealt_damage_this_turn": True,
     }
@@ -2017,7 +2019,7 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     assert "dealt damage to P2 (Gray Ogre) this turn" in text
     assert "; attacking;" in text
     assert (
-        "; has lost all abilities; ability 2 resolved 2 times this turn; used-up abilities 1; dealt damage this turn"
+        "; has lost all abilities; ability 2 resolved 2 times this turn; activated ability 1 resolved 3 times this turn; used-up abilities 1; dealt damage this turn"
         in text
     )
     assert "Keeps unspent red mana until end of turn." in text

@@ -135,6 +135,29 @@ impl Ability {
         }
     }
 
+    /// Persist (CR 702.79a): "When this permanent is put into a graveyard from
+    /// the battlefield, if it had no -1/-1 counters on it, return it to the
+    /// battlefield under its owner's control with a -1/-1 counter on it."
+    pub fn persist() -> Self {
+        Self::Triggered {
+            intervening_if: Some(Condition::compare(
+                ObjectSelector::This.property(
+                    ObjectProperty::Counters(CounterKind::MinusOneMinusOne),
+                    Aggregate::Sum,
+                ),
+                CompareOp::Eq,
+                0,
+            )),
+            condition: TriggerCondition::dies(TriggerSubject::This),
+            program: vec![Effect::return_to_owner(
+                ObjectSelector::This,
+                false,
+                Some(CounterKind::MinusOneMinusOne.into()),
+            )]
+            .into(),
+        }
+    }
+
     /// Exploit (CR 702.110a): "When this creature enters, you may sacrifice
     /// a creature." Each instance triggers separately.
     pub fn exploit() -> Self {
@@ -2376,6 +2399,8 @@ pub enum PaymentCost {
     /// Behold one matching card: choose a permanent you control or reveal
     /// a card from your hand (CR 701.4a).
     Behold(CardPredicate),
+    /// Blight N (CR 701.68a): put N -1/-1 counters on a creature you control.
+    Blight(u16),
     /// Pay with one named object rather than a choice (CR 602.2b, 118.3):
     /// tap ({T}, CR 107.5), sacrifice, exile, return to hand or discard the
     /// source (`This`), or exile or tap the permanent that granted the
@@ -2538,6 +2563,7 @@ impl PaymentCost {
             | Self::RemoveCountersX { .. }
             | Self::Exile { .. }
             | Self::Behold(_)
+            | Self::Blight(_)
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }
@@ -4789,6 +4815,10 @@ pub struct TargetRequirement {
     /// `min` 0, or "X targets", exactly X, with any other `min`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub max_x: bool,
+    /// "Up to X targets" where X is read as the clause is announced
+    /// (CR 601.2c, 603.3d): caps `max` and is not re-read at resolution.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_value: Option<Box<EffectValue>>,
     /// Kicker replaces the ordinary bound with “up to N”, including zero.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub up_to_if_kicked: Option<usize>,
@@ -5006,6 +5036,7 @@ impl TargetRequirement {
             max: 1,
             another: false,
             max_x: false,
+            max_value: None,
             up_to_if_kicked: None,
             total_mana_value_at_most: None,
             opponent_chooses: false,
@@ -6646,9 +6677,12 @@ pub enum AbilitySet {
     Printed(crate::card::CardDefId),
     /// CR 607.5: abilities acquired together through one Layer-6 effect.
     Acquired(GrantKey),
+    /// Printed activated abilities, indexed into `activated_abilities`
+    /// rather than the triggered `abilities` list the other sets index.
+    Activated(crate::card::CardDefId),
 }
 
-/// Per-turn identity of a triggered ability: source incarnation, set and slot.
+/// Per-turn identity of a triggered or activated ability: source incarnation, set and slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct AbilityKey {
     pub source: ObjectId,
@@ -6664,6 +6698,14 @@ impl AbilityKey {
             index,
         }
     }
+
+    pub fn activated(source: ObjectId, face: crate::card::CardDefId, index: usize) -> Self {
+        Self {
+            source,
+            set: AbilitySet::Activated(face),
+            index,
+        }
+    }
 }
 
 impl serde::Serialize for AbilityKey {
@@ -6673,6 +6715,9 @@ impl serde::Serialize for AbilityKey {
             // Preserve the printed tuple recorded on suspended once-per-turn offers.
             AbilitySet::Printed(face) => (source, face, self.index).serialize(serializer),
             AbilitySet::Acquired(grant) => (source, grant, self.index).serialize(serializer),
+            AbilitySet::Activated(face) => {
+                (source, face, self.index, "activated").serialize(serializer)
+            }
         }
     }
 }

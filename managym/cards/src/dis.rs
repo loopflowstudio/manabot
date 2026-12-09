@@ -17,6 +17,7 @@ use managym_state::predicate::CardPredicate;
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         trygon_predator(),
+        spell_snare(),
         macabre_waltz(),
         condemn(),
         loaming_shaman(),
@@ -224,6 +225,29 @@ fn cytoplast_manipulator() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn spell_snare() -> CardDefinition {
+    CardDefinition {
+        key: "dis.spell_snare",
+        scryfall_id: "35554fdf-c70a-4baa-a35a-414caa9978be",
+        printed: PrintedCharacteristics {
+            name: "Spell Snare".into(),
+            mana_cost: Some(ManaCost::parse("{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::spell_matching(CardPredicate {
+                    min_mana_value: Some(2),
+                    max_mana_value: Some(2),
+                    ..Default::default()
+                })),
+                exile_if: None,
+            }],
+            text_box: "Counter target spell with mana value 2.".into(),
             ..Default::default()
         },
         ..Default::default()

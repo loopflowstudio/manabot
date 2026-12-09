@@ -417,6 +417,7 @@ impl Game {
                             cost_description(cost)
                         )),
                         CastOption::Kicker => None,
+                        CastOption::OptionalAdditional => None,
                     }
                 }),
                 Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
@@ -445,6 +446,7 @@ impl Game {
                     }
                     CostComponent::Reveal(_) => Some(format!("Reveal {name} to pay")),
                     CostComponent::Behold(_) => Some(self.behold_label(*object_id)),
+                    CostComponent::Blight(_) => Some(format!("Blight {name}")),
                     CostComponent::AnyOf(_) => None,
                     CostComponent::TapPower {
                         toward: Toward::Saddle,
@@ -525,6 +527,7 @@ impl Game {
                             | CostComponent::ExileFromGraveyardSymbols { .. },
                         ) => Some(format!("Exile {name} to pay")),
                         Some(CostComponent::Behold(_)) => Some(self.behold_label(*object_id)),
+                        Some(CostComponent::Blight(_)) => Some(format!("Blight {name}")),
                         _ => None,
                     }
                 } else if let Some(suspended) = &self.state.suspended_decision {
@@ -1040,7 +1043,7 @@ impl Game {
                             .payment_costs()
                             .any(crate::state::ability::PaymentCost::may_spend_mana)
                         || spell
-                            .kicker_payment()
+                            .optional_payment()
                             .is_some_and(crate::state::ability::PaymentCost::may_spend_mana)
                         || spell.spell_modes().is_some_and(|modes| {
                             modes.costs.iter().any(|cost| cost.mana_value > 0)
@@ -1605,6 +1608,7 @@ impl Game {
                 ..
             }
             | CostComponent::Behold(_)
+            | CostComponent::Blight(_)
             | CostComponent::Reveal(_)) => (
                 ActionSpaceKind::LookAndSelect,
                 select(self.announced_cost_objects(player, payment, component)),
