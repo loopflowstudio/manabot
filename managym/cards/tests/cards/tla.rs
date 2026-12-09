@@ -23249,3 +23249,64 @@ fn oracle_battle_fan_token_enters_as_one_one_before_becoming_equipped() {
     assert_eq!(s.game().characteristics(token).pt(), (2, 1));
     s.assert_life(0, 21);
 }
+
+/// Waterbend {5} under automatic payment never publishes an empty space,
+/// whatever mix of lands, mana creatures, artifacts and floating mana pays.
+#[test]
+fn watery_grasp_automatic_waterbend_never_strands_the_payment() {
+    let kinds = [
+        "Island",
+        "Gray Ogre",
+        "Llanowar Elves",
+        "Prophetic Prism",
+        "White Lotus Hideout",
+        "Jasmine Dragon Tea Shop",
+    ];
+    for code in 0..3usize.pow(kinds.len() as u32) {
+        for pool in 0..=1 {
+            for ready in [false, true] {
+                let mut deck = vec!["Watery Grasp", "Gray Ogre"];
+                deck.extend(kinds);
+                let mut s = five_color_unfunded_setup(&deck);
+                let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+                let grasp = enchant(&mut s, "Watery Grasp", "U", theirs);
+                let mut rest = code;
+                let mut label = String::new();
+                for kind in kinds {
+                    let count = rest % 3;
+                    rest /= 3;
+                    label.push_str(&format!("{kind}x{count} "));
+                    for _ in 0..count {
+                        let id = s.force_permanent_on_battlefield(0, kind);
+                        if ready {
+                            crate::support::game::clear_summoning_sickness(&mut s, id);
+                        }
+                    }
+                }
+                if pool > 0 {
+                    s.set_player_mana_pool(0, "1");
+                }
+                s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+                s.game_mut().skip_trivial = true;
+                s.game_mut().scenario_refresh_priority().unwrap();
+                if !can_activate(&s, grasp) {
+                    continue;
+                }
+                activate(&mut s, grasp, 0);
+                for step in 0..16 {
+                    let space = s.action_space();
+                    assert!(
+                        !space.actions.is_empty(),
+                        "{label} pool={pool} ready={ready}: empty {:?}",
+                        space.kind
+                    );
+                    if space.kind == ActionSpaceKind::Priority {
+                        break;
+                    }
+                    let pick = (code * 7 + step * 3 + pool) % space.actions.len();
+                    s.step_action(pick);
+                }
+            }
+        }
+    }
+}
