@@ -156,6 +156,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         dune_drifter(),
         repurposing_bay(),
         spire_mechcycle(),
+        broadside_barrage(),
+        broodheart_engine(),
+        wretched_doll(),
     ]
 }
 
@@ -4059,6 +4062,88 @@ fn pit_automaton() -> CardDefinition {
                     ..Default::default()
                 },
             ];
+        },
+    )
+}
+
+fn broadside_barrage() -> CardDefinition {
+    card(
+        "dft.broadside_barrage",
+        "d086e4e5-98fa-437e-85aa-d8849c94ce94",
+        "Broadside Barrage",
+        "{1}{U}{R}",
+        &[CardType::Instant],
+        &[],
+        None,
+        "Broadside Barrage deals 5 damage to target creature or planeswalker. Draw a card, then discard a card.",
+        |p| {
+            let victim = TargetSpec::permanent(CardPredicate::creature_or_planeswalker());
+            p.spell_effects = vec![target_clause(
+                victim.clone(),
+                vec![
+                    Effect::deal_damage(5, ObjectSelector::Target(victim)),
+                    Effect::draw_cards(1.into()),
+                    Effect::discard(),
+                ],
+            )];
+        },
+    )
+}
+
+fn broodheart_engine() -> CardDefinition {
+    card(
+        "dft.broodheart_engine",
+        "ed09139b-a66e-4cd1-b45a-23a4648d3401",
+        "Broodheart Engine",
+        "{B}{G}",
+        &[CardType::Artifact],
+        &[],
+        None,
+        "At the beginning of your upkeep, surveil 1.\n{2}{B}{G}, {T}, Sacrifice this artifact: Return target creature or Vehicle card from your graveyard to the battlefield. Activate only as a sorcery.",
+        |p| {
+            let spec = TargetSpec::graveyard_card_you_own(CardPredicate {
+                any_of: vec![CardPredicate::creature(), CardPredicate::subtype("Vehicle")],
+                ..Default::default()
+            });
+            p.abilities = vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                intervening_if: None,
+                program: vec![Effect::surveil(1)].into(),
+            }];
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{B}{G}"),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![target_clause(
+                    spec.clone(),
+                    vec![Effect::put_onto_battlefield(ObjectSelector::Target(spec), false)],
+                )],
+                ..Default::default()
+            }];
+        },
+    )
+}
+
+fn wretched_doll() -> CardDefinition {
+    card(
+        "dft.wretched_doll",
+        "4983177d-fbf4-47fa-997f-9d08294870f2",
+        "Wretched Doll",
+        "{1}{B}",
+        &[CardType::Artifact, CardType::Creature],
+        &["Toy"],
+        Some((3, 1)),
+        "{B}, {T}: Surveil 1. (Look at the top card of your library. You may put that card into your graveyard.)",
+        |p| {
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{B}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::surveil(1)],
+                ..Default::default()
+            }];
         },
     )
 }

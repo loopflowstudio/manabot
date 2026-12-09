@@ -4384,3 +4384,59 @@ fn repurposing_bay_counts_x_as_zero_for_the_sacrificed_artifact() {
     }
     assert_eq!(s.battlefield_permanents_named(0, "Veloheart Bike").len(), 1);
 }
+
+mod batch_e_private_zones {
+    //! Broadside Barrage, Broodheart Engine and Wretched Doll.
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, plant_in_graveyard},
+        inspect::{card_of, zone_of},
+        play::{activate, cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    /// Broadside Barrage kills a 5-toughness-or-less creature, then loots.
+    #[test]
+    fn broadside_barrage_deals_five_then_loots() {
+        let mut s = five_color_setup(&["Broadside Barrage", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        cast(&mut s, "Broadside Barrage");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        // One card is drawn and one discarded.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        // The spell and the discarded card.
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+    }
+
+    /// Broodheart Engine sacrifices itself at sorcery speed to return a creature.
+    #[test]
+    fn broodheart_engine_returns_a_creature_card_from_the_graveyard() {
+        let mut s = five_color_unfunded_setup(&["Broodheart Engine", "Gray Ogre"]);
+        let engine = s.force_permanent_on_battlefield(0, "Broodheart Engine");
+        crate::support::game::clear_summoning_sickness(&mut s, engine);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        s.set_player_mana_pool(0, "2BG");
+        activate(&mut s, engine, 0);
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert!(s
+            .battlefield_permanents_named(0, "Broodheart Engine")
+            .is_empty());
+    }
+
+    /// Wretched Doll's tap ability reaches a surveil decision.
+    #[test]
+    fn wretched_doll_surveils_for_b_and_tap() {
+        let mut s = five_color_unfunded_setup(&["Wretched Doll"]);
+        let doll = s.force_permanent_on_battlefield(0, "Wretched Doll");
+        crate::support::game::clear_summoning_sickness(&mut s, doll);
+        s.set_player_mana_pool(0, "B");
+        activate(&mut s, doll, 0);
+        settle(&mut s);
+        assert!(crate::support::inspect::tapped(&s, doll));
+    }
+}
