@@ -4820,6 +4820,56 @@ mod slice_6b_vehicles {
         assert!(!s.game().cant_be_blocked(giant));
     }
 
+    /// Crew 1 turns Air Response Unit into a 3/3 flying, vigilance artifact creature.
+    #[test]
+    fn air_response_unit_crews_into_a_flying_vigilant_creature() {
+        let mut s = five_color_unfunded_setup(&["Air Response Unit", "Llanowar Elves"]);
+        let unit = s.force_permanent_on_battlefield(0, "Air Response Unit");
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        clear_summoning_sickness(&mut s, elves);
+        assert!(!s.game().characteristics(unit).is_creature());
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        activate(&mut s, unit, 0);
+        settle(&mut s);
+        let c = s.game().characteristics(unit);
+        assert!(c.is_creature());
+        assert_eq!(c.pt(), (3, 3));
+        assert!(c.keywords.has(managym::state::card::Keyword::Flying));
+        assert!(c.keywords.has(managym::state::card::Keyword::Vigilance));
+    }
+
+    /// Clamorous Ironclad is a 6/3 menace Vehicle at Crew 3 and cycles for {R}.
+    #[test]
+    fn clamorous_ironclad_crews_with_power_three_and_cycles_for_red() {
+        use crate::support::game::force_new_card_in_hand;
+        let mut s = five_color_unfunded_setup(&["Clamorous Ironclad", "Hill Giant"]);
+        let ironclad = s.force_permanent_on_battlefield(0, "Clamorous Ironclad");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_summoning_sickness(&mut s, giant);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        activate(&mut s, ironclad, 0);
+        settle(&mut s);
+        let c = s.game().characteristics(ironclad);
+        assert_eq!(c.pt(), (6, 3));
+        assert!(c.keywords.has(managym::state::card::Keyword::Menace));
+
+        let card = force_new_card_in_hand(&mut s, 0, "Clamorous Ironclad");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::choose(
+            &mut s,
+            |a| matches!(a, managym::agent::action::Action::ActivateCardAbility { object, .. } if *object == card),
+        );
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand,
+            "discarded itself, drew one"
+        );
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+    }
+
     /// Lifelink and evasion persist after the target's power rises past 2.
     #[test]
     fn apocalypse_runner_keeps_lifelink_and_unblockable_after_power_rises() {
