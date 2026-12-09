@@ -1,0 +1,113 @@
+{
+  "commit": "335d2fc6c5e564d93f4e5970875a8afb0fbb8483",
+  "states": [
+    {
+      "state": "fin_kicker_land_sacrifice",
+      "suite": "fin_casting",
+      "rows": 66,
+      "digest": "5ee8572ba27f35394eb99e62f8df7da5e5e58132a21c437d54afb2cf3c5cf4a9",
+      "wall_s": 0.12526412500301376,
+      "cpu_s": 0.104586,
+      "peak_rss_bytes": 64208896,
+      "instructions_retired": 962637184,
+      "max_ms": 3.139917,
+      "worst_cell": "fin_kicker_land_sacrifice[16]/sacrifice/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "fin_kicker_land_sacrifice[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "fin_kicker_land_sacrifice[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "fin_kicker_land_sacrifice[4]/priority/actions"
+        },
+        "boards": {
+          "value": 168,
+          "cell": "fin_kicker_land_sacrifice[16]/sacrifice/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "fin_kicker_land_sacrifice[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "fin_kicker_land_sacrifice[4]/priority/actions"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "fin_kicker_land_sacrifice[4]/priority/actions"
+        },
+        "plans": {
+          "value": 24,
+          "cell": "fin_kicker_land_sacrifice[16]/sacrifice/search"
+        },
+        "simulations": {
+          "value": 40,
+          "cell": "fin_kicker_land_sacrifice[16]/sacrifice/search"
+        },
+        "cap_hits": {
+          "value": 40,
+          "cell": "fin_kicker_land_sacrifice[16]/sacrifice/search"
+        }
+      },
+      "failures": []
+    }
+  ],
+  "suites": {
+    "fin_casting": {
+      "states": 1,
+      "failed": 0,
+      "wall_s": 0.12526412500301376,
+      "max_ms": 3.139917,
+      "worst_cell": "fin_kicker_land_sacrifice[16]/sacrifice/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "fin_kicker_land_sacrifice[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "fin_kicker_land_sacrifice[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "fin_kicker_land_sacrifice[4]/priority/actions"
+        },
+        "boards": {
+          "value": 168,
+          "cell": "fin_kicker_land_sacrifice[16]/sacrifice/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "fin_kicker_land_sacrifice[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "fin_kicker_land_sacrifice[4]/priority/actions"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "fin_kicker_land_sacrifice[4]/priority/actions"
+        },
+        "plans": {
+          "value": 24,
+          "cell": "fin_kicker_land_sacrifice[16]/sacrifice/search"
+        },
+        "simulations": {
+          "value": 40,
+          "cell": "fin_kicker_land_sacrifice[16]/sacrifice/search"
+        },
+        "cap_hits": {
+          "value": 40,
+          "cell": "fin_kicker_land_sacrifice[16]/sacrifice/search"
+        }
+      }
+    }
+  },
+  "failed_states": 0,
+  "failures": []
+}
