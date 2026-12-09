@@ -56,8 +56,8 @@ fn bribery() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{3}{U}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::select_cards(
-                ObjectSelector::TargetPlayersZone {
-                    spec: Box::new(TargetSpec::opponent()),
+                ObjectSelector::ZoneOf {
+                    player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                     zone: ZoneType::Library,
                 },
                 CardPredicate::creature(),
