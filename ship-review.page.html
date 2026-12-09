@@ -1,0 +1,32 @@
+<h1>Ship review: card history reads walk the typed AST</h1>
+<p>PR #973. <code>history_reads.rs</code> no longer calls <code>serde_json::to_value</code>. It walks the typed <code>managym-state</code> AST through a <code>#[derive(Walk)]</code> visitor, and <code>spent_mana_read</code> uses the same walk. The <code>HistoryReads</code> bitset API and all digests are unchanged, because <code>Serialize</code> was not touched.</p>
+
+<h2>What changes for the person</h2>
+<p>Nothing visible. A card author who adds a field or variant to an AST type gets it traversed with no reader edit. Try: <code>cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter -E 'test(history_reads) | test(catalog_history_readers)' -j2</code>. The local junit shows <code>walk_visits_what_serialize_names</code> passing.</p>
+
+<h2>How it works</h2>
+<lf-file path="managym/state/src/walk.rs" lines="14-30">
+<lf-note line="16">One pre-order hook per node. A reader downcasts <code>&amp;dyn Any</code> to the ~25 types it cares about.</lf-note>
+<lf-note line="20">Field names are the serde names, so the old string table maps entry for entry.</lf-note>
+</lf-file>
+<ul>
+<li>The derive generates a wildcard-free <code>match</code>. A new field or variant is a compile-time part of the traversal.</li>
+<li>Types with a hand-written <code>Serialize</code> get a hand <code>Walk</code> mirror. <code>walk_visits_what_serialize_names</code> fails if <code>Serialize</code> output names a field or variant the walk missed. That closes the "two parallel tree definitions" gap from concept review.</li>
+<li><code>managym/state/derive</code> is excluded from wheels in <code>pyproject.toml</code> and <code>test_release.py</code>, and kept in the sdist.</li>
+</ul>
+
+<h2>Trade-offs &amp; security</h2>
+<ul>
+<li><strong>Settled:</strong> proc-macro derive, not a custom <code>Serializer</code> visitor or a hand-written visitor. This keeps the walk typed instead of string-matched.</li>
+<li><strong>Behavior change:</strong> the old <code>Err =&gt; ALL</code> serde-failure fallback is gone, since walking cannot fail.</li>
+<li><strong>Parity:</strong> the temporary old-scanner oracle was skipped. Witness tests and the key-coverage test pass, and the old scanner stays in git history. If CI shows a catalog diff, that is the place to look.</li>
+<li><code>serde_json</code> stays in <code>managym/src/Cargo.toml</code> (decision and bindings use it).</li>
+<li>No security-relevant surface. No arch-map needed: one new internal trait, no schema or contract change.</li>
+</ul>
+
+<h2>Not verified here</h2>
+<p>CI was still pending at write time. No Engine Budget numbers yet: runtime <code>HistoryReads::program</code> calls (<code>flow/zones.rs</code>, <code>setup.rs</code>) skip JSON allocation, so I expect neutral or faster, but that is unmeasured. <code>test_release.py</code>, <code>public_api.py --check</code> and the <code>prepare.py</code> dry-run could not run here (no venv deps); CI owns them.</p>
+
+<h2>Outside findings</h2>
+<lf-component name="decision" id="f1" title="Engine Budget reading" recommendation="Fix here">Read the Engine Budget check on this PR before merge. If steps throughput or worst reply drifts, inspect the per-seed breakdown.</lf-component>
+<lf-component name="decision" id="f2" title="Old-scanner parity oracle" recommendation="Drop">Skipped on purpose. Witness plus key-coverage tests cover the same risk. Revisit only if CI shows a catalog diff.</lf-component>
