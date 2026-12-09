@@ -2337,6 +2337,7 @@ impl Game {
                         {
                             ability.source_object = source;
                         }
+                        let ability_id = ability.id;
                         let target = Target::StackAbility(ability.id);
                         let controller = ability.controller;
                         self.emit_targeted(&ability.targets, target, controller);
@@ -2379,7 +2380,7 @@ impl Game {
                         if let Some(event) = loyalty {
                             self.emit(event);
                         }
-                        self.emit_ability_activated(controller, activated_from, |_| exhaust);
+                        self.emit_ability_activated(controller, activated_from, Some(ability_id), |_| exhaust);
                         if let Some(event) = cycled {
                             self.emit_trigger_event(event);
                         }

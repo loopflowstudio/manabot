@@ -42,6 +42,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         the_speed_demon(),
         spikeshell_harrier(),
         afterburner_expert(),
+        pit_automaton(),
         rangers_refueler(),
         boom_scholar(),
         cloudspire_captain(),
@@ -677,6 +678,7 @@ fn activates_exhaust_ability() -> TriggerCondition {
         who: Actor::You,
         source: CardPredicate::default(),
         exhaust_only: true,
+        nonmana_only: false,
     }
 }
 
@@ -4012,6 +4014,51 @@ fn spire_mechcycle() -> CardDefinition {
             );
             exhaust.costs = vec![PaymentCost::tap_other(mount_or_vehicle(), 1)];
             p.activated_abilities = vec![exhaust, ActivatedAbilityDefinition::crew(2)];
+        },
+    )
+}
+
+fn pit_automaton() -> CardDefinition {
+    card(
+        "dft.pit_automaton",
+        "c72527ef-ac05-44c8-8c76-10532ce3da6e",
+        "Pit Automaton",
+        "{2}",
+        &[CardType::Artifact, CardType::Creature],
+        &["Construct"],
+        Some((0, 4)),
+        "Defender\n{T}: Add {C}{C}. Spend this mana only to activate abilities.\n{2}, {T}: When you next activate an exhaust ability that isn't a mana ability this turn, copy it. You may choose new targets for the copy.",
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Defender]);
+            p.activated_abilities = vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::add_mana(Mana::restricted_to(
+                        activated_only(),
+                        [0, 0, 0, 0, 0, 2],
+                    ))],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    mana_cost: ManaCost::parse("{2}"),
+                    effects: vec![Effect::CreateDelayedTrigger {
+                        intervening_if: None,
+                        x: None,
+                        remember: None,
+                        event: DelayedEvent::Whenever(Box::new(TriggerCondition::ActivatesAbility {
+                            who: Actor::You,
+                            source: CardPredicate::default(),
+                            exhaust_only: true,
+                            nonmana_only: true,
+                        })),
+                        frequency: DelayedFrequency::Once,
+                        expiry: DelayedExpiry::ThisTurn,
+                        program: vec![Effect::CopyTriggeringObject].into(),
+                    }],
+                    ..Default::default()
+                },
+            ];
         },
     )
 }

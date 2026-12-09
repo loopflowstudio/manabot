@@ -514,13 +514,15 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             who,
             source,
             exhaust_only,
+            nonmana_only,
         } => format!(
             "Whenever {} {} of {}",
             actor_does(*who, "activate", "activates"),
-            if *exhaust_only {
-                "an exhaust ability"
-            } else {
-                "an ability"
+            match (*exhaust_only, *nonmana_only) {
+                (true, true) => "an exhaust ability that isn't a mana ability",
+                (true, false) => "an exhaust ability",
+                (false, true) => "an ability that isn't a mana ability",
+                (false, false) => "an ability",
             },
             with_indefinite_article(&predicate_description(source, "permanent"))
         ),
@@ -4563,6 +4565,7 @@ mod tests {
                     who: Actor::You,
                     source: CardPredicate::creature(),
                     exhaust_only: false,
+                    nonmana_only: false,
                 },
                 "Whenever you activate an ability of a creature",
             ),

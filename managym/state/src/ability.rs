@@ -731,6 +731,10 @@ pub enum TriggerCondition {
         /// "an exhaust ability" (CR 702.177a): only exhaust activations.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         exhaust_only: bool,
+        /// "that isn't a mana ability" (CR 605.3b): only activations that
+        /// use the stack.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        nonmana_only: bool,
     },
     /// "Whenever [who] loses life" (CR 119.3): once per committed decrease
     /// of a life total, damage included; prevented or replaced loss that

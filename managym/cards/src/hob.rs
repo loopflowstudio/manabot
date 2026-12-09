@@ -4615,6 +4615,7 @@ fn elrond_moon_reader() -> CardDefinition {
                         who: Actor::You,
                         source: CardPredicate::creature(),
                         exhaust_only: false,
+                        nonmana_only: false,
                     }),
                 },
                 intervening_if: None,

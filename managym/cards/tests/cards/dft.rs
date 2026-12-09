@@ -748,6 +748,27 @@ mod exhaust {
         s.set_player_mana_pool(0, "RGGGGG");
         assert!(offers_ability(&mut s, scholar, 0));
     }
+
+    /// Pit Automaton copies the next nonmana exhaust activation (CR 707.10);
+    /// Loot's exhaust mana ability is not a candidate (CR 605.3b), and the
+    /// delayed trigger is consumed once.
+    #[test]
+    fn pit_automaton_copies_next_nonmana_exhaust_once() {
+        use crate::support::game::clear_summoning_sickness;
+        let mut s = five_color_unfunded_setup(&["Pit Automaton", "Rangers' Refueler"]);
+        let automaton = s.force_permanent_on_battlefield(0, "Pit Automaton");
+        clear_summoning_sickness(&mut s, automaton);
+        let refueler = s.force_permanent_on_battlefield(0, "Rangers' Refueler");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, automaton, 1);
+        settle(&mut s);
+        s.set_player_mana_pool(0, "4");
+        activate(&mut s, refueler, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, refueler, CounterKind::PlusOnePlusOne), 2);
+    }
 }
 
 mod mobility {

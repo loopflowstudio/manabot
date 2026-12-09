@@ -7064,7 +7064,7 @@ impl Game {
             .collect();
         // CR 605.3b: the mana ability is activated once its costs are paid.
         if let Some(object) = self.permanent_object(permanent) {
-            self.emit_ability_activated(player, object, |game| {
+            self.emit_ability_activated(player, object, None, |game| {
                 game.mana_ability_is_exhaust(permanent, Some(ability_index))
             });
         }
@@ -7210,7 +7210,7 @@ impl Game {
             }
         }
         self.tap_permanent(permanent, true);
-        self.emit_ability_activated(player, source, |game| {
+        self.emit_ability_activated(player, source, None, |game| {
             game.mana_ability_is_exhaust(permanent, ability_index)
         });
         let origin = self.mana_origin(source);
