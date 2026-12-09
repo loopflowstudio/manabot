@@ -376,15 +376,19 @@ fn foundations_5d_micromancer() {
     );
 }
 
-/// With two Doubling Seasons the controller orders the replacements; the
+/// With Doubling Season and Quina the controller orders the replacements; the
 /// pending creation reads one Soldier token, in the singular.
 #[test]
 fn resolute_reinforcements_pending_token_is_counted_in_the_singular() {
     use crate::support::play::cast;
 
-    let mut s = five_color_setup(&["Resolute Reinforcements", "Doubling Season"]);
+    let mut s = five_color_setup(&[
+        "Resolute Reinforcements",
+        "Doubling Season",
+        "Quina, Qu Gourmet",
+    ]);
     s.force_permanent_on_battlefield(0, "Doubling Season");
-    s.force_permanent_on_battlefield(0, "Doubling Season");
+    s.force_permanent_on_battlefield(0, "Quina, Qu Gourmet");
     cast(&mut s, "Resolute Reinforcements");
     let mut lines = Vec::new();
     for _ in 0..20 {

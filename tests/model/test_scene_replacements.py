@@ -127,7 +127,7 @@ def test_counter_order_retains_cause_and_current_amount(policy: ScenePolicy) -> 
             "Forest",
             "Gray Ogre",
             "Caradora, Heart of Alacria",
-            "Doubling Season",
+            "Yoshimaru, Beloved Companion",
             "Doubling Season",
         ),
     )
@@ -150,7 +150,7 @@ def test_counter_order_retains_cause_and_current_amount(policy: ScenePolicy) -> 
         assert (TOKEN_KINDS["boolean"], int(modified)) in event
         position = policy.prepare(scene)
         logits, _ = policy(position)
-        assert logits.numel() == (2 if modified else 3)
+        assert logits.numel() == 2
         name = "Doubling Season" if modified else "Caradora, Heart of Alacria"
         first = next(
             o
@@ -163,7 +163,7 @@ def test_counter_order_retains_cause_and_current_amount(policy: ScenePolicy) -> 
         for p in env.observation_for_player(viewer).agent_permanents
         if p.characteristics.name == "Gray Ogre"
     )
-    assert ogre.plus1_counters == 8
+    assert ogre.plus1_counters == 5
 
 
 def test_resolved_shield_and_printed_prevention_on_the_same_blocker(
@@ -346,7 +346,9 @@ def test_pending_rat_count_and_entry_match_the_created_tokens(
 ) -> None:
     env = priority_root(
         ("Revenge of the Rats",),
-        ("Swamp",) * 4 + ("Gray Ogre",) * creatures + ("Doubling Season",) * 2,
+        ("Swamp",) * 4
+        + ("Gray Ogre",) * creatures
+        + ("Doubling Season", "Quina, Qu Gourmet"),
     )
     edits = [
         managym.GameStateEdit.move_permanent(p.id)
@@ -369,31 +371,38 @@ def test_pending_rat_count_and_entry_match_the_created_tokens(
     position = policy.prepare(scene)
     scores, _ = policy(position)
     assert scores.numel() == 2 and torch.isfinite(scores).all()
+    assert {printing(names, scene, focused_target(o)) for o in offer_edges(scene)} == {
+        "Doubling Season",
+        "Quina, Qu Gourmet",
+    }
+    frogs_seen = set()
     for offer in offer_edges(scene):
-        assert printing(names, scene, focused_target(offer)) == "Doubling Season"
-        assert (
-            word("variant", "ReplacementEffect::MultiplyTokens")
-            in literal_parts(offer)[0].text
-        )
         branch = env.clone_env()
         branch.step(position.actions[offer.offered])
-        rats = [
+        tokens = [
             p for p in branch.observation_for_player(0).agent_permanents if p.is_token
         ]
-        assert len(rats) == 4 * creatures
-        assert all(p.tapped and p.characteristics.name == "Rat Token" for p in rats)
+        rats = [p for p in tokens if p.characteristics.name == "Rat Token"]
+        frogs = [p for p in tokens if p.characteristics.name == "Frog Token"]
+        assert len(rats) == 2 * creatures
+        assert all(p.tapped for p in rats)
+        assert len(rats) + len(frogs) == len(tokens)
+        frogs_seen.add(len(frogs))
+    assert frogs_seen == {1, 2}
 
 
 def test_each_lifelink_gain_names_its_own_damage_source(policy: ScenePolicy) -> None:
     env = priority_root(
-        (), ("Healer's Hawk", "Vampire Nighthawk") + ("Angel of Vitality",) * 2
+        (),
+        ("Healer's Hawk", "Vampire Nighthawk")
+        + ("Angel of Vitality", "The Wind Crystal"),
     )
     env.scenario_set_life(0, 24)
     env.scenario_refresh()
     resolve(env)
     resolve(env)
     names = definition_names(env)
-    for _ in range(4):
+    for _ in range(3):
         scene = observe(env)
         choose(
             env,
@@ -405,6 +414,7 @@ def test_each_lifelink_gain_names_its_own_damage_source(policy: ScenePolicy) -> 
     resolve(env)
 
     gains = {}
+    expected_life = 24
     for _ in range(2):
         scene = observe(env)
         assert columns(scene, about(scene))["life"] == 24
@@ -421,16 +431,25 @@ def test_each_lifelink_gain_names_its_own_damage_source(policy: ScenePolicy) -> 
         scores, _ = policy(position)
         assert scores.numel() == 2 and torch.isfinite(scores).all()
         assert len({focused_target(o) for o in offer_edges(scene)}) == 2
-        for offer in offer_edges(scene):
-            assert printing(names, scene, focused_target(offer)) == "Angel of Vitality"
+        offers = offer_edges(scene)
+        assert {printing(names, scene, focused_target(o)) for o in offers} == {
+            "Angel of Vitality",
+            "The Wind Crystal",
+        }
+        for offer in offers:
             assert (
                 word("variant", "ReplacementEffect::ModifyLifeGain")
                 in literal_parts(offer)[0].text
             )
-        env.step(position.actions[int(scores.argmax())])
+        chosen = offers[0]
+        angel_first = (
+            printing(names, scene, focused_target(chosen)) == "Angel of Vitality"
+        )
+        expected_life += (amount + 1) * 2 if angel_first else amount * 2 + 1
+        env.step(position.actions[chosen.offered])
     assert gains == {"Healer's Hawk": 1, "Vampire Nighthawk": 2}
     view = env.observation_for_player(0)
-    assert (view.agent.life, view.opponent.life) == (31, 17)
+    assert (view.agent.life, view.opponent.life) == (expected_life, 17)
 
 
 def test_creation_of_copies_keeps_the_creature_and_copy_exceptions(
@@ -438,7 +457,7 @@ def test_creation_of_copies_keeps_the_creature_and_copy_exceptions(
 ) -> None:
     env = priority_root(
         ("Electroduplicate",),
-        ("Mountain",) * 3 + ("Gray Ogre",) + ("Doubling Season",) * 2,
+        ("Mountain",) * 3 + ("Gray Ogre",) + ("Doubling Season", "Quina, Qu Gourmet"),
     )
     choose(env, "Electroduplicate")
     choose(env, "Gray Ogre")
@@ -455,19 +474,21 @@ def test_creation_of_copies_keeps_the_creature_and_copy_exceptions(
     position = policy.prepare(scene)
     scores, _ = policy(position)
     env.step(position.actions[int(scores.argmax())])
-    copies = [p for p in env.observation_for_player(0).agent_permanents if p.is_token]
-    assert len(copies) == 4
-    assert all(
-        p.characteristics.name == "Gray Ogre" and p.characteristics.keywords.haste
-        for p in copies
-    )
+    tokens = [p for p in env.observation_for_player(0).agent_permanents if p.is_token]
+    copies = [p for p in tokens if p.characteristics.name == "Gray Ogre"]
+    assert len(copies) == 2
+    assert all(p.characteristics.keywords.haste for p in copies)
+    frogs = [p for p in tokens if p.characteristics.name == "Frog Token"]
+    assert len(frogs) in (1, 2) and len(copies) + len(frogs) == len(tokens)
 
 
 def test_direct_life_gain_keeps_the_resolving_ability_as_source(
     policy: ScenePolicy,
 ) -> None:
     env = priority_root(
-        (), ("Vampire Neonate", "Swamp", "Swamp") + ("Angel of Vitality",) * 2
+        (),
+        ("Vampire Neonate", "Swamp", "Swamp")
+        + ("Angel of Vitality", "The Wind Crystal"),
     )
     choose(env, "Vampire Neonate")
     resolve(env)
@@ -480,8 +501,10 @@ def test_direct_life_gain_keeps_the_resolving_ability_as_source(
     event = ask_terms(scene)
     assert event == [word("EventWord", "LifeChange"), (TOKEN_KINDS["integer"], 1)]
     position = policy.prepare(scene)
+    outcomes = []
     for offer in offer_edges(scene):
         branch = env.clone_env()
         branch.step(position.actions[offer.offered])
         view = branch.observation_for_player(0)
-        assert (view.agent.life, view.opponent.life) == (23, 19)
+        outcomes.append((view.agent.life, view.opponent.life))
+    assert sorted(outcomes) == [(23, 19), (24, 19)]

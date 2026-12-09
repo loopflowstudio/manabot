@@ -726,6 +726,29 @@ fn cr_614_16_token_creation_from_a_loyalty_ability_is_doubled() {
 }
 
 #[test]
+fn cr_614_16_duplicate_doublers_double_tokens_and_entry_counters_without_a_choice() {
+    use crate::support::{
+        inspect::counters_of,
+        play::{activate, settle},
+    };
+
+    let mut s = response_priority_setup(&["Doubling Season", "Liliana, Dreadhorde General"]);
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+    }
+    let liliana = enter_battlefield(&mut s, "Liliana, Dreadhorde General");
+    assert_eq!(counters_of(&s, liliana, CounterKind::Loyalty), 24);
+
+    activate(&mut s, liliana, 0);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+    settle(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+
+    assert_eq!(counters_of(&s, liliana, CounterKind::Loyalty), 25);
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 4);
+}
+
+#[test]
 fn cr_614_1a_finality_stops_only_a_graveyard_move_while_the_counter_remains() {
     use crate::support::{
         inspect::counters_of,
