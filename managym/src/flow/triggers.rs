@@ -790,8 +790,7 @@ impl Game {
         if let Some(permanent) =
             source.and_then(|object| self.lookup_current_permanent(object).ok())
         {
-            self.state
-                .record_chosen_mode(permanent, mode, this_turn);
+            self.state.record_chosen_mode(permanent, mode, this_turn);
         }
         Ok(())
     }

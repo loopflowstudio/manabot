@@ -800,7 +800,6 @@ fn warp_colossus_returns_from_its_exact_exile_appearance_on_a_later_turn() {
 #[test]
 fn warp_delayed_exile_ignores_reentered_and_phased_out_permanents() {
     use crate::support::{game::force_new_card_in_hand, inspect::top_spell, play::castable};
-    
 
     for disposition in ["exiled", "blinked", "phased out"] {
         let mut s = five_color_unfunded_setup(&["Bygone Colossus"]);

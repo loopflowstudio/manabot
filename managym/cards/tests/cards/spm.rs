@@ -6293,7 +6293,12 @@ fn j_jonah_jameson_suspects_stack_across_creatures_and_survive_losing_abilities(
         move_card(s, object, ZoneType::Hand);
     };
     let suspected = |s: &crate::support::game::Scenario, id: PermanentId| {
-        usize::from(s.game().state.permanents[id].as_ref().unwrap().is_suspected())
+        usize::from(
+            s.game().state.permanents[id]
+                .as_ref()
+                .unwrap()
+                .is_suspected(),
+        )
     };
     suspect(&mut s, first);
     suspect(&mut s, first);

@@ -528,9 +528,7 @@ impl Game {
         // object. The duration ends rather than resuming at phase-in.
         self.end_effects(|effect| match effect.duration {
             EffectDuration::WhileYouControlSource | EffectDuration::WhileSourceOnBattlefield => {
-                effect
-                    .source_object
-                    .is_some_and(|id| objects.contains(&id))
+                effect.source_object.is_some_and(|id| objects.contains(&id))
             }
             EffectDuration::WhileAffectedHasCounter(_) => {
                 matches!(effect.affected, Affected::Object(id) if objects.contains(&id))
@@ -563,9 +561,7 @@ impl Game {
         }
         let mut index = 0;
         while index < set.len() {
-            let host = self.state.permanents[set[index]]
-                .as_ref()
-                .map(|p| p.object);
+            let host = self.state.permanents[set[index]].as_ref().map(|p| p.object);
             if let Some(host) = host {
                 for (slot, permanent) in self.state.permanents.iter().enumerate() {
                     let Some(permanent) = permanent else { continue };
@@ -587,7 +583,13 @@ impl Game {
     /// whatever phased out attached to it. Phasing in is no zone change: no
     /// trigger sees it, and counters and attachments stay (CR 702.26d).
     pub(crate) fn phase_in(&mut self, player: PlayerId) {
-        if !self.state.permanents.iter().flatten().any(Permanent::is_phased_out) {
+        if !self
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .any(Permanent::is_phased_out)
+        {
             return;
         }
         let phased: Vec<(PermanentId, ObjectId, PlayerId, Option<ObjectId>)> = self

@@ -65,10 +65,7 @@ fn croaking_counterpart_prepares_unwind_history_without_copy_exceptions() {
         view.colors.iter().copied().collect::<Vec<_>>(),
         [Color::Green]
     );
-    assert!(s
-        .game()
-        .state
-        .permanents[frog]
+    assert!(s.game().state.permanents[frog]
         .as_ref()
         .is_some_and(|p| p.is_prepared()));
 
@@ -98,19 +95,15 @@ fn unwind_history_with_no_legal_target_does_not_surveil_or_reprepare() {
         inspect::{card_of, find_owned_card_off_battlefield, top_spell, zone_of},
         play::{bolt, cast_card, settle},
     };
-    use managym::state::{
-        game_object::Target, player::ManaPayment, zone::ZoneType,
-    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
 
     let mut s = five_color_unfunded_setup(&["Diviner of Victory", "Gray Ogre", "Lightning Bolt"]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     let diviner = enter_battlefield(&mut s, "Diviner of Victory");
     let is_prepared = |s: &Scenario| {
-        s.game()
-        .state
-        .permanents[diviner]
-        .as_ref()
-        .is_some_and(|p| p.is_prepared())
+        s.game().state.permanents[diviner]
+            .as_ref()
+            .is_some_and(|p| p.is_prepared())
     };
     assert!(is_prepared(&s));
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -185,12 +178,9 @@ fn prepared_spells_accept_independent_alternative_costs() {
         assert_eq!(spell.spent.total(), spent);
         assert_eq!(spell.cast_from, ZoneType::Exile);
         assert!(spell.from_prepared);
-        assert!(!s
-            .game()
-        .state
-        .permanents[improviser]
-        .as_ref()
-        .is_some_and(|p| p.is_prepared()));
+        assert!(!s.game().state.permanents[improviser]
+            .as_ref()
+            .is_some_and(|p| p.is_prepared()));
         settle(&mut s);
         assert_eq!(
             s.battlefield_permanents_named(0, "Heartwood Token").len(),
@@ -14080,9 +14070,7 @@ fn diviner_keeps_its_spell_through_ability_type_and_copy_changes() {
         "Diviner of Victory"
     );
     s.assert_zone_size(0, ZoneType::Exile, 1);
-    assert!(!s
-        .game()
-        .is_prepared(card_of(&s, receiver)));
+    assert!(!s.game().is_prepared(card_of(&s, receiver)));
 
     let island_values = copy(&s, island);
     for modification in [
@@ -14178,9 +14166,7 @@ fn coursework_removes_the_prepare_copy_and_a_fizzled_cast_still_spends_it() {
     let target = card_of(&s, ogre);
     s.game_mut().move_object(target, ZoneType::Graveyard);
     let source = card_of(&s, diviner);
-    assert!(!s
-        .game()
-        .is_prepared(source));
+    assert!(!s.game().is_prepared(source));
     let library = s.zone_size(0, ZoneType::Library);
     settle(&mut s);
     assert_eq!(
@@ -14236,9 +14222,7 @@ fn diviners_prepare_copy_can_be_cast_free_and_still_unprepares_it() {
     settle(&mut s);
     assert!(s.game().permanent_object(ogre).is_none());
     let source = card_of(&s, diviner);
-    assert!(!s
-        .game()
-        .is_prepared(source));
+    assert!(!s.game().is_prepared(source));
 }
 
 // Release notes: fra/prepare #14 (CR 723.3c)
@@ -14486,10 +14470,7 @@ fn through_upkeep(
     s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
     s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
     settle(s);
-    let prepared = s
-        .game()
-        .state
-        .permanents[creature]
+    let prepared = s.game().state.permanents[creature]
         .as_ref()
         .is_some_and(|p| p.is_prepared());
     let copy = s
@@ -14505,10 +14486,7 @@ fn through_upkeep(
 }
 
 fn is_unprepared(s: &Scenario, creature: managym::state::game_object::PermanentId) -> bool {
-    
-    !s.game()
-        .state
-        .permanents[creature]
+    !s.game().state.permanents[creature]
         .as_ref()
         .is_some_and(|p| p.is_prepared())
 }

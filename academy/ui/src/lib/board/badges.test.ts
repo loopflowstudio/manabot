@@ -56,6 +56,11 @@ describe('effective battlefield state', () => {
     expect(board(p).map(badgeReading)).toContain('Level 2 · Mutagen Class');
   });
 
+  it('shows status and designations projected from the permanent', () => {
+    const p = creature({ phased_out: true, class_level: 2, designations: ['harnessed', 'prepared'] });
+    expect(board(p).map(b => b.label)).toEqual(['Phased out', 'Level 2', 'Harnessed', 'Prepared']);
+  });
+
   it('shows how long Old Fat Spider prevents damage', () => {
     const p = creature({ effects: [{ modification: 'PreventDamageDealtBy',
       duration: 'WhileSourceOnBattlefield', source: "Old Fat Spider Can't See Me", timestamp: 1 }] });

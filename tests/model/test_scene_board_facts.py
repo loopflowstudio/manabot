@@ -270,7 +270,8 @@ def test_scene_runtime_effects_bind_to_the_player_and_harnessed_permanent() -> N
         ]
         return row
 
-    assert target("Modification::Harnessed") in battlefield(env, scene, stone)
+    (harnessed,) = battlefield(env, scene, stone)
+    assert [word("field", "harnessed")] in scene.nodes[harnessed].programs
     assert columns(scene, target("Modification::NextCreatureCastFlash"))["is_viewer"]
     view = decision_surface_view(env, actor)
     assert {effect["modification"] for effect in view["agent"]["effects"]} == {

@@ -195,9 +195,16 @@ def _serialize_permanent(
                 "power_up_activations",
                 "once_each_turn_used",
                 "granted_firebending",
+                "class_level",
             )
             if getattr(permanent, field)
         },
+        **{
+            field: list(getattr(permanent, field))
+            for field in ("designations", "chosen_modes")
+            if getattr(permanent, field)
+        },
+        **({"phased_out": True} if permanent.phased_out else {}),
         **(
             {"temp_subtypes": list(permanent.temp_subtypes)}
             if permanent.temp_subtypes

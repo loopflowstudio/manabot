@@ -4461,6 +4461,10 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         attacking => [column(Permanent, permanent::ATTACKING)],
         exhausted_abilities => [column(Permanent, permanent::EXHAUSTED_ABILITIES)],
         power_up_activations => [Excluded("v11 policy inputs are frozen")],
+        phased_out => [Excluded("v11 policy inputs are frozen")],
+        designations => [Excluded("v11 policy inputs are frozen")],
+        class_level => [Excluded("v11 policy inputs are frozen")],
+        chosen_modes => [Excluded("v11 policy inputs are frozen")],
         loyalty_activated_this_turn => [column(Permanent, permanent::LOYALTY_ACTIVATED_THIS_TURN)],
         once_each_turn_used => [column(Permanent, permanent::ONCE_EACH_TURN_USED)],
         granted_firebending => [column(Permanent, permanent::GRANTED_FIREBENDING)],
@@ -6884,7 +6888,7 @@ fn foretold_card_and_permission_reach_only_the_owner() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn phased_out_prepared_designation_reaches_observation_and_v11() {
+fn phased_out_prepared_designation_reaches_observation() {
     let mut s = five_color_setup(&["Goblin Glasswright"]);
     let prepared = crate::support::game::enter_battlefield(&mut s, "Goblin Glasswright");
     let unprepared = s.force_permanent_on_battlefield(0, "Goblin Glasswright");
@@ -6901,23 +6905,16 @@ fn phased_out_prepared_designation_reaches_observation_and_v11() {
                 .chain(&observation.opponent_permanents)
                 .find(|row| row.id == observed_id)
                 .unwrap();
-            assert!(permanent
-                .effects
-                .iter()
-                .any(|effect| effect.modification == "PhasedOut"));
-            let designation = permanent
-                .effects
-                .iter()
-                .find(|effect| effect.modification == "Prepared");
-            assert_eq!(designation.is_some(), id == prepared);
-            if let Some(effect) = designation {
-                assert!(missing_program_tokens(&effect.program).is_empty());
-            }
+            assert!(permanent.phased_out);
+            assert_eq!(
+                permanent.designations,
+                if id == prepared {
+                    vec!["prepared".to_string()]
+                } else {
+                    vec![]
+                }
+            );
         }
-        let (encoded, header) = effect_row(&s, viewer, "Modification::Prepared");
-        assert_eq!(header[16], 1.0);
-        let member = encoded.row("effect_members", header[15] as usize);
-        assert_eq!(member[0], (object_index(&s, viewer, prepared) + 1) as f32);
     }
 }
 

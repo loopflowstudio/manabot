@@ -869,9 +869,14 @@ impl Game {
             source_object: None,
         };
         self.push_effects([
-            record(Modification::AddKeywords(crate::state::card::Keywords::of(&[Keyword::Menace]))),
+            record(Modification::AddKeywords(crate::state::card::Keywords::of(
+                &[Keyword::Menace],
+            ))),
             record(Modification::GrantStatic(Box::new(
-                StaticAbility::restriction(crate::state::card::StaticScope::This, crate::state::card::Restriction::CantBlock),
+                StaticAbility::restriction(
+                    crate::state::card::StaticScope::This,
+                    crate::state::card::Restriction::CantBlock,
+                ),
             ))),
         ]);
     }

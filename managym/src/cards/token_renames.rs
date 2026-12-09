@@ -1157,11 +1157,7 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "/Modification::ModifyMaxHandSize",
         Some("/Modification::MaxHandSize"),
     ),
-    (
-        Variant,
-        "Modification::PhasedOut",
-        Some("Effect::PhaseOut"),
-    ),
+    (Variant, "Modification::PhasedOut", Some("Effect::PhaseOut")),
     (Variant, "Modification::ClassLevel", None),
     (Structure, "/Modification::ClassLevel", None),
     (Variant, "Modification::Harnessed", None),

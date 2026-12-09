@@ -1921,6 +1921,10 @@ impl Observation {
             attacking: permanent.attacking,
             exhausted_abilities,
             power_up_activations,
+            phased_out: permanent.phased_out,
+            designations: permanent.designations.names().map(str::to_string).collect(),
+            class_level: permanent.class_level,
+            chosen_modes: permanent.chosen_mode_indices().collect(),
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,
             once_each_turn_used: (permanent.activated_this_turn.len()
                 + game

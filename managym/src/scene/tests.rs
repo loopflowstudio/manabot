@@ -997,29 +997,27 @@ fn scene_keeps_the_prepared_designation_on_the_phased_out_source() {
             matches!(&node.data, NodeData::Object(data) if data.zone == ZoneType::Exile as i32 + 1 && data.is_token == 1)
         }));
     }
-    let phased = [prepared, unprepared].map(|object| game.lookup_current_permanent(object).unwrap());
+    let phased =
+        [prepared, unprepared].map(|object| game.lookup_current_permanent(object).unwrap());
     game.phase_out(phased);
     game.refresh_priority_actions(owner);
 
     let scene = project(&game).unwrap().admit().unwrap();
-    let affected_by = |name| {
+    let with_flag = |term: TextTerm| {
         scene
-            .edges
+            .nodes
             .iter()
-            .filter(|edge| {
-                edge.kind == EdgeKind::Affects.word()
-                    && scene.nodes[edge.source]
-                        .programs
-                        .iter()
-                        .any(|text| text.contains(&variant(name)))
+            .filter(|node| {
+                matches!(&node.data, NodeData::Object(data) if data.zone == ZoneType::Battlefield as i32 + 1)
+                    && node.programs.iter().any(|text| text == &[term.word()])
             })
-            .map(|edge| scene.nodes[edge.target].definition.unwrap())
+            .map(|node| node.definition.unwrap())
             .collect::<Vec<_>>()
     };
     let glasswright = game.state[prepared].definition_id.0;
     let ogre = game.state[unprepared].definition_id.0;
-    assert_eq!(affected_by("Modification::Prepared"), [glasswright]);
-    let phased = affected_by("Modification::PhasedOut");
+    assert_eq!(with_flag(TextTerm::Prepared), [glasswright]);
+    let phased = with_flag(TextTerm::PhasedOut);
     assert_eq!(phased.len(), 2);
     assert!(phased.contains(&glasswright) && phased.contains(&ogre));
 }

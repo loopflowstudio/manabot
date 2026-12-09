@@ -1551,6 +1551,15 @@
             "null"
           ]
         },
+        "chosen_modes": {
+          "description": "Modes a modal trigger already chose on this permanent.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          }
+        },
         "chosen_permanents": {
           "description": "The permanents this one chose, for its linked abilities.",
           "type": "array",
@@ -1559,6 +1568,13 @@
             "format": "uint32",
             "minimum": 0
           }
+        },
+        "class_level": {
+          "description": "Class level (CR 716.2a); `0` is level 1 or not a Class.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
         },
         "combat_damage_to_players": {
           "type": "array",
@@ -1637,6 +1653,13 @@
         "dealt_damage_this_turn": {
           "description": "It was dealt damage this turn.",
           "type": "boolean"
+        },
+        "designations": {
+          "description": "Designations held (CR 701.60, 701.64, 723.3), by lowercase name.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "effects": {
           "description": "Continuous effects on it, in timestamp order.",
@@ -1738,6 +1761,10 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "phased_out": {
+          "description": "Phased out (CR 110.5, 702.26).",
+          "type": "boolean"
         },
         "plus1_counters": {
           "type": "integer",

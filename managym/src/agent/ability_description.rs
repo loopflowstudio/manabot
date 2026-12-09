@@ -20,7 +20,7 @@ use crate::state::{
     },
     card::{
         CardType, DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, Redirect,
-        ReplacementEffect, Restriction, StaticAbility,
+        ReplacementEffect, Restriction, StaticAbility, StaticRestriction, StaticScope,
     },
     cost_modification::{CastOrigin, CostChange, CostModification, CostSubject, ManaAmount},
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
@@ -3787,6 +3787,18 @@ fn continuous_description_in(
         }
         Modification::GrantStatic(ability) if **ability == StaticAbility::CantBeCountered => {
             format!("{subject} can't be countered{until}")
+        }
+        Modification::GrantStatic(ability)
+            if matches!(
+                ability.as_ref(),
+                StaticAbility::Restriction(StaticRestriction {
+                    kind: Restriction::CantBlock,
+                    scope: StaticScope::This,
+                    unless: None,
+                })
+            ) =>
+        {
+            format!("{subject} can't block{until}")
         }
         Modification::GrantStatic(ability) => {
             format!("{subject} gains a static ability: {ability:?}{until}")
