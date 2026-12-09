@@ -778,13 +778,15 @@ impl ValueEnv for GameValueEnv<'_> {
         if let EffectValue::ManaSpentToCast { .. } | EffectValue::ColorsSpentToCast = value {
             // CR 603.4, 400.7d: an intervening "if" has no frame yet, so it
             // reads what was spent on the spell the source permanent came from.
+            // A copy of a spell was never paid for (CR 707.10), so it spent nothing.
+            let none = crate::state::payment::PaymentReceipt::default();
             let spent = match self.frame {
                 Some(frame) => &frame.spent,
                 None => self
                     .game
                     .state
                     .spell_entry(self.source?)
-                    .and_then(|entry| entry.payment.as_ref())?,
+                    .map_or(&none, |entry| entry.payment.as_ref().unwrap_or(&none)),
             };
             return Some(match value {
                 EffectValue::ManaSpentToCast { color: None } => i32::from(spent.total()),

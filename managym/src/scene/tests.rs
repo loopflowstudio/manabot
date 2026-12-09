@@ -686,6 +686,8 @@ fn scene_projects_behold_exile_and_remaining_picks() {
     for _ in 0..3 {
         hand_card(&mut game, PlayerId(0), "Changeling Wayfinder");
     }
+    game.scenario_force_battlefield(PlayerId(0), "Changeling Wayfinder", true)
+        .unwrap();
     let kindle = hand_card(&mut game, PlayerId(0), "Kindle the Inner Flame");
     let kindle = game.move_object(kindle, ZoneType::Graveyard);
     game.state.players[0].mana_pool.add(&Mana::parse("3R"), None);
