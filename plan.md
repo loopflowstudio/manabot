@@ -441,3 +441,6 @@ For `card-perf` (`managym/examples/bench_states/dft_third.rs`, measuring `action
 
 ## Pass 30
 - Sita Varma decline witness added (sita_varma_declining_the_set_leaves_other_creatures_unchanged, passes). Still owed from item 5: Agonasaur/Howler cycling counter independence, batch discard 2+ (Cryptcaller/Skyray), Roadside cleanup, Broodheart upkeep surveil. Then item 7 (19 cards), item 8 handoff + full dft:: rerun.
+
+## Pass 32
+- Batch discard witness added (Kiora discard-2 -> Skyray +2 counters, Chariot 2 zombies; passes). Still owed from item 6: Agonasaur/Howler cycling counter independence, Roadside cleanup, Broodheart upkeep surveil. Then item 7 (19 cards), item 8 handoff + full dft:: rerun.
