@@ -42,7 +42,6 @@ from manabot.training.learning import (
     IterationSchedule,
     Kickstart,
     LearnerDecisionSchedule,
-    ema_decay,
 )
 from manabot.training.loops import self_play as loop
 from manabot.training.loops.self_play import CLOCKS, Counts, SelfPlay, self_play
@@ -858,8 +857,17 @@ def test_warm_fork_carries_the_ema_clock(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     parent = fork_settings(ema=0.99)
+    decays: list[float] = []
+    update_ema = loop.update_ema
+
+    def recording(ema, agent, decay: float) -> None:
+        decays.append(decay)
+        update_ema(ema, agent, decay)
+
+    monkeypatch.setattr(loop, "update_ema", recording)
     with earlier_inputs(monkeypatch):
         result = loop.fresh_iteration(parent, seed=42, out=tmp_path / "parent")
+    assert decays == [pytest.approx(0.1)]
     source = result.checkpoint.with_name("00000001-learner.safetensors")
     _, header = read_safetensors(source)
     assert header["update"] == header["ema_updates"] == "1"
@@ -869,6 +877,7 @@ def test_warm_fork_carries_the_ema_clock(
         staged.write_bytes(source.read_bytes())
         set_header(staged, **changes)
         arm = parent.model_copy(update={"pretrained": staged})
+        decays.clear()
         return loop.fresh_iteration(arm, seed=92, out=tmp_path / name)
 
     with earlier_inputs(monkeypatch):
@@ -876,13 +885,13 @@ def test_warm_fork_carries_the_ema_clock(
         mature = fork("mature", ema_updates="1000")
         assert mature.counts.ema_update_offset == 1000
         assert mature.counts.updates == 1 and mature.counts.ema_updates() == 1001
-        assert ema_decay(parent.learning, 1000) == 0.99
+        assert decays == [0.99]
         resumed = Counts.model_validate_json(mature.counts.model_dump_json())
         assert resumed.ema_update_offset == 1000
         # (b) An early parent continues the warmup instead of restarting it.
         early = fork("early", ema_updates="2")
         assert early.counts.ema_update_offset == 2
-        assert ema_decay(parent.learning, 2) == pytest.approx(3 / 12)
+        assert decays == [pytest.approx(3 / 12)]
         # (c) A chained fork writes the cumulative clock.
         _, chained = read_safetensors(
             tmp_path / "mature/policies/00000001-learner.safetensors"
@@ -891,5 +900,6 @@ def test_warm_fork_carries_the_ema_clock(
         # Milestones from before the key fall back to `update`.
         legacy = fork("legacy", ema_updates=None)
         assert legacy.counts.ema_update_offset == 1
+        assert decays == [pytest.approx(2 / 11)]
         with pytest.raises(ValueError):
             fork("negative", ema_updates="-1")
