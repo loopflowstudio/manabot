@@ -493,6 +493,7 @@ impl PurposeProjection {
                 || x.counter_cost != y.counter_cost
                 || x.life_cost != y.life_cost
                 || x.life_delta != y.life_delta
+                || x.graveyard_exile != y.graveyard_exile
                 || !((x.cost.mana_value == 0 && y.cost.mana_value == 0) || x.cost == y.cost)
                 || x.outputs.len() != y.outputs.len()
             {
@@ -2312,7 +2313,12 @@ impl PaymentModel<'_> {
             }
             for (ability_index, ability) in source.abilities.iter().enumerate() {
                 let uses = self.uses(resources, index, ability_index) as u64;
-                if uses == 0 || life.is_some_and(|budget| !budget.can_pay(ability.life_cost)) {
+                if uses == 0
+                    || life.is_some_and(|budget| {
+                        !budget.can_pay(ability.life_cost)
+                            || budget.graveyard < ability.graveyard_exile
+                    })
+                {
                     continue;
                 }
                 let (usable, net) = ability_supply(index, ability_index, ability);

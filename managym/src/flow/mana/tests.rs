@@ -2820,6 +2820,7 @@ fn witness_sibling_pruning_matches_identity_search_on_duplicate_filters() {
         outputs: vec![Mana::parse("W"), Mana::parse("U")].into(),
         life_cost: 0,
         life_delta: 0,
+        graveyard_exile: 0,
     };
     let model = PaymentModel {
         scan: None,

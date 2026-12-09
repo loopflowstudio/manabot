@@ -4491,7 +4491,10 @@ fn mindspring_merfolk() -> CardDefinition {
                 vec![
                     Effect::draw_cards(EffectValue::X),
                     Effect::put_counters(
-                        ObjectSelector::each_you_control(CardPredicate::subtype("Merfolk")),
+                        ObjectSelector::each_you_control(CardPredicate {
+                            card_type: Some(CardType::Creature),
+                            ..CardPredicate::subtype("Merfolk")
+                        }),
                         CounterKind::PlusOnePlusOne,
                         1,
                     ),
@@ -4960,7 +4963,7 @@ fn sabotage_strategist() -> CardDefinition {
                     per: Per::Batch,
                     attackers: AttackSize::Any,
                     attacked: Actor::You,
-                    attacked_kind: AttackedKind::PlayerOrPlaneswalker,
+                    attacked_kind: AttackedKind::Player,
                     nth: None,
                 },
                 intervening_if: None,
