@@ -3036,7 +3036,7 @@ fn roads_land(
             types: CardTypes::new([CardType::Land]),
             replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
                 EntryUnless::Condition(Condition::at_least(
-                    ObjectSelector::each_you_control(creature_or_mount_or_vehicle()).count(),
+                    ObjectSelector::each_you_control(mount_or_vehicle()).count(),
                     1,
                 )),
             )],
@@ -3060,16 +3060,6 @@ fn roads_land(
             text_box: format!("This land enters tapped unless you control a Mount or Vehicle.\n{{T}}: Add {{{color}}}.\n{{1}}{{{color}}}, {{T}}, Sacrifice this land: Create a 1/1 colorless Pilot creature token with \"This token saddles Mounts and crews Vehicles as though its power were 2 greater.\" Activate only as a sorcery.").into(),
             ..Default::default()
         },
-        ..Default::default()
-    }
-}
-
-fn creature_or_mount_or_vehicle() -> CardPredicate {
-    CardPredicate {
-        any_of: vec![
-            CardPredicate::subtype("Mount"),
-            CardPredicate::subtype("Vehicle"),
-        ],
         ..Default::default()
     }
 }
