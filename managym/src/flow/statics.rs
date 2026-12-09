@@ -765,6 +765,7 @@ impl DerivedCache {
             mana: self.revisions.mana_pools != revisions.mana_pools,
             tapped: self.revisions.tapped != revisions.tapped,
             life: self.revisions.life != revisions.life,
+            speed: self.revisions.speed != revisions.speed,
             counters: self.revisions.counters != revisions.counters,
             history,
             graveyard: GraveyardReads::changed(
@@ -3216,6 +3217,74 @@ mod cache_tests {
             }))),
             EffectDuration::Indefinite,
         );
+    }
+
+    mod speed_and_life_reads {
+        use super::*;
+        use crate::flow::layers::ReadSet;
+        use crate::state::ability::{PlayerQuantity, PlayerSelector};
+
+        /// A game with a cached board that reads only `reads`.
+        fn watching(reads: StateReads) -> (Game, Arc<LayerBoard>) {
+            let players =
+                ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
+            let mut game = Game::new(Vec::from(players), 92, true);
+            game.keep_opening_hands();
+            let mut board = game.compute_board(None);
+            board.reads = reads;
+            let board = Arc::new(board);
+            game.derived.borrow_mut().at(&game.state).board = Some(board.clone());
+            (game, board)
+        }
+
+        fn cached(game: &Game) -> Option<Arc<LayerBoard>> {
+            game.derived.borrow_mut().at(&game.state).board.clone()
+        }
+
+        #[test]
+        fn speed_and_life_revisions_are_independent() {
+            let life = StateReads {
+                life: true,
+                ..StateReads::default()
+            };
+            let speed = StateReads {
+                speed: true,
+                ..StateReads::default()
+            };
+
+            let (mut game, board) = watching(speed);
+            *game.state.life_mut(PlayerId(0)).unwrap() -= 1;
+            assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
+            *game.state.speed_mut(PlayerId(0)) = 1;
+            assert!(cached(&game).is_none());
+
+            let (mut game, board) = watching(life);
+            *game.state.speed_mut(PlayerId(0)) = 1;
+            assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
+            *game.state.life_mut(PlayerId(0)).unwrap() -= 1;
+            assert!(cached(&game).is_none());
+        }
+
+        #[test]
+        fn speed_reads_come_from_speed_conditions_and_quantities() {
+            let mut reads = ReadSet::default();
+            reads.condition(&Condition::HasMaxSpeed);
+            assert!(reads.state.speed && !reads.state.life);
+
+            let mut reads = ReadSet::default();
+            reads.value(&EffectValue::Player {
+                who: PlayerSelector::You,
+                quantity: PlayerQuantity::Speed,
+            });
+            assert!(reads.state.speed && !reads.state.life);
+
+            let mut reads = ReadSet::default();
+            reads.value(&EffectValue::Player {
+                who: PlayerSelector::You,
+                quantity: PlayerQuantity::LifeTotal,
+            });
+            assert!(reads.state.life && !reads.state.speed);
+        }
     }
 
     mod history_writes {

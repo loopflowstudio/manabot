@@ -849,6 +849,7 @@ pub(crate) struct Revisions {
     pub tapped: u32,
     pub triggers: u32,
     pub life: u32,
+    pub speed: u32,
     pub counters: u32,
     pub history: u32,
     pub graveyard_and_exile: u32,
@@ -1249,10 +1250,10 @@ impl TrackedState {
             .map(|player| &mut player.life)
     }
 
-    /// Speed (CR 702.179) shares the `life` read slot.
+    /// Speed (CR 702.179) feeds `speed` only.
     pub(crate) fn speed_mut(&mut self, player: PlayerId) -> &mut u8 {
         self.note_write();
-        self.revisions.life += 1;
+        self.revisions.speed += 1;
         &mut self.state.players[player.0].speed
     }
 
@@ -1704,6 +1705,7 @@ impl DerefMut for TrackedState {
         self.revisions.tapped += 1;
         self.revisions.triggers += 1;
         self.revisions.life += 1;
+        self.revisions.speed += 1;
         self.revisions.counters += 1;
         self.log_history(HistoryWrite::ALL);
         self.revisions.hand += 1;
@@ -1867,8 +1869,9 @@ const _: () = {
     assert!(size_of::<GameState>() <= 4096);
     assert!(size_of::<TrackedState>() <= 4136);
     assert!(size_of::<Game>() <= 5248);
-    // Debug's validated write count fits in the padding after the nine revisions.
-    assert!(size_of::<DerivedCache>() <= 112);
+    // Debug's validated write count adds 4 bytes after the ten revisions.
+    let cache_limit = if cfg!(debug_assertions) { 120 } else { 112 };
+    assert!(size_of::<DerivedCache>() <= cache_limit);
     // Cloned on every stack object, event, and departure; box rare fields.
     assert!(size_of::<crate::state::ability::Effect>() <= 904);
     assert!(size_of::<super::proposed_event::ProposedEvent>() <= 248);
