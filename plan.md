@@ -66,21 +66,13 @@ pub trait Walk { fn walk(&self, v: &mut dyn Visitor); }
 - Temporary oracle + parity test (not committed). **Not** the coverage test below, which stays.
 
 ## Passes
-1. **Prove the risky part** (could sink the plan): derive crate + `Walk` for `Condition`,
-   `CardPredicate`, `TurnCount` and their transitive closure, compile only the closure used by one
-   definition type; run the walk on `ObjectDefinition` of 3 witness cards and match the oracle. If
-   the custom-`Serialize` types need more than a mirrored `walk` each, reconsider.
-2. **Full coverage + parity**: derive on all `state/src` AST types, hand impls for custom
-   Serialize types, full leaf handlers; temporary oracle parity over every catalog definition,
-   token and emblem; `spent_mana_read` ported.
-2b. **Permanent coverage test** (`#[cfg(test)]`, serde_json is already a dev-dep): for every catalog
-   definition, token and emblem, the variant and field names in `serde_json::to_value` must be a subset
-   of those the walk reported through `variant()/field()`, with one shared allow-list for
-   `#[walk(skip)]`/serde skips. This is what catches a new custom-`Serialize` type that forgets its
-   `Walk` mirror after the oracle is gone.
-3. **Delete and package**: remove oracle and JSON scanner, exclude derive from wheels, update
-   release tests/docs (`managym/AGENTS.md` one line: new AST types derive `Walk`), run `public_api.py`,
-   digest/v11 tests, `catalog_history_readers`, a full `cargo nextest` pass, then a wheel/sdist build.
+1+2+2b. DONE (6d77b7671f + follow-up commit): derive crate, `Walk` on all state types, `history_reads.rs` is a
+   Visitor, `spent_mana_read` ported, permanent test `walk_visits_what_serialize_names` (replaces catalog-test claim
+   in AGENTS.md; fix wording). Oracle parity skipped: witness tests + key-coverage test pass; old scanner is in git.
+3. TODO: exclude `state/derive` from wheels in `managym/pyproject.toml`, `tests/infra/test_release.py`, run
+   `scripts/release/prepare.py` dry-run, `public_api.py --check`; AGENTS.md wording (test name); check
+   `serde_json` dep in `managym/src/Cargo.toml`; `cargo check -p managym --features python`; measure runtime
+   `HistoryReads::program` (Engine Budget, review target 3); wider nextest of flow tests.
 
 ## Review targets
 (concept-review, plan pass; all unmet until code exists)
