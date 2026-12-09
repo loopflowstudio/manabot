@@ -5020,4 +5020,35 @@ mod batch_c_activation {
         assert_eq!(s.life(0), 20, "the Bolt was countered");
         assert!(s.battlefield_permanents_named(0, "Diversion Unit").is_empty());
     }
+
+    fn attack_with_giant_beside(s: &mut crate::support::game::Scenario, vehicle: &str) -> (managym::state::game_object::PermanentId, managym::state::game_object::PermanentId) {
+        use managym::flow::turn::StepKind;
+        let v = s.force_permanent_on_battlefield(0, vehicle);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        crate::support::game::clear_summoning_sickness(s, giant);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with_group(s, &[giant]);
+        (v, giant)
+    }
+
+    #[test]
+    fn boosted_sloop_loots_when_you_attack() {
+        let mut s = five_color_unfunded_setup(&["Boosted Sloop", "Hill Giant", "Forest"]);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let graveyard = s.zone_size(0, ZoneType::Graveyard);
+        attack_with_giant_beside(&mut s, "Boosted Sloop");
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "draw one, discard one");
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 1);
+    }
+
+    #[test]
+    fn haunted_hellride_pumps_gives_deathtouch_and_untaps_the_attacker() {
+        let mut s = five_color_unfunded_setup(&["Haunted Hellride", "Hill Giant"]);
+        let (_, giant) = attack_with_giant_beside(&mut s, "Haunted Hellride");
+        settle(&mut s);
+        let o = observed(&s, giant).characteristics;
+        assert_eq!(o.power, 4);
+        assert!(!crate::support::inspect::tapped(&s, giant), "untapped by the trigger");
+    }
 }
