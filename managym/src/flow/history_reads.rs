@@ -26,9 +26,6 @@ macro_rules! player_history_facts {
 
         impl PlayerHistoryFact {
             pub(crate) const ALL: &'static [Self] = &[$(Self::$fact),+];
-
-            #[cfg(any(feature = "python", test))]
-            pub(crate) const ALL_MASK: u128 = (1 << Self::ALL.len()) - 1;
         }
     };
 }
@@ -70,21 +67,32 @@ player_history_facts! {
 impl PlayerHistoryFact {
     pub(crate) const fn offset(turn: HistoryTurn) -> u32 {
         match turn {
-            HistoryTurn::ThisTurn => 16,
-            HistoryTurn::LastTurn => 16 + Self::ALL.len() as u32,
+            HistoryTurn::ThisTurn => HistoryReads::OBJECT_COUNT as u32,
+            HistoryTurn::LastTurn => HistoryReads::OBJECT_COUNT as u32 + Self::ALL.len() as u32,
         }
     }
 
-    const fn bit(self, turn: HistoryTurn) -> u128 {
-        1 << (Self::offset(turn) + self as u32)
+    const fn bit(self, turn: HistoryTurn) -> HistoryReads {
+        HistoryReads::from_bit((Self::offset(turn) + self as u32) as usize)
+    }
+
+    #[cfg(any(feature = "python", test))]
+    const fn turn_mask(turn: HistoryTurn) -> HistoryReads {
+        let mut mask = HistoryReads::EMPTY;
+        let mut fact = 0;
+        while fact < Self::ALL.len() {
+            mask = mask.union(HistoryReads::from_bit(Self::offset(turn) as usize + fact));
+            fact += 1;
+        }
+        mask
     }
 
     #[cfg(test)]
     pub(crate) fn reader(self, turn: HistoryTurn) -> HistoryReads {
-        HistoryReads(self.bit(turn))
+        self.bit(turn)
     }
 
-    fn count_reads(count: &Value, turn: HistoryTurn) -> u128 {
+    fn count_reads(count: &Value, turn: HistoryTurn) -> HistoryReads {
         (match TurnCount::deserialize(count) {
             Ok(TurnCount::PermanentsSacrificed) => Self::PermanentsSacrificed,
             Ok(TurnCount::CardsDrawn) => Self::CardsDrawn,
@@ -101,14 +109,16 @@ impl PlayerHistoryFact {
             Ok(TurnCount::SpellsCast) => Self::SpellsCast,
             Ok(TurnCount::PlaysOutsideHand) => Self::PlaysOutsideHand,
             Ok(TurnCount::DamageTaken) => {
-                return Self::CombatDamageTaken.bit(turn) | Self::NoncombatDamageTaken.bit(turn)
+                return Self::CombatDamageTaken
+                    .bit(turn)
+                    .union(Self::NoncombatDamageTaken.bit(turn))
             }
-            Err(_) => return 0,
+            Err(_) => return HistoryReads::EMPTY,
         })
         .bit(turn)
     }
 
-    fn performed_reads(actions: &Value) -> u128 {
+    fn performed_reads(actions: &Value) -> HistoryReads {
         actions
             .as_array()
             .into_iter()
@@ -124,24 +134,36 @@ impl PlayerHistoryFact {
                     _ => return None,
                 })
             })
-            .fold(0, |mask, fact| mask | fact.bit(HistoryTurn::ThisTurn))
+            .fold(HistoryReads::EMPTY, |mask, fact| {
+                mask.union(fact.bit(HistoryTurn::ThisTurn))
+            })
     }
 }
 
+const BIT_COUNT: usize = HistoryReads::OBJECT_COUNT + 2 * PlayerHistoryFact::ALL.len();
+const WORDS: usize = if BIT_COUNT.div_ceil(64) > 3 {
+    BIT_COUNT.div_ceil(64)
+} else {
+    3
+};
+
+/// Inline bitset over object and per-turn player history facts; grows with
+/// the fact vocabulary.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct HistoryReads(u128);
+pub(crate) struct HistoryReads([u64; WORDS]);
 
 macro_rules! object_history_bits {
     ($($fact:ident = $bit:literal),+ $(,)?) => {
         impl HistoryReads {
-            $(pub(crate) const $fact: u128 = 1 << $bit;)+
+            pub(crate) const OBJECT_COUNT: usize = [$($bit),+].len();
+            $(pub(crate) const $fact: Self = Self::from_bit($bit);)+
 
             #[cfg(test)]
-            pub(crate) const OBJECT_FACTS: &'static [(&str, u128)] =
+            pub(crate) const OBJECT_FACTS: &'static [(&str, Self)] =
                 &[$((stringify!($fact), Self::$fact)),+];
 
             #[cfg(test)]
-            pub(crate) const OBJECT_MASK: u128 = $(Self::$fact)|+;
+            pub(crate) const OBJECT_MASK: Self = Self::EMPTY$(.union(Self::$fact))+;
         }
     };
 }
@@ -165,12 +187,38 @@ object_history_bits! {
 }
 
 impl HistoryReads {
-    pub(super) const ALL: Self = Self(u128::MAX);
-    const SOURCE_FACTS: u128 = Self::SOURCE_COMBAT_DAMAGE | Self::SOURCE_COUNTERS_PUT;
+    pub(crate) const EMPTY: Self = Self([0; WORDS]);
+    pub(super) const ALL: Self = Self([u64::MAX; WORDS]);
+    const SOURCE_FACTS: Self = Self::SOURCE_COMBAT_DAMAGE.union(Self::SOURCE_COUNTERS_PUT);
 
+    const fn from_bit(bit: usize) -> Self {
+        let mut words = [0; WORDS];
+        words[bit / 64] = 1 << (bit % 64);
+        Self(words)
+    }
+
+    pub(crate) const fn union(mut self, other: Self) -> Self {
+        let mut word = 0;
+        while word < WORDS {
+            self.0[word] |= other.0[word];
+            word += 1;
+        }
+        self
+    }
+
+    const fn without(mut self, other: Self) -> Self {
+        let mut word = 0;
+        while word < WORDS {
+            self.0[word] &= !other.0[word];
+            word += 1;
+        }
+        self
+    }
+
+    /// Whether any fact in `facts` is read.
     #[inline]
-    pub(crate) fn reads(self, facts: u128) -> bool {
-        self.0 & facts != 0
+    pub(crate) fn reads(self, facts: Self) -> bool {
+        self.0.iter().zip(facts.0).any(|(own, fact)| own & fact != 0)
     }
 
     /// Roster-readable facts for an appearance: arrived, from battlefield, discarded.
@@ -200,7 +248,7 @@ impl HistoryReads {
 
     #[cfg(any(feature = "python", test))]
     pub(crate) fn reads_player_history(self, turn: HistoryTurn) -> bool {
-        self.reads(PlayerHistoryFact::ALL_MASK << PlayerHistoryFact::offset(turn))
+        self.reads(PlayerHistoryFact::turn_mask(turn))
     }
 
     #[cfg(any(feature = "python", test))]
@@ -209,7 +257,7 @@ impl HistoryReads {
     }
 
     pub(super) fn include(&mut self, reads: Self) {
-        self.0 |= reads.0;
+        *self = self.union(reads);
     }
 
     /// Known definitions gate source-only reads on the effective ability.
@@ -218,7 +266,7 @@ impl HistoryReads {
         if self == Self::ALL {
             self
         } else {
-            Self(self.0 & !Self::SOURCE_FACTS)
+            self.without(Self::SOURCE_FACTS)
         }
     }
 
@@ -241,23 +289,27 @@ impl HistoryReads {
     }
 
     pub(super) fn source_abilities(view: &Characteristics, possible: Self) -> Self {
-        let mut facts = 0;
+        let mut facts = Self::EMPTY;
         if view
             .activated_abilities
             .iter()
             .any(|ability| ability.restrictions.power_up)
         {
-            facts |= Self::ENTRY;
+            facts = facts.union(Self::ENTRY);
         }
         if possible.reads(Self::SOURCE_FACTS) {
             for trigger in &view.triggered_abilities {
-                facts |= Self::program(&trigger.ability).0 & Self::SOURCE_FACTS;
+                facts = facts.union(Self::program(&trigger.ability).restrict(Self::SOURCE_FACTS));
             }
             for ability in &view.activated_abilities {
-                facts |= Self::program(ability).0 & Self::SOURCE_FACTS;
+                facts = facts.union(Self::program(ability).restrict(Self::SOURCE_FACTS));
             }
         }
-        Self(facts)
+        facts
+    }
+
+    fn restrict(self, facts: Self) -> Self {
+        self.without(Self::ALL.without(facts))
     }
 
     /// Walk the rules tree also used by the content digest. This visits
@@ -275,13 +327,13 @@ impl HistoryReads {
         match value {
             Value::Object(fields) => {
                 for (field, value) in fields {
-                    self.0 |= match (field.as_str(), value) {
+                    self.include(match (field.as_str(), value) {
                         ("BecomesTapped", body) if body["first_this_turn"] == true => {
                             Self::FIRST_TAP
                         }
                         ("Attacks", body) if !body["nth"].is_null() => {
                             if body["attackers"].get("TotalPowerAtLeast").is_some() {
-                                Self::ATTACKS | Player::MaxAttackBatchPower.bit(ThisTurn)
+                                Self::ATTACKS.union(Player::MaxAttackBatchPower.bit(ThisTurn))
                             } else {
                                 Self::ATTACKS
                             }
@@ -317,7 +369,7 @@ impl HistoryReads {
                         ("FirstOfTurn", Value::String(occurrence)) => match occurrence.as_str() {
                             "CombatPhase" => Player::CombatPhases.bit(ThisTurn),
                             "EndStep" => Player::EndSteps.bit(ThisTurn),
-                            _ => 0,
+                            _ => Self::EMPTY,
                         },
                         ("SetDayNight", _) => Player::SpellsCast.bit(LastTurn),
                         ("dealt_damage_this_turn", Value::Bool(true)) => Self::DAMAGE_TAKEN,
@@ -356,10 +408,10 @@ impl HistoryReads {
                             Value::String(name),
                         ) => {
                             dependency(field, name);
-                            0
+                            Self::EMPTY
                         }
-                        _ => 0,
-                    };
+                        _ => Self::EMPTY,
+                    });
                     self.walk(value, dependency);
                 }
             }
@@ -371,7 +423,7 @@ impl HistoryReads {
             Value::String(variant) => {
                 const DAYBOUND: &str = Keyword::Daybound.name();
                 const NIGHTBOUND: &str = Keyword::Nightbound.name();
-                self.0 |= match variant.as_str() {
+                self.include(match variant.as_str() {
                     "CreatureDamagedByThis" => Self::DAMAGE_PAIRS,
                     "DamagedBySourceInCombat" => Self::COMBAT_HITS,
                     "CreaturesAttackedThisTurn" => Self::ATTACKS,
@@ -381,8 +433,8 @@ impl HistoryReads {
                     "FirstCoinFlipWins" => Player::FlippedCoin.bit(ThisTurn),
                     "ReuseExhaustOnceEachTurn" => Player::ExhaustActivations.bit(ThisTurn),
                     DAYBOUND | NIGHTBOUND => Player::SpellsCast.bit(LastTurn),
-                    _ => 0,
-                };
+                    _ => Self::EMPTY,
+                });
             }
             _ => {}
         }
@@ -471,7 +523,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("missing catalog witness {key}"));
             let reads = HistoryReads::definition(id);
             assert_ne!(reads, HistoryReads::ALL, "{key} fell back to all reads");
-            assert!(reads.reads(fact), "{key} is missing history bit {fact:#x}");
+            assert!(reads.reads(fact), "{key} is missing history bit {fact:?}");
             if fact == HistoryReads::MANA_SPENT {
                 assert!(
                     HistoryReads::program(definition).reads(fact),
@@ -541,12 +593,12 @@ mod tests {
             ] {
                 assert!(
                     reads.reads_player(fact, turn),
-                    "{name} is missing history bit {:#x}",
+                    "{name} is missing history bit {:?}",
                     fact.bit(turn)
                 );
                 assert!(
                     !reads.reads_player(fact, other_turn),
-                    "{name} also reads history bit {:#x}",
+                    "{name} also reads history bit {:?}",
                     fact.bit(other_turn),
                 );
             }
