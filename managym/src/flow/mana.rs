@@ -4424,11 +4424,9 @@ impl Game {
                         sacrifices: source_departure.is_some() || ability.sacrifice().is_some(),
                         rule_source,
                         unverified_suffix: life_delta.is_none(),
-                        reads: board
-                            .arithmetic
-                            .mana_ability_reads_board(
-                                raw.activated_abilities.get(index).unwrap_or(ability),
-                            ),
+                        reads: board.arithmetic.mana_ability_reads_board(
+                            raw.activated_abilities.get(index).unwrap_or(ability),
+                        ),
                     },
                 });
             }

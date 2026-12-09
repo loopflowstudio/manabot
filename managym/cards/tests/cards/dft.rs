@@ -4494,9 +4494,15 @@ mod batch_e_private_zones {
         s.force_permanent_on_battlefield(0, "Broodheart Engine");
         s.game_mut().skip_trivial = false;
         s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
-        assert!(s.game().state.suspended_decision.is_none(), "opponent upkeep does not surveil");
+        assert!(
+            s.game().state.suspended_decision.is_none(),
+            "opponent upkeep does not surveil"
+        );
         s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
-        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::LookAndSelect);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::LookAndSelect,
+        );
         assert!(matches!(
             &s.game().state.suspended_decision.as_ref().unwrap().decision,
             Decision::Surveil { looked, .. } if looked.len() == 1
@@ -4997,7 +5003,11 @@ mod slice_6b_vehicles {
         resolve_top(&mut s);
         settle(&mut s);
         s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
-        assert_eq!(s.battlefield_permanents_named(0, "Roadside Assistance").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Roadside Assistance")
+                .len(),
+            1
+        );
         assert!(s
             .game()
             .characteristics(wagon)
@@ -5315,7 +5325,10 @@ mod batch_c_activation {
         }
         s.set_player_mana_pool(0, "2UU");
         s.game_mut().scenario_refresh_priority().unwrap();
-        let libraries = [s.zone_size(0, ZoneType::Library), s.zone_size(1, ZoneType::Library)];
+        let libraries = [
+            s.zone_size(0, ZoneType::Library),
+            s.zone_size(1, ZoneType::Library),
+        ];
         activate(&mut s, monument, 1);
         for seat in [0, 1] {
             choose(
@@ -5732,7 +5745,10 @@ fn gastal_blockbuster_declining_the_sacrifice_destroys_nothing() {
     });
     settle(&mut s);
     assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Battlefield));
-    assert_eq!(s.battlefield_permanents_named(1, "Camera Launcher").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Camera Launcher").len(),
+        1
+    );
 }
 
 /// A mana-ability exhaust activation does not use up the delayed trigger (CR 605.3b).
@@ -5837,10 +5853,9 @@ fn saddled_mounts_apply_their_attack_triggers() {
                 assert!(!tapped(&s, mount), "the attacking Mustang untaps");
             }
             "Venomsac Lagac" => assert_eq!((view.power, view.toughness), (2, 4)),
-            "Gilded Ghoda" => assert_eq!(
-                s.battlefield_permanents_named(0, "Treasure Token").len(),
-                1
-            ),
+            "Gilded Ghoda" => {
+                assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1)
+            }
             _ => assert!(
                 ogres.iter().all(|o| !tapped(&s, *o)),
                 "Sloth untaps its saddlers"
@@ -5917,7 +5932,11 @@ fn fearless_swashbuckler_needs_a_vehicle_and_a_pirate_attacking_this_combat() {
         }
         let hand = s.zone_size(0, ZoneType::Hand);
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        let attackers: Vec<_> = if crewed { vec![swash, blades] } else { vec![swash] };
+        let attackers: Vec<_> = if crewed {
+            vec![swash, blades]
+        } else {
+            vec![swash]
+        };
         attack_with_group(&mut s, &attackers);
         s.advance_until(
             |sc| {
@@ -5958,7 +5977,10 @@ fn bulwark_ox_sacrifice_protects_only_creatures_with_counters_at_resolution() {
         view.keywords.has(Keyword::Hexproof) && view.keywords.has(Keyword::Indestructible)
     };
     assert!(protected(&s, marked));
-    assert!(!protected(&s, bare), "later counters do not extend the grant");
+    assert!(
+        !protected(&s, bare),
+        "later counters do not extend the grant"
+    );
 }
 
 /// Lagorin puts a +1/+1 counter on up to two Mounts and/or Vehicles, itself
@@ -5996,7 +6018,10 @@ mod basri {
         state::{effect::EffectDuration, game_object::PlayerId},
     };
 
-    fn exerted_basri() -> (crate::support::game::Scenario, managym::state::game_object::PermanentId) {
+    fn exerted_basri() -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+    ) {
         let mut s = five_color_unfunded_setup(&["Basri, Tomorrow's Champion"]);
         s.set_player_mana_pool(0, "WW");
         let basri = s.force_permanent_on_battlefield(0, "Basri, Tomorrow's Champion");
@@ -6022,7 +6047,10 @@ mod basri {
         assert_eq!(exert_records(&s), 1);
         s.advance_to_active_step(1, StepKind::Upkeep);
         s.advance_to_active_step(0, StepKind::Upkeep);
-        assert!(permanent(&s, basri).tapped, "exerted: skipped the untap step");
+        assert!(
+            permanent(&s, basri).tapped,
+            "exerted: skipped the untap step"
+        );
         assert_eq!(exert_records(&s), 0);
         s.advance_to_active_step(1, StepKind::Upkeep);
         s.advance_to_active_step(0, StepKind::Upkeep);
@@ -6032,7 +6060,10 @@ mod basri {
     #[test]
     fn exerting_twice_before_the_untap_step_skips_only_one() {
         let (mut s, basri) = exerted_basri();
-        s.game_mut().state.permanents[basri].as_mut().unwrap().tapped = false;
+        s.game_mut().state.permanents[basri]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
         s.set_player_mana_pool(0, "W");
         activate(&mut s, basri, 0);
         settle(&mut s);
@@ -6043,7 +6074,10 @@ mod basri {
         assert_eq!(exert_records(&s), 0);
         s.advance_to_active_step(1, StepKind::Upkeep);
         s.advance_to_active_step(0, StepKind::Upkeep);
-        assert!(!permanent(&s, basri).tapped, "the second exert did not extend it");
+        assert!(
+            !permanent(&s, basri).tapped,
+            "the second exert did not extend it"
+        );
     }
 
     /// An exert by someone else (a stolen creature) doesn't bind its owner's untap step.
@@ -6058,7 +6092,10 @@ mod basri {
             .find(|e| e.duration == EffectDuration::YourNextUntapStep)
             .cloned()
             .expect("exert record");
-        s.game_mut().state.effects.retain(|e| e.duration != EffectDuration::YourNextUntapStep);
+        s.game_mut()
+            .state
+            .effects
+            .retain(|e| e.duration != EffectDuration::YourNextUntapStep);
         record.controller = PlayerId(1);
         s.game_mut().state.effects.extend([record]);
         s.advance_to_active_step(1, StepKind::Upkeep);
@@ -6072,7 +6109,10 @@ mod slice_6a_witnesses {
     //! Saddled-attack searches and damage, Pilot riders, reanimation and Defend the Rider's modes.
     use super::saddle_and_attack;
     use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, plant_in_graveyard},
+        game::{
+            clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+            plant_in_graveyard,
+        },
         inspect::tapped,
         play::{cast, choose_mode, select_card, settle},
     };
@@ -6081,7 +6121,10 @@ mod slice_6a_witnesses {
         state::{card::Keyword, game_object::PlayerId, target::Target, zone::ZoneType},
     };
 
-    fn ready(s: &mut crate::support::game::Scenario, name: &str) -> managym::state::game_object::PermanentId {
+    fn ready(
+        s: &mut crate::support::game::Scenario,
+        name: &str,
+    ) -> managym::state::game_object::PermanentId {
         let id = s.force_permanent_on_battlefield(0, name);
         clear_summoning_sickness(s, id);
         id
@@ -6107,11 +6150,17 @@ mod slice_6a_witnesses {
         let diver = ready(&mut s, "Dynamite Diver");
         saddle_and_attack(&mut s, mount, &[diver]);
         assert!(tapped(&s, diver));
-                assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
         let plains = crate::support::inspect::offered_cards(&s)[0];
         select_card(&mut s, plains);
         settle(&mut s);
-        assert!(s.game().state.zones.zone_objects(ZoneType::Hand, PlayerId(0)).iter().any(|o| s.game().state[*o].name == "Plains"));
+        assert!(s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, PlayerId(0))
+            .iter()
+            .any(|o| s.game().state[*o].name == "Plains"));
     }
 
     #[test]
@@ -6122,7 +6171,12 @@ mod slice_6a_witnesses {
         saddle_and_attack(&mut s, mount, &riders);
         assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
         let offered = crate::support::inspect::offered_cards(&s);
-        assert!(offered.iter().all(|o| s.game().state[*o].name != "Hill Giant"), "mana value 4 is not offered");
+        assert!(
+            offered
+                .iter()
+                .all(|o| s.game().state[*o].name != "Hill Giant"),
+            "mana value 4 is not offered"
+        );
         select_card(&mut s, offered[0]);
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 3);
@@ -6161,13 +6215,19 @@ mod slice_6a_witnesses {
 mod slice_3_witnesses {
     //! Announced-X costs: Winter exiles X artifact cards, Radiant Lotus sacrifices X artifacts.
     use crate::support::{
-        game::{clear_summoning_sickness, five_color_unfunded_setup, plant_in_graveyard, put_onto_battlefield},
+        game::{
+            clear_summoning_sickness, five_color_unfunded_setup, plant_in_graveyard,
+            put_onto_battlefield,
+        },
         inspect::offered_cards,
         play::{activate, choose_mode, offers_ability, select_card, settle},
     };
     use managym::state::{game_object::PlayerId, player::ManaPayment, zone::ZoneType};
 
-    fn power(s: &crate::support::game::Scenario, id: managym::state::game_object::PermanentId) -> i32 {
+    fn power(
+        s: &crate::support::game::Scenario,
+        id: managym::state::game_object::PermanentId,
+    ) -> i32 {
         s.game().characteristics(id).power
     }
 
@@ -6195,7 +6255,14 @@ mod slice_3_witnesses {
         assert_eq!(power(&s, giant), 2, "Hill Giant 3/3 gets -1/-1");
         assert_eq!(power(&s, automaton), 0, "an artifact creature is spared");
         assert_eq!(power(&s, winter), 3, "Winter is not 'other'");
-        assert_eq!(s.game().state.zones.zone_objects(ZoneType::Graveyard, PlayerId(0)).len(), 1);
+        assert_eq!(
+            s.game()
+                .state
+                .zones
+                .zone_objects(ZoneType::Graveyard, PlayerId(0))
+                .len(),
+            1
+        );
         s.set_player_mana_pool(0, "2UB");
         assert!(!offers_ability(&mut s, winter, 0), "exhaust is once only");
     }
@@ -6209,7 +6276,10 @@ mod slice_3_witnesses {
         let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         s.set_player_mana_pool(0, "2UB");
-        assert!(offers_ability(&mut s, winter, 0), "no artifact cards are needed for X = 0");
+        assert!(
+            offers_ability(&mut s, winter, 0),
+            "no artifact cards are needed for X = 0"
+        );
         activate(&mut s, winter, 0);
         choose_mode(&mut s, 0);
         settle(&mut s);
@@ -6228,8 +6298,12 @@ mod slice_3_witnesses {
         }
     }
 
-    fn lotus_scenario() -> (crate::support::game::Scenario, managym::state::game_object::PermanentId) {
-        let mut s = five_color_unfunded_setup(&["Radiant Lotus", "Pit Automaton", "Broodheart Engine"]);
+    fn lotus_scenario() -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+    ) {
+        let mut s =
+            five_color_unfunded_setup(&["Radiant Lotus", "Pit Automaton", "Broodheart Engine"]);
         let lotus = put_onto_battlefield(&mut s, 0, "Radiant Lotus");
         clear_summoning_sickness(&mut s, lotus);
         s.force_permanent_on_battlefield(0, "Broodheart Engine");
@@ -6257,7 +6331,10 @@ mod slice_3_witnesses {
         settle(&mut s);
         let pool = &s.game().state.players[1].mana_pool;
         assert_eq!(pool.total(), 6);
-        assert_eq!(pool.unrestricted_colors()[managym::state::mana::Color::Green as usize], 6);
+        assert_eq!(
+            pool.unrestricted_colors()[managym::state::mana::Color::Green as usize],
+            6
+        );
         assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
         let remaining = ["Radiant Lotus", "Pit Automaton", "Broodheart Engine"]
             .iter()
@@ -6281,7 +6358,9 @@ mod slice_3_witnesses {
         pass_until_color_choice(&mut s);
         crate::support::play::choose_entry_value(&mut s, "Red");
         settle(&mut s);
-        assert!(s.battlefield_permanents_named(0, "Radiant Lotus").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Radiant Lotus")
+            .is_empty());
         assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
     }
 }
@@ -6339,7 +6418,10 @@ mod skyseers_chariot {
     fn taxes_battlefield_activations_of_either_player() {
         let (mut s, compactor) = compactor_board(false);
         s.set_player_mana_pool(0, "3");
-        assert!(offers_ability(&mut s, compactor, 0), "{{3}} pays the untaxed ability");
+        assert!(
+            offers_ability(&mut s, compactor, 0),
+            "{{3}} pays the untaxed ability"
+        );
         let (mut s, compactor) = compactor_board(true);
         s.set_player_mana_pool(0, "3");
         assert!(!offers_ability(&mut s, compactor, 0), "taxed to {{5}}");
@@ -6387,7 +6469,10 @@ mod skyseers_chariot {
         assert!(!castable(&mut s, spell), "{{1}} cannot pay the {{2}} tax");
         s.set_player_mana_pool(0, "2");
         s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(castable(&mut s, spell), "{{2}} pays the tax and the Elves add {{G}}");
+        assert!(
+            castable(&mut s, spell),
+            "{{2}} pays the tax and the Elves add {{G}}"
+        );
     }
 
     /// CR 601.2f: increases apply before reductions, so a {1} ability named by the
@@ -6424,7 +6509,10 @@ mod skyseers_chariot {
         assert!(!offers_ability(&mut s, ogre, 0), "{{1}} needs mana");
         s.set_player_mana_pool(0, "1");
         s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(offers_ability(&mut s, ogre, 0), "{{1}} + {{2}} - {{2}} costs {{1}}");
+        assert!(
+            offers_ability(&mut s, ogre, 0),
+            "{{1}} + {{2}} - {{2}} costs {{1}}"
+        );
         activate(&mut s, ogre, 0);
         assert_eq!(top_activation(&s).paid.total(), 1);
         assert!(tapped(&s, ogre));
@@ -6466,7 +6554,11 @@ fn winter_as_an_artifact_has_a_second_ward_and_each_instance_triggers() {
         cast(&mut s, "Shock");
         assert!(s.choose_target(Target::Permanent(winter)));
         if artifact {
-            assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers, "two wards trigger together");
+            assert_eq!(
+                s.action_space().kind,
+                ActionSpaceKind::OrderTriggers,
+                "two wards trigger together"
+            );
             s.step_action(0);
         }
         let wards = s.game().state.stack_objects.len() - 1;
@@ -6485,5 +6577,9 @@ fn dynamite_diver_keeps_its_own_power_while_it_saddles_and_crews() {
     clear_summoning_sickness(&mut s, diver);
     assert_eq!(s.game().characteristics(diver).power, 1);
     saddle_and_attack(&mut s, mount, &[diver]);
-    assert_eq!(s.game().characteristics(diver).power, 1, "saddling does not pump the Diver");
+    assert_eq!(
+        s.game().characteristics(diver).power,
+        1,
+        "saddling does not pump the Diver"
+    );
 }

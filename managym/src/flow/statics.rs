@@ -23,8 +23,8 @@ use crate::{
     },
     state::{
         ability::{
-            AbilityOrigin, Actor, Condition, EffectiveTrigger, HistoryTurn, LinkedAbilitySource,
-            Effect, ObjectSelector, PaymentCost, ValueNeeds, Whose,
+            AbilityOrigin, Actor, Condition, Effect, EffectiveTrigger, HistoryTurn,
+            LinkedAbilitySource, ObjectSelector, PaymentCost, ValueNeeds, Whose,
         },
         card::{
             ActivatedAbilityDefinition, CardTypes, CombatRule, Keyword, Keywords,
@@ -2466,7 +2466,8 @@ impl Game {
             .filter_map(move |record| match record.modification {
                 Modification::Restriction(rule)
                     if matches(rule)
-                        && (record.duration != crate::state::effect::EffectDuration::YourNextUntapStep
+                        && (record.duration
+                            != crate::state::effect::EffectDuration::YourNextUntapStep
                             || record.controller == self.active_player()) =>
                 {
                     Some((target, rule))

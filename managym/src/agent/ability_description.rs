@@ -1622,8 +1622,12 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     match counters {
         crate::state::predicate::CounterPresence::Unconstrained => {}
-        crate::state::predicate::CounterPresence::Absent => terms.push("with no counters on it".into()),
-        crate::state::predicate::CounterPresence::Present => terms.push("with one or more counters on it".into()),
+        crate::state::predicate::CounterPresence::Absent => {
+            terms.push("with no counters on it".into())
+        }
+        crate::state::predicate::CounterPresence::Present => {
+            terms.push("with one or more counters on it".into())
+        }
     }
     if let Some(kind) = with_counter {
         terms.push(format!(

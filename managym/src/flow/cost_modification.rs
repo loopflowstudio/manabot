@@ -85,7 +85,9 @@ fn activation_price(
 ) -> Option<ActivationPrice> {
     match change {
         CostChange::Increase(amount) => Some(ActivationPrice::Increase(mana_amount(amount, value))),
-        _ => mana_reduction(change, value).map(|(cost, floor)| ActivationPrice::Reduce(cost, floor)),
+        _ => {
+            mana_reduction(change, value).map(|(cost, floor)| ActivationPrice::Reduce(cost, floor))
+        }
     }
 }
 
@@ -100,10 +102,12 @@ fn apply_activation_prices(
         ActivationPrice::Increase(amount) => cost.plus(&amount),
         ActivationPrice::Reduce(..) => cost,
     });
-    reductions.into_iter().fold(cost, |cost, price| match price {
-        ActivationPrice::Reduce(amount, floor) => apply_mana_reduction(cost, (amount, floor)),
-        ActivationPrice::Increase(_) => cost,
-    })
+    reductions
+        .into_iter()
+        .fold(cost, |cost, price| match price {
+            ActivationPrice::Reduce(amount, floor) => apply_mana_reduction(cost, (amount, floor)),
+            ActivationPrice::Increase(_) => cost,
+        })
 }
 
 /// Each floor limits only the reduction that supplied it.

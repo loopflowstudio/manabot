@@ -971,7 +971,8 @@ impl ReadSet {
         }
         self.fields |= fields;
         self.state.tapped |= p.tapped;
-        self.state.counters |= !p.counters.is_unconstrained() || p.with_counter.is_some() || p.modified;
+        self.state.counters |=
+            !p.counters.is_unconstrained() || p.with_counter.is_some() || p.modified;
         self.state.history |= p.entered_this_turn
             || p.dealt_damage_this_turn
             || p.has_dealt_damage_this_turn
@@ -3757,9 +3758,10 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 let game = self.input.game();
                 game.state.turn.active_player == self.controller_of(source)
                     && game.state.combat.as_ref().is_some_and(|combat| {
-                        combat.attacked.iter().any(|&object| {
-                            self.matches_history_object(object, predicate, source)
-                        })
+                        combat
+                            .attacked
+                            .iter()
+                            .any(|&object| self.matches_history_object(object, predicate, source))
                     })
             }
             Condition::PermanentEnteredThisTurn(predicate)

@@ -7213,9 +7213,8 @@ impl EffectValue {
         use ValueNeeds as Needs;
         match self {
             Self::Fixed(_) | Self::GraveyardsAtLeast { .. } => Needs::default(),
-            Self::DistinctPermanentNames(predicate) | Self::PermanentsEnteredThisTurn(predicate) => {
-                Needs::predicate(predicate)
-            }
+            Self::DistinctPermanentNames(predicate)
+            | Self::PermanentsEnteredThisTurn(predicate) => Needs::predicate(predicate),
             Self::Arithmetic { left, right, .. } => left.needs().union(right.needs()),
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }
