@@ -308,6 +308,7 @@ impl<N> Modification<N> {
             | Self::CantGainLife
             | Self::CastOnlyFromHand
             | Self::CantCastOrActivateNonmana
+            | Self::SetChosenColor
             | Self::CantLoseAndOpponentsCantWin => None,
         }
     }

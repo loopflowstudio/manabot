@@ -5207,7 +5207,7 @@ impl PaymentCost {
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
             | Self::Forage
-            | Self::Behold(_)
+            | Self::Behold { .. }
             | Self::Blight(_)
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. } => false,
@@ -5232,7 +5232,7 @@ impl PaymentCost {
             | Self::RemoveCounters { .. }
             | Self::Exile { .. }
             | Self::RemoveCountersX { .. }
-            | Self::Behold(_)
+            | Self::Behold { .. }
             | Self::Blight(_)
             | Self::Object { .. }
             | Self::Tap(..)
