@@ -4648,7 +4648,8 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::SetsLandType(_)
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
-        | StaticAbility::SpellsHave { .. } => false,
+        | StaticAbility::SpellsHaveAssist { .. }
+        | StaticAbility::SpellsHaveAlternative { .. } => false,
     }
 }
 

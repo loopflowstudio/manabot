@@ -2491,7 +2491,8 @@ pub enum EffectValue {
     PermanentsEnteredThisTurn(Box<CardPredicate>),
 }
 
-/// A resolving obligation, distinct from the effects chosen by its outcome.
+/// One cost to pay: a resolving obligation (ward, "unless pays"), a spell's
+/// alternative or additional cost (CR 118.8–118.9), or an activation's cost.
 /// Waterbend pays only generic mana; taps never count as mana production.
 /// Life is paid in one action by a player whose life total is at least the
 /// amount (CR 119.4); no mana is owed for it.
@@ -2523,6 +2524,10 @@ pub enum PaymentCost {
     DiscardMatching(Box<CardPredicate>),
     /// Reveal a card from your hand matching the predicate (CR 701.20).
     Reveal(CardPredicate),
+    /// "Exile a [predicate] card from your hand": another matching card in
+    /// hand, chosen as the cost is paid (Force of Negation). The spell being
+    /// cast never pays for itself.
+    ExileFromHand(Box<CardPredicate>),
     /// Forage (CR 701.61a): exile three cards from your graveyard or
     /// sacrifice a Food, chosen as the cost is paid.
     Forage,
@@ -2618,6 +2623,28 @@ pub enum PaymentCost {
 }
 
 impl PaymentCost {
+    /// What bargain sacrifices: an artifact, enchantment or token (CR 702.166a).
+    pub fn bargain() -> Self {
+        Self::Sacrifice(crate::card::SacrificeCost {
+            count: 1,
+            predicate: CardPredicate {
+                any_of: vec![
+                    CardPredicate {
+                        card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+                        ..Default::default()
+                    },
+                    CardPredicate {
+                        token: true,
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+            another: false,
+            attached_to_source: false,
+        })
+    }
+
     /// "Behold a [predicate]".
     pub fn behold(predicate: CardPredicate) -> Self {
         Self::Behold {
@@ -2776,6 +2803,7 @@ impl PaymentCost {
             | Self::Discard
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
+            | Self::ExileFromHand(_)
             | Self::Forage
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. }
@@ -5328,6 +5356,7 @@ impl PaymentCost {
             | Self::Discard
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
+            | Self::ExileFromHand(_)
             | Self::Forage
             | Self::Behold { .. }
             | Self::Blight(_)
@@ -5349,6 +5378,7 @@ impl PaymentCost {
             | Self::Discard
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
+            | Self::ExileFromHand(_)
             | Self::Forage
             | Self::Sacrifice(_)
             | Self::SacrificeX(_)

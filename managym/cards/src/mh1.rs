@@ -5,7 +5,7 @@ use managym_state::{
         TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
+        ActivatedAbilityDefinition, AlternativeCost, CardDefinition, CardType, CardTypes, Keyword,
         Keywords, PrintedCharacteristics, SacrificeCost, SourceQuality, StaticAbility, StaticScope,
     },
     effect::Modification,
@@ -76,13 +76,10 @@ fn force_of_negation() -> CardDefinition {
             name: "Force of Negation".into(),
             mana_cost: Some(ManaCost::parse("{1}{U}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            additional_costs: vec![AdditionalCost::ExileFromHandAlternative {
-                predicate: CardPredicate {
-                    colors_any: vec![Color::Blue],
-                    ..Default::default()
-                },
-                not_your_turn: true,
-            }],
+            alternative_costs: vec![AlternativeCost::exile_from_hand_off_turn(CardPredicate {
+                colors_any: vec![Color::Blue],
+                ..Default::default()
+            })],
             spell_effects: vec![Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::spell_matching(
                     CardPredicate::noncreature(),

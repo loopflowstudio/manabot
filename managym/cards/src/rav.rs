@@ -1,13 +1,13 @@
 //! Ravnica cards expressed in the shared proposed-event rules.
+use managym_state::card::{ManaPaymentAssist, ManaPaymentAssists};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, Effect, EffectValue, ObjectProperty, ObjectSelector,
         PlayerSelector, TargetSpec, TriggerCondition, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
-        Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, StaticAbility,
-        StaticScope,
+        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
+        ManaAbility, PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost},
@@ -66,7 +66,7 @@ fn guardian_of_vitu_ghazi() -> CardDefinition {
             power: Some(4),
             toughness: Some(7),
             keywords: Keywords::of(&[Keyword::Vigilance]),
-            additional_costs: vec![AdditionalCost::Convoke],
+            mana_assists: ManaPaymentAssists::new([ManaPaymentAssist::Convoke]),
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -132,7 +132,7 @@ fn siege_wurm() -> CardDefinition {
             power: Some(5),
             toughness: Some(5),
             keywords: Keywords::of(&[Keyword::Trample]),
-            additional_costs: vec![AdditionalCost::Convoke],
+            mana_assists: ManaPaymentAssists::new([ManaPaymentAssist::Convoke]),
             text_box: text_box.into(),
             ..Default::default()
         },

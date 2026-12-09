@@ -1529,6 +1529,9 @@ impl Game {
             // whether its spell was cast with an alternative or additional cost.
             if let Some(spell) = self.state.spell_entry(source_object) {
                 trigger.kicked = spell.kicked;
+                if let Some(keyword) = spell.cast_keyword {
+                    trigger.spent.cast_with(keyword);
+                }
             }
             match event {
                 // A life-gain trigger's "that much" is the life just gained.
@@ -2837,9 +2840,9 @@ impl Game {
         };
         let object = *object;
         let caster = *caster;
-        let (spent, cast_x) = self
+        let (spent, cast_x, replicate) = self
             .spell_on_stack(object)
-            .map(|spell| (spell.spent.clone(), spell.x))
+            .map(|spell| (spell.spent.clone(), spell.x, spell.replicate))
             .unwrap_or_default();
         let fired: Vec<_> = self.state[object]
             .abilities
@@ -2897,9 +2900,9 @@ impl Game {
         }
         // CR 702.56a: replicate copies the spell once per payment, each copy
         // with a chance to choose new targets.
-        if cast_x > 0 && self.state[object].replicate().is_some() {
+        if replicate > 0 {
             let copies = Effect::Repeat {
-                count: i32::from(cast_x).into(),
+                count: i32::from(replicate).into(),
                 effect: Box::new(Effect::CopyTriggeringObject),
             };
             self.enqueue_inline_trigger(

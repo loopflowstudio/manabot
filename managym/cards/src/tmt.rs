@@ -12,10 +12,10 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
-        BlockRestriction, CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords,
-        ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost,
-        SourceQuality, StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope,
-        TriggeredManaAbility, TriggeredManaOutput,
+        AlternativeCost, BlockRestriction, CardDefinition, CardType, CardTypes, EntryScope,
+        Keyword, Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction,
+        SacrificeCost, SourceQuality, StaticAbility, StaticKeywordGrant, StaticRestriction,
+        StaticScope, TriggeredManaAbility, TriggeredManaOutput,
     },
     cost_modification::{CostModification, CostSubject, CostTarget},
     effect::{CopyException, Modification},
@@ -265,8 +265,8 @@ fn technique(
     );
     spell
         .printed
-        .additional_costs
-        .push(AdditionalCost::Sneak(ManaCost::parse(sneak)));
+        .alternative_costs
+        .push(AlternativeCost::Sneak(ManaCost::parse(sneak)));
     spell
 }
 
@@ -281,7 +281,7 @@ fn foot_ninjas() -> CardDefinition {
             subtypes: vec!["Human".into(), "Ninja".into()],
             power: Some(5),
             toughness: Some(5),
-            additional_costs: vec![AdditionalCost::Sneak(ManaCost::parse("{3}{W/B}"))],
+            alternative_costs: vec![AlternativeCost::Sneak(ManaCost::parse("{3}{W/B}"))],
             abilities: vec![Ability::enters(vec![Effect::gain_life(3)])],
             text_box: "Sneak {3}{W/B} (You may cast this spell for {3}{W/B} if you also return an unblocked attacker you control to hand during the declare blockers step. It enters tapped and attacking.)\nWhen this creature enters, you gain 3 life.".into(),
             ..Default::default()
@@ -381,8 +381,8 @@ fn sneak_creature(
     mut printed: PrintedCharacteristics,
 ) -> CardDefinition {
     printed
-        .additional_costs
-        .push(AdditionalCost::Sneak(ManaCost::parse(sneak)));
+        .alternative_costs
+        .push(AlternativeCost::Sneak(ManaCost::parse(sneak)));
     let rules = format!(
         "Sneak {sneak} (You may cast this spell for {sneak} if you also return an unblocked attacker you control to hand during the declare blockers step. {pronoun} enters tapped and attacking.)\n{rules}"
     );
@@ -623,7 +623,7 @@ fn the_last_ronins_technique() -> CardDefinition {
         CardType::Instant,
         "Create three 1/1 white Ninja Turtle Spirit creature tokens. If this spell's sneak cost was paid, they enter tapped and attacking.",
         vec![Effect::If {
-            condition: Condition::Kicked,
+            condition: Condition::CastWithKeyword(PlayKeyword::Sneak),
             then: vec![token(true)],
             otherwise: vec![token(false)],
         }],
@@ -790,13 +790,13 @@ fn leonardo_leader_in_blue() -> CardDefinition {
             subtypes: vec!["Mutant".into(), "Ninja".into(), "Turtle".into()],
             power: Some(2),
             toughness: Some(1),
-            additional_costs: vec![AdditionalCost::Sneak(ManaCost::parse("{3}{W}{W}"))],
+            alternative_costs: vec![AlternativeCost::Sneak(ManaCost::parse("{3}{W}{W}"))],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                     per: Per::Object,
                 },
-                intervening_if: Some(Condition::Kicked),
+                intervening_if: Some(Condition::CastWithKeyword(PlayKeyword::Sneak)),
                 program: vec![Effect::until_end_of_turn(
                     ObjectSelector::each_you_control(CardPredicate::creature()),
                     Modification::pump(2, 0),
@@ -830,11 +830,11 @@ fn turncoat_kunoichi() -> CardDefinition {
             subtypes: vec!["Mutant".into(), "Ninja".into(), "Fox".into()],
             power: Some(3),
             toughness: Some(2),
-            additional_costs: vec![AdditionalCost::Sneak(ManaCost::parse("{2}{W}{B}"))],
+            alternative_costs: vec![AlternativeCost::Sneak(ManaCost::parse("{2}{W}{B}"))],
             abilities: vec![Ability::enters(vec![Effect::TargetClause {
                 requirement: TargetRequirement::one(spec.clone()),
                 effects: vec![Effect::If {
-                    condition: Condition::Kicked,
+                    condition: Condition::CastWithKeyword(PlayKeyword::Sneak),
                     then: vec![Effect::exile(ObjectSelector::Target(spec.clone()))],
                     otherwise: vec![Effect::exile_linked(
                         ObjectSelector::Target(spec),
@@ -878,7 +878,7 @@ fn karai_future_of_the_foot() -> CardDefinition {
                 requirement: TargetRequirement::one(spec.clone()),
                 effects: vec![Effect::If {
                     condition: Condition::AllOf(vec![
-                        Condition::Kicked,
+                        Condition::CastWithKeyword(PlayKeyword::Sneak),
                         Condition::SourceMatches(CardPredicate {
                             entered_this_turn: true,
                             ..Default::default()
@@ -1048,7 +1048,7 @@ fn dark_leo_and_shredder() -> CardDefinition {
             subtypes: vec!["Mutant".into(), "Ninja".into(), "Turtle".into(), "Human".into()],
             power: Some(1),
             toughness: Some(3),
-            additional_costs: vec![AdditionalCost::Sneak(ManaCost::parse("{W}{B}"))],
+            alternative_costs: vec![AlternativeCost::Sneak(ManaCost::parse("{W}{B}"))],
             statics: vec![StaticAbility::continuous(
                 StaticScope::you_control(CardPredicate {
                     attacking: true,

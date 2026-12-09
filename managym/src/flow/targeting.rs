@@ -146,7 +146,7 @@ impl<'a> TargetContext<'a> {
             identity: Some(AbilitySource::new(object, None)),
             x: i32::from(cast.x),
             spent: PaymentReceipt::none(),
-            kicked: cast.marks_kicked(),
+            kicked: cast.kicked,
             follows_departure: false,
             producer: TargetProducer::Spell { object, cast },
         }

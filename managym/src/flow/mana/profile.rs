@@ -194,7 +194,8 @@ impl BoardArithmeticProfile {
             | TriggersAdditionalTime(_)
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
-            | SpellsHave { .. } => return None,
+            | SpellsHaveAssist { .. }
+            | SpellsHaveAlternative { .. } => return None,
         }
         profile.reads_keywords |= reads.reads_keywords();
         if inert_keywords {

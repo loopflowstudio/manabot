@@ -112,8 +112,8 @@ pub fn cast_targets(game: &crate::Game) -> Vec<crate::agent::action::Action> {
     let requirement = &requirements[targeting.targets.clause];
     assert_eq!(
         (
-            requirement.min_for(i32::from(targeting.cast.x), targeting.cast.marks_kicked()),
-            requirement.max_for(i32::from(targeting.cast.x), targeting.cast.marks_kicked()),
+            requirement.min_for(i32::from(targeting.cast.x), targeting.cast.kicked),
+            requirement.max_for(i32::from(targeting.cast.x), targeting.cast.kicked),
         ),
         (1, 1)
     );
