@@ -4760,6 +4760,33 @@ mod slice_6b_vehicles {
         let c = s.game().characteristics(elves);
         assert!(c.keywords.has(managym::state::card::Keyword::Lifelink));
     }
+
+    #[test]
+    fn burner_rocket_pumps_another_creature_when_it_enters() {
+        let mut s = five_color_setup(&["Burner Rocket", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let base = s.game().characteristics(giant).power;
+        cast_and_resolve_enter(&mut s, "Burner Rocket");
+        // The uncrewed Rocket is not a creature, so only the Giant is a legal target.
+        settle(&mut s);
+        let c = s.game().characteristics(giant);
+        assert_eq!(c.power, base + 2);
+        assert!(c.keywords.has(managym::state::card::Keyword::Trample));
+    }
+
+    #[test]
+    fn roadside_assistance_enchants_an_uncrewed_vehicle() {
+        let mut s = five_color_setup(&["Roadside Assistance", "Thundering Broodwagon"]);
+        let wagon = s.force_permanent_on_battlefield(0, "Thundering Broodwagon");
+        cast(&mut s, "Roadside Assistance");
+        assert!(s.choose_target(Target::Permanent(wagon)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert!(s.game().characteristics(wagon).keywords.has(managym::state::card::Keyword::Lifelink));
+        assert_eq!(s.battlefield_permanents_named(0, "Pilot Token").len(), 1);
+    }
 }
 
 mod batch_c_activation {
