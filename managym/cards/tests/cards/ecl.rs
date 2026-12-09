@@ -4595,13 +4595,27 @@ fn wither_clash(
     blocker: &str,
     blocker_indestructible: bool,
 ) -> (Scenario, PermanentId, PermanentId) {
+    wither_clash_after(granted, blocker, blocker_indestructible, &[], |_| {})
+}
+
+/// `wither_clash` with `extra` catalog cards in the deck and `precombat`
+/// run in player 0's precombat main phase.
+fn wither_clash_after(
+    granted: &[managym::state::card::Keyword],
+    blocker: &str,
+    blocker_indestructible: bool,
+    extra: &[&str],
+    precombat: impl FnOnce(&mut Scenario),
+) -> (Scenario, PermanentId, PermanentId) {
     use crate::support::{game::until_end_of_turn, play::attack_with};
     use managym::flow::turn::StepKind;
     use managym::state::{
         card::{Keyword, Keywords},
         effect::Modification,
     };
-    let mut s = five_color_setup(&["Gray Ogre", blocker]);
+    let mut cards = vec!["Gray Ogre", blocker];
+    cards.extend_from_slice(extra);
+    let mut s = five_color_setup(&cards);
     let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, attacker);
     let mut keywords = vec![Keyword::Wither];
@@ -4619,6 +4633,8 @@ fn wither_clash(
             Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
         );
     }
+    s.advance_to_active_step(0, StepKind::Main);
+    precombat(&mut s);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, attacker);
     pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
@@ -4652,6 +4668,36 @@ fn wither_with_lifelink_gains_life_for_counters_dealt() {
 fn wither_kills_an_indestructible_blocker_at_zero_toughness() {
     let (s, _, blocker) = wither_clash(&[], "Bear Cub", true);
     assert!(s.game().state.permanents[blocker].is_none());
+}
+
+/// CR 702.80a + 615: damage prevention applies before wither turns the rest
+/// into counters; Daunting Defender prevents 1 of the Ogre's 2.
+#[test]
+fn wither_damage_is_prevented_before_it_becomes_counters() {
+    let (s, _, blocker) = wither_clash_after(&[], "Daunting Defender", false, &[], |_| {});
+    assert_eq!(counters_of(&s, blocker, CounterKind::MinusOneMinusOne), 1);
+    assert_eq!(
+        s.game().state.permanents[blocker].as_ref().unwrap().damage,
+        0
+    );
+}
+
+/// CR 616.1 + 702.80a: Collective Inferno doubles the Ogre's damage, and the
+/// doubled amount is what becomes -1/-1 counters.
+#[test]
+fn wither_damage_doubled_by_collective_inferno_places_doubled_counters() {
+    let (s, _, blocker) = wither_clash_after(
+        &[],
+        "Gigantosaurus",
+        false,
+        &["Collective Inferno"],
+        |s| cast_choosing_type(s, "Collective Inferno", "Ogre"),
+    );
+    assert_eq!(counters_of(&s, blocker, CounterKind::MinusOneMinusOne), 4);
+    assert_eq!(
+        s.game().state.permanents[blocker].as_ref().unwrap().damage,
+        0
+    );
 }
 
 /// CR 510.4: a first-strike wither attacker shrinks the blocker before the
