@@ -6483,8 +6483,8 @@ fn geistlight_snare() -> CardDefinition {
                 costs_one_less(CardPredicate::subtype("Spirit")),
                 costs_one_less(enchantment()),
             ],
-            targeting: vec![TargetRequirement::one(TargetSpec::spell())],
             spell_effects: vec![Effect::CounterUnlessPays {
+                what: ObjectSelector::Target(TargetSpec::spell()),
                 x: None,
                 cost: PaymentCost::Mana(ManaCost::parse("{3}")),
                 exile_if: None,

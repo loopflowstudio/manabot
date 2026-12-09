@@ -2001,6 +2001,33 @@ impl Game {
         players.next().is_none().then_some(first)
     }
 
+    /// The spells and abilities `what` names that are on the stack: chosen
+    /// targets or the triggering object. Anything else is not selected.
+    fn select_stack_targets(&self, what: &ObjectSelector, frame: &EffectFrame) -> Vec<Target> {
+        let on_stack = |t: &Target| matches!(t, Target::StackSpell(_) | Target::StackAbility(_));
+        let mut targets: Vec<Target> = match (what, frame.slots(what)) {
+            (ObjectSelector::Triggering, _) => frame.context.into_iter().collect(),
+            (_, Some(slots)) => slots.map(|slot| slot.target).collect(),
+            (_, None) => self
+                .select(what, frame)
+                .into_iter()
+                .map(Target::StackSpell)
+                .filter(|spell| self.stack_index_of(*spell).is_some())
+                .collect(),
+        };
+        targets.retain(on_stack);
+        targets
+    }
+
+    /// The one spell or ability `what` names on the stack; several select nothing.
+    fn select_stack_target(&self, what: &ObjectSelector, frame: &EffectFrame) -> Option<Target> {
+        let targets = self.select_stack_targets(what, frame);
+        let [target] = targets.as_slice() else {
+            return None;
+        };
+        Some(*target)
+    }
+
     /// Both seats fit on the stack. A missing frame leaves frame-dependent selectors
     /// unavailable, while an absent target in a bound frame selects nobody.
     pub(super) fn players_for_selector(
@@ -3280,12 +3307,9 @@ impl Game {
                 self.choose_copy_targets(frame.context?, frame.controller, &[], departed.as_deref())
             }
             Effect::ChangeTarget { what, may_keep } => {
-                let object = match what {
-                    ObjectSelector::Triggering => frame
-                        .context
-                        .filter(|spell| self.stack_index_of(*spell).is_some())?,
-                    _ => self.present_primary_target(frame)?,
-                };
+                let object = self
+                    .select_stack_target(what, frame)
+                    .filter(|target| self.stack_index_of(*target).is_some())?;
                 self.next_retarget(
                     frame.controller,
                     super::retarget::Retargeted::Stack(object),
@@ -3330,22 +3354,7 @@ impl Game {
                 exceptions,
                 targets,
             } => {
-                // A targeted ability is not an object, so only its slot names it.
-                let ability = frame.slots(what).and_then(|mut slots| {
-                    slots.find_map(|slot| {
-                        matches!(slot.target, Target::StackAbility(_)).then_some(slot.target)
-                    })
-                });
-                let original = match what {
-                    ObjectSelector::Triggering => frame.context?,
-                    _ => match ability {
-                        Some(ability) => ability,
-                        None => Target::StackSpell(*self.select(what, frame).first()?),
-                    },
-                };
-                if !matches!(original, Target::StackSpell(_) | Target::StackAbility(_)) {
-                    return None;
-                }
+                let original = self.select_stack_target(what, frame)?;
                 let resolved = self.resolve_copy_exceptions(exceptions, frame);
                 let departed = self.frame_departed(frame).cloned();
                 let selector = match targets {
@@ -4091,19 +4100,14 @@ impl Game {
             }
             Effect::Counter { what, exile_if } => {
                 let by = frame.source();
-                let spells = if let Some(slots) = frame.slots(what) {
-                    let mut spells = Vec::new();
-                    for slot in slots {
-                        match slot.target {
-                            Target::StackAbility(ability) => self.counter_ability(ability, by),
-                            Target::StackSpell(object) => spells.push(object),
-                            _ => {}
-                        }
+                let mut spells = Vec::new();
+                for target in self.select_stack_targets(what, frame) {
+                    match target {
+                        Target::StackAbility(ability) => self.counter_ability(ability, by),
+                        Target::StackSpell(object) => spells.push(object),
+                        _ => {}
                     }
-                    spells
-                } else {
-                    self.select(what, frame)
-                };
+                }
                 if !spells.is_empty() {
                     frame.batch = Some(self.counter_spells(spells, by, |object| {
                         exile_if.as_ref().is_some_and(|predicate| {
@@ -5034,16 +5038,15 @@ impl Game {
                     modes: modes.clone(),
                 })
             }
-            Effect::CounterUnlessPays { cost, x, exile_if } => {
-                // CounterUnlessPays serves both chosen-target spells (It'll
-                // Quench Ya!) and ward's triggering spell or ability. No
-                // triggered ability with an optional spell target may use it,
-                // or declining would counter the triggering spell.
+            Effect::CounterUnlessPays {
+                what,
+                cost,
+                x,
+                exile_if,
+            } => {
                 // The spell or ability may already have left the stack (e.g.
                 // it was countered in response) — the effect does nothing.
-                let target = frame
-                    .primary_target()
-                    .or_else(|| frame.context.filter(|_| frame.targets.is_empty()))?;
+                let target = self.select_stack_target(what, frame)?;
                 let index = self.stack_index_of(target)?;
                 let spell_controller = self.state.stack_objects[index].controller();
                 let x = x.as_ref().map_or(frame.x, |x| self.effect_value(x, frame));

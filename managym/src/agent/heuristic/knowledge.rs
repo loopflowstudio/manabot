@@ -427,8 +427,8 @@ impl Effects {
                     self.mark(what, Polarity::Harmful);
                     self.counter = true;
                 }
-                Effect::CounterUnlessPays { cost, x, .. } => {
-                    self.polarity.include(Polarity::Harmful);
+                Effect::CounterUnlessPays { what, cost, x, .. } => {
+                    self.mark(what, Polarity::Harmful);
                     self.counter = true;
                     self.counter_tax = Some(cost);
                     self.counter_tax_x = x.as_deref();
