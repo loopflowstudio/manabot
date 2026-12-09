@@ -5,6 +5,7 @@ use crate::support::{
     game::{five_color_unfunded_setup, move_to_hand, Scenario},
     play::command,
 };
+use managym::state::permanent::Designation;
 use managym::{
     agent::{
         action::Action, observation::Observation, observation_encoder::ObservationEncoderConfig,
@@ -3517,16 +3518,11 @@ fn anti_venom_reanimates_only_when_cast() {
 #[test]
 fn with_great_power_does_not_redirect_to_a_phased_out_host() {
     use crate::support::game::five_color_setup;
-    use managym::state::{
-        effect::Affected,
-        game_object::{PlayerId, Target},
-    };
+    use managym::state::game_object::{PlayerId, Target};
     let mut s = five_color_setup(&["With Great Power . . .", "Gray Ogre", "Lightning Bolt"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     enchant_with_great_power(&mut s, ogre);
-    let host = crate::support::inspect::card_of(&s, ogre);
-    s.game_mut()
-        .phase_out(None, PlayerId(1), [Affected::Object(host)]);
+    s.game_mut().phase_out([ogre]);
     assert!(s.game().is_phased_out(ogre));
     bolt_target(&mut s, Target::Player(PlayerId(1)));
     s.assert_life(1, 17);
@@ -6309,7 +6305,7 @@ fn j_jonah_jameson_suspects_stack_across_creatures_and_survive_losing_abilities(
             zone::ZoneType,
         },
     };
-    let mut s = five_color_setup(&["J. Jonah Jameson", "Gray Ogre"]);
+    let mut s = five_color_setup(&["J. Jonah Jameson", "Gray Ogre", "Clone"]);
     let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let suspect = |s: &mut crate::support::game::Scenario, target| {
@@ -6323,13 +6319,12 @@ fn j_jonah_jameson_suspects_stack_across_creatures_and_survive_losing_abilities(
         move_card(s, object, ZoneType::Hand);
     };
     let suspected = |s: &crate::support::game::Scenario, id: PermanentId| {
-        let object = s.game().state.permanents[id].as_ref().unwrap().object;
-        s.game()
-            .state
-            .effects
-            .on(object)
-            .filter(|effect| effect.modification == Modification::Suspected)
-            .count()
+        usize::from(
+            s.game().state.permanents[id]
+                .as_ref()
+                .unwrap()
+                .has_designation(Designation::Suspected),
+        )
     };
     suspect(&mut s, first);
     suspect(&mut s, first);
@@ -6341,7 +6336,11 @@ fn j_jonah_jameson_suspects_stack_across_creatures_and_survive_losing_abilities(
         let object = s.game().state.permanents[id].as_ref().unwrap().object;
         s.game().state.effects.on(object).count()
     };
-    assert_eq!(records(&s, first), 1, "one Suspected record carries both");
+    assert_eq!(
+        records(&s, first),
+        2,
+        "menace and can't block are separate Layer 6 records"
+    );
     for id in [first, second] {
         assert!(keywords(&s, id).has(Keyword::Menace));
         assert_eq!(cant_block_sources(&s, id).len(), 1);
@@ -6358,6 +6357,27 @@ fn j_jonah_jameson_suspects_stack_across_creatures_and_survive_losing_abilities(
     assert!(cant_block_sources(&s, first).is_empty());
     assert_eq!(suspected(&s, first), 1, "still suspected without abilities");
     assert!(keywords(&s, second).has(Keyword::Menace));
+
+    let designations = |s: &crate::support::game::Scenario, id: PermanentId| {
+        let public_id = s.game().state.permanents[id].as_ref().unwrap().id.0 as i32;
+        let observation =
+            managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+        observation
+            .agent_permanents
+            .iter()
+            .find(|permanent| permanent.id == public_id)
+            .map(|permanent| permanent.designations.clone())
+            .expect("observed")
+    };
+    assert_eq!(designations(&s, first), ["suspected"]);
+
+    // A copy takes copiable values only (CR 707.2): not the designation, nor
+    // the menace and can't-block effects that came with it.
+    let clone = crate::support::play::cast_clone_as(&mut s, first);
+    let copy = crate::support::inspect::permanent_of(&s, clone).expect("entered");
+    assert!(designations(&s, copy).is_empty());
+    assert!(!keywords(&s, copy).has(Keyword::Menace));
+    assert!(cant_block_sources(&s, copy).is_empty());
 }
 
 /// Mister Negative's Darkforce Inversion exchanges life totals (CR 701.12a)

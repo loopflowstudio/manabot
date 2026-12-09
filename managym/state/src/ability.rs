@@ -3616,6 +3616,11 @@ pub enum Effect {
     Suspect {
         what: ObjectSelector,
     },
+    /// Phase out each permanent `what` names, with what is attached to it
+    /// (CR 702.26); it phases in during its controller's next untap step.
+    PhaseOut {
+        what: ObjectSelector,
+    },
     /// Untap each permanent `what` names.
     Untap {
         what: ObjectSelector,
@@ -5681,6 +5686,7 @@ impl Effect {
             | Self::Unattach { .. }
             | Self::Harness { .. }
             | Self::Suspect { .. }
+            | Self::PhaseOut { .. }
             | Self::Untap { .. }
             | Self::RemoveAllCounters { .. }
             | Self::CreateTokenCopy { .. }
@@ -5836,6 +5842,7 @@ impl Effect {
             | Self::SetClassLevel(_)
             | Self::Harness { .. }
             | Self::Suspect { .. }
+            | Self::PhaseOut { .. }
             | Self::Untap { .. }
             | Self::RemoveAllCounters { .. }
             | Self::OptionalPayment { .. }
@@ -6008,6 +6015,7 @@ impl Effect {
             | Self::SetClassLevel(_)
             | Self::Harness { .. }
             | Self::Suspect { .. }
+            | Self::PhaseOut { .. }
             | Self::Untap { .. }
             | Self::RemoveAllCounters { .. }
             | Self::CreateTokenCopy { .. }
@@ -6147,6 +6155,7 @@ impl Effect {
             | Effect::Unprepare { what: selector }
             | Effect::Harness { what: selector }
             | Effect::Suspect { what: selector }
+            | Effect::PhaseOut { what: selector }
             | Effect::Tap { what: selector }
             | Effect::Untap { what: selector }
             | Effect::Unattach { what: selector }
@@ -6294,6 +6303,7 @@ impl Effect {
             | Self::SetClassLevel(_)
             | Self::Harness { .. }
             | Self::Suspect { .. }
+            | Self::PhaseOut { .. }
             | Self::Untap { .. }
             | Self::RemoveAllCounters { .. }
             | Self::CreateTokenCopy { .. }

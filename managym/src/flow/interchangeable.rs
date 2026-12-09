@@ -339,6 +339,11 @@ impl<'a> ReferenceCensus<'a> {
                     controller: _,
                     control_differs_from_entry: _,
                     tapped: _,
+                    phased_out: _,
+                    designations: _,
+                    class_level: _,
+                    chosen_modes: _,
+                    chosen_modes_this_turn: _,
                     summoning_sick: _,
                     damage: _,
                     deathtouch_damage: _,
@@ -2156,6 +2161,11 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         controller,
         control_differs_from_entry,
         tapped,
+        phased_out,
+        designations,
+        class_level,
+        chosen_modes,
+        chosen_modes_this_turn,
         summoning_sick: _, // checked with layered characteristics
         damage,
         deathtouch_damage,
@@ -2180,6 +2190,11 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         controller: r_controller,
         control_differs_from_entry: r_control_differs_from_entry,
         tapped: r_tapped,
+        phased_out: r_phased_out,
+        designations: r_designations,
+        class_level: r_class_level,
+        chosen_modes: r_chosen_modes,
+        chosen_modes_this_turn: r_chosen_modes_this_turn,
         summoning_sick: _,
         damage: r_damage,
         deathtouch_damage: r_deathtouch,
@@ -2207,6 +2222,11 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         && controller == r_controller
         && control_differs_from_entry == r_control_differs_from_entry
         && tapped == r_tapped
+        && phased_out == r_phased_out
+        && designations == r_designations
+        && class_level == r_class_level
+        && chosen_modes == r_chosen_modes
+        && chosen_modes_this_turn == r_chosen_modes_this_turn
         && damage == r_damage
         && deathtouch_damage == r_deathtouch
         && counters == r_counters
@@ -3034,6 +3054,11 @@ impl Game {
             controller,
             control_differs_from_entry,
             tapped,
+            phased_out,
+            designations,
+            class_level,
+            chosen_modes,
+            chosen_modes_this_turn,
             summoning_sick: _,
             damage,
             deathtouch_damage,
@@ -3060,8 +3085,15 @@ impl Game {
             | u64::from(*loyalty_activated_this_turn) << 5
             | u64::from(chosen.is_some()) << 6
             | u64::from(attached_to.is_some()) << 7
-            | u64::from(has_settled_entry) << 8;
+            | u64::from(has_settled_entry) << 8
+            | u64::from(*phased_out) << 9;
         hasher.word(flags);
+        hasher.word(
+            u64::from(designations.bits()) << 24
+                | u64::from(*class_level) << 16
+                | u64::from(*chosen_modes) << 8
+                | u64::from(*chosen_modes_this_turn),
+        );
         hasher.word(u64::from(obj.definition_id.0));
         hasher.word((obj.owner.0 as u64) << 32 | controller.0 as u64);
         std::hash::Hash::hash(&obj.kind(), &mut hasher);

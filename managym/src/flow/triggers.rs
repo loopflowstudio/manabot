@@ -31,7 +31,6 @@ use crate::{
         },
         binding::ObjectBinding,
         card::{CardDefId, CardType, PrintedCharacteristics},
-        effect::{EffectDuration, Modification},
         game_object::{
             AbilitySource, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId, Target,
         },
@@ -746,19 +745,18 @@ impl Game {
     }
 
     fn trigger_mode_selection(&self, trigger: &PendingTrigger, rule: &Modes) -> ModeSelection {
-        let chosen_before = trigger
+        let source = trigger
             .source_ref()
             .filter(|_| rule.unchosen || rule.unchosen_this_turn)
             .and_then(|object| self.lookup_current_permanent(object).ok())
-            .map(|id| self.chosen_modes(id))
-            .unwrap_or_default();
+            .and_then(|id| self.state.permanents[id].as_ref());
         self.mode_selection(
             trigger.controller,
             rule,
             &trigger.chosen_modes,
             trigger.x,
             |index| {
-                !chosen_before.contains(&index)
+                !source.is_some_and(|permanent| permanent.has_chosen_mode(index))
                     && self.trigger_mode_targets_available(
                         trigger,
                         &effect_target_requirements(&rule.modes[index]),
@@ -786,25 +784,13 @@ impl Game {
         let source = trigger
             .source_ref()
             .filter(|_| rule.unchosen || rule.unchosen_this_turn);
-        let duration = if rule.unchosen_this_turn {
-            EffectDuration::EndOfTurn
-        } else {
-            EffectDuration::Indefinite
-        };
+        let this_turn = rule.unchosen_this_turn;
         let placing = self.placing_trigger_mut().expect("validated trigger");
         placing.chosen_modes.push(mode);
         if let Some(permanent) =
             source.and_then(|object| self.lookup_current_permanent(object).ok())
         {
-            self.apply_continuous(
-                source,
-                player,
-                self.affected_permanent(permanent),
-                Modification::ModeChosen {
-                    mode: u8::try_from(mode).unwrap_or(u8::MAX),
-                },
-                duration,
-            );
+            self.state.record_chosen_mode(permanent, mode, this_turn);
         }
         Ok(())
     }

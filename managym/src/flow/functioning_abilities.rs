@@ -576,8 +576,7 @@ mod tests {
     }
 
     fn phase_out(game: &mut Game, permanent: PermanentId) {
-        let affected = game.affected_permanent(permanent).unwrap();
-        game.phase_out(None, PlayerId(0), [affected]);
+        game.phase_out([permanent]);
     }
 
     fn install_test_abilities(

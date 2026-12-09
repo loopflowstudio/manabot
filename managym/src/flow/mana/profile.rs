@@ -290,7 +290,6 @@ impl BoardArithmeticProfile {
             | Legendary
             | LoseAllAbilities
             | LoseNonManaAbilities
-            | PhasedOut
             | Control
             | HasAbilitiesOfSource
             | AllCreatureTypes => self.writes_non_pt = true,
@@ -300,10 +299,6 @@ impl BoardArithmeticProfile {
             | SetBasePt { .. }
             | ModifyPt { .. }
             | Saddled
-            | Prepared
-            | Harnessed
-            | ClassLevel(_)
-            | Suspected
             | KeepUnspentMana(_)
             | MaxHandSize(_)
             | NothingCanBeCountered
@@ -323,8 +318,7 @@ impl BoardArithmeticProfile {
             | SpendAnyManaToCast(_)
             | CantLoseAndOpponentsCantWin
             | SkipsCombatPhasesNextTurn
-            | Hexproof
-            | ModeChosen { .. } => {}
+            | Hexproof => {}
         }
     }
 

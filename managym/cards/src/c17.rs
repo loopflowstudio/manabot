@@ -35,11 +35,8 @@ fn teferis_protection() -> CardDefinition {
             spell_effects: vec![
                 until_your_next_turn(Modification::LifeTotalCantChange),
                 until_your_next_turn(Modification::ProtectionFromEverything),
-                // Phasing in ends the record, not a duration (CR 702.26a).
-                Effect::ApplyContinuous {
-                    affected: ObjectSelector::each_you_control(CardPredicate::default()),
-                    modification: Modification::PhasedOut,
-                    duration: EffectDuration::Indefinite,
+                Effect::PhaseOut {
+                    what: ObjectSelector::each_you_control(CardPredicate::default()),
                 },
                 Effect::exile(ObjectSelector::This),
             ],

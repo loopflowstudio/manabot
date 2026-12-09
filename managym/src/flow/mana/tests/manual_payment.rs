@@ -1001,11 +1001,7 @@ fn mana_triggers_keep_battlefield_order_and_read_delayed_bonuses_at_production()
     assert_eq!(bonuses(&game), [(second, Some(0)), (first, Some(0))]);
     assert_eq!(game.producible_mana(player), Mana::parse("GGG"));
 
-    game.phase_out(
-        None,
-        player,
-        [crate::state::effect::Affected::Object(second)],
-    );
+    game.phase_out([game.lookup_current_permanent(second).unwrap()]);
     assert_eq!(bonuses(&game), [(first, Some(0))]);
     let can_pay_red =
         |game: &Game| game.can_pay_with_mana_abilities(player, &ManaCost::parse("R"), None);

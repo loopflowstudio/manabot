@@ -748,7 +748,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         SpellCost(CostModification::increase(CostSubject::spells(creature()), 1).into()),
         NextSpellCost(CostModification::reduce(CostSubject::spells(creature()), 1).into()),
         Restriction(Restriction::CantBeBlocked),
-        ClassLevel(2),
         Replacement(Box::new(ReplacementEffect::ModifyDamage {
             source: DamageSource::This,
             recipient: DamageRecipient::This,
@@ -758,7 +757,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         // Other modifications are projected as fact rows or their own fields.
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,
             BecomeCreature, Nonlegendary, Legendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
-            Firebending, SetBasePt, ModifyPt, Saddled, Harnessed, Suspected, LoseKeywords,
+            Firebending, SetBasePt, ModifyPt, Saddled, LoseKeywords,
             ExileIfWouldLeave, KeepUnspentMana,
             MaxHandSize, DamageCantBePrevented, NothingCanBeCountered, EachCreatureAttacksAndAvoidsController,
             AdditionalLandPlay,
@@ -768,7 +767,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             FirstCoinFlipWins, ReuseExhaustOnceEachTurn, ExtraPowerUpActivation,
             SeesOpponentsHands, PayLifeForMana,
             CantLoseAndOpponentsCantWin,
-            ProtectionFromEverything, ProtectionFromOpponents, LoseLandTypes, Hexproof, PhasedOut, Control, ModeChosen, Prepared,
+            ProtectionFromEverything, ProtectionFromOpponents, LoseLandTypes, Hexproof, Control,
             HasAbilitiesOfSource, AllCreatureTypes,
     );
     witnesses!(out, ReplacementEffect;
@@ -967,7 +966,6 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
     let mut add = |kind, name: &str| out.push(runtime_token(kind, name));
     add(TokenKind::Variant, "EventBinding::SacrificedBy");
     add(TokenKind::Field, "mode");
-    add(TokenKind::Structure, "/Modification::ModeChosen");
     add(TokenKind::Text, "entry type");
     // Older catalogs included closing keys even for unit variants.
     for (owner, variants) in [

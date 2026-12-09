@@ -526,6 +526,18 @@ pub struct LegacyPermanentView {
     /// Power-up activations this object has used.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub power_up_activations: u32,
+    /// Phased out (CR 110.5, 702.26).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub phased_out: bool,
+    /// Designations held (CR 701.60, 701.64, 723.3), by lowercase name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub designations: Vec<String>,
+    /// Class level (CR 716.2a); `0` is level 1 or not a Class.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub class_level: u8,
+    /// Modes a modal trigger already chose on this permanent.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chosen_modes: Vec<usize>,
     /// "Once each turn" abilities this object has used this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub once_each_turn_used: u32,

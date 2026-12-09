@@ -202,21 +202,9 @@ pub enum Modification<N = i32> {
     ProtectionFromOpponents,
     /// The affected player has hexproof.
     Hexproof,
-    /// Rules effect: the permanent is phased out (CR 702.26). It stays on
-    /// the battlefield with its counters and attachments, but the game
-    /// treats it as though it doesn't exist; `Game::is_phased_out` is the
-    /// one reader. It phases in, ending the record, during its controller's
-    /// untap step before they untap (CR 702.26a); a permanent phased out
-    /// indirectly with the one it is attached to phases in with it.
-    PhasedOut,
     /// Layer 2 (CR 613.1b): the source's controller (static ability) or
     /// the player specified at resolution controls the affected permanent.
     Control,
-    /// The source's triggered ability chose mode `mode` ("choose one that
-    /// hasn't been chosen"); lasts as long as the object.
-    ModeChosen {
-        mode: u8,
-    },
     /// "has all activated and triggered abilities of" the record's source
     /// definition (Koh, the Face Stealer's last chosen card), layer 6.
     HasAbilitiesOfSource,
@@ -224,21 +212,6 @@ pub enum Modification<N = i32> {
     /// A later type change that replaces its creature types or removes
     /// Creature ends it; losing abilities does not.
     AllCreatureTypes,
-    /// The permanent is prepared (CR 723.3), even while its associated
-    /// spell copy does not exist during phasing.
-    Prepared,
-    /// The permanent is harnessed (CR 701.64a): a designation read by its
-    /// infinity abilities (CR 702.186). It is not copiable (CR 701.64b) and
-    /// ends when the permanent leaves the battlefield.
-    Harnessed,
-    /// The Class permanent's level (CR 716.2a): a designation, not a counter and
-    /// not copiable; it ends when the permanent leaves the battlefield.
-    ClassLevel(u8),
-    /// The permanent is suspected (CR 701.60a): a designation that is not
-    /// copiable (CR 701.60d) and ends when the permanent leaves the
-    /// battlefield. Menace and "can't block" are separate Layer 6 records
-    /// created with it, so losing abilities leaves the designation.
-    Suspected,
     /// The affected player can't gain life.
     CantGainLife,
     /// The affected player can cast spells only from their hand.
@@ -318,15 +291,9 @@ impl<N> Modification<N> {
             | Self::ProtectionFromEverything
             | Self::ProtectionFromOpponents
             | Self::Hexproof
-            | Self::PhasedOut
             | Self::Control
-            | Self::ModeChosen { .. }
             | Self::HasAbilitiesOfSource
             | Self::AllCreatureTypes
-            | Self::Prepared
-            | Self::Harnessed
-            | Self::ClassLevel(_)
-            | Self::Suspected
             | Self::CantGainLife
             | Self::CastOnlyFromHand
             | Self::CantCastOrActivateNonmana
@@ -442,10 +409,6 @@ impl<N> Modification<N> {
             Self::Restriction(kind) => Modification::Restriction(*kind),
             Self::Replacement(effect) => Modification::Replacement(effect.clone()),
             Self::Saddled => Modification::Saddled,
-            Self::Prepared => Modification::Prepared,
-            Self::Harnessed => Modification::Harnessed,
-            Self::ClassLevel(level) => Modification::ClassLevel(*level),
-            Self::Suspected => Modification::Suspected,
             Self::LoseKeywords(keywords) => Modification::LoseKeywords(*keywords),
             Self::ExileIfWouldLeave => Modification::ExileIfWouldLeave,
             Self::KeepUnspentMana(color) => Modification::KeepUnspentMana(*color),
@@ -480,9 +443,7 @@ impl<N> Modification<N> {
             Self::Hexproof => Modification::Hexproof,
             Self::ProtectionFromEverything => Modification::ProtectionFromEverything,
             Self::ProtectionFromOpponents => Modification::ProtectionFromOpponents,
-            Self::PhasedOut => Modification::PhasedOut,
             Self::Control => Modification::Control,
-            Self::ModeChosen { mode } => Modification::ModeChosen { mode: *mode },
             Self::HasAbilitiesOfSource => Modification::HasAbilitiesOfSource,
             Self::AllCreatureTypes => Modification::AllCreatureTypes,
         }
@@ -1035,7 +996,6 @@ struct EffectRecordsInner {
     restriction_bits: u32,
     /// Four SpellCostRecord bits per player.
     spell_cost_bits: u8,
-    phased_out: bool,
     has_copy: bool,
     has_replacement: bool,
 }
@@ -1065,7 +1025,6 @@ impl EffectRecordsInner {
             Affected::NextSpell(player) => self.next_spell[player.0].push(index),
         }
         match record.modification {
-            Modification::PhasedOut => self.phased_out = true,
             Modification::Copy(_) => self.has_copy = true,
             Modification::Restriction(kind) => self.restriction_bits |= kind.bit(),
             Modification::Replacement(_) => self.has_replacement = true,
@@ -1201,12 +1160,6 @@ impl EffectRecords {
             .is_some_and(|inner| (inner.spell_cost_bits >> (4 * player.0)) & 0b1111 != 0)
     }
 
-    /// Whether any record phases a permanent out.
-    #[inline]
-    pub fn any_phased_out(&self) -> bool {
-        self.inner.as_ref().is_some_and(|inner| inner.phased_out)
-    }
-
     /// Whether any record carries this kind of restriction.
     #[inline]
     pub fn has_restriction(&self, kind: Restriction) -> bool {
@@ -1259,7 +1212,7 @@ mod effect_records_tests {
             source: None,
             controller: PlayerId(0),
             affected,
-            modification: Modification::PhasedOut,
+            modification: Modification::AllCreatureTypes,
             duration,
             source_object: None,
         }

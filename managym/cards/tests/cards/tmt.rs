@@ -4469,21 +4469,7 @@ fn cool_but_rude_levels_up_and_tutors_at_level_three() {
 }
 
 fn class_level(s: &Scenario, class: PermanentId) -> u8 {
-    let mut levels = s
-        .game()
-        .state
-        .effects
-        .on(card_of(s, class))
-        .filter_map(|effect| match effect.modification {
-            managym::state::effect::Modification::ClassLevel(level) => Some(level),
-            _ => None,
-        });
-    let level = levels.next().unwrap_or(1);
-    assert!(
-        levels.next().is_none(),
-        "a Class has at most one level record"
-    );
-    level
+    s.game().class_level(card_of(s, class))
 }
 
 /// CR 716.2a: level up is a sorcery-speed ability, and the next level's

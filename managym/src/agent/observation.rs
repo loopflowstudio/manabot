@@ -704,7 +704,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 88] = [
+pub const MODIFICATION_NAMES: [&str; 82] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -736,9 +736,7 @@ pub const MODIFICATION_NAMES: [&str; 88] = [
     "SkipsCombatPhasesNextTurn",
     "LifeTotalCantChange",
     "ProtectionFromEverything",
-    "PhasedOut",
     "Control",
-    "ModeChosen",
     "HasAbilitiesOfSource",
     "Saddled",
     "AdditionalLandPlay",
@@ -755,14 +753,10 @@ pub const MODIFICATION_NAMES: [&str; 88] = [
     "NothingCanBeCountered",
     "ModifyDamage",
     "CantCast",
-    "Prepared",
     "EntersWithCounters",
     "CantActivatePowerUp",
     "ProtectionFromOpponents",
     "LoseLandTypes",
-    "Harnessed",
-    "ClassLevel",
-    "Suspected",
     "CantBecomeUntapped",
     Restriction::CantActivateNonmanaAbilities.name(),
     Restriction::CantAttackOrBlock.name(),
@@ -899,9 +893,6 @@ impl ContinuousEffectData {
             Modification::Firebending(amount) => {
                 data.amount = Some(i32::from(*amount));
             }
-            Modification::ClassLevel(level) => {
-                data.amount = Some(i32::from(*level));
-            }
             Modification::SetBasePt { power, toughness } => {
                 (data.power, data.toughness) = (*power, *toughness);
             }
@@ -915,9 +906,6 @@ impl ContinuousEffectData {
             }
             Modification::KeepUnspentMana(color) | Modification::PayLifeForMana(color) => {
                 data.color = Some(format!("{color:?}"));
-            }
-            Modification::ModeChosen { mode } => {
-                data.amount = Some(i32::from(*mode));
             }
             Modification::MaxHandSize(change) => {
                 data.amount = match change {
@@ -963,9 +951,6 @@ impl ContinuousEffectData {
             | Modification::Legendary
             | Modification::LoseAllAbilities
             | Modification::Saddled
-            | Modification::Prepared
-            | Modification::Harnessed
-            | Modification::Suspected
             | Modification::ExileIfWouldLeave
             | Modification::AdditionalLandPlay
             | Modification::NextCreatureCastFlash
@@ -986,7 +971,6 @@ impl ContinuousEffectData {
             | Modification::Hexproof
             | Modification::ProtectionFromEverything
             | Modification::ProtectionFromOpponents
-            | Modification::PhasedOut
             | Modification::Control
             | Modification::HasAbilitiesOfSource
             | Modification::DamageCantBePrevented
@@ -1939,6 +1923,14 @@ impl Observation {
             attacking: permanent.attacking,
             exhausted_abilities,
             power_up_activations,
+            phased_out: permanent.phased_out,
+            designations: permanent
+                .designations
+                .iter()
+                .map(|d| d.name().to_string())
+                .collect(),
+            class_level: permanent.class_level,
+            chosen_modes: permanent.chosen_mode_indices().collect(),
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,
             once_each_turn_used: (permanent.activated_this_turn.len()
                 + game

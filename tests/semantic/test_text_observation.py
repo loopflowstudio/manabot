@@ -165,9 +165,8 @@ def test_prepared_designation_reaches_text() -> None:
     for _ in range(400):
         viewer = env.observation_for_player(env.current_agent_index())
         if any(
-            effect.modification == "Prepared"
+            "prepared" in permanent.designations
             for permanent in viewer.agent_permanents
-            for effect in permanent.effects
         ):
             break
         actions = obs.action_space.actions
@@ -180,13 +179,11 @@ def test_prepared_designation_reaches_text() -> None:
     else:
         pytest.fail("no permanent became prepared")
     text = capture_text_decision(env).text
-    assert re.search(
-        r"Effect \d+: prepared;.*affects P\d+ \(Goblin Glasswright\)", text
-    )
+    assert re.search(r"Goblin Glasswright[^\n]*; prepared", text)
 
 
 def test_suspected_creature_reaches_text_without_rust_debug() -> None:
-    """Suspected is one Layer 6 effect; its menace and can't-block static
+    """Suspected is a designation; its menace and can't-block static
     read as rules text, never as `StaticRestriction { .. }`."""
     deck = {"Mountain": 24, "J. Jonah Jameson": 16}
     players = [managym.PlayerConfig(name, deck) for name in ("a", "b")]
@@ -196,9 +193,8 @@ def test_suspected_creature_reaches_text_without_rust_debug() -> None:
     for _ in range(600):
         viewer = env.observation_for_player(env.current_agent_index())
         if any(
-            effect.modification == "Suspected"
+            "suspected" in permanent.designations
             for permanent in (*viewer.agent_permanents, *viewer.opponent_permanents)
-            for effect in permanent.effects
         ):
             break
         actions = obs.action_space.actions
@@ -211,7 +207,8 @@ def test_suspected_creature_reaches_text_without_rust_debug() -> None:
     else:
         pytest.fail("no permanent became suspected")
     text = capture_text_decision(env).text
-    assert "suspected (menace, can't block)" in text
+    assert "; suspected" in text
+    assert "can't block" in text
     assert "StaticRestriction" not in text
 
 
@@ -1620,6 +1617,10 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "first_strike_participant": "participated in the first-strike damage step",
         "exhausted_abilities": "exhaust abilities used",
         "power_up_activations": "power-up abilities activated",
+        "phased_out": "phased out",
+        "designations": "harnessed, suspected, prepared",
+        "class_level": "class level",
+        "chosen_modes": "modes already chosen",
         "once_each_turn_used": "once-each-turn abilities used this turn",
         "granted_firebending": "firebending",
         "blocking": "blocking",

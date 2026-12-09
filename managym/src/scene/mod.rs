@@ -339,6 +339,15 @@ pub(crate) fn variant(name: &str) -> Word {
     (TokenKind::Variant as u16, name_value(name))
 }
 
+fn designation_term(designation: crate::state::permanent::Designation) -> TextTerm {
+    use crate::state::permanent::Designation;
+    match designation {
+        Designation::Harnessed => TextTerm::Harnessed,
+        Designation::Suspected => TextTerm::Suspected,
+        Designation::Prepared => TextTerm::Prepared,
+    }
+}
+
 fn answer(label: AnswerLabel) -> Relation {
     (EdgeKind::Answers, Some(label))
 }
@@ -622,6 +631,29 @@ impl Projection<'_> {
                 self.nodes[node].programs.push(vec![
                     TextTerm::PowerUpActivations.word(),
                     (TokenKind::Integer as u16, power_up_activations as i32),
+                ]);
+            }
+            // CR 110.5 status and CR 701/716/723 designations: sparse flags and
+            // numbers, so permanents differing only here never share a node.
+            if perm.phased_out {
+                self.nodes[node]
+                    .programs
+                    .push(vec![TextTerm::PhasedOut.word()]);
+            }
+            for designation in perm.designations.iter() {
+                let term = designation_term(designation);
+                self.nodes[node].programs.push(vec![term.word()]);
+            }
+            if perm.class_level > 0 {
+                self.nodes[node].programs.push(vec![
+                    TextTerm::ClassLevel.word(),
+                    (TokenKind::Integer as u16, i32::from(perm.class_level())),
+                ]);
+            }
+            for mode in perm.chosen_mode_indices() {
+                self.nodes[node].programs.push(vec![
+                    TextTerm::ChosenMode.word(),
+                    (TokenKind::Integer as u16, mode as i32),
                 ]);
             }
             // The owner can have a definition link behind a face-down object.
