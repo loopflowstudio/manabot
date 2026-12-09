@@ -1701,7 +1701,6 @@ impl CandidateBindings {
     pub(crate) fn keys(&self) -> impl Iterator<Item = &ObjectCandidateAddress> {
         self.0.iter().flat_map(|map| map.keys())
     }
-
 }
 
 impl Game {
