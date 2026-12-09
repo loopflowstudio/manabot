@@ -240,3 +240,30 @@ def test_update_ema_moves_parameters_by_one_minus_rate() -> None:
     torch.testing.assert_close(averaged.weight, start + 1.0)
     with pytest.raises(ValueError):
         update_ema(averaged, model, rate=1.0)
+
+
+def test_damped_policy_ema_defaults_and_decay_ramp():
+    import pytest
+
+    from manabot.training.learning import DampedPolicyLearning, Learning, ema_decay
+
+    damped = DampedPolicyLearning(gradient="damped_policy", min_advantage=0)
+    assert (damped.ema, damped.ema_warmup) == (0.95, True)
+    assert ema_decay(damped, 0) == pytest.approx(0.1)
+    assert ema_decay(damped, 2) == pytest.approx(3 / 12)
+    assert ema_decay(damped, 1000) == 0.95
+    flat = damped.model_copy(update={"ema_warmup": False})
+    assert ema_decay(flat, 0) == 0.95
+    with pytest.raises(ValueError):
+        ema_decay(Learning(), 0)
+
+
+def test_counts_ema_age_includes_fork_offset_and_stays_off_the_wire():
+    from manabot.training.loops.self_play import Counts
+
+    fresh = Counts(updates=3)
+    assert fresh.ema_updates() == 3
+    assert "ema_update_offset" not in fresh.model_dump()
+    forked = Counts(updates=2, ema_update_offset=1000)
+    assert forked.ema_updates() == 1002
+    assert "ema_update_offset" not in forked.coordinates()
