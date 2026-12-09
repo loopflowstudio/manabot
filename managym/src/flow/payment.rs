@@ -309,9 +309,7 @@ impl CostComponent {
         branches
     }
 
-    /// What a resolving effect's `cost` owes as its payment decision is
-    /// made: the one place a definition's `PaymentCost` becomes components.
-    /// A waterbend cost is its generic mana, all of which taps may pay.
+    /// `resolving` with the printed sacrifice or return part credited to `toward`.
     pub fn resolving_toward(cost: &PaymentCost, toward: Toward) -> Vec<Self> {
         Self::resolving(cost)
             .into_iter()
@@ -323,6 +321,9 @@ impl CostComponent {
             .collect()
     }
 
+    /// What a resolving effect's `cost` owes as its payment decision is
+    /// made: the one place a definition's `PaymentCost` becomes components.
+    /// A waterbend cost is its generic mana, all of which taps may pay.
     pub fn resolving(cost: &PaymentCost) -> Vec<Self> {
         match cost {
             PaymentCost::Mana(cost) => vec![Self::mana(cost.clone())],
@@ -386,7 +387,7 @@ impl CostComponent {
             | PaymentCost::ExileFromGraveyardX { .. } => Vec::new(),
             PaymentCost::Reveal(predicate) => vec![Self::Reveal(Box::new(predicate.clone()))],
             PaymentCost::ExileFromHand(predicate) => {
-                vec![Self::ExileFromHand(Box::new((**predicate).clone()))]
+                vec![Self::ExileFromHand(predicate.clone())]
             }
             PaymentCost::Behold {
                 predicate,
