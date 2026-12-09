@@ -1979,8 +1979,8 @@ pub struct AttachedGrant {
 pub struct TapCost {
     pub predicate: CardPredicate,
     pub count: usize,
-    /// "Tap another untapped creature you control": the source itself is no
-    /// candidate, whatever the predicate says.
+    /// "Another"/"other": the ability's own source can't be tapped for it
+    /// (CR 602.2b).
     pub another: bool,
 }
 

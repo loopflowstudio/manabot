@@ -1945,6 +1945,7 @@ fn sin_spiras_punishment() -> CardDefinition {
                 from: ObjectSelector::Zone(ZoneType::Graveyard),
                 predicate: CardPredicate::permanent(),
                 max_total_mana_value: None,
+                exact_mana_value: None,
                 slots: Vec::new(),
                 max_mana_value: None,
                 min: 1,
@@ -9056,6 +9057,7 @@ fn beatrix_loyal_general() -> CardDefinition {
                         },
                         predicate: equipment,
                         max_total_mana_value: None,
+                        exact_mana_value: None,
                         slots: Vec::new(),
                         max_mana_value: None,
                         min: 0,
@@ -10009,6 +10011,7 @@ fn unexpected_request() -> CardDefinition {
         from: ObjectSelector::each_you_control(equipment.clone()),
         predicate: equipment,
         max_total_mana_value: None,
+        exact_mana_value: None,
         slots: Vec::new(),
         max_mana_value: None,
         min: 0,
@@ -10065,6 +10068,7 @@ fn magitek_scythe() -> CardDefinition {
             from: ObjectSelector::This,
             predicate: CardPredicate::default(),
             max_total_mana_value: None,
+            exact_mana_value: None,
             slots: Vec::new(),
             max_mana_value: None,
             min: 0,
@@ -11290,6 +11294,7 @@ fn fate_of_the_sun_cryst() -> CardDefinition {
             targeting: vec![TargetRequirement::one(target)],
             statics: vec![CostModification::reduce(CostSubject::This, 2)
                 .if_targets(CostTarget::Matching {
+                    whose: Default::default(),
                     predicate: CardPredicate {
                         tapped: true,
                         card_type: Some(CardType::Creature),

@@ -337,7 +337,7 @@ impl<'a> GameValueEnv<'a> {
 
     fn matches(&self, object: ObjectId, predicate: &CardPredicate) -> bool {
         self.game
-            .object_matches_predicate(object, predicate, self.asker)
+            .recorded_object_matches_predicate(object, predicate, self.asker)
     }
 
     /// Departures use their battlefield LKI. An arrival of the same card
@@ -2972,6 +2972,7 @@ impl Game {
                 predicate,
                 max_mana_value,
                 max_total_mana_value,
+                exact_mana_value,
                 slots,
                 min,
                 max,
@@ -2994,8 +2995,13 @@ impl Game {
                 let total_mv = max_total_mana_value
                     .as_ref()
                     .map(|value| self.effect_value(value, frame));
-                let admits_none = max_mv.is_some_and(|limit| limit < 0)
-                    || total_mv.is_some_and(|limit| limit < 0);
+                let exact_mv = exact_mana_value
+                    .as_ref()
+                    .map(|value| self.effect_value(value, frame));
+                let exact_bound = exact_mv.and_then(|exact| u8::try_from(exact).ok());
+                let mut admits_none = max_mv.is_some_and(|limit| limit < 0)
+                    || total_mv.is_some_and(|limit| limit < 0)
+                    || (exact_mv.is_some() && exact_bound.is_none());
                 if let Some(bound) = max_mv.and_then(|limit| u8::try_from(limit).ok()) {
                     let predicate = predicate.to_mut();
                     predicate.max_mana_value = Some(
@@ -3003,6 +3009,15 @@ impl Game {
                             .max_mana_value
                             .map_or(bound, |printed| printed.min(bound)),
                     );
+                }
+                if let Some(exact) = exact_bound {
+                    // Exactly N narrows both bounds; a printed bound that
+                    // excludes N leaves nothing to offer.
+                    let predicate = predicate.to_mut();
+                    admits_none |= predicate.min_mana_value.is_some_and(|min| min > exact)
+                        || predicate.max_mana_value.is_some_and(|max| max < exact);
+                    predicate.min_mana_value = Some(exact);
+                    predicate.max_mana_value = Some(exact);
                 }
                 // A selection from a zone or from milled cards chooses cards, so
                 // a transient token there is not a candidate. Other selectors

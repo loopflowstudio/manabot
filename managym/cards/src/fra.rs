@@ -3621,6 +3621,7 @@ fn warriors_blades() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 cost_modifications: vec![CostModification::reduce(CostSubject::This, 1)
                     .if_targets(CostTarget::Matching {
+                        whose: Default::default(),
                         predicate: CardPredicate::creature(),
                         per_counter: Some(CounterKind::PlusOnePlusOne),
                     })],
@@ -4207,6 +4208,7 @@ fn enlightened_confidant() -> CardDefinition {
                         from: ObjectSelector::CardsThisWay,
                         predicate: CardPredicate::default(),
                         max_total_mana_value: None,
+                        exact_mana_value: None,
                         slots: Vec::new(),
                         max_mana_value: Some(Box::new(gained)),
                         min: 1,
@@ -4452,6 +4454,7 @@ fn extrapolate_the_impossible() -> CardDefinition {
                 from: ObjectSelector::OutsideGame,
                 predicate: CardPredicate::default(),
                 max_total_mana_value: None,
+                exact_mana_value: None,
                 slots: Vec::new(),
                 max_mana_value: None,
                 min: 2,
@@ -5073,6 +5076,7 @@ fn sphinxs_approach() -> CardDefinition {
                     min: 4,
                     max: 4.into(),
                     max_total_mana_value: None,
+                    exact_mana_value: None,
                     slots: Vec::new(),
                     max_mana_value: None,
                     may: true,

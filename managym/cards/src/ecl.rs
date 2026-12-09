@@ -3669,7 +3669,7 @@ fn gravelgill_scoundrel() -> CardDefinition {
                 condition: TriggerCondition::attacks(TriggerSubject::This, managym_state::ability::Per::Object),
                 intervening_if: None,
                 program: vec![Effect::OptionalPayment {
-                    cost: PaymentCost::tap_another(CardPredicate::creature()),
+                    cost: PaymentCost::tap_other(CardPredicate::creature(), 1),
                     if_paid: vec![Effect::until_end_of_turn(
                         ObjectSelector::This,
                         Modification::Restriction(Restriction::CantBeBlocked),
@@ -3699,7 +3699,7 @@ fn meanders_guide() -> CardDefinition {
                 condition: TriggerCondition::attacks(TriggerSubject::This, managym_state::ability::Per::Object),
                 intervening_if: None,
                 program: vec![Effect::OptionalPayment {
-                    cost: PaymentCost::tap_another(merfolk()),
+                    cost: PaymentCost::tap_other(merfolk(), 1),
                     if_paid: vec![Effect::WhenYouDo {
                         x: None,
                         program: vec![Effect::put_onto_battlefield(ObjectSelector::Target(back), false)]
@@ -3749,7 +3749,7 @@ fn wanderbrine_trapper() -> CardDefinition {
                 mana_cost: ManaCost::parse("{1}"),
                 costs: vec![
                     PaymentCost::source(How::Tapped),
-                    PaymentCost::tap_another(CardPredicate::creature()),
+                    PaymentCost::tap_other(CardPredicate::creature(), 1),
                 ],
                 effects: vec![Effect::tap(ObjectSelector::Target(TargetSpec::creature_opponent_controls()))],
                 ..Default::default()

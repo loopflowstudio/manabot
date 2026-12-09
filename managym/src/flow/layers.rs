@@ -1064,10 +1064,15 @@ impl ReadSet {
             self.condition(condition);
         }
         if let Some(CostTarget::Matching {
+            whose,
             predicate,
             per_counter,
+            ..
         }) = &modifier.target
         {
+            if !whose.controlled_by.is_any() {
+                self.fields |= CONTROL;
+            }
             self.predicate(predicate);
             self.state.counters |= per_counter.is_some();
         }

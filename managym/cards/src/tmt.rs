@@ -644,6 +644,7 @@ fn michelangelos_technique() -> CardDefinition {
             predicate: CardPredicate::creature(),
             max_mana_value: None,
             max_total_mana_value: Some(Box::new(6.into())),
+            exact_mana_value: None,
             slots: Vec::new(),
             min: 0,
             max: 2.into(),
@@ -937,6 +938,7 @@ fn michelangelo_improviser() -> CardDefinition {
                 predicate: CardPredicate::default(),
                 max_mana_value: None,
                 max_total_mana_value: None,
+                exact_mana_value: None,
                 slots: vec![CardPredicate::creature(), CardPredicate::land()],
                 min: 0,
                 max: 2.into(),
@@ -2902,6 +2904,7 @@ fn grounded_for_life() -> CardDefinition {
     card.printed.targeting = vec![TargetRequirement::one(TargetSpec::creature())];
     card.printed.statics = vec![CostModification::reduce(CostSubject::This, 3)
         .if_targets(CostTarget::Matching {
+            whose: Default::default(),
             predicate: CardPredicate {
                 tapped: true,
                 card_type: Some(CardType::Creature),
@@ -4542,6 +4545,7 @@ fn lessons_from_life() -> CardDefinition {
                 predicate: CardPredicate::land(),
                 max_mana_value: None,
                 max_total_mana_value: None,
+                exact_mana_value: None,
                 slots: Vec::new(),
                 min: 0,
                 max: 1.into(),
@@ -4706,6 +4710,7 @@ fn north_wind_avatar() -> CardDefinition {
                     from: ObjectSelector::OutsideGame,
                     predicate: CardPredicate::default(),
                     max_total_mana_value: None,
+                    exact_mana_value: None,
                     slots: Vec::new(),
                     max_mana_value: None,
                     min: 1,
@@ -4743,6 +4748,7 @@ fn turtles_forever() -> CardDefinition {
                 ]),
                 predicate: legend,
                 max_total_mana_value: None,
+                exact_mana_value: None,
                 slots: Vec::new(),
                 max_mana_value: None,
                 min: 4,

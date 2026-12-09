@@ -74,6 +74,7 @@ fn ashcoat_of_the_shadow_swarm() -> CardDefinition {
                                 min: 0,
                                 max: 2.into(),
                                 max_total_mana_value: None,
+                                exact_mana_value: None,
                                 slots: Vec::new(),
                                 max_mana_value: None,
                                 may: false,

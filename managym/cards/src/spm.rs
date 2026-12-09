@@ -4593,6 +4593,7 @@ fn grow_extra_arms() -> CardDefinition {
         PrintedCharacteristics {
             statics: vec![CostModification::reduce(CostSubject::This, 1)
                 .if_targets(CostTarget::Matching {
+                    whose: Default::default(),
                     predicate: CardPredicate::subtype("Spider"),
                     per_counter: None,
                 })
