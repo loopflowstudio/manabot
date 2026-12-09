@@ -742,9 +742,13 @@ impl Game {
                     "payment",
                     "Produce mana or finish the announced payment. Produced mana stays in the pool until spending. Unusable and surplus mana remain floating. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. The payment ends once no mana is owed.",
                 ),
-                CostComponent::Behold(_) => (
+                CostComponent::Behold { exile: false, .. } => (
                     "additional_cost",
                     "Choose a permanent you control or reveal an eligible card from your hand.",
+                ),
+                CostComponent::Behold { exile: true, .. } => (
+                    "additional_cost",
+                    "Choose a permanent you control or an eligible card in your hand to exile as a cost.",
                 ),
                 CostComponent::Blight(count) => (
                     "additional_cost",

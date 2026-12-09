@@ -19,7 +19,7 @@ use crate::{
             ZoneEntry,
         },
         statics::{Asker, LayerBoard},
-        trigger::{DelayedTrigger, DelayedTriggerEvent},
+        trigger::{DelayedTrigger, DelayedTriggerEvent, ExileLink},
     },
     state::{
         ability::{DayNight, LibraryEnd},
@@ -32,6 +32,7 @@ use crate::{
             CardId, Object, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
             TransformingFaces,
         },
+        payment::{How, Toward},
         permanent::CounterKind,
         permanent::EntryChoice,
         permanent::{Permanent, SpellEntry},
@@ -1628,9 +1629,31 @@ impl Game {
             } else {
                 Vec::new()
             };
+            let linked_exiles: Vec<ObjectId> = cast
+                .as_ref()
+                .and_then(|entry| entry.payment.as_ref())
+                .map(|receipt| {
+                    receipt
+                        .contributed(How::Exiled, Toward::LinkedExile)
+                        .collect()
+                })
+                .unwrap_or_default();
             entry.spell = entry.spell.or_else(|| cast.map(std::sync::Arc::new));
             let permanent_id =
                 self.install_permanent(object_id, holder, entry, self.state.turn.turn_number, true);
+            // CR 607.2a, 400.7d: cards exiled to pay the spell's cost stay
+            // linked to the permanent it becomes.
+            for exiled_object in linked_exiles {
+                if self.state.zones.zone_of(exiled_object) == Some(ZoneType::Exile) {
+                    let ability_set = self.linked_to_printed(object_id).set;
+                    self.state.exile_links.push(ExileLink {
+                        source: object_id,
+                        ability_set,
+                        exiled_object,
+                        return_to: None,
+                    });
+                }
+            }
             self.push_effects(carried);
             let printed_land = self.state[object_id].types.is_land();
             let is_land = entry_modifications

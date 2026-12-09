@@ -2961,7 +2961,7 @@ impl Game {
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }
-                        | CostComponent::Behold(_)
+                        | CostComponent::Behold { .. }
                         | CostComponent::Blight(_),
                     ) => Some((
                         ActionSpaceKind::LookAndSelect,
@@ -3991,7 +3991,7 @@ impl Game {
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }
-                        | CostComponent::Behold(_)
+                        | CostComponent::Behold { .. }
                         | CostComponent::Blight(_)
                 )
             ) =>

@@ -448,7 +448,7 @@ impl Game {
                         Some(format!("Exile {name} to pay"))
                     }
                     CostComponent::Reveal(_) => Some(format!("Reveal {name} to pay")),
-                    CostComponent::Behold(_) => Some(self.behold_label(*object_id)),
+                    CostComponent::Behold { .. } => Some(self.behold_label(*object_id)),
                     CostComponent::Blight(_) => Some(format!("Blight {name}")),
                     CostComponent::AnyOf(_) => None,
                     CostComponent::TapPower {
@@ -529,7 +529,7 @@ impl Game {
                             | CostComponent::ExileFromGraveyard { .. }
                             | CostComponent::ExileFromGraveyardSymbols { .. },
                         ) => Some(format!("Exile {name} to pay")),
-                        Some(CostComponent::Behold(_)) => Some(self.behold_label(*object_id)),
+                        Some(CostComponent::Behold { .. }) => Some(self.behold_label(*object_id)),
                         Some(CostComponent::Blight(_)) => Some(format!("Blight {name}")),
                         _ => None,
                     }
@@ -1610,7 +1610,7 @@ impl Game {
                 choosing_from: None,
                 ..
             }
-            | CostComponent::Behold(_)
+            | CostComponent::Behold { .. }
             | CostComponent::Blight(_)
             | CostComponent::Reveal(_)) => (
                 ActionSpaceKind::LookAndSelect,

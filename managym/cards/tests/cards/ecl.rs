@@ -2686,3 +2686,97 @@ fn vibrance_evoked_with_green_gains_two_life_and_leaves() {
     assert!(s.battlefield_permanents_named(0, "Vibrance").is_empty());
     assert_eq!(s.game().state.players[0].life, life + 2);
 }
+
+/// Cast a Champion by exiling `exiled` from hand, paying `pool`.
+fn cast_champion(
+    s: &mut Scenario,
+    name: &str,
+    exiled: managym::state::game_object::ObjectId,
+    pool: &str,
+) {
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let champion = force_new_card_in_hand(s, 0, name);
+    s.set_player_mana_pool(0, pool);
+    cast_card(s, champion);
+    select_card(s, exiled);
+    spend_colorless(s);
+    settle(s);
+}
+
+/// CR 607.2a: the card exiled to cast Champion of the Clachan comes back
+/// to its owner's hand when the Champion leaves the battlefield.
+#[test]
+fn champion_of_the_clachan_exiles_a_kithkin_from_hand_and_returns_it_on_leaving() {
+    use crate::support::inspect::{now, zone_of};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Champion of the Clachan", "Kinsbaile Aspirant"]);
+    let aspirant = force_new_card_in_hand(&mut s, 0, "Kinsbaile Aspirant");
+    cast_champion(&mut s, "Champion of the Clachan", aspirant, "WWWW");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Champion of the Clachan")
+            .len(),
+        1
+    );
+    assert_eq!(zone_of(&s, aspirant), Some(ZoneType::Exile));
+    assert_eq!(s.game().state.exile_links.len(), 1);
+    let champion = s.battlefield_permanents_named(0, "Champion of the Clachan")[0];
+    let champion = s.game().state.permanents[champion].as_ref().unwrap().object;
+    crate::support::play::move_and_settle(&mut s, champion, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, aspirant), Some(ZoneType::Hand));
+    let _ = now;
+}
+
+/// A countered Champion never links its exiled card (CR 400.7d): it stays exiled.
+#[test]
+fn champion_of_the_clachan_countered_leaves_the_beheld_card_exiled() {
+    use crate::support::inspect::zone_of;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Champion of the Clachan", "Kinsbaile Aspirant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let aspirant = force_new_card_in_hand(&mut s, 0, "Kinsbaile Aspirant");
+    let champion = force_new_card_in_hand(&mut s, 0, "Champion of the Clachan");
+    s.set_player_mana_pool(0, "WWWW");
+    cast_card(&mut s, champion);
+    select_card(&mut s, aspirant);
+    spend_colorless(&mut s);
+    assert_eq!(zone_of(&s, aspirant), Some(ZoneType::Exile));
+    // Counter the spell by removing it from the stack.
+    let spell = s.game().state.stack_objects.len();
+    assert_eq!(spell, 1);
+    crate::support::game::move_card(&mut s, champion, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, aspirant), Some(ZoneType::Exile));
+    assert!(s.game().state.exile_links.is_empty());
+}
+
+/// Champion of the Path: another Elemental entering deals damage equal to
+/// its power to each opponent.
+#[test]
+fn champion_of_the_path_deals_the_entering_elementals_power() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_unfunded_setup(&["Champion of the Path", "Changeling Wayfinder"]);
+    s.force_permanent_on_battlefield(0, "Champion of the Path");
+    let before = s.game().state.players[1].life;
+    let wayfinder = enter_and_settle(&mut s, "Changeling Wayfinder");
+    let power = s
+        .game()
+        .characteristics(s.game().state.permanent_of(wayfinder).unwrap())
+        .power;
+    assert!(power > 0);
+    assert_eq!(s.game().state.players[1].life, before - power);
+}
+
+/// Kindle the Inner Flame's flashback needs three distinct Elementals to behold.
+#[test]
+fn kindle_the_inner_flame_flashback_needs_three_distinct_elementals() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_unfunded_setup(&["Kindle the Inner Flame", "Changeling Wayfinder"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let kindle = plant_in_graveyard(&mut s, 0, "Kindle the Inner Flame");
+    s.force_permanent_on_battlefield(0, "Changeling Wayfinder");
+    force_new_card_in_hand(&mut s, 0, "Changeling Wayfinder");
+    s.set_player_mana_pool(0, "RR");
+    assert!(!castable(&mut s, kindle), "only two Elementals to behold");
+    force_new_card_in_hand(&mut s, 0, "Changeling Wayfinder");
+    assert!(castable(&mut s, kindle), "three distinct Elementals");
+}

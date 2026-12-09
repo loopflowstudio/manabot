@@ -2752,9 +2752,11 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
         PaymentCost::Object { what, how } => {
             format!("{} {}", paid_object_verb(*how), paid_object_name(what))
         }
-        PaymentCost::Behold(predicate) => {
-            format!("behold {}", predicate_description(predicate, "a card"))
-        }
+        PaymentCost::Behold {
+            predicate,
+            count,
+            exile,
+        } => behold_description(predicate, *count, *exile).to_lowercase(),
         PaymentCost::Blight(count) => format!("blight {count}"),
         PaymentCost::Tap(cost, _) => format!("{} tapped permanents", cost.count),
         PaymentCost::TapPower { power, .. } => format!("tapped creatures with power {power}"),
@@ -4835,4 +4837,15 @@ fn combat_rule_description(rule: crate::state::card::CombatRule) -> String {
             format!("saddle Mounts and crew Vehicles as though power were {bonus} greater")
         }
     }
+}
+
+/// "Behold a Kithkin and exile it", "Behold 3 Elementals".
+pub(crate) fn behold_description(predicate: &CardPredicate, count: u8, exile: bool) -> String {
+    let what = if count == 1 {
+        predicate_description(predicate, "a card")
+    } else {
+        format!("{count} {}", predicate_description(predicate, "cards"))
+    };
+    let exile = if exile { " and exile it" } else { "" };
+    format!("Behold {what}{exile}")
 }

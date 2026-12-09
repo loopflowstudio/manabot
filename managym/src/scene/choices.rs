@@ -591,7 +591,7 @@ impl<'game> Projection<'game> {
             component @ (CostComponent::AnyOf(_)
             | CostComponent::Exile { .. }
             | CostComponent::RemoveCounters { .. }
-            | CostComponent::Behold(_)
+            | CostComponent::Behold { .. }
             | CostComponent::Blight(_)
             | CostComponent::Sacrifice(..)
             | CostComponent::ReturnToHand(..)),
@@ -1965,7 +1965,7 @@ impl<'game> Projection<'game> {
                         self.payment_subject(*player, payment)?;
                         return self.select_cards(actions, Program::new(), None);
                     }
-                    CostComponent::Behold(predicate) => {
+                    CostComponent::Behold { predicate, .. } => {
                         self.ask_term = Some(AskTerm::Behold);
                         self.ask_text = program(predicate)?;
                         self.ask_text.extend(pips(payment.mana().0)?);

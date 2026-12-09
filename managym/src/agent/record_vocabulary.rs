@@ -449,7 +449,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld, Blighted);
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
-        Forage, Saddle, Station, GraveyardExile, Teamwork, WebSlinging,
+        Forage, Saddle, Station, GraveyardExile, Teamwork, WebSlinging, LinkedExile,
     );
     witnesses!(out, Bending; Water, Earth, Fire, Air);
     witnesses!(out, TurnCount;
@@ -648,7 +648,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Discard,
         AnyOf(vec![vec![CostComponent::Life(1)]]),
         Exile { what: this.clone() },
-        Behold(creature()),
+        Behold { predicate: creature(), remaining: 1, exile: false },
         Blight(1),
         Reveal(predicate()),
         DiscardMatching(predicate()),
@@ -694,7 +694,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         RemoveCounters { from: this.clone(), kind: Some(counter), count: 1 },
         RemoveCountersX { kind: counter },
         Exile { what: this.clone() },
-        Behold(creature()),
+        Behold { predicate: creature(), count: 1, exile: false },
         Blight(1),
         Object { what: this, how: How::Tapped },
         Tap(tap(), toward),

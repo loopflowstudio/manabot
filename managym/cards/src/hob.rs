@@ -2022,7 +2022,7 @@ fn roads_go_ever_ever_on() -> CardDefinition {
 fn elven_passage() -> CardDefinition {
     let text_box = "{T}, Pay 1 life, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. You may behold an Elf. If you do, untap that land. (To behold an Elf, choose an Elf you control or reveal an Elf card from your hand.)";
     let behold_elf = Effect::OptionalPayment {
-        cost: PaymentCost::Behold(CardPredicate::subtype("Elf")),
+        cost: PaymentCost::behold(CardPredicate::subtype("Elf")),
         if_paid: vec![Effect::untap(ObjectSelector::Moved)],
         if_declined: vec![],
     };

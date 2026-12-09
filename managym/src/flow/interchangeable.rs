@@ -1311,7 +1311,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
             | CostComponent::Exile { .. }
-            | CostComponent::Behold(_)
+            | CostComponent::Behold { .. }
             | CostComponent::Blight(_) => {}
             CostComponent::AnyOf(choices) => {
                 for component in choices.iter().flatten() {

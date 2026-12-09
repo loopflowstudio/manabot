@@ -64,6 +64,12 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         blight_rot(),
         darkness_descends(),
         kinsbaile_aspirant(),
+        champion_of_the_clachan(),
+        champion_of_the_path(),
+        champion_of_the_weird(),
+        champions_of_the_perfect(),
+        champions_of_the_shoal(),
+        kindle_the_inner_flame(),
         silvergill_mentor(),
         mudbutton_cursetosser(),
         lys_alana_dignitary(),
@@ -952,9 +958,227 @@ fn darkness_descends() -> CardDefinition {
 /// "As an additional cost to cast this spell, behold [a/an subtype] or pay {2}."
 fn behold_or_pay_two(subtype: &str) -> AdditionalCost {
     AdditionalCost::Pay(PaymentCost::AnyOf(vec![
-        PaymentCost::Behold(CardPredicate::subtype(subtype)),
+        PaymentCost::behold(CardPredicate::subtype(subtype)),
         PaymentCost::Mana(ManaCost::parse("{2}")),
     ]))
+}
+
+/// The five Champions: "As an additional cost to cast this spell, behold a
+/// [subtype] and exile it." and "When this creature leaves the battlefield,
+/// return the exiled card to its owner's hand."
+fn champion(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    mana_cost: &str,
+    subtypes: &[&str],
+    (power, toughness): (i32, i32),
+    behold: &str,
+    mut printed: PrintedCharacteristics,
+    text_box: &str,
+) -> CardDefinition {
+    printed.name = name.into();
+    printed.mana_cost = Some(ManaCost::parse(mana_cost));
+    printed.types = CardTypes::new([CardType::Creature]);
+    printed.subtypes = subtypes.iter().map(|subtype| (*subtype).into()).collect();
+    printed.power = Some(power);
+    printed.toughness = Some(toughness);
+    printed.additional_costs = vec![AdditionalCost::Pay(PaymentCost::behold_and_exile(
+        CardPredicate::subtype(behold),
+    ))];
+    printed.abilities.push(Ability::Triggered {
+        condition: TriggerCondition::LeavesTheBattlefield {
+            subject: TriggerSubject::This,
+            to: None,
+        },
+        intervening_if: None,
+        program: vec![Effect::return_to_hand(ObjectSelector::ExiledWithSource)].into(),
+    });
+    printed.text_box = text_box.into();
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed,
+        ..Default::default()
+    }
+}
+
+fn champion_of_the_clachan() -> CardDefinition {
+    let kithkeeper = CardPredicate::subtype("Kithkin");
+    champion(
+        "ecl.champion_of_the_clachan",
+        "46ce3474-381c-433b-acd8-4e628d0048d2",
+        "Champion of the Clachan",
+        "{3}{W}",
+        &["Kithkin", "Knight"],
+        (4, 5),
+        "Kithkin",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flash]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::other_you_control(kithkeeper),
+                None,
+                vec![Modification::pump(1, 1)],
+            )],
+            ..Default::default()
+        },
+        "Flash\nAs an additional cost to cast this spell, behold a Kithkin and exile it. (Exile a Kithkin you control or a Kithkin card from your hand.)\nOther Kithkin you control get +1/+1.\nWhen this creature leaves the battlefield, return the exiled card to its owner's hand.",
+    )
+}
+
+fn champion_of_the_path() -> CardDefinition {
+    champion(
+        "ecl.champion_of_the_path",
+        "e369cd31-3e22-47eb-bf6a-00d823651710",
+        "Champion of the Path",
+        "{3}{R}",
+        &["Elemental", "Sorcerer"],
+        (7, 3),
+        "Elemental",
+        PrintedCharacteristics {
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(CardPredicate::subtype("Elemental")),
+                vec![Effect::deal_damage(
+                    ObjectSelector::Triggering
+                        .property(ObjectProperty::Power, Aggregate::Sum),
+                    ObjectSelector::Players(PlayerSelector::EachOpponent),
+                )],
+            )],
+            ..Default::default()
+        },
+        "As an additional cost to cast this spell, behold an Elemental and exile it. (Exile an Elemental you control or an Elemental card from your hand.)\nWhenever another Elemental you control enters, it deals damage equal to its power to each opponent.\nWhen this creature leaves the battlefield, return the exiled card to its owner's hand.",
+    )
+}
+
+fn champion_of_the_weird() -> CardDefinition {
+    champion(
+        "ecl.champion_of_the_weird",
+        "e600dd01-65ac-489c-a52a-decbc3a9a4f3",
+        "Champion of the Weird",
+        "{3}{B}",
+        &["Goblin", "Berserker"],
+        (5, 5),
+        "Goblin",
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::Life(1), PaymentCost::Blight(2)],
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![Effect::ForPlayer {
+                    player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
+                    effects: vec![blight(2)],
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        "As an additional cost to cast this spell, behold a Goblin and exile it. (Exile a Goblin you control or a Goblin card from your hand.)\nPay 1 life, Blight 2: Target opponent blights 2. Activate only as a sorcery.\nWhen this creature leaves the battlefield, return the exiled card to its owner's hand.",
+    )
+}
+
+fn champions_of_the_perfect() -> CardDefinition {
+    champion(
+        "ecl.champions_of_the_perfect",
+        "4f359211-8be5-4818-b73c-14f24b7ddb21",
+        "Champions of the Perfect",
+        "{3}{G}",
+        &["Elf", "Warrior"],
+        (6, 6),
+        "Elf",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
+                intervening_if: None,
+                program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
+            }],
+            ..Default::default()
+        },
+        "As an additional cost to cast this spell, behold an Elf and exile it. (Exile an Elf you control or an Elf card from your hand.)\nWhenever you cast a creature spell, draw a card.\nWhen this creature leaves the battlefield, return the exiled card to its owner's hand.",
+    )
+}
+
+fn champions_of_the_shoal() -> CardDefinition {
+    let target = || ObjectSelector::Target(TargetSpec::creature());
+    champion(
+        "ecl.champions_of_the_shoal",
+        "e1acdd9c-4a6d-4373-950c-f5539b54679f",
+        "Champions of the Shoal",
+        "{3}{U}",
+        &["Merfolk", "Soldier"],
+        (4, 6),
+        "Merfolk",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::AnyOf(vec![
+                    TriggerCondition::EntersTheBattlefield {
+                        subject: TriggerSubject::This,
+                        per: managym_state::ability::Per::Object,
+                    },
+                    TriggerCondition::BecomesTapped {
+                        subject: TriggerSubject::This,
+                        toward: None,
+                        per: managym_state::ability::Per::Object,
+                        first_this_turn: false,
+                    },
+                ]),
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
+                    effects: vec![
+                        Effect::tap(target()),
+                        Effect::put_counters(target(), CounterKind::Stun, 1),
+                    ],
+                }]
+                .into(),
+            }],
+            ..Default::default()
+        },
+        "As an additional cost to cast this spell, behold a Merfolk and exile it. (Exile a Merfolk you control or a Merfolk card from your hand.)\nWhenever this creature enters or becomes tapped, tap up to one target creature and put a stun counter on it.\nWhen this creature leaves the battlefield, return the exiled card to its owner's hand.",
+    )
+}
+
+fn kindle_the_inner_flame() -> CardDefinition {
+    let text_box = "Create a token that's a copy of target creature you control, except it has haste and \"At the beginning of the end step, sacrifice this token.\"\nFlashback—{1}{R}, Behold three Elementals. (You may cast this card from your graveyard for its flashback cost. Then exile it. To behold an Elemental, choose an Elemental you control or reveal an Elemental card from your hand.)";
+    CardDefinition {
+        key: "ecl.kindle_the_inner_flame",
+        scryfall_id: "9a2adcea-f6b1-4611-b8b8-f19fdee2c571",
+        printed: PrintedCharacteristics {
+            name: "Kindle the Inner Flame".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}")),
+            types: CardTypes::new([CardType::Kindred, CardType::Sorcery]),
+            subtypes: vec!["Elemental".into()],
+            statics: vec![StaticAbility::flashback_with_extra(
+                ManaCost::parse("{1}{R}"),
+                vec![PaymentCost::behold_n(
+                    CardPredicate::subtype("Elemental"),
+                    3,
+                )],
+            )],
+            spell_effects: vec![Effect::CreateTokenCopy {
+                count: 1.into(),
+                of: ObjectSelector::Target(TargetSpec::creature_you_control()),
+                exceptions: vec![
+                    managym_state::effect::CopyException::AddKeywords(Keywords::of(&[
+                        Keyword::Haste,
+                    ])),
+                    managym_state::effect::CopyException::GrantTriggered(Box::new(
+                        Ability::Triggered {
+                            condition: TriggerCondition::beginning_of(
+                                TurnStep::End,
+                                Actor::AnyPlayer,
+                            ),
+                            intervening_if: None,
+                            program: vec![Effect::sacrifice_this()].into(),
+                        },
+                    )),
+                ],
+                tapped: false,
+                tapped_and_attacking: false,
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn kinsbaile_aspirant() -> CardDefinition {
