@@ -1,7 +1,7 @@
 //! Board facts that determine whether a frozen payment model is sufficient.
 
 use super::*;
-use crate::flow::layers::{mana_ability_read_set, mana_ability_reads, ReadSet, StateReads};
+use crate::flow::layers::{mana_ability_read_set, ReadSet, StateReads};
 use crate::state::card::{DamageTransform, Keyword, Keywords, StaticAbility};
 use crate::state::{
     cost_modification::{ActivatedKind, CostChange, CostSubject},
@@ -572,7 +572,7 @@ fn catalog_payment_rules_report_graveyard_and_exile_reads() {
                 check(
                     &printing.name,
                     ability,
-                    mana_ability_reads(ability),
+                    crate::flow::layers::mana_ability_reads(ability),
                     &mut missed,
                 );
             }

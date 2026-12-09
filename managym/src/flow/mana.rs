@@ -7252,10 +7252,10 @@ impl Game {
         let mut triggers = Vec::new();
         for (seat, ids) in board.mana_trigger_sources.iter().enumerate() {
             for &id in ids {
-                let source = self.live_permanent(id).object;
+                let permanent = self.live_permanent(id);
+                let source = permanent.object;
                 for (index, ability) in board.view(id).triggered_mana_abilities.iter().enumerate() {
-                    let permanent = self.live_permanent(id);
-                    let only_for = if ability.attached {
+                    let only_for = if ability.enchanted {
                         let Some(host) = self.attached_permanent(id) else {
                             continue;
                         };
@@ -7263,14 +7263,17 @@ impl Game {
                     } else {
                         None
                     };
-                    let output = match (&ability.output, permanent.chosen.as_deref()) {
-                        (TriggeredManaOutput::ChosenColor, Some(EntryChoice::Color(color))) => {
+                    let output = match &ability.output {
+                        TriggeredManaOutput::ChosenColor => {
+                            let Some(EntryChoice::Color(color)) = permanent.chosen.as_deref()
+                            else {
+                                continue;
+                            };
                             let mut mana = Mana::default();
                             mana.mana[*color as usize] = 1;
                             Cow::Owned(TriggeredManaOutput::Fixed(mana))
                         }
-                        (TriggeredManaOutput::ChosenColor, _) => continue,
-                        (output, _) => Cow::Borrowed(output),
+                        output => Cow::Borrowed(output),
                     };
                     triggers.push(ManaTrigger {
                         source,

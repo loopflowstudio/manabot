@@ -18,94 +18,76 @@ use crate::{
     },
 };
 
-/// Life a lifelink source's damage gains its controller, committed by the
-/// damage's simultaneous batch.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct LifelinkGain {
-    pub source: ObjectId,
-    pub controller: PlayerId,
-    pub amount: i32,
-}
-
 impl Game {
-    /// CR 119.9, 120.3f: one gain per source across simultaneous recipients.
-    /// Compute these results after damage prevention but before committing any
-    /// member, so a gain's replacement choice also suspends the damage.
-    pub(super) fn lifelink_gains(
-        &self,
-        events: &[super::proposed_event::PendingEvent],
-    ) -> Vec<LifelinkGain> {
-        let mut totals: Vec<LifelinkGain> = Vec::new();
-        for event in events {
-            let ProposedEvent::Damage {
-                source: Some(source),
-                amount,
-                ..
-            } = event.event
-            else {
-                continue;
-            };
-            if amount <= 0 || !self.source_keywords(source).has(Keyword::Lifelink) {
-                continue;
-            }
-            let Some(controller) = self.source_controller(source) else {
-                continue;
-            };
-            if let Some(total) = totals.iter_mut().find(|total| total.source == source) {
-                total.amount = total.amount.saturating_add(amount);
-            } else {
-                totals.push(LifelinkGain {
-                    source,
-                    controller,
-                    amount,
-                });
-            }
-        }
-        totals
-    }
-
-    /// CR 702.80a: the `-1/-1` counters a wither source's surviving damage to
-    /// creatures puts on them. They are proposed after damage replacements
-    /// settle, so prevention and doubling apply first and counter
-    /// replacements apply to the counters.
-    pub(super) fn wither_counter_proposals(
+    /// The consequences a batch's surviving damage proposes once its
+    /// replacements settle: CR 702.80a wither `-1/-1` counters on damaged
+    /// creatures, then CR 119.9 / 120.3f lifelink gains (one per source across
+    /// simultaneous recipients). Proposing them after prevention and doubling
+    /// but before committing any member lets counter and life replacements
+    /// apply, and a gain's replacement choice also suspends the damage.
+    pub(super) fn damage_consequences(
         &self,
         events: &[super::proposed_event::PendingEvent],
     ) -> Vec<ProposedEvent> {
-        let mut proposals = Vec::new();
+        let mut wither = Vec::new();
+        let mut gains: Vec<(ObjectId, PlayerId, i32)> = Vec::new();
         for event in events {
             let ProposedEvent::Damage {
                 source: Some(source),
-                target: ProposedDamageTarget::Object(target),
+                target,
                 amount,
                 combat,
             } = event.event
             else {
                 continue;
             };
-            if amount <= 0 || !self.source_keywords(source).has(Keyword::Wither) {
+            if amount <= 0 {
                 continue;
             }
-            let Ok(permanent_id) = self.lookup_current_permanent(target) else {
+            let keywords = self.source_keywords(source);
+            let withered = match target {
+                ProposedDamageTarget::Object(target) if keywords.has(Keyword::Wither) => self
+                    .lookup_current_permanent(target)
+                    .is_ok_and(|id| self.layer_view(id).is_creature())
+                    .then_some(target),
+                _ => None,
+            };
+            if let Some(target) = withered {
+                let cause = if combat {
+                    super::proposed_event::EventCause::TurnAction
+                } else {
+                    super::proposed_event::EventCause::Effect
+                };
+                wither.push(ProposedEvent::CounterChange {
+                    provenance: super::proposed_event::CounterProvenance::new(cause),
+                    target,
+                    kind: CounterKind::MinusOneMinusOne,
+                    delta: amount,
+                    by: self.source_controller(source),
+                });
+            }
+            if !keywords.has(Keyword::Lifelink) {
+                continue;
+            }
+            let Some(controller) = self.source_controller(source) else {
                 continue;
             };
-            if !self.layer_view(permanent_id).is_creature() {
-                continue;
-            }
-            let cause = if combat {
-                super::proposed_event::EventCause::TurnAction
+            if let Some(total) = gains.iter_mut().find(|total| total.0 == source) {
+                total.2 = total.2.saturating_add(amount);
             } else {
-                super::proposed_event::EventCause::Effect
-            };
-            proposals.push(ProposedEvent::CounterChange {
-                provenance: super::proposed_event::CounterProvenance::new(cause),
-                target,
-                kind: CounterKind::MinusOneMinusOne,
-                delta: amount,
-                by: self.source_controller(source),
-            });
+                gains.push((source, controller, amount));
+            }
         }
-        proposals
+        wither.extend(
+            gains
+                .into_iter()
+                .map(|(source, player, delta)| ProposedEvent::LifeChange {
+                    lifelink: Some(source),
+                    player,
+                    delta,
+                }),
+        );
+        wither
     }
 
     /// Excess after replacement, measured against each applicable type (CR 120.10).

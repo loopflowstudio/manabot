@@ -178,9 +178,9 @@ pub struct TriggeredManaAbility {
     /// Who taps, relative to this ability's controller: `You` for
     /// "whenever you tap", `AnyPlayer` for "whenever a player taps".
     pub who: crate::ability::Actor,
-    /// Only the permanent this one is attached to taps it ("whenever
-    /// enchanted land is tapped for mana"); `predicate` still filters it.
-    pub attached: bool,
+    /// Only the permanent this Aura enchants taps it ("whenever enchanted
+    /// land is tapped for mana"); `predicate` still filters it.
+    pub enchanted: bool,
     pub predicate: CardPredicate,
     pub output: TriggeredManaOutput,
 }
@@ -3423,7 +3423,9 @@ impl PrintedCharacteristics {
     /// 601.2b); see [`CastOption`]. An alternative cost is asked before an
     /// optional additional one.
     pub fn cast_option(&self) -> Option<CastOption<'_>> {
-        if self.exile_alternative().is_some() {
+        if self.additional_costs.is_empty() {
+            None
+        } else if self.exile_alternative().is_some() {
             Some(CastOption::ExileFromHand)
         } else if let Some(cost) = self.web_slinging() {
             Some(CastOption::WebSlinging(cost))
