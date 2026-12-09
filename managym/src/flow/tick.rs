@@ -268,7 +268,6 @@ impl Game {
         // derived-cache revision, and most damage steps have no second pass.
         if self.visible_step() == StepKind::FirstStrikeCombatDamage {
             self.state.begin_regular_damage_step();
-            self.state.turn.reset_step();
             return None;
         }
         if self.state.turn.cleanup_priority {
@@ -534,11 +533,10 @@ impl Game {
                     return self.suspended_decision_action_space();
                 }
                 let Some(attacker) = self.state.next_declarer(DeclarationKind::Attackers) else {
-                    self.state.finish_declaration(DeclarationKind::Attackers);
-                    let combat = self.state.combat.get_or_insert_default();
                     // CR 508.1 — Attack triggers fire once the whole batch of
                     // attackers has been declared.
-                    let first = std::mem::take(&mut combat.already_attacking);
+                    let first = self.state.finish_declaration(DeclarationKind::Attackers);
+                    let combat = self.state.combat.as_ref().expect("declaration began combat");
                     if first == combat.attack_targets.len() {
                         self.record_public_attackers(active, first);
                         return None;

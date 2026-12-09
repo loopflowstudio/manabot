@@ -333,7 +333,7 @@ impl Game {
             return appearance;
         }
         self.state
-            .reposition(ZoneType::Library, owner, object, index);
+            .reposition_library(owner, object, index);
         if self.was_revealed_in_library(owner, object) {
             self.renew_library_appearance(owner, appearance).arrival
         } else {
@@ -1266,7 +1266,7 @@ impl Game {
         let to = last.saturating_sub(index);
         self.state.known_library_mut(owner).move_position(from, to);
         self.state
-            .reposition(ZoneType::Library, owner, object, index);
+            .reposition_library(owner, object, index);
         self.assert_library_knowledge();
     }
 

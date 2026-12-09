@@ -1217,17 +1217,24 @@ impl TrackedState {
         }
     }
 
-    /// Drop the per-declaration scratch once a declaration finishes.
-    pub(crate) fn finish_declaration(&mut self, role: DeclarationKind) {
+    /// Drop the per-declaration scratch once a declaration finishes. Ending an
+    /// attacker declaration returns the length of the prefix that was already
+    /// attacking, which the declaration consumed.
+    pub(crate) fn finish_declaration(&mut self, role: DeclarationKind) -> usize {
         let combat = self.state.combat.get_or_insert_default();
-        match role {
+        let already_attacking = match role {
             DeclarationKind::Attackers => {
                 combat.attack_tax_charged = false;
                 combat.declined_attackers.clear();
+                std::mem::take(&mut combat.already_attacking)
             }
-            DeclarationKind::Blockers => combat.declined_blockers.clear(),
-        }
+            DeclarationKind::Blockers => {
+                combat.declined_blockers.clear();
+                0
+            }
+        };
         combat.detached_declarers.clear();
+        already_attacking
     }
 
     /// Remember that the attack tax was paid for this declaration.
@@ -1250,6 +1257,7 @@ impl TrackedState {
         if let Some(combat) = self.state.combat.as_mut() {
             combat.regular_damage_step = true;
         }
+        self.state.turn.reset_step();
     }
 
     /// At stable priority with an empty stack only delayed instructions can
@@ -1542,10 +1550,12 @@ impl TrackedState {
             .shuffle_library_excluding(player, excluded, &mut state.rng);
     }
 
-    /// Move `object` to `index` within its zone without a rules move.
-    pub(crate) fn reposition(&mut self, zone: ZoneType, owner: PlayerId, object: ObjectId, index: usize) {
+    /// Move `object` to `index` within its library without a rules move.
+    pub(crate) fn reposition_library(&mut self, owner: PlayerId, object: ObjectId, index: usize) {
         self.note_turn_or_stack_write();
-        self.state.zones.reposition(zone, owner, object, index);
+        self.state
+            .zones
+            .reposition(ZoneType::Library, owner, object, index);
     }
 
     pub(crate) fn swap_library(&mut self, owner: PlayerId, a: usize, b: usize) {

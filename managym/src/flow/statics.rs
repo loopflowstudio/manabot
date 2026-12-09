@@ -3351,7 +3351,7 @@ mod cache_tests {
             game.state.cast_permissions_mut();
             game.state.shuffle_library_excluding(player, &[]);
             let top = game.state.zones.top(ZoneType::Library, player).unwrap();
-            game.state.reposition(ZoneType::Library, player, top, usize::MAX);
+            game.state.reposition_library(player, top, usize::MAX);
             game.state.swap_library(player, 0, 1);
             let hand = game.state.zones.zone_objects(ZoneType::Hand, player).to_vec();
             let library = game.state.zones.zone_objects(ZoneType::Library, player).to_vec();

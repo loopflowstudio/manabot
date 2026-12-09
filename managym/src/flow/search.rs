@@ -527,7 +527,7 @@ impl Game {
             // already checked while binding each inspection slot.
             for object in objects.iter().rev() {
                 self.state
-                    .reposition(ZoneType::Library, owner, *object, usize::MAX);
+                    .reposition_library(owner, *object, usize::MAX);
             }
         }
     }

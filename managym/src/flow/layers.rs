@@ -1143,35 +1143,23 @@ impl ReadSet {
             EffectValue::Devotion { .. } => {
                 self.zone(ZoneType::Battlefield);
             }
-            EffectValue::Player {
-                quantity: PlayerQuantity::CardsInHand,
-                ..
-            } => self.state.hand = true,
-            EffectValue::Player {
-                quantity: PlayerQuantity::LifeTotal,
-                ..
-            } => self.state.life = true,
-            EffectValue::Player {
-                quantity: PlayerQuantity::CardsInGraveyard,
-                ..
-            } => self.state.graveyard.any = true,
-            EffectValue::Player {
-                quantity: PlayerQuantity::Speed,
-                ..
-            } => self.state.speed = true,
+            EffectValue::Player { quantity, .. } => match quantity {
+                PlayerQuantity::CardsInHand => self.state.hand = true,
+                PlayerQuantity::LifeTotal => self.state.life = true,
+                PlayerQuantity::CardsInGraveyard => self.state.graveyard.any = true,
+                PlayerQuantity::Speed => self.state.speed = true,
+                PlayerQuantity::CreaturesAttackedThisTurn => {
+                    self.state.history.include(HistoryReads::ATTACKS)
+                }
+                // Immutable, rolled over with the turn, or never read by a layer.
+                PlayerQuantity::StartingLife
+                | PlayerQuantity::TurnsTaken
+                | PlayerQuantity::CardsInLibrary => {}
+            },
             EffectValue::TurnHistory { count, turn, .. } => self
                 .state
                 .history
                 .include(PlayerHistoryFact::turn_count_reads(Some(*count), *turn)),
-            EffectValue::Player {
-                quantity: PlayerQuantity::CreaturesAttackedThisTurn,
-                ..
-            } => self.state.history.include(HistoryReads::ATTACKS),
-            // The turn number only changes at rollover, which logs every fact.
-            EffectValue::Player {
-                quantity: PlayerQuantity::TurnsTaken,
-                ..
-            } => {}
             _ => {}
         }
     }

@@ -640,7 +640,7 @@ impl Game {
         };
         if self.state.cast_permissions.grants.iter().any(expires) {
             self.state
-                .cast_permissions
+                .cast_permissions_mut()
                 .grants
                 .retain(|grant| !expires(grant));
         }
