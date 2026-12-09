@@ -702,7 +702,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 81] = [
+pub const MODIFICATION_NAMES: [&str; 82] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -784,6 +784,7 @@ pub const MODIFICATION_NAMES: [&str; 81] = [
     "CantLoseAndOpponentsCantWin",
     "NextSpellCost",
     "EachCreatureAttacksAndAvoidsController",
+    "SetChosenColor",
 ];
 
 impl ContinuousEffectData {
@@ -874,6 +875,7 @@ impl ContinuousEffectData {
             | Modification::SetTypes { .. }
             | Modification::SetColors(_)
             | Modification::AddColors(_)
+            | Modification::SetChosenColor
             | Modification::GrantActivated(_)
             | Modification::GrantTriggered(_)
             | Modification::GrantStatic(_) => {
@@ -4034,9 +4036,9 @@ mod tests {
     #[test]
     fn keyword_data_rejects_unknown_and_missing_evergreen_names() {
         let mut value = serde_json::to_value(KeywordData::default()).unwrap();
-        value["wither"] = json!(true);
+        value["not_a_keyword"] = json!(true);
         assert!(serde_json::from_value::<KeywordData>(value.clone()).is_err());
-        value.as_object_mut().unwrap().remove("wither");
+        value.as_object_mut().unwrap().remove("not_a_keyword");
         value.as_object_mut().unwrap().remove("hexproof");
         assert!(serde_json::from_value::<KeywordData>(value).is_err());
     }

@@ -43,6 +43,7 @@ fn kinnan_bonder_prodigy() -> CardDefinition {
             toughness: Some(2),
             triggered_mana_abilities: vec![TriggeredManaAbility {
                 who: Actor::You,
+                enchanted: false,
                 predicate: CardPredicate::nonland(),
                 output: TriggeredManaOutput::OneProducedType,
             }],

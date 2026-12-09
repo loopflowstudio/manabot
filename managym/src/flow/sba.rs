@@ -282,8 +282,7 @@ impl Game {
                 {
                     PresentationRule::UnattachedAura
                 } else if creature
-                    && permanent.damage > 0
-                    && (permanent.damage >= characteristics.toughness
+                    && ((permanent.damage > 0 && permanent.damage >= characteristics.toughness)
                         || permanent.deathtouch_damage)
                     && !characteristics.keywords.has(Keyword::Indestructible)
                 {

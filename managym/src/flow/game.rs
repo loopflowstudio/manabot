@@ -444,6 +444,8 @@ pub enum AlternativeCost {
     Sneak,
     /// A printed alternative mana cost that applies while a condition holds.
     AlternativeMana,
+    /// The printed evoke cost (CR 702.74a).
+    Evoke,
     /// Exile a card from hand rather than pay the mana cost.
     ExileFromHand,
     /// The Warp cost of the selected play permission (CR 702.185a).
@@ -1129,7 +1131,7 @@ impl TrackedState {
         if new > old {
             history.life_gained += old.abs_diff(new);
             history.life_gains += 1;
-            Some(history.life_gains)
+            Some(u32::from(history.life_gains))
         } else {
             history.life_lost += old.abs_diff(new);
             None
@@ -1307,6 +1309,21 @@ impl TrackedState {
             let first = amount > 0 && !permanent.damage_history.taken_this_turn();
             permanent.take_damage(amount);
             if deathtouch && amount > 0 {
+                permanent.deathtouch_damage = true;
+            }
+            if first {
+                self.revisions.history += 1;
+            }
+        }
+    }
+
+    /// CR 702.80a: wither damage marks nothing, but the creature was still
+    /// dealt damage (and deathtouch damage) this turn.
+    pub(crate) fn mark_wither_damage(&mut self, permanent_id: PermanentId, deathtouch: bool) {
+        self.note_write();
+        if let Some(permanent) = self.permanent_untracked(permanent_id) {
+            let first = permanent.damage_history.record_taken();
+            if deathtouch {
                 permanent.deathtouch_damage = true;
             }
             if first {

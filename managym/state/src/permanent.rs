@@ -330,6 +330,17 @@ pub struct SpellEntry {
     /// Where the spell was cast from, kept after it resolves (CR 400.7d).
     /// `None` for a spell copy.
     pub cast_from: Option<crate::zone::ZoneType>,
+    /// The keyword whose cost paid for the cast (CR 118.9). A spell copy was
+    /// never cast and keeps no payment, but still copies this choice
+    /// (CR 707.10, 702.74a).
+    pub cast_keyword: Option<crate::permission::PlayKeyword>,
+}
+
+impl SpellEntry {
+    /// Whether the spell was cast, or copied from a spell cast, with `keyword`.
+    pub fn was_cast_with(&self, keyword: crate::permission::PlayKeyword) -> bool {
+        self.cast_keyword == Some(keyword)
+    }
 }
 
 // Keep the field names and order used by recorded game digests.
@@ -358,6 +369,12 @@ fn serialize_spell_entry<S: serde::Serializer>(
         .filter(|zone| *zone != crate::zone::ZoneType::Hand)
     {
         map.serialize_entry("cast_from", &zone)?;
+    }
+    // A cast spell's keyword is already inside `cast_spent`.
+    if entry.payment.is_none() {
+        if let Some(keyword) = entry.cast_keyword {
+            map.serialize_entry("copied_cast_keyword", &keyword)?;
+        }
     }
     map.end()
 }

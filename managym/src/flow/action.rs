@@ -399,6 +399,9 @@ impl Game {
                             "Pay {} instead of the mana cost",
                             cost_description(cost)
                         )),
+                        CastOption::Evoke(cost) => {
+                            Some(format!("Evoke {}", cost_description(cost)))
+                        }
                         CastOption::Bargain => {
                             Some("Bargain: sacrifice an artifact, enchantment or token".into())
                         }
@@ -445,7 +448,9 @@ impl Game {
                         Some(format!("Exile {name} to pay"))
                     }
                     CostComponent::Reveal(_) => Some(format!("Reveal {name} to pay")),
-                    CostComponent::Behold(_) => Some(self.behold_label(*object_id)),
+                    CostComponent::Behold { exile, .. } => {
+                        Some(self.behold_label(*object_id, *exile))
+                    }
                     CostComponent::Blight(_) => Some(format!("Blight {name}")),
                     CostComponent::AnyOf(_) => None,
                     CostComponent::TapPower {
@@ -526,7 +531,9 @@ impl Game {
                             | CostComponent::ExileFromGraveyard { .. }
                             | CostComponent::ExileFromGraveyardSymbols { .. },
                         ) => Some(format!("Exile {name} to pay")),
-                        Some(CostComponent::Behold(_)) => Some(self.behold_label(*object_id)),
+                        Some(CostComponent::Behold { exile, .. }) => {
+                            Some(self.behold_label(*object_id, *exile))
+                        }
                         Some(CostComponent::Blight(_)) => Some(format!("Blight {name}")),
                         _ => None,
                     }
@@ -1607,7 +1614,7 @@ impl Game {
                 choosing_from: None,
                 ..
             }
-            | CostComponent::Behold(_)
+            | CostComponent::Behold { .. }
             | CostComponent::Blight(_)
             | CostComponent::Reveal(_)) => (
                 ActionSpaceKind::LookAndSelect,

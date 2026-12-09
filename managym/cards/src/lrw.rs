@@ -21,6 +21,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         austere_command(),
         crib_swap(),
         nameless_inversion(),
+        springleaf_drum(),
     ]
 }
 
@@ -174,6 +175,30 @@ fn nameless_inversion() -> CardDefinition {
                 ],
             }],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn springleaf_drum() -> CardDefinition {
+    CardDefinition {
+        key: "lrw.springleaf_drum",
+        scryfall_id: "fa8b09d0-fbd2-4441-9d87-02450412e0db",
+        printed: PrintedCharacteristics {
+            name: "Springleaf Drum".into(),
+            mana_cost: Some(ManaCost::parse("{1}")),
+            types: CardTypes::new([CardType::Artifact]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::tap(CardPredicate::creature(), 1),
+                ],
+                effects: vec![Effect::one_mana_of_any_color(None)],
+                ..Default::default()
+            }],
+            text_box: "{T}, Tap an untapped creature you control: Add one mana of any color."
+                .into(),
             ..Default::default()
         },
         ..Default::default()

@@ -33,6 +33,7 @@ fn heartbeat_of_spring() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             triggered_mana_abilities: vec![TriggeredManaAbility {
                 who: Actor::AnyPlayer,
+                enchanted: false,
                 predicate: CardPredicate {
                     card_type: Some(CardType::Land),
                     ..Default::default()
