@@ -2492,8 +2492,13 @@ fn settle_paying(s: &mut crate::support::game::Scenario, pay: bool) {
     use managym::agent::action::Action;
     for _ in 0..40 {
         if s.action_space().kind == ActionSpaceKind::ChooseTarget {
-            // A copy's "may choose new targets": keep the original target.
-            choose(s, |a| matches!(a, Action::Decline { .. }));
+            // A copy's "may choose new targets" is declined; a required
+            // trigger target takes the first legal choice.
+            if crate::support::inspect::has_action(s, |a| matches!(a, Action::Decline { .. })) {
+                choose(s, |a| matches!(a, Action::Decline { .. }));
+            } else {
+                choose(s, |a| matches!(a, Action::ChooseTarget { .. }));
+            }
             continue;
         }
         if s.action_space().kind == ActionSpaceKind::Modal {
@@ -4005,7 +4010,6 @@ fn greasewrench_goblin_exhaust_with_no_cards_still_adds_a_counter() {
 #[test]
 fn dune_drifter_with_x_zero_returns_nothing_costlier_than_x() {
     use crate::support::{game::five_color_unfunded_setup, play::enter_and_settle};
-    use managym::state::permanent::CounterKind;
     let mut s = five_color_unfunded_setup(&["Dune Drifter", "Gray Ogre"]);
     crate::support::game::plant_in_graveyard(&mut s, 0, "Gray Ogre");
     enter_and_settle(&mut s, "Dune Drifter");
@@ -4014,5 +4018,110 @@ fn dune_drifter_with_x_zero_returns_nothing_costlier_than_x() {
         "MV 3 exceeds X = 0"
     );
     assert_eq!(s.battlefield_permanents_named(0, "Dune Drifter").len(), 1);
-    let _ = CounterKind::PlusOnePlusOne;
+}
+
+/// A permanent-spell copy becomes a token without being created, so Doubling
+/// Season does not double it (CR 111.12, 608.3f).
+#[test]
+fn mendicant_core_copy_token_is_not_doubled_by_token_replacement() {
+    use crate::support::{game::set_speed, play::cast};
+    let mut s = five_color_setup(&["Mendicant Core, Guidelight", "Doubling Season", "Nesting Bot"]);
+    put_onto_battlefield(&mut s, 0, "Mendicant Core, Guidelight");
+    put_onto_battlefield(&mut s, 0, "Doubling Season");
+    set_speed(&mut s, 0, 4);
+    cast(&mut s, "Nesting Bot");
+    settle_paying(&mut s, true);
+    assert_eq!(s.battlefield_permanents_named(0, "Nesting Bot").len(), 2);
+}
+
+/// The copy of Dune Drifter keeps the X chosen for the original (CR 707.10),
+/// so both enters-the-battlefield triggers can return a mana value 3 card.
+#[test]
+fn mendicant_core_copy_of_dune_drifter_keeps_x() {
+    use crate::support::{
+        game::{plant_in_graveyard, set_speed},
+        play::{cast, choose_mode},
+    };
+    let mut s = five_color_setup(&["Mendicant Core, Guidelight", "Dune Drifter", "Gray Ogre"]);
+    put_onto_battlefield(&mut s, 0, "Mendicant Core, Guidelight");
+    set_speed(&mut s, 0, 4);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    cast(&mut s, "Dune Drifter");
+    choose_mode(&mut s, 3);
+    settle_paying(&mut s, true);
+    assert_eq!(s.battlefield_permanents_named(0, "Dune Drifter").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+}
+
+/// Dune Drifter with X > 0 returns a card of mana value X or less.
+#[test]
+fn dune_drifter_with_positive_x_returns_a_card_of_that_value() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{cast, choose_mode},
+    };
+    let mut s = five_color_setup(&["Dune Drifter", "Gray Ogre"]);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    cast(&mut s, "Dune Drifter");
+    choose_mode(&mut s, 3);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+/// Repurposing Bay counts the {X} in a sacrificed artifact's mana cost as 0
+/// (CR 202.3e), and it cannot sacrifice itself.
+#[test]
+fn repurposing_bay_counts_x_as_zero_for_the_sacrificed_artifact() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::offered_cards,
+        play::{activate, cast, choose_mode, select_card},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Repurposing Bay",
+        "Dune Drifter",
+        "Veloheart Bike",
+        "Alacrian Armory",
+    ]);
+    let bay = put_onto_battlefield(&mut s, 0, "Repurposing Bay");
+    clear_summoning_sickness(&mut s, bay);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.set_player_mana_pool(0, "CCWB");
+    cast(&mut s, "Dune Drifter");
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    let drifter = s.battlefield_permanents_named(0, "Dune Drifter");
+    assert_eq!(drifter.len(), 1);
+    s.set_player_mana_pool(0, "CC");
+    activate(&mut s, bay, 0);
+    let fodder = offered_cards(&s);
+    assert_eq!(fodder.len(), 1, "the Bay cannot sacrifice itself");
+    select_card(&mut s, fodder[0]);
+    for _ in 0..40 {
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            let offered = offered_cards(&s);
+            assert!(!offered.is_empty());
+            for card in &offered {
+                let name = &s.game().state[*card].name;
+                assert!(
+                    name == "Veloheart Bike" || name == "Repurposing Bay",
+                    "mana value 3 only: {name}"
+                );
+            }
+            let bike = offered
+                .into_iter()
+                .find(|card| s.game().state[*card].name == "Veloheart Bike")
+                .unwrap();
+            select_card(&mut s, bike);
+            continue;
+        }
+        if s.game().state.stack_objects.is_empty()
+            && s.action_space().kind == ActionSpaceKind::Priority
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(s.battlefield_permanents_named(0, "Veloheart Bike").len(), 1);
 }
