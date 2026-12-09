@@ -136,6 +136,27 @@ impl Game {
         self.state.events_mut().take()
     }
 
+    /// The payment, pool and untapped permanents behind a stranded choice.
+    fn empty_space_report(&self, player: Option<managym_state::game_object::PlayerId>) -> String {
+        let payment = self.paying().map(|(_, payment, _)| format!("{payment:?}"));
+        let Some(player) = player else {
+            return format!("payment={payment:?}");
+        };
+        let untapped: Vec<String> = self
+            .battlefield_permanents(player)
+            .into_iter()
+            .filter_map(|id| {
+                let permanent = self.state.permanents[id].as_ref()?;
+                (!permanent.tapped).then(|| format!("{id:?}"))
+            })
+            .collect();
+        format!(
+            "player={player:?} payment={payment:?} pool={:?} untapped={untapped:?} suspended={}",
+            self.pooled_mana(player),
+            self.state.suspended_decision.is_some()
+        )
+    }
+
     pub(crate) fn tick(&mut self) -> Result<bool, AgentError> {
         let mut completion = AttackCompletion::new();
         loop {
@@ -156,8 +177,9 @@ impl Game {
                 let (space, aliases) = self.fold_action_space(space);
                 if space.actions.is_empty() {
                     return Err(AgentError(format!(
-                        "empty non-terminal action space: {:?}",
-                        space.kind
+                        "empty non-terminal action space: {:?}; {}",
+                        space.kind,
+                        self.empty_space_report(space.player)
                     )));
                 }
                 if let Some(action) = self.automatic_payment_action(&space)? {
