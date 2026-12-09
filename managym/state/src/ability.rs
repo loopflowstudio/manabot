@@ -1292,14 +1292,21 @@ pub enum ContextRead {
 impl ContextRead {
     /// Reads of the ability's source, which a deferred program keeps.
     pub fn is_source(self) -> bool {
-        matches!(
-            self,
+        match self {
             Self::SourceObject
-                | Self::SourceLki
-                | Self::SourcePower
-                | Self::SourceAttachment
-                | Self::SourceRecordedState
-        )
+            | Self::SourceLki
+            | Self::SourcePower
+            | Self::SourceAttachment
+            | Self::SourceRecordedState => true,
+            Self::Selected
+            | Self::TriggeringObject
+            | Self::TriggeringEventValue
+            | Self::TriggeringSpellManaSources
+            | Self::PaidCost
+            | Self::SourceCastPayment
+            | Self::AnnouncedX
+            | Self::Remembered => false,
+        }
     }
 
     pub fn in_effects<'a>(self, effects: impl IntoIterator<Item = &'a Effect>) -> bool {
@@ -1423,13 +1430,15 @@ impl Condition {
             Self::SourceTapped | Self::SourceMatches(_) => read == ContextRead::SourceLki,
             Self::OwnsMeldPair { .. }
             | Self::SourceDealtCombatDamage
-            | Self::SourceAttackingAlone
-            | Self::SourceUnprepared
+            | Self::SourceAttackingAlone => read == ContextRead::SourceObject,
+            Self::SourceUnprepared
             | Self::SourceHarnessed
             | Self::SourceSaddled
             | Self::SourceClassLevel(_)
             | Self::SourceClassLevelAtLeast(_)
-            | Self::PutCounterOnSourceThisTurn { .. } => read == ContextRead::SourceObject,
+            | Self::PutCounterOnSourceThisTurn { .. } => {
+                read == ContextRead::SourceRecordedState
+            }
             Self::TargetMatches { another, .. } => *another && read == ContextRead::SourceObject,
             Self::DayNight(_)
             | Self::YourTurn
@@ -5699,12 +5708,7 @@ impl Effect {
         if let Some(amount) = self.find_value(|v| v.reads(ContextRead::PaidCost).then_some(v)) {
             return Some(amount.clone());
         }
-        let mut found = None;
-        self.any_child_effect(|effect| {
-            found = effect.paid_cost_amount();
-            found.is_some()
-        });
-        found
+        self.find_child_effect(Self::paid_cost_amount)
     }
 
     /// Whether this program reads its enclosing ability's resolution ordinal.
@@ -7838,7 +7842,9 @@ mod tests {
 
         assert!(Condition::PaidToward(Toward::Alternative).reads(R::SourceCastPayment));
         assert!(Condition::SourceTapped.reads(R::SourceLki));
-        assert!(Condition::SourceHarnessed.reads(R::SourceObject));
+        assert!(Condition::SourceHarnessed.reads(R::SourceRecordedState));
+        assert!(!Condition::SourceHarnessed.reads(R::SourceObject));
+        assert!(Condition::SourceAttackingAlone.reads(R::SourceObject));
         let target_matches = |another| Condition::TargetMatches {
             whose: Default::default(),
             another,
