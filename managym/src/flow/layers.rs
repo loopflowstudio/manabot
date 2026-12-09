@@ -1691,7 +1691,8 @@ enum Operation<N = EffectValue> {
 }
 // Intermediate fields that instructions can read or change. State-only reads
 // (zones, counters, mana, printed mana value) cannot change during
-// a layer pass. ABILITIES includes a generating static's continued existence.
+// a layer pass. ABILITIES is the set of abilities an object has (written by
+// grants and removals); ABILITY_LOSS is only the removal of a generating static.
 const CONTROL: u16 = 256;
 const NAME: u16 = 1;
 const CARD_TYPES: u16 = 2;
@@ -1720,7 +1721,7 @@ impl<N> Operation<N> {
             Self::Inherit
             | Self::CatalogTrigger(_)
             | Self::AttachedActivated { .. }
-            | Self::InheritedActivated { .. } => 0,
+            | Self::InheritedActivated { .. } => ABILITIES,
             Self::Modify(m) => match m {
                 Modification::Control => CONTROL,
                 Modification::SetName(_) => NAME,
@@ -1749,8 +1750,8 @@ impl<N> Operation<N> {
                 Modification::Firebending(_)
                 | Modification::GrantActivated(_)
                 | Modification::GrantTriggered(_)
-                | Modification::HasAbilitiesOfSource
-                | Modification::StateBasedActionDoesntApply(_) => 0,
+                | Modification::HasAbilitiesOfSource => ABILITIES,
+                Modification::StateBasedActionDoesntApply(_) => 0,
                 // Future rules payloads remain conservative until classified.
                 _ => u16::MAX,
             },
@@ -2269,6 +2270,10 @@ pub(super) fn evaluate_board<T>(
                             discovered_this_layer |= added & layer_bit != 0;
                         }
                     }
+                    debug_assert!(
+                        pass.pending.len() <= 1 || !all_applied || !discovered_this_layer,
+                        "batched layer pass discovered a same-layer node"
+                    );
                     if all_applied && !discovered_this_layer {
                         debug_assert!(nodes.iter().enumerate().all(|(i, node)| {
                             pass.applied.get(i).copied().unwrap_or(false)
@@ -4544,7 +4549,44 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::TriggeredGrant(_)
         | StaticAbility::GrantsAnyColorManaAbility(_)
         | StaticAbility::HasActivatedAbilitiesOf { .. } => true,
-        _ => false,
+        StaticAbility::FirstCoinFlipWins
+        | StaticAbility::ReuseExhaustOnceEachTurn
+        | StaticAbility::ExtraPowerUpActivation
+        | StaticAbility::ActivateAbilitiesAsThoughHaste(_)
+        | StaticAbility::HasChosenCreatureType
+        | StaticAbility::HasChosenBasicLandType
+        | StaticAbility::BeginOnBattlefield
+        | StaticAbility::AnyNumberInDeck
+        | StaticAbility::HexproofFrom(_)
+        | StaticAbility::Protection(_)
+        | StaticAbility::PlayerHas { .. }
+        | StaticAbility::SpellsCantBeCountered(_)
+        | StaticAbility::PlayPermission(_)
+        | StaticAbility::CastSpellsAsThoughFlash { .. }
+        | StaticAbility::BlockRestriction(_)
+        | StaticAbility::CostModification(_)
+        | StaticAbility::CantBeCountered
+        | StaticAbility::FlashIf(_)
+        | StaticAbility::CastOnlyIf(_)
+        | StaticAbility::Foretell(_)
+        | StaticAbility::SkipStep(_)
+        | StaticAbility::Ward(_)
+        | StaticAbility::Vanishing(_)
+        | StaticAbility::LookAtLibraryTop
+        | StaticAbility::RevealLibraryTop
+        | StaticAbility::OpponentsRevealHands
+        | StaticAbility::SpendAnyManaToCast(_)
+        | StaticAbility::Restriction(_)
+        | StaticAbility::TypeGrant(_)
+        | StaticAbility::CombatRule { .. }
+        | StaticAbility::AttackTax { .. }
+        | StaticAbility::SuppressEntersTriggers(_)
+        | StaticAbility::KeepMarkedDamage
+        | StaticAbility::SetsLandType(_)
+        | StaticAbility::TriggersAdditionalTime(_)
+        | StaticAbility::UntapsDuringOtherUntapSteps
+        | StaticAbility::SpellsHave { .. }
+        | StaticAbility::PayLifeForMana { .. } => false,
     }
 }
 
@@ -5237,4 +5279,50 @@ fn prepared_subtype_scope_matches_exact_names_and_keeps_other_restrictions() {
     let noncreature = CreatureSubtypeMatch::new(&["Food".into(), "Equipment".into()]);
     assert!(!noncreature.includes_creature_type);
     assert!(noncreature.contains("Equipment"));
+}
+
+#[cfg(test)]
+#[test]
+fn ability_writes_separate_loss_from_grants() {
+    use crate::state::card::StaticAbility;
+
+    let lose = Operation::<EffectValue>::Modify(Modification::LoseAllAbilities);
+    assert_eq!(lose.writes() & ABILITY_LOSS, ABILITY_LOSS);
+    let strip = Operation::<EffectValue>::LandType {
+        subtype: "Swamp".into(),
+        strips: true,
+    };
+    assert_eq!(strip.writes() & ABILITY_LOSS, ABILITY_LOSS);
+
+    let grant_static = Operation::<EffectValue>::Modify(Modification::GrantStatic(
+        Box::new(StaticAbility::CantBeCountered),
+    ));
+    assert_eq!(grant_static.writes() & ABILITY_LOSS, 0);
+    assert!(!grant_static.grants_same_layer_static());
+    let same_layer = Operation::<EffectValue>::Modify(Modification::GrantStatic(
+        Box::new(StaticAbility::KeywordGrant(
+            crate::state::card::StaticKeywordGrant {
+                scope: StaticScope::This,
+                condition: None,
+                keywords: Default::default(),
+            },
+        )),
+    ));
+    assert!(same_layer.grants_same_layer_static());
+
+    // Non-static grants change which abilities exist but never delete a
+    // generating static, so a `!is_bound()` reader depends only on removal.
+    for op in [
+        Operation::<EffectValue>::Inherit,
+        Operation::Modify(Modification::HasAbilitiesOfSource),
+    ] {
+        assert_eq!(op.writes(), ABILITIES);
+    }
+    assert_eq!(
+        Operation::<EffectValue>::Modify(Modification::StateBasedActionDoesntApply(
+            crate::state::card::StateBasedAction::LegendRule
+        ))
+        .writes(),
+        0
+    );
 }
