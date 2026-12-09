@@ -416,3 +416,7 @@ For `card-perf` (`managym/examples/bench_states/dft_third.rs`, measuring `action
 - Done (commit): lib tests compile (ManaActivation graveyard_exile in tests.rs), matcher fixed_fee_tap/counted_unit_cost require graveyard_exile==0, source equivalence compares graveyard_exile, source_bounds checks graveyard budget; Sabotage Strategist -> AttackedKind::Player; Mindspring Merfolk counters only Merfolk creatures. mana:: (169) and molt_tender (5) pass.
 - Kept: delve/coupled graveyard blackout (sound, conservative); AbilityActivated emit order follows existing sacrifice/counter-cost convention (cost frame after emit).
 - Open: Molt Tender spell-casting tests (a-d), Pit Automaton LKI (retarget.rs), Adrenaline Jockey PlayerTurn, Riverchurn simultaneous mill, planeswalker-attack witness for Sabotage, Forge/XMage witnesses (#5), Slices 2,3,4,6a (19 cards), Slice 7 handoff.
+
+## Pass 23 log
+- Done: Molt Tender spell-casting witnesses (a) green spell uncastable until graveyard pays, (b) two Tenders need two cards for {2}, (c) Tender + Llanowar Elves distinct sources (Birds not in catalog). molt_tender 8/8 pass.
+- Open: (d) Tender + Delve (Teval, tdm) shared graveyard budget; then Pit Automaton LKI, Adrenaline Jockey PlayerTurn, Riverchurn simultaneous mill, Sabotage planeswalker witness, Forge/XMage witnesses, Slices 2,3,4,6a, Slice 7.
