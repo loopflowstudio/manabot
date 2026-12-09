@@ -287,9 +287,7 @@ fn phased_out_blocker_leaves_combat_while_attacker_stays_blocked() {
         s.step_action(block_index);
         pass_until(&mut s, ActionSpaceKind::Priority);
 
-        let blocker_affected = s.game().affected_permanent(blocker).unwrap();
-        s.game_mut()
-            .phase_out(None, PlayerId(1), [blocker_affected]);
+        s.game_mut().phase_out([blocker]);
 
         let view = Observation::for_player(s.game(), PlayerId(0));
         let attacker_row = view
@@ -866,8 +864,7 @@ fn teferis_protection_ends_a_theft_bound_to_a_phased_source() {
         assert!(s.choose_target(Target::Permanent(ring)));
         if before_theft {
             let thief = permanent_of(&s, thief).unwrap();
-            let affected = s.game().affected_permanent(thief).unwrap();
-            s.game_mut().phase_out(None, PlayerId(0), [affected]);
+            s.game_mut().phase_out([thief]);
         } else {
             settle(&mut s);
             assert_eq!(permanent(&s, ring).controller, PlayerId(0));

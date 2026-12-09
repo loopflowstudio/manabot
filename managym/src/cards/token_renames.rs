@@ -1159,6 +1159,14 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "/Modification::ModifyMaxHandSize",
         Some("/Modification::MaxHandSize"),
     ),
+    (Variant, "Modification::PhasedOut", Some("Effect::PhaseOut")),
+    (Variant, "Modification::ClassLevel", None),
+    (Structure, "/Modification::ClassLevel", None),
+    (Variant, "Modification::Harnessed", None),
+    (Variant, "Modification::Suspected", None),
+    (Variant, "Modification::Prepared", None),
+    (Variant, "Modification::ModeChosen", None),
+    (Structure, "/Modification::ModeChosen", None),
 ];
 
 pub const RECORDS: &[(&str, &str, Option<&str>)] = &[
@@ -1225,6 +1233,12 @@ pub const RECORDS: &[(&str, &str, Option<&str>)] = &[
     ("name", "Treasure", Some("Treasure Token")),
     ("name", "Villain", Some("Villain Token")),
     ("name", "Zombie", Some("Zombie Token")),
+    ("token", "Modification::PhasedOut", None),
+    ("token", "Modification::ClassLevel", None),
+    ("token", "Modification::Harnessed", None),
+    ("token", "Modification::Suspected", None),
+    ("token", "Modification::Prepared", None),
+    ("token", "Modification::ModeChosen", None),
 ];
 
 // MTG-504, pre-0.3.0. These symbols also had synthetic record-name keys.

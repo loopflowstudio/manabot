@@ -33,10 +33,10 @@ from tests.fixtures.observation_rows import observation_arrays
 WORLD = "elemental-world-v2"
 
 
-def sampled_batches(
-    space: ObservationSpace, *, games: int, stride: int, memory: bool = False
-) -> Iterator[managym.ObservationBatch]:
-    """One-row batches from random play, every `stride` decisions."""
+def _sampled_observations(
+    *, games: int, stride: int, memory: bool = False
+) -> Iterator[managym.Observation]:
+    """Raw observations from random play, every `stride` decisions."""
     decks = list(managym.authored_deck_keys(WORLD))
     rng = random.Random(3)
     for game in range(games):
@@ -46,12 +46,20 @@ def sampled_batches(
         raw = keep_opening_hands(env, raw)
         for step in range(400):
             if step % stride == 0:
-                yield encode_policy_batch(space, [raw])
+                yield raw
             raw, _, terminated, truncated, _ = env.step(
                 rng.randrange(len(raw.action_space.actions))
             )
             if terminated or truncated:
                 break
+
+
+def sampled_batches(
+    space: ObservationSpace, *, games: int, stride: int, memory: bool = False
+) -> Iterator[managym.ObservationBatch]:
+    """One-row batches from random play, every `stride` decisions."""
+    for raw in _sampled_observations(games=games, stride=stride, memory=memory):
+        yield encode_policy_batch(space, [raw])
 
 
 def sized(
@@ -132,33 +140,42 @@ def test_power_and_toughness_move_a_whole_object_token(
     """Setting live creatures to 9/9 moves their whole object token (stats,
     definition, links, facts, shared effects and context, before attention)
     at initialization in a world-bound model: by a median of at least 40%
-    (measured 60%), and at least 15% with each name's unit-variance vector
-    added onto definitions (measured 21%). Read as stored tenths, as the
+    (measured ~56%), and at least 15% with each name's unit-variance vector
+    added onto definitions (measured ~19%). Read as stored tenths, as the
     legacy readings do, the stats move it by about 6%, so the floor bites."""
     space = ObservationSpace()
+    batch = encode_policy_batch(space, list(_sampled_observations(games=3, stride=10)))
+    config = ModelConfig(world=WORLD, definition_names=definition_names)
+    readings = legacy_readings(space) if legacy else None
+    # Object order: two players, both seats' cards, then permanents.
+    first = 2 + 2 * space.shapes["agent_cards"][0]
+    prepared: (
+        tuple[Prepared[torch.Tensor], Prepared[torch.Tensor], torch.Tensor, slice]
+        | None
+    ) = None
     changes = []
-    for seed in range(2):
+    # Ten initializations keep the median stable when unrelated catalog token
+    # counts shift PyTorch's RNG stream before `perm_embedding` is initialized.
+    for seed in range(10):
         torch.manual_seed(seed)
-        agent = ActorCritic(
-            space,
-            ModelConfig(world=WORLD, definition_names=definition_names),
-            readings=legacy_readings(space) if legacy else None,
-        ).eval()
-        for batch in sampled_batches(space, games=3, stride=10):
-            base, large, live = sized(agent, batch, ("agent_permanents",))
-            live = torch.from_numpy(live[:, 0])
-            with torch.no_grad():
-                before, after = (
-                    agent._gather_object_embeddings(
-                        on_device(rows, torch.device("cpu"))
-                    ).objects
-                    for rows in (base, large)
-                )
-            # Object order: two players, both seats' cards, then permanents.
-            first = 2 + 2 * space.shapes["agent_cards"][0]
-            seat = slice(first, first + live.shape[1])
-            moved = after[:, seat][live] - before[:, seat][live]
-            changes.append((moved.norm(dim=1) / before[:, seat][live].norm(dim=1)))
+        agent = ActorCritic(space, config, readings=readings).eval()
+        if prepared is None:
+            base, large, live_mask = sized(agent, batch, ("agent_permanents",))
+            live = torch.from_numpy(live_mask[:, 0])
+            prepared = (
+                on_device(base, torch.device("cpu")),
+                on_device(large, torch.device("cpu")),
+                live,
+                slice(first, first + live.shape[1]),
+            )
+        base_t, large_t, live, seat = prepared
+        with torch.no_grad():
+            before, after = (
+                agent._gather_object_embeddings(rows).objects
+                for rows in (base_t, large_t)
+            )
+        moved = after[:, seat][live] - before[:, seat][live]
+        changes.append(moved.norm(dim=1) / before[:, seat][live].norm(dim=1))
     change = torch.cat(changes)
     assert len(change) > 50
     median = float(change.median())

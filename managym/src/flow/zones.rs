@@ -2,6 +2,7 @@
 // Zone management, card movement, and utility methods on Game.
 
 use super::history_reads::PlayerHistoryFact;
+use crate::state::permanent::Designation;
 use std::{collections::VecDeque, sync::Arc};
 
 use crate::state::permission::{PlayDuration, PlayFace, PlayKeyword, PlayTerms};
@@ -801,51 +802,34 @@ impl Game {
             .map(|grant| grant.object)
     }
 
-    pub(super) fn is_prepared(&self, source: ObjectId) -> bool {
+    fn permanent_of_object(&self, source: ObjectId) -> Option<&crate::state::permanent::Permanent> {
         self.state
-            .effects
-            .on(source)
-            .any(|effect| effect.modification == Modification::Prepared)
+            .permanent_of(source)
+            .and_then(|id| self.state.permanents[id].as_ref())
+    }
+
+    pub fn is_prepared(&self, source: ObjectId) -> bool {
+        self.permanent_of_object(source)
+            .is_some_and(|permanent| permanent.has_designation(Designation::Prepared))
     }
 
     pub(super) fn is_harnessed(&self, source: ObjectId) -> bool {
-        self.state
-            .effects
-            .on(source)
-            .any(|effect| effect.modification == Modification::Harnessed)
+        self.permanent_of_object(source)
+            .is_some_and(|permanent| permanent.has_designation(Designation::Harnessed))
     }
 
-    /// CR 716.2a: a Class's level; a Class with no level record is level 1.
-    pub(super) fn class_level(&self, source: ObjectId) -> u8 {
-        self.state
-            .effects
-            .on(source)
-            .filter_map(|effect| match effect.modification {
-                Modification::ClassLevel(level) => Some(level),
-                _ => None,
-            })
-            .max()
-            .unwrap_or(1)
+    /// CR 716.2a: a Class's level; a Class with no level set is level 1.
+    pub fn class_level(&self, source: ObjectId) -> u8 {
+        self.permanent_of_object(source)
+            .map_or(1, |permanent| permanent.class_level())
     }
 
     /// CR 716.2: set a Class to `level` if it is currently lower.
     pub(super) fn set_class_level(&mut self, id: PermanentId, level: u8) {
-        let permanent = self.live_permanent(id);
-        let (source, controller) = (permanent.object, permanent.controller);
-        if self.class_level(source) >= level {
+        if self.live_permanent(id).class_level() >= level {
             return;
         }
-        self.state.effects.retain(|effect| {
-            !(effect.affects_object(source)
-                && matches!(effect.modification, Modification::ClassLevel(_)))
-        });
-        self.apply_continuous(
-            None,
-            controller,
-            [Affected::Object(source)],
-            Modification::ClassLevel(level),
-            EffectDuration::Indefinite,
-        );
+        self.state.edit_permanent(id, |p| p.set_class_level(level));
         self.emit(GameEvent::ClassLevelGained {
             permanent: id,
             level,
@@ -853,19 +837,15 @@ impl Game {
     }
 
     /// CR 701.64a: harnessing an already harnessed permanent does nothing.
-    pub(super) fn harness(&mut self, id: PermanentId) {
-        let permanent = self.live_permanent(id);
-        let (source, controller) = (permanent.object, permanent.controller);
-        if self.is_harnessed(source) {
+    pub(crate) fn harness(&mut self, id: PermanentId) {
+        if self
+            .live_permanent(id)
+            .has_designation(Designation::Harnessed)
+        {
             return;
         }
-        self.apply_continuous(
-            None,
-            controller,
-            [Affected::Object(source)],
-            Modification::Harnessed,
-            EffectDuration::Indefinite,
-        );
+        self.state
+            .edit_permanent(id, |p| p.set_designation(Designation::Harnessed, true));
     }
 
     /// CR 701.60a, 701.60c: a suspected permanent has menace and can't block,
@@ -873,22 +853,33 @@ impl Game {
     /// already suspected does nothing (CR 701.60b).
     pub(super) fn suspect(&mut self, id: PermanentId) {
         let permanent = self.live_permanent(id);
-        let (source, controller) = (permanent.object, permanent.controller);
-        let suspected = self
-            .state
-            .effects
-            .on(source)
-            .any(|effect| effect.modification == Modification::Suspected);
-        if suspected {
+        if permanent.has_designation(Designation::Suspected) {
             return;
         }
-        self.apply_continuous(
-            None,
+        let (source, controller) = (permanent.object, permanent.controller);
+        self.state
+            .edit_permanent(id, |p| p.set_designation(Designation::Suspected, true));
+        let timestamp = self.state.id_gen_mut().next_id();
+        let record = |modification| ContinuousEffect {
+            timestamp,
+            source: None,
             controller,
-            [Affected::Object(source)],
-            Modification::Suspected,
-            EffectDuration::Indefinite,
-        );
+            affected: Affected::Object(source),
+            modification,
+            duration: EffectDuration::Indefinite,
+            source_object: None,
+        };
+        self.push_effects([
+            record(Modification::AddKeywords(crate::state::card::Keywords::of(
+                &[Keyword::Menace],
+            ))),
+            record(Modification::GrantStatic(Box::new(
+                StaticAbility::restriction(
+                    crate::state::card::StaticScope::This,
+                    crate::state::card::Restriction::CantBlock,
+                ),
+            ))),
+        ]);
     }
 
     pub(super) fn remove_prepared_copy(&mut self, source: ObjectId) {
@@ -905,9 +896,15 @@ impl Game {
     }
 
     pub(super) fn unprepare(&mut self, source: ObjectId) {
-        self.end_effects(|effect| {
-            effect.modification == Modification::Prepared && effect.affects_object(source)
-        });
+        if let Some(id) = self.state.permanent_of(source) {
+            if self
+                .live_permanent(id)
+                .has_designation(Designation::Prepared)
+            {
+                self.state
+                    .edit_permanent(id, |p| p.set_designation(Designation::Prepared, false));
+            }
+        }
         self.remove_prepared_copy(source);
     }
 
@@ -915,7 +912,6 @@ impl Game {
         use crate::state::card::InsetSpell;
         let permanent = self.live_permanent(id);
         let source = permanent.object;
-        let controller = permanent.controller;
         if self.is_prepared(source)
             || !matches!(
                 self.copiable_printed(source).inset,
@@ -924,13 +920,8 @@ impl Game {
         {
             return;
         }
-        self.apply_continuous(
-            None,
-            controller,
-            [Affected::Object(source)],
-            Modification::Prepared,
-            EffectDuration::Indefinite,
-        );
+        self.state
+            .edit_permanent(id, |p| p.set_designation(Designation::Prepared, true));
         self.create_prepared_copy(source);
     }
 
@@ -2016,7 +2007,7 @@ impl Game {
         let meld_partner = self.state.zones.separate_melded_card(lki.object);
         lki.meld_partner = meld_partner;
         self.state.object_to_permanent[lki.object.slot()] = None;
-        self.state.permanents[lki.permanent] = None;
+        self.state.clear_permanent_slot(lki.permanent);
         self.record_object_lki(lki);
         meld_partner.and_then(|partner| self.latest_appearance(partner))
     }

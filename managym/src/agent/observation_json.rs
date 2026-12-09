@@ -1037,6 +1037,14 @@ pub(super) struct WirePermanentData {
     pub exhausted_abilities: i32,
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub power_up_activations: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub phased_out: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub designations: Vec<String>,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub class_level: u8,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chosen_modes: Vec<usize>,
     /// "Once each turn" abilities this object has used this turn: activated
     /// abilities, once-each-turn triggers that fired and "do this only once
     /// each turn" options taken.
@@ -1258,6 +1266,10 @@ impl From<WirePermanentData> for PermanentData {
             attacking: w.attacking,
             exhausted_abilities: w.exhausted_abilities,
             power_up_activations: w.power_up_activations,
+            phased_out: w.phased_out,
+            designations: w.designations,
+            class_level: w.class_level,
+            chosen_modes: w.chosen_modes,
             once_each_turn_used: w.once_each_turn_used,
             loyalty_activated_this_turn: w.loyalty_activated_this_turn,
             granted_firebending: w.granted_firebending,
@@ -1351,6 +1363,10 @@ impl Serialize for PermanentData {
             attacking: self.attacking,
             exhausted_abilities: self.exhausted_abilities,
             power_up_activations: self.power_up_activations,
+            phased_out: self.phased_out,
+            designations: self.designations.clone(),
+            class_level: self.class_level,
+            chosen_modes: self.chosen_modes.clone(),
             once_each_turn_used: self.once_each_turn_used,
             loyalty_activated_this_turn: self.loyalty_activated_this_turn,
             granted_firebending: self.granted_firebending,

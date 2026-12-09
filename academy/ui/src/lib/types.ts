@@ -154,6 +154,13 @@ export interface PermanentState {
   exhausted_abilities?: number;
   /** Power-up activations this object has used. */
   power_up_activations?: number;
+  phased_out?: boolean;
+  /** Designations held, by lowercase name: harnessed, suspected, prepared. */
+  designations?: string[];
+  /** Class level; absent is level 1 or not a Class. */
+  class_level?: number;
+  /** Modes a modal trigger already chose on this permanent. */
+  chosen_modes?: number[];
   /** "Once each turn" abilities this object has used this turn. */
   once_each_turn_used?: number;
   /** Firebending granted until end of turn. */

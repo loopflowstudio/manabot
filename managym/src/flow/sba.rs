@@ -642,7 +642,7 @@ mod tests {
                 (object, owner, definition)
             });
             let phased = game.lookup_current_permanent(manifests[2].0).unwrap();
-            game.phase_out(None, seats[1], [game.affected_permanent(phased).unwrap()]);
+            game.phase_out([phased]);
             let hidden = seats.map(|owner| {
                 let top = game.library_from_top(owner).next().unwrap();
                 let exile = game
@@ -1142,8 +1142,7 @@ mod tests {
         assert!(game.state.permanents[walker].is_some());
 
         // Phasing out Sanctum Lurker removes its static ability from layers.
-        let affected_lurker = game.affected_permanent(lurker).unwrap();
-        game.phase_out(None, PlayerId(0), [affected_lurker]);
+        game.phase_out([lurker]);
         assert!(!game
             .characteristics(walker)
             .exempt_sbas

@@ -586,6 +586,14 @@ class LegacyPermanentView(ProtocolModel):
     )
     exhausted_abilities: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     power_up_activations: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    phased_out: bool = Field(default=False, exclude_if=lambda value: not value)
+    designations: list[str] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    class_level: UInt8 = Field(default=0, exclude_if=lambda value: not value)
+    chosen_modes: list[UInt32] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     loyalty_activated_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )

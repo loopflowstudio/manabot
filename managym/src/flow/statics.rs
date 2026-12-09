@@ -3783,7 +3783,7 @@ mod cache_tests {
             fork.colors_among_permanents(second, &any, Asker::Rules),
             red
         );
-        fork.phase_out(None, second, [affected]);
+        fork.phase_out([ogre]);
         assert_eq!(fork.colors_among_permanents(second, &any, Asker::Rules), 0);
         assert_eq!(game.colors_among_permanents(first, &any, Asker::Rules), red);
         assert_eq!(game.colors_among_permanents(second, &any, Asker::Rules), 0);
@@ -4787,8 +4787,7 @@ mod cache_tests {
         assert_eq!(game.characteristics(tokens[63]).pt(), (2, 3));
 
         // Phasing out the anthem removes it from the index (CR 702.26b).
-        let affected_anthem = game.affected_permanent(anthem).unwrap();
-        game.phase_out(None, PlayerId(0), [affected_anthem]);
+        game.phase_out([anthem]);
         let board = game.layer_board();
         assert!(board.static_sources.battlefield[0].is_empty());
         assert_eq!(game.characteristics(tokens[63]).pt(), (1, 2));

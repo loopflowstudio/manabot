@@ -8,6 +8,7 @@ use crate::support::{
     inspect::{card_of, permanent, zone_of},
     play::{cast_card, castable, settle},
 };
+use managym::state::permanent::Designation;
 use managym::{
     agent::action::Action,
     flow::turn::StepKind,
@@ -299,9 +300,9 @@ fn only_exiled(s: &Scenario, name: &str) -> ObjectId {
 }
 
 fn is_prepared(s: &Scenario, permanent: PermanentId) -> bool {
-    s.game()
-        .effects_on(permanent)
-        .any(|effect| effect.modification == Modification::Prepared)
+    s.game().state.permanents[permanent]
+        .as_ref()
+        .is_some_and(|p| p.has_designation(Designation::Prepared))
 }
 
 #[test]
@@ -843,8 +844,7 @@ fn prepared_inset_stays_castable_after_type_or_copy_change() {
 }
 
 fn phase_out(s: &mut Scenario, permanent: PermanentId) {
-    let affected = s.game().affected_permanent(permanent).unwrap();
-    s.game_mut().phase_out(None, PlayerId(0), [affected]);
+    s.game_mut().phase_out([permanent]);
     assert!(s.game().is_phased_out(permanent));
 }
 
