@@ -58,3 +58,7 @@ object-scoped, not player rules), HasChosenCreatureType/HasChosenBasicLandType, 
    delete variants & fields; token_renames; run `cargo test` per crate, observability/vocabulary coverage tests, `public_api.py check`.
    Riskiest bit first: the visibility pre-scan (`may_have_visibility_statics`) and the `SpendAnyManaToCast` predicate asker;
    a parity test `player_rule_statics_and_records_drive_the_same_checks` gets the new no-payload rules added.
+
+## Concept review (plan pass)
+Plan verified against tree: fields/flags exist as listed; no conceptual change. Clarification: `reuse_exhaust`/`extra_power_up` in `state/src/permanent.rs` (activation limits) are the derived per-activation view and stay; only `PlayerPlayRules` fields are removed. Decision: advance.
+- docs/engine.md updated to Modification::{PayLifeForMana,SpendAnyManaToCast}; managym/README.md mentions are bare names, unchanged.

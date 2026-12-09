@@ -1,0 +1,17 @@
+<h1>Concept review: player-scoped statics (plan review, no code yet)</h1>
+<p>Area: <code>StaticAbility</code> vs <code>Modification</code> in managym, serving one engine that scans per-seat player rules. Premise holds: a rule that applies to a player is one concept, <code>PlayerHas { who, modification, condition }</code>. Six flag variants and four <code>PlayerPlayRules</code> fields duplicate it.</p>
+<h2>Domain vs code</h2>
+<lf-component name="before-after">
+<div slot="before"><p>Six StaticAbility variants, each with a bespoke <code>PlayerPlayRules</code> field or <code>spell_spending</code> kind flag, each with its own match arms.</p></div>
+<div slot="after"><p>Six Modification variants behind PlayerHas; readers use <code>player_has</code> / <code>static_player_rules</code>. One lookup path, one vocabulary row each.</p></div>
+</lf-component>
+<lf-file path="managym/state/src/card.rs" lines="2441-2450"></lf-file>
+<h2>Review targets</h2>
+<p>None recorded in plan.md. The plan's "Passes" list is the bar.</p>
+<h2>Findings</h2>
+<ul>
+<li><b>Checked:</b> plan's file/field list matches the tree (fields at statics.rs:422-426, spell_spending at 544). <em>No change needed.</em></li>
+<li><b>Note (this work):</b> <code>reuse_exhaust</code>/<code>extra_power_up</code> also exist on <code>state/src/permanent.rs</code> activation-limits struct; that is the derived per-activation view and stays. Only <code>PlayerPlayRules</code> fields go.</li>
+<li><b>Note (this work):</b> PayLifeForMana(Color) payload variants need the Structure rename too; the plan covers it.</li>
+<li><b>Open, irreversible-ish:</b> none. Digest/vocabulary changes are covered by token_renames and the 82→88 count.</li>
+</ul>
