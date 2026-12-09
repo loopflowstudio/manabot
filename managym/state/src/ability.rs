@@ -1407,7 +1407,46 @@ impl Condition {
                 ContextRead::TriggeringObject | ContextRead::TriggeringSpellManaSources
             ),
             Self::Not(inner) => inner.reads(read),
-            _ => false,
+            Self::PaidToward(_)
+            | Self::CastWithKeyword(_)
+            | Self::CastFrom { .. } => read == ContextRead::SourceCastPayment,
+            Self::SourceTapped | Self::SourceMatches(_) => read == ContextRead::SourceLki,
+            Self::OwnsMeldPair { .. }
+            | Self::SourceDealtCombatDamage
+            | Self::SourceAttackingAlone
+            | Self::SourceUnprepared
+            | Self::SourceHarnessed
+            | Self::SourceSaddled
+            | Self::SourceClassLevel(_)
+            | Self::SourceClassLevelAtLeast(_)
+            | Self::PutCounterOnSourceThisTurn { .. } => read == ContextRead::SourceObject,
+            Self::TargetMatches { another, .. } => *another && read == ContextRead::SourceObject,
+            Self::DayNight(_)
+            | Self::YourTurn
+            | Self::DuringCombat
+            | Self::DuringMainPhase
+            | Self::FirstOfTurn(_)
+            | Self::Always
+            | Self::AnyGraveyardAtLeast { .. }
+            | Self::ControlsDistinctNamesAtLeast { .. }
+            | Self::UnspentManaAtLeast { .. }
+            | Self::HasEnduringStory
+            | Self::HasMaxSpeed
+            | Self::PermanentEnteredThisTurn(_)
+            | Self::PermanentsEnteredThisTurnAtLeast { .. }
+            | Self::AttackedThisTurn(_)
+            | Self::PermanentLeftThisTurn { .. }
+            | Self::WarpedThisTurn { .. }
+            | Self::CastThisTurn(_)
+            | Self::BentAllFourThisTurn
+            | Self::PerformedThisTurn { .. }
+            | Self::DealtCombatDamageBy { .. }
+            | Self::AllTargetsLegal
+            | Self::CardsThisWayMatch(_)
+            | Self::TargetCardExiled(_)
+            | Self::Moved
+            | Self::WonFlip
+            | Self::CountersPut => false,
         }
     }
     pub fn needs(&self) -> ValueNeeds {
@@ -1900,7 +1939,17 @@ impl PlayerSelector {
                 read == ContextRead::TriggeringEventValue
             }
             Self::EnchantedPlayer => read == ContextRead::SourceAttachment,
-            _ => false,
+            Self::SourceOwner => read == ContextRead::SourceObject,
+            Self::You
+            | Self::EachOpponent
+            | Self::EachPlayer
+            | Self::Target(_)
+            | Self::TargetClause(_)
+            | Self::TargetController
+            | Self::TargetOwner
+            | Self::Accepting
+            | Self::Declining
+            | Self::Owner => false,
         }
     }
 
@@ -4976,35 +5025,58 @@ impl ObjectSelector {
             Self::LibraryTop(count) => count.reads(read),
             Self::LibraryTopOf { player, count } => player.reads(read) || count.reads(read),
             Self::Each {
+                clause: _,
                 controller,
                 except,
                 exact_mana_value,
                 max_mana_value,
-                ..
             } => {
-                (read == ContextRead::SourceRecordedState
-                    && matches!(
-                        controller,
-                        Some(
-                            BoundController::ChosenPlayer
-                                | BoundController::DamagedBySourceInCombat
-                        )
-                    ))
-                    || matches!(
-                        (read, except),
-                        (ContextRead::TriggeringObject, Some(Except::Triggering))
-                            | (ContextRead::Remembered, Some(Except::Remembered))
-                    )
+                controller.is_some_and(|controller| controller.reads(read))
+                    || except.as_ref().is_some_and(|except| except.reads(read))
                     || [exact_mana_value, max_mana_value]
                         .into_iter()
                         .flatten()
                         .any(|value| value.reads(read))
             }
-            Self::Chosen {
-                except: Some(Except::Triggering),
-                ..
-            } => read == ContextRead::TriggeringObject,
-            _ => false,
+            Self::Chosen { clause: _, except } => {
+                except.as_ref().is_some_and(|except| except.reads(read))
+            }
+            Self::ClauseTarget(_)
+            | Self::AllTargets
+            | Self::LibraryExceptBottom
+            | Self::CreatedThisWay
+            | Self::Amassed
+            | Self::Grantor
+            | Self::Moved
+            | Self::CardsThisWay
+            | Self::DamagedThisWay
+            | Self::Unselected
+            | Self::Zone(_)
+            | Self::OutsideGame
+            | Self::NextSpellYouCast
+            | Self::Affected => false,
+        }
+    }
+}
+
+impl BoundController {
+    fn reads(self, read: ContextRead) -> bool {
+        match self {
+            Self::ChosenPlayer | Self::DamagedBySourceInCombat => {
+                read == ContextRead::SourceRecordedState
+            }
+            Self::TargetPlayer => false,
+        }
+    }
+}
+
+impl Except {
+    fn reads(&self, read: ContextRead) -> bool {
+        match self {
+            Self::This => read == ContextRead::SourceObject,
+            Self::Triggering => read == ContextRead::TriggeringObject,
+            Self::Remembered => read == ContextRead::Remembered,
+            Self::Moved | Self::Target | Self::CreatedThisWay | Self::Matching { .. } => false,
         }
     }
 }
@@ -5017,7 +5089,26 @@ impl PaymentCost {
             Self::RemoveCounters { from: what, .. }
             | Self::Exile { what }
             | Self::Object { what, .. } => what.reads(read),
-            _ => false,
+            Self::Sacrifice(cost) | Self::ReturnToHand(cost) => {
+                (cost.another || cost.attached_to_source) && read == ContextRead::SourceObject
+            }
+            Self::RemoveCountersX { .. }
+            | Self::AddCounters { .. }
+            | Self::Loyalty(_)
+            | Self::TapPower { .. } => read == ContextRead::SourceObject,
+            Self::Tap(_, toward) => *toward == Toward::Station && read == ContextRead::SourceObject,
+            Self::Mana(_)
+            | Self::Waterbend { .. }
+            | Self::Life(_)
+            | Self::GetCounters { .. }
+            | Self::Discard
+            | Self::DiscardMatching(_)
+            | Self::Reveal(_)
+            | Self::Forage
+            | Self::Behold(_)
+            | Self::Blight(_)
+            | Self::ExileFromGraveyard { .. }
+            | Self::ExileFromGraveyardSymbols { .. } => false,
         }
     }
 
@@ -5026,42 +5117,95 @@ impl PaymentCost {
         match self {
             Self::Mana(cost) => cost.x > 0,
             Self::All(parts) | Self::AnyOf(parts) => parts.iter().any(Self::has_x),
-            _ => false,
+            Self::Waterbend { .. }
+            | Self::Life(_)
+            | Self::GetCounters { .. }
+            | Self::LifeValue(_)
+            | Self::Discard
+            | Self::DiscardMatching(_)
+            | Self::Reveal(_)
+            | Self::Forage
+            | Self::Sacrifice(_)
+            | Self::ReturnToHand(_)
+            | Self::RemoveCounters { .. }
+            | Self::Exile { .. }
+            | Self::RemoveCountersX { .. }
+            | Self::Behold(_)
+            | Self::Blight(_)
+            | Self::Object { .. }
+            | Self::Tap(..)
+            | Self::TapPower { .. }
+            | Self::AddCounters { .. }
+            | Self::Loyalty(_)
+            | Self::ExileFromGraveyard { .. }
+            | Self::ExileFromGraveyardSymbols { .. } => false,
         }
     }
 }
 
 impl CastWindow {
     fn reads(&self, read: ContextRead) -> bool {
-        match &self.from {
-            CastFrom::ExiledWithSource { .. } if read == ContextRead::SourceRecordedState => true,
-            CastFrom::LookLibraryTop(count) if count.reads(read) => true,
-            CastFrom::Cascade if read == ContextRead::SourceLki => true,
-            _ => matches!(
-                &self.mana_value,
-                Some(CastManaValue::Below(v) | CastManaValue::TotalAtMost(v)) if v.reads(read)
-            ),
+        (match &self.from {
+            CastFrom::ExiledWithSource { .. } => read == ContextRead::SourceRecordedState,
+            CastFrom::LookLibraryTop(count) => count.reads(read),
+            CastFrom::Cascade => read == ContextRead::SourceLki,
+            CastFrom::Objects(what) | CastFrom::CopiesOf(what) => what.reads(read),
+            CastFrom::Hand
+            | CastFrom::Graveyard
+            | CastFrom::LibraryTop
+            | CastFrom::EachLibraryTop
+            | CastFrom::UntilNonland => false,
+        }) || match &self.mana_value {
+            Some(CastManaValue::Below(v) | CastManaValue::TotalAtMost(v)) => v.reads(read),
+            None => false,
+        }
+    }
+}
+
+impl TargetRelation {
+    fn reads(&self, read: ContextRead) -> bool {
+        match self {
+            Self::OtherThanHost => read == ContextRead::SourceAttachment,
+            Self::DistinctFromEarlier
+            | Self::AttachedToEarlier(_)
+            | Self::DifferentControllerFrom(_)
+            | Self::SameControllerAs(_)
+            | Self::OwnedByEarlier(_) => false,
         }
     }
 }
 
 impl TargetRequirement {
     fn reads(&self, read: ContextRead) -> bool {
-        (read == ContextRead::SourceRecordedState && self.spec.exiled_with_source)
-            || (read == ContextRead::AnnouncedX && self.max_x)
-            || self.division.as_ref().is_some_and(|v| v.reads(read))
-            || self
-                .total_mana_value_at_most
+        let Self {
+            together: _,
+            spec,
+            min: _,
+            max: _,
+            another,
+            max_x,
+            max_value,
+            up_to_if_kicked,
+            total_mana_value_at_most,
+            opponent_chooses: _,
+            division,
+            relation,
+            max_mana_value,
+            exact_mana_value,
+        } = self;
+        (read == ContextRead::SourceRecordedState && spec.exiled_with_source)
+            || (read == ContextRead::AnnouncedX && *max_x)
+            || (read == ContextRead::SourceObject && *another)
+            || (read == ContextRead::SourceCastPayment && up_to_if_kicked.is_some())
+            || relation.as_ref().is_some_and(|r| r.reads(read))
+            || division.as_ref().is_some_and(|v| v.reads(read))
+            || total_mana_value_at_most
                 .as_ref()
                 .is_some_and(|v| v.reads(read))
-            || [
-                &self.max_value,
-                &self.max_mana_value,
-                &self.exact_mana_value,
-            ]
-            .into_iter()
-            .flatten()
-            .any(|v| v.reads(read))
+            || [max_value.as_deref(), max_mana_value.as_deref(), exact_mana_value.as_deref()]
+                .into_iter()
+                .flatten()
+                .any(|v| v.reads(read))
     }
 
     /// `max` for "any number of targets" (CR 601.2c): the legal candidates
@@ -6687,14 +6831,11 @@ impl EffectValue {
 
     fn reads(&self, read: ContextRead) -> bool {
         match self {
-            Self::Property {
-                of,
-                property: ObjectProperty::Power,
-                ..
-            } if **of == ObjectSelector::This => read == ContextRead::SourcePower,
-            Self::Property { of, .. } if **of == ObjectSelector::This => {
-                read == ContextRead::SourceLki
-            }
+            Self::Property { of, property, .. } => match (of.as_ref(), property) {
+                (ObjectSelector::This, ObjectProperty::Power) => read == ContextRead::SourcePower,
+                (ObjectSelector::This, _) => read == ContextRead::SourceLki,
+                _ => of.reads(read),
+            },
             Self::X => read == ContextRead::AnnouncedX,
             Self::SharedCardTypesWithExiledWithSource => read == ContextRead::SourceRecordedState,
             Self::StationAmount => read == ContextRead::PaidCost,
@@ -6707,8 +6848,16 @@ impl EffectValue {
             | Self::TurnHistory { who, .. }
             | Self::Devotion { who, .. } => who.reads(read),
             Self::Arithmetic { left, right, .. } => left.reads(read) || right.reads(read),
-            Self::Property { of, .. } | Self::Objects { of, .. } => of.reads(read),
-            _ => false,
+            Self::Objects { of, .. } => of.reads(read),
+            Self::Fixed(_)
+            | Self::ChosenNumber
+            | Self::ExcessDamage
+            | Self::LifeLostThisWay
+            | Self::CardsDrawnThisWay
+            | Self::CountersRemovedThisWay
+            | Self::TargetDivision
+            | Self::GraveyardsAtLeast { .. }
+            | Self::DistinctPermanentNames(_) => false,
         }
     }
 
@@ -7417,5 +7566,83 @@ mod tests {
             condition: Box::new(TriggerCondition::YouCastThis),
         })
         .once_each_turn());
+    }
+    #[test]
+    fn exhaustive_reads_report_source_and_payment_context() {
+        use super::{
+            BoundController, CastFrom, CastWindow, Condition, ContextRead as R, EffectValue,
+            Except, ObjectClause, ObjectSelector, PaymentCost, PlayerSelector, TargetRelation,
+            TargetRequirement, TargetSpec,
+        };
+        use crate::card::{LoyaltyCost, SacrificeCost};
+        use crate::predicate::CardPredicate;
+        use crate::payment::Toward;
+
+        let chosen = |except| ObjectSelector::Chosen {
+            clause: ObjectClause::default(),
+            except: Some(except),
+        };
+        assert!(chosen(Except::Remembered).reads(R::Remembered));
+        assert!(chosen(Except::This).reads(R::SourceObject));
+        assert!(!chosen(Except::Moved).reads(R::SourceObject));
+        let each = ObjectSelector::Each {
+            clause: ObjectClause::default(),
+            controller: Some(BoundController::ChosenPlayer),
+            except: Some(Except::This),
+            max_mana_value: None,
+            exact_mana_value: None,
+        };
+        assert!(each.reads(R::SourceObject) && each.reads(R::SourceRecordedState));
+        assert!(PlayerSelector::SourceOwner.reads(R::SourceObject));
+
+        assert!(Condition::PaidToward(Toward::Alternative).reads(R::SourceCastPayment));
+        assert!(Condition::SourceTapped.reads(R::SourceLki));
+        assert!(Condition::SourceHarnessed.reads(R::SourceObject));
+        let target_matches = |another| Condition::TargetMatches {
+            whose: Default::default(),
+            another,
+            predicate: CardPredicate::default(),
+        };
+        assert!(target_matches(true).reads(R::SourceObject));
+        assert!(!target_matches(false).reads(R::SourceObject));
+
+        let sacrifice = |another| {
+            PaymentCost::Sacrifice(SacrificeCost {
+                count: 1,
+                predicate: CardPredicate::default(),
+                another,
+                attached_to_source: false,
+            })
+        };
+        assert!(sacrifice(true).reads(R::SourceObject));
+        assert!(!sacrifice(false).reads(R::SourceObject));
+        assert!(PaymentCost::Loyalty(LoyaltyCost::MinusX).reads(R::SourceObject));
+        assert!(!PaymentCost::Forage.reads(R::SourceObject));
+
+        let window = CastWindow::new(CastFrom::Objects(ObjectSelector::Triggering));
+        assert!(window.reads(R::TriggeringObject));
+
+        let spec = TargetSpec::opponent();
+        let another = TargetRequirement::another(spec.clone());
+        assert!(another.reads(R::SourceObject));
+        let kicked = TargetRequirement {
+            up_to_if_kicked: Some(2),
+            ..TargetRequirement::one(spec.clone())
+        };
+        assert!(kicked.reads(R::SourceCastPayment));
+        let host = TargetRequirement {
+            relation: Some(TargetRelation::OtherThanHost),
+            ..TargetRequirement::one(spec)
+        };
+        assert!(host.reads(R::SourceAttachment));
+        assert!(!host.reads(R::SourceObject));
+
+        let this_power = ObjectSelector::This.property(
+            crate::ability::ObjectProperty::Power,
+            crate::ability::Aggregate::Sum,
+        );
+        assert!(this_power.reads(R::SourcePower));
+        assert!(!this_power.reads(R::SourceLki));
+        assert!(!EffectValue::Fixed(1).reads(R::SourcePower));
     }
 }
