@@ -1,0 +1,236 @@
+<header>
+  <h1>Ship review — Explicit <code>what: ObjectSelector</code> on <code>Effect::CounterUnlessPays</code></h1>
+  <p><strong>Outcome ready to ship (<a href="https://github.com/manabot-community/manabot/pull/964">PR #964</a>, <code>245c3928b7</code>):</strong> <code>Effect::CounterUnlessPays</code> now names the spell or ability it acts on via an explicit <code>what: ObjectSelector</code> field, removing the implicit <code>frame.primary_target()</code> / Ward context fallback in <code>managym/src/flow/resolution.rs</code>. Ward's triggering-object dependency is now visible to static read analysis (<code>Effect::reads()</code>), all four stack-object verbs share one selection boundary, and all 10 catalog counter-tax spells drop their redundant targeting wrappers without retiring any learning-vocabulary tokens.</p>
+</header>
+
+<section>
+  <h2>What changes for the person</h2>
+  <p>Card authors no longer wire a separate <code>targeting</code> entry or single-mode <code>TargetClause</code> (an explicit target-group wrapper around a list of effects) for counter-tax spells, and players / policy text projections now see what the effect actually counters instead of a hardcoded <code>"the spell"</code>.</p>
+
+  <lf-component name="before-after">
+    <div slot="before">
+      <h4>Before</h4>
+      <ul>
+        <li><strong>Catalog authoring (Spell Pierce, Icy Reception, etc.):</strong> Required duplicate <code>targeting: vec![TargetRequirement::one(...)]</code> or a single-mode <code>Effect::TargetClause</code> wrapper alongside <code>CounterUnlessPays</code>.</li>
+        <li><strong>Ward &amp; counter-tax text:</strong> Always rendered <code>"Counter the spell unless its controller pays {2}"</code> even when Ward countered an activated or triggered ability.</li>
+        <li><strong>Static read analysis:</strong> <code>Ability::ward(cost)</code> hid its <code>ContextRead::TriggeringObject</code> read behind a runtime fallback; a catalog audit special case had to forbid targeted triggers from using <code>CounterUnlessPays</code>.</li>
+      </ul>
+    </div>
+    <div slot="after">
+      <h4>After</h4>
+      <ul>
+        <li><strong>Catalog authoring:</strong> <code>what: ObjectSelector::Target(...)</code> carries the target spec directly and infers the target requirement via <code>Effect::target_spec()</code>, matching <code>Effect::Counter</code>.</li>
+        <li><strong>Ward &amp; counter-tax text:</strong> Targeted spells render <code>"Counter target spell unless its controller pays {2}"</code>; Ward renders <code>"Counter that spell or ability unless its controller pays {2}"</code> (or <code>"spell"</code> / <code>"ability"</code> for narrower <code>BecomesTargeted</code> triggers).</li>
+        <li><strong>Static read analysis:</strong> <code>Ability::ward(cost)</code> uses <code>what: ObjectSelector::Triggering</code>, so <code>Effect::reads()</code>, external-position provenance matching, and departed-spell projection see the dependency automatically.</li>
+      </ul>
+    </div>
+  </lf-component>
+
+  <p><strong>Try it locally</strong> (runs the new read-analysis, declined-optional-target, multi-target, <code>ClauseTarget(1)</code> retargeting, and Ward/counter-tax wording tests):</p>
+  <pre><code>CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 \
+  -E 'test(counter_unless_pays) | test(single_stack_object_effects) | test(counter_counters_a_triggering_stack_ability) | test(change_target_acts_on_the_named_clause) | test(ward_text_names_the_triggering_spell_or_ability)'</code></pre>
+</section>
+
+<section>
+  <h2>How it works</h2>
+  <p>Select a subsystem in the map to inspect the real diff hunks and contracts.</p>
+
+  <div class="lf-split">
+    <div class="lf-sticky">
+      <lf-map group="node" lens-group="lens">
+        <lf-node key="ast" title="AST &amp; Read Analysis">
+          <code>ability.rs</code> — <code>what: ObjectSelector</code>, <code>Ability::ward</code>, <code>find_selector</code>
+        </lf-node>
+        <lf-node key="resolution" title="Stack Resolution">
+          <code>resolution.rs</code> — unified <code>select_stack_targets</code> / <code>select_stack_target</code>
+        </lf-node>
+        <lf-node key="consumers" title="Text, Heuristic &amp; UI">
+          <code>ability_description.rs</code>, <code>knowledge.rs</code>, <code>permanent_details.rs</code>
+        </lf-node>
+        <lf-node key="catalog" title="Catalog &amp; Audits">
+          10 counter-tax spells + deleted Ward-fallback rules in <code>definitions.rs</code>
+        </lf-node>
+        <lf-edge from="ast" to="resolution"/>
+        <lf-edge from="ast" to="consumers"/>
+        <lf-edge from="resolution" to="catalog"/>
+        <lf-edge from="consumers" to="catalog"/>
+        <lf-lens key="flow" label="AST → Consumers">
+          <lf-tier label="Core AST">ast</lf-tier>
+          <lf-tier label="Engine">resolution consumers</lf-tier>
+          <lf-tier label="Cards">catalog</lf-tier>
+        </lf-lens>
+      </lf-map>
+    </div>
+
+    <div>
+      <section data-panel="node:ast">
+        <h3>AST &amp; read analysis (<code>managym/state/src/ability.rs</code>)</h3>
+        <p>Adding <code>what: ObjectSelector</code> to <code>Effect::CounterUnlessPays</code> and routing it through <code>Effect::find_selector</code> wires three consumers at once: <code>Effect::reads()</code> (exposing Ward's <code>ContextRead::TriggeringObject</code> read to external-position provenance matching in <code>ability_match.rs:287</code> and departed-spell projection in <code>effect_execution.rs:1928,1960</code>), <code>Effect::target_spec()</code> (inferring spell/ability target requirements), and <code>Effect::chosen()</code>.</p>
+        <lf-diff path="managym/state/src/ability.rs" lines="80-94">
+          <lf-note line="87"><code>Ability::ward</code> explicitly binds the triggering spell or ability instead of relying on an empty-targets fallback at resolution time.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/state/src/ability.rs" lines="4125-4144">
+          <lf-note line="4136">Carries the exact same <code>ObjectSelector</code> field as <code>Effect::Counter</code>, <code>CopySpell</code>, and <code>ChangeTarget</code>.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/state/src/ability.rs" lines="5958-5968">
+          <lf-note line="5963">Moving <code>CounterUnlessPays</code> into <code>find_selector</code> automatically powers <code>reads()</code>, <code>target_spec()</code>, and <code>chosen()</code>.</lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="node:resolution">
+        <h3>Unified stack-target selection (<code>managym/src/flow/resolution.rs</code>)</h3>
+        <p>All four stack-object verbs now resolve through one helper pair parallel to <code>selected_players</code> / <code>selected_player</code> (<code>29ab1f4cb2</code>). Leaving <code>ObjectSelector::Triggering</code> unfiltered by <code>stack_index_of</code> preserves LKI (last known information — characteristics a spell had right before leaving the stack) for <code>CopySpell</code>, while <code>CounterUnlessPays</code> and <code>ChangeTarget</code> check liveness on the stack explicitly.</p>
+        <table>
+          <thead>
+            <tr>
+              <th>Effect verb</th>
+              <th>Helper</th>
+              <th>Empty / multi-target</th>
+              <th>Departed spell</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>Effect::Counter</code></td>
+              <td><code>select_stack_targets</code></td>
+              <td>Counters every live match (including triggering <code>StackAbility</code>)</td>
+              <td>Ignored (must be on stack)</td>
+            </tr>
+            <tr>
+              <td><code>Effect::CounterUnlessPays</code></td>
+              <td><code>select_stack_target</code></td>
+              <td>No-op (no fallback to <code>frame.context</code>)</td>
+              <td>No-op (<code>stack_index_of</code> check)</td>
+            </tr>
+            <tr>
+              <td><code>Effect::CopySpell</code></td>
+              <td><code>select_stack_target</code></td>
+              <td>No-op</td>
+              <td>Preserves LKI via <code>frame_departed_spell</code></td>
+            </tr>
+            <tr>
+              <td><code>Effect::ChangeTarget</code></td>
+              <td><code>select_stack_target</code></td>
+              <td>No-op (honors <code>ClauseTarget(i)</code>)</td>
+              <td>No-op (<code>stack_index_of</code> filter)</td>
+            </tr>
+          </tbody>
+        </table>
+        <lf-diff path="managym/src/flow/resolution.rs" lines="1997-2027">
+          <lf-note line="2005"><code>Triggering</code> reads <code>frame.context</code> only when explicitly requested, never as a fallback when a spell target is declined.</lf-note>
+          <lf-note line="2021">Strict single-element match guarantees multi-target selections do nothing instead of silently acting on target 0.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/flow/resolution.rs" lines="5033-5048">
+          <lf-note old-line="5039">Deleted the <code>frame.primary_target().or_else(|| frame.context.filter(|_| frame.targets.is_empty()))</code> fallback.</lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="node:consumers">
+        <h3>Text, heuristic polarity, and keyword label consumers</h3>
+        <p>Three downstream readers switched from assuming an implicit target to inspecting <code>what</code>:</p>
+        <ul>
+          <li><code>managym/src/agent/ability_description.rs</code> — formats <code>CounterUnlessPays</code> via <code>selector_description(triggering, what)</code> and adds explicit <code>BecomesTargeted</code> noun arms so Ward renders <code>"spell or ability"</code> instead of falling through to <code>"permanent"</code>.</li>
+          <li><code>managym/src/agent/heuristic/knowledge.rs</code> — calls <code>self.mark(what, Polarity::Harmful)</code> (matching <code>Effect::Counter</code>) instead of unconditionally setting harmful polarity.</li>
+          <li><code>managym/src/permanent_details.rs</code> — matches <code>what: ObjectSelector::Triggering</code> so only Ward triggers format as <code>Ward …</code>.</li>
+        </ul>
+        <lf-diff path="managym/src/agent/ability_description.rs" lines="239-250">
+          <lf-note line="247">Prevents Ward triggers from falling through to the default <code>"permanent"</code> noun.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/agent/ability_description.rs" lines="3455-3464"></lf-diff>
+      </section>
+
+      <section data-panel="node:catalog">
+        <h3>Catalog migration (10 spells) &amp; deleted fallback audit rules</h3>
+        <p>All 10 counter-tax spells moved their target spec into <code>what</code> and dropped redundant wrappers: <em>It'll Quench Ya!</em> (<code>tla.rs</code>), <em>Syncopate</em> (<code>ody.rs</code>), <em>Spell Pierce</em> (<code>zen.rs</code>), <em>Geistlight Snare</em> (<code>vow.rs</code>), <em>Swallowed by Leviathan</em> (<code>fin.rs</code>), <em>Spectral Interference</em> (<code>dft.rs</code>), <em>We Say Thee Nay</em> (<code>msh.rs</code>), <em>Icy Reception</em> and <em>Theorix's Charm</em> (<code>fra.rs</code>), and <em>Confusticate and Bebother</em> (<code>hob.rs</code>). Deleting the fallback let <code>managym/cards/tests/cards/definitions.rs</code> drop <code>has_exactly_one_target</code>, <code>has_one_stack_target</code>, <code>TargetScope.placement</code>, and the two Ward-fallback rejection arms.</p>
+        <lf-diff path="managym/cards/src/zen.rs" lines="511-523">
+          <lf-note line="515">Spell Pierce drops top-level <code>targeting</code>; <code>Effect::target_spec()</code> infers the same noncreature spell target.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/cards/src/fra.rs" lines="7482-7495">
+          <lf-note line="7486">Icy Reception drops its single-mode <code>Effect::TargetClause</code> wrapper.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/cards/tests/cards/definitions.rs" lines="879-926">
+          <lf-note old-line="909">The special-case Ward-fallback guard is obsolete now that declined optional targets never fall back to <code>frame.context</code>.</lf-note>
+        </lf-diff>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Engine Budget &amp; hot-path check</h2>
+  <p>Paired CI <a href="https://github.com/manabot-community/manabot/actions/runs/48275019499/job/148202482897">Engine Budget</a> on <code>245c3928b7</code> vs. baseline reference <code>31fbf2a46</code> (both rebuilt and interleaved ABBA on the same GitHub-hosted <code>ubuntu-24.04</code> AMD EPYC 7763 4-vCPU runner; tolerance 10%):</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Metric</th>
+        <th>Reference (<code>31fbf2a46</code>)</th>
+        <th>Candidate (<code>245c3928b7</code>)</th>
+        <th>Delta</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>bench_steps</code> throughput (512 games, 119,452 steps)</td>
+        <td>14,326.0 /s</td>
+        <td>14,034.7 /s</td>
+        <td>&minus;2.0% (within 10% budget)</td>
+      </tr>
+      <tr>
+        <td><code>bench_search</code> total (seeds 1–3)</td>
+        <td>134.840 s</td>
+        <td>131.820 s</td>
+        <td>&minus;2.2% (faster on all 3 seeds)</td>
+      </tr>
+      <tr>
+        <td><code>bench_search</code> worst reply</td>
+        <td>3.322 s</td>
+        <td>3.227 s</td>
+        <td>&minus;2.9% (faster)</td>
+      </tr>
+      <tr>
+        <td>Gameplay digests (<code>bench_steps</code> + search seeds 1–3)</td>
+        <td><code data-no-check>143573614047661880</code> / 3 search digests</td>
+        <td>Identical across all 4</td>
+        <td>0 trajectory shift</td>
+      </tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><strong>Why <code>bench_steps</code> is &minus;2.0% while <code>bench_search</code> is &minus;2.2% faster:</strong> Inspecting the CI artifact's per-sample and per-seed breakdown confirms zero trajectory shift (identical <code>action_counts</code>, <code>simulations</code>, and digests across all 4 workloads, including the curated UR Lessons deck with <em>It'll Quench Ya!</em>). Every search seed sped up (seed 1: <code>53.135 → 51.957 s</code>, seed 2: <code>49.278 → 48.228 s</code>, seed 3: <code>32.426 → 31.636 s</code>), while <code>bench_steps</code> samples (<code>14,041.1/s</code>, <code>14,028.3/s</code> vs. <code>14,387.7/s</code>, <code>14,264.9/s</code>) reflect intervening <code>main</code> changes between <code>31fbf2a46</code> and merge base <code>8580b5079c</code> (DFT cards, tap-another, and <code>EndOfCombat</code> layers) rather than this PR.</li>
+    <li><strong>Layout &amp; hot-path audit:</strong> <code>size_of::&lt;Effect&gt;()</code> remains within the <code>&lt;= 904</code>-byte assertion in <code>managym/src/flow/game.rs:1656</code> (30+ variants already carry <code>ObjectSelector</code>). One small avoidable allocation exists in <code>select_stack_target</code> (<code>managym/src/flow/resolution.rs:2019</code>): it delegates to <code>select_stack_targets</code>, allocating a 0- or 1-element <code>Vec&lt;Target&gt;</code> even for <code>Triggering</code> / <code>Some(slots)</code> (unlike <code>selected_player</code> above it, which iterates without allocating). Because it only runs when resolving stack-object verbs—not in per-step loops—the runtime cost is negligible; tracked below as finding 3.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Trade-offs, settled defaults &amp; security</h2>
+  <ul>
+    <li><strong>Zero <code>token_renames.rs</code> mappings (settled default):</strong> The original task brief anticipated entries in <code>managym/src/cards/token_renames.rs</code>, but <code>PROGRAM_VOCABULARY</code> (the fixed token table mapping card AST fields and variants to neural policy inputs) loses zero tokens: <code>Field("what")</code>, <code>ObjectSelector::Target</code>, and <code>ObjectSelector::Triggering</code> were already live, 107 cards still emit <code>targeting</code>, 477 still emit <code>TargetClause</code>, and <code>Effect</code> does not derive <code>serde::Deserialize</code>. Historical checkpoints and the pinned pilot bind with no rename entries.</li>
+    <li><strong>Dropped redundant <code>targeting</code> / <code>TargetClause</code> wrappers on all 10 spells (settled default):</strong> Mirrors <code>Effect::Counter</code> and commit <code>29ab1f4cb2</code>; <code>Effect::target_spec()</code> infers the exact same single stack target.</li>
+    <li><strong>Kept unconditional <code>BecomesTargeted</code> context capture in <code>managym/src/flow/triggers.rs:2118</code> (settled default):</strong> Leaving <code>Some(*by)</code> unchanged preserves <code>trigger_event_label</code> stack text for unrelated <code>BecomesTargeted</code> triggers such as <em>Stormchaser Drake</em>.</li>
+    <li><strong>Unified all four stack-object verbs (intentional behavior fixes):</strong> Routing <code>Counter</code>, <code>CopySpell</code>, and <code>ChangeTarget</code> through <code>select_stack_targets</code> / <code>select_stack_target</code> in <code>fc7aa6f089</code> closed three latent discrepancies: <code>Counter { what: Triggering }</code> now counters a triggering <code>StackAbility</code>, <code>ChangeTarget</code> honors <code>ClauseTarget(i)</code> instead of hardcoding the primary target, and all single-object verbs no-op on multi-target selections instead of silently taking target 0.</li>
+    <li><strong>Hash-only witness and fixture refreshes:</strong> Because <em>It'll Quench Ya!</em>'s serialized definition moved from top-level <code>targeting</code> to <code>what</code>, state/trace SHA-256 digests shifted in <code>conformance/</code>, <code>managym/academy/fixtures/</code>, and 3 tactics in <code>manabot/tactics/admitted.json</code> (<code>leave_quench_for_the_sweeper</code>, <code>pay_for_the_counter</code>, <code>counter_ward_not_the_spell</code>). Diff inspection confirms zero command, choice, or outcome changes.</li>
+    <li><strong>Merge fix carried in <code>managym/state/src/effect.rs:892</code>:</strong> Added <code>| Self::EndOfCombat =&gt; false</code> to <code>EffectDuration::reads_source</code> after merging <code>8580b5079c</code> onto <code>e03ee8cfdd</code> so the crate compiles cleanly against current <code>main</code>.</li>
+    <li><strong>Security &amp; architecture review:</strong> Pure rules-AST and catalog refactor with no auth, secrets, network, or untrusted-input boundaries (<code>lf security-review</code> not needed) and no wire/schema contract shift (<code>lf arch-map</code> not needed).</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Outside findings</h2>
+  <p>Everything intentionally left outside PR #964. Choices are numbered to match the review summary.</p>
+
+  <lf-component name="decision" id="f1" title="1. Retire Effect::CopyTriggeringObject into Effect::CopySpell { what: ObjectSelector::Triggering, .. }" recommendation="File Task">
+    <p><strong>What it is:</strong> <code>Effect::CopyTriggeringObject</code> (<code>managym/state/src/ability.rs:4105</code>, <code>managym/src/flow/resolution.rs:3301</code>) is the remaining legacy <code>&lt;Verb&gt;&lt;Object&gt;</code> duplicate next to <code>Effect::CopySpell { what: ObjectSelector::Triggering, exceptions: vec![], targets: CopyTargets::MayChooseNew }</code>.</p>
+    <p><strong>Practical cost &amp; effect:</strong> Medium standalone Task — migrates 11 call sites across 7 catalog files (<code>dgm</code>, <code>fin</code>, <code>fra</code>, <code>grn</code>, <code>msh</code>, <code>sos</code>, <code>tla</code>), 2 sites in <code>triggers.rs</code>, plus <code>ability.rs</code>, <code>resolution.rs</code>, <code>ability_description.rs</code>, conformance/fixture digests, and a real <code>token_renames.rs</code> entry (removing <code>CopyTriggeringObject</code> retires a live vocabulary token). Completes the explicit-<code>what</code> cleanup across stack-object effects.</p>
+    <button data-lf='{"kind":"task.create","title":"Retire Effect::CopyTriggeringObject into Effect::CopySpell"}'>File Task</button>
+  </lf-component>
+
+  <lf-component name="decision" id="f2" title="2. Drop redundant explicit TargetRequirement in definitions.rs:1314 (counter_ability_unless_pays)" recommendation="Drop">
+    <p><strong>What it is:</strong> In <code>managym/cards/tests/cards/definitions.rs:1306-1317</code>, the <code>/counter_ability_unless_pays</code> audit test passes <code>&amp;[TargetRequirement::one(TargetSpec::ability())]</code> alongside <code>what: ObjectSelector::Target(TargetSpec::ability())</code>.</p>
+    <p><strong>Practical cost &amp; effect:</strong> 1-line test cleanup with zero production impact—inferred targeting is already verified by <code>ability.rs</code> unit tests and all 10 migrated catalog spells. Not worth a standalone Task; drop (or fold into finding 1 if filed).</p>
+  </lf-component>
+
+  <lf-component name="decision" id="f3" title="3. Avoid Vec&lt;Target&gt; allocation in select_stack_target" recommendation="Drop">
+    <p><strong>What it is:</strong> <code>select_stack_target</code> (<code>managym/src/flow/resolution.rs:2019</code>) calls <code>select_stack_targets</code>, allocating a 0–1 element <code>Vec&lt;Target&gt;</code> even for <code>Triggering</code> and <code>Some(slots)</code>.</p>
+    <p><strong>Practical cost &amp; effect:</strong> ~10 lines to switch to an iterator, but zero measurable impact on <code>Engine Budget</code> (runs only on stack-object effect resolution, not per step) at the cost of extra branching over the single shared helper. Keep as-is and drop.</p>
+  </lf-component>
+</section>

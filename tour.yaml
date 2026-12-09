@@ -1,21 +1,31 @@
 at: 245c3928b7721916c3a946f590dce125fb1e8e1d
 first:
   - path: docs/engine.md
-    why: documents the explicit what selector
-  - path: managym/state/src/effect.rs
-    why: CounterUnlessPays gains what field
+    why: documents explicit what selector on stack-object verbs
   - path: managym/state/src/ability.rs
-    why: Ward and reads wiring
+    why: CounterUnlessPays gains what; Ward and find_selector wiring
   - path: managym/src/flow/resolution.rs
-    why: removes implicit target fallback
-  - path: managym/src/flow/resolution_tests.rs
-    why: new resolution tests
+    why: shared stack-target selection, removes Ward fallback
+  - path: managym/src/agent/ability_description.rs
+    why: renders Ward and counter-tax text from what
+  - path: managym/src/agent/heuristic/knowledge.rs
+    why: marks what harmful like Counter
+  - path: managym/src/permanent_details.rs
+    why: matches Triggering for Ward keyword label
   - path: managym/cards/src/
-    why: counter-tax spells drop targeting wrappers
+    why: ten counter-tax spells drop targeting wrappers
+  - path: managym/src/flow/resolution_tests.rs
+    why: declined target, multi-target, and ClauseTarget(1) tests
+  - path: managym/cards/tests/cards/definitions.rs
+    why: deletes obsolete Ward-fallback catalog audit rules
+  - path: managym/cards/tests/cards/observability.rs
+    why: updates CounterUnlessPays learning-token witness
+  - path: managym/state/src/effect.rs
+    why: adds EndOfCombat arm after main merge
 hide:
   - path: conformance/
-    why: re-recorded witnesses
+    why: re-recorded state and trace hashes only
   - path: managym/academy/fixtures/
-    why: regenerated fixtures
+    why: regenerated fixture digests only
   - path: manabot/tactics/admitted.json
-    why: regenerated digests
+    why: regenerated digests for three counter-tax tactics
