@@ -1590,6 +1590,57 @@ fn coupled_waterbend_shortfall_counts_a_dual_use_source_once() {
     assert!(can_waterbend(&game, 5, ""));
 }
 
+/// A coupled board (Ozai's unspent-mana reads) still offers the fixed land
+/// taps a waterbend cost needs before its creature taps (CR 601.2g-h).
+#[test]
+fn coupled_waterbend_offers_fixed_taps_before_helper_taps() {
+    let mut game = payment_game(
+        373,
+        [
+            ("Forest", 36),
+            ("Gray Ogre", 2),
+            ("Ozai, the Phoenix King", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    let forest = put(&mut game, "Forest");
+    let other = put(&mut game, "Forest");
+    let ozai = put(&mut game, "Ozai, the Phoenix King");
+    let object = game.permanent_object(ozai).unwrap();
+    game.state[object]
+        .statics
+        .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+            scope: StaticScope::This,
+            condition: Some(Condition::UnspentManaAtLeast { count: 6 }),
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+        }));
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::default());
+    game.state[spell].additional_costs = vec![AdditionalCost::Pay(PaymentCost::Waterbend {
+        generic: 3,
+        x: 0,
+    })];
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+
+    assert!(offer(&game, &tap(forest)) || offer(&game, &tap(other)));
+    for _ in 0..2 {
+        let next = if offer(&game, &tap(forest)) { forest } else { other };
+        assert!(offer(&game, &tap(next)));
+        step_action(&mut game, tap(next)).unwrap();
+    }
+    step_action(
+        &mut game,
+        Action::WaterbendTap {
+            player: PAYER,
+            permanent: ozai,
+        },
+    )
+    .unwrap();
+    finish_payment(&mut game);
+    assert_eq!(game.state.stack_objects.len(), 1);
+}
+
 #[test]
 fn coupled_waterbend_can_enable_an_initially_absent_mana_grant() {
     let mut game = payment_game(369, [("Forest", 39), ("Gray Ogre", 1)]);
