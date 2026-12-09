@@ -320,7 +320,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             event::GameEvent,
             game::{CastAlternative, CastChoiceStep, CastChoices, HybridAnnouncement},
             payment::{CostComponent, Help},
-            proposed_event::{CounterProvenance, EventBinding, EventCause},
+            proposed_event::{CandidateEffect, CounterProvenance, EventBinding, EventCause},
             turn::{AdditionalCombat, Bending},
         },
         state::{
@@ -590,7 +590,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Normal, OwnManaCost, WithoutPayingManaCost, Mana(ManaCost::parse("{1}")),
         Sneak(Some(ManaCost::parse("{1}"))), WaterbendManaValue, Foretell, PayLifeManaValue,
     );
-    witnesses!(out, LeaveStack; Normal, Exile, ExileInsteadOfGraveyard, AdventureExile);
+    witnesses!(out, LeaveStack; Normal, Exile, ExileInsteadOfGraveyard);
+    register_rules(out, &CandidateEffect::AdventureExile);
     witnesses!(out, ManaSpending; AnyColor, AnyType);
     witnesses!(out, CreatureTypes;
         Listed(vec!["Wizard".into()]),
@@ -774,7 +775,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         AsEntersChoose {
             kind: EntryChoiceKind::Color, look_at_opponent_hand: true,
         },
-        AdventureExile,
         ExileIfWouldDie {
             whose,
             predicate: creature(),
@@ -1027,10 +1027,7 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
             ][..],
         ),
         ("ManaExpiry", &["Step", "EndOfCombat", "EndOfTurn"][..]),
-        (
-            "LeaveStack",
-            &["Exile", "ExileInsteadOfGraveyard", "AdventureExile"][..],
-        ),
+        ("LeaveStack", &["Exile", "ExileInsteadOfGraveyard"][..]),
     ] {
         for variant in variants {
             add(TokenKind::Structure, &format!("/{owner}::{variant}"));

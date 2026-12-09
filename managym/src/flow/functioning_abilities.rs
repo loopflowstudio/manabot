@@ -230,7 +230,6 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
 /// Exhaustive CR 113.6 / CR 614.12 zone-of-function classification for replacement effects.
 fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
     match effect {
-        ReplacementEffect::AdventureExile => FunctionZones::InZone(ZoneType::Stack),
         ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::This,
             ..

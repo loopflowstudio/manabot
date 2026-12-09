@@ -1103,7 +1103,6 @@ pub enum ReplacementEffect {
         kind: EntryChoiceKind,
         look_at_opponent_hand: bool,
     },
-    AdventureExile,
     /// "If a [predicate] matching [whose] would die, exile it instead"
     /// (CR 614.6): applies while this permanent is on the battlefield.
     /// `then` is "When you do, [effects]": a reflexive trigger of this

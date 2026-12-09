@@ -956,9 +956,12 @@ mod tests {
         let (chooser, candidates) = replacement_order(&mut game, &mut batch);
         assert_eq!(chooser, player);
         assert_eq!(candidates.len(), 2);
-        assert!(candidates
-            .iter()
-            .all(|c| matches!(c.effect, ReplacementEffect::EntersWithCounters { .. })));
+        assert!(candidates.iter().all(|c| matches!(
+            c.effect,
+            crate::flow::proposed_event::CandidateEffect::Declared(
+                ReplacementEffect::EntersWithCounters { .. }
+            )
+        )));
         game.choose_replacement(&mut batch, &candidates[0]);
         let result = game.complete_immediate_batch(batch).remove(0);
         let entrant = game
