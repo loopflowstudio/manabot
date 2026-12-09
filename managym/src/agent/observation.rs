@@ -4036,9 +4036,9 @@ mod tests {
     #[test]
     fn keyword_data_rejects_unknown_and_missing_evergreen_names() {
         let mut value = serde_json::to_value(KeywordData::default()).unwrap();
-        value["wither"] = json!(true);
+        value["not_a_keyword"] = json!(true);
         assert!(serde_json::from_value::<KeywordData>(value.clone()).is_err());
-        value.as_object_mut().unwrap().remove("wither");
+        value.as_object_mut().unwrap().remove("not_a_keyword");
         value.as_object_mut().unwrap().remove("hexproof");
         assert!(serde_json::from_value::<KeywordData>(value).is_err());
     }

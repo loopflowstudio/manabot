@@ -1119,7 +1119,7 @@ impl Game {
                     }
                 }
             }
-            arithmetic.merge_reads(evaluated.reads, evaluated.keyword_reads);
+            arithmetic.finish(evaluated.reads, evaluated.keyword_reads);
             let mut reads = evaluated.reads;
             reads.merge(evaluated.keyword_reads);
             LayerBoard {

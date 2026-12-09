@@ -219,19 +219,23 @@ impl BoardArithmeticProfile {
         })
     }
 
-    /// State that can change what a payment step sees.
+    /// State that can change what a payment step sees. Valid on a finished
+    /// board profile, see [`Self::finish`].
     pub(in crate::flow) fn reads(self) -> StateReads {
-        let mut reads = self.reads;
-        if self.reads_keywords {
-            reads.merge(self.keyword_reads);
-        }
-        reads
+        debug_assert_eq!(self.keyword_reads, StateReads::default(), "unfinished profile");
+        self.reads
     }
 
-    /// Merge a layer pass's reads, split as [`Self::reads`] and keyword-only.
-    pub(in crate::flow) fn merge_reads(&mut self, reads: StateReads, keyword_reads: StateReads) {
+    /// Close a board's profile over its layer pass's reads, split as payment
+    /// and keyword-only. Keyword-only reads count once, here, when a payment
+    /// rule reads keywords.
+    pub(in crate::flow) fn finish(&mut self, reads: StateReads, keyword_reads: StateReads) {
         self.reads.merge(reads);
         self.keyword_reads.merge(keyword_reads);
+        if self.reads_keywords {
+            self.reads.merge(self.keyword_reads);
+        }
+        self.keyword_reads = StateReads::default();
     }
 
     /// Keep a layer-suppressed ability's zone and keyword dependencies: a
