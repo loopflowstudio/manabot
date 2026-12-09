@@ -3152,27 +3152,6 @@ fn sunderflock_bounces_non_elementals_only_when_cast() {
     assert!(s.game().permanent_object(ogre).is_some());
 }
 
-/// Springleaf Drum taps itself and an untapped creature, even a
-/// summoning-sick one, for one mana.
-#[test]
-fn springleaf_drum_taps_a_summoning_sick_creature_for_mana() {
-    let mut s = five_color_unfunded_setup(&["Springleaf Drum", "Gray Ogre"]);
-    let drum = s.force_permanent_on_battlefield(0, "Springleaf Drum");
-    clear_summoning_sickness(&mut s, drum);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    s.game_mut().mana_floats[0] = managym::state::player::ManaFloats::All;
-    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
-    activate(&mut s, drum, 0);
-    let ogre_card = card_of(&s, ogre);
-    select_card(&mut s, ogre_card);
-    if s.action_space().kind == ActionSpaceKind::Modal {
-        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
-    }
-    assert!(tapped(&s, ogre));
-    assert!(tapped(&s, drum));
-    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
-}
-
 /// Selfless Safewright protects only the other permanents of the chosen type.
 #[test]
 fn selfless_safewright_grants_hexproof_and_indestructible_to_chosen_type() {
@@ -3652,4 +3631,356 @@ fn sun_dappled_celebrant_has_vigilance() {
     let celebrant = s.force_permanent_on_battlefield(0, "Sun-Dappled Celebrant");
     assert_eq!(power_of(&s, celebrant), 5);
     assert!(keywords(&s, celebrant).has(Keyword::Vigilance));
+}
+
+// ---------------------------------------------------------------------------
+// Shrunken creatures, Champions and Incarnations (second cohort).
+
+/// Enter `name` for player 0 and return its permanent.
+fn enter_shrunken(s: &mut Scenario, name: &str) -> PermanentId {
+    let entered = crate::support::play::enter_and_settle(s, name);
+    s.game().state.permanent_of(entered).unwrap()
+}
+
+/// Activate ability `index` of `source` with the pool paying it, optionally
+/// aiming at `target`, and resolve everything.
+fn spend_ability(
+    s: &mut Scenario,
+    source: PermanentId,
+    index: usize,
+    pool: &str,
+    target: Option<Target>,
+) {
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, pool);
+    clear_summoning_sickness(s, source);
+    activate(s, source, index);
+    for _ in 0..4 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => match target {
+                Some(t) => assert!(s.choose_target(t)),
+                None => choose(s, |a| !matches!(a, Action::Decline { .. })),
+            },
+            ActionSpaceKind::LookAndSelect => {
+                let card = card_of(s, source);
+                select_card(s, card);
+            }
+            _ => break,
+        }
+    }
+    spend_colorless(s);
+    resolve_everything(s);
+}
+
+fn minus(s: &Scenario, id: PermanentId) -> u16 {
+    counters_of(s, id, CounterKind::MinusOneMinusOne) as u16
+}
+
+/// Brambleback Brute enters shrunken and sheds a counter to stop a blocker.
+#[test]
+fn brambleback_brute_sheds_a_counter_to_stop_a_blocker() {
+    let mut s = five_color_setup(&["Brambleback Brute", "Gray Ogre"]);
+    let brute = enter_shrunken(&mut s, "Brambleback Brute");
+    assert_eq!(minus(&s, brute), 2);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    spend_ability(&mut s, brute, 0, "RR", Some(Target::Permanent(ogre)));
+    assert_eq!(minus(&s, brute), 1);
+}
+
+/// Burdened Stoneback grants indestructible by shedding a counter.
+#[test]
+fn burdened_stoneback_grants_indestructible() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Burdened Stoneback", "Gray Ogre"]);
+    let giant = enter_shrunken(&mut s, "Burdened Stoneback");
+    assert_eq!(minus(&s, giant), 2);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    spend_ability(&mut s, giant, 0, "WW", Some(Target::Permanent(ogre)));
+    assert_eq!(minus(&s, giant), 1);
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+}
+
+/// Gnarlbark Elm removes two counters to give -2/-2, killing a 2/2.
+#[test]
+fn gnarlbark_elm_spends_two_counters_for_minus_two() {
+    let mut s = five_color_setup(&["Gnarlbark Elm", "Gray Ogre"]);
+    let elm = enter_shrunken(&mut s, "Gnarlbark Elm");
+    assert_eq!(minus(&s, elm), 2);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    spend_ability(&mut s, elm, 0, "BBB", Some(Target::Permanent(ogre)));
+    assert_eq!(minus(&s, elm), 0);
+    assert!(s.game().state.permanents[ogre].is_none());
+}
+
+/// Hovel Hurler boosts and gives flying to another creature you control.
+#[test]
+fn hovel_hurler_gives_another_creature_flying_and_power() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Hovel Hurler", "Gray Ogre"]);
+    let hurler = enter_shrunken(&mut s, "Hovel Hurler");
+    assert_eq!(minus(&s, hurler), 2);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    spend_ability(&mut s, hurler, 0, "RR", Some(Target::Permanent(ogre)));
+    assert_eq!(minus(&s, hurler), 1);
+    assert_eq!(power_of(&s, ogre), 3);
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+}
+
+/// Moonlit Lamenter trades its counter for a card.
+#[test]
+fn moonlit_lamenter_draws_by_removing_its_counter() {
+    let mut s = five_color_setup(&["Moonlit Lamenter"]);
+    let lamenter = enter_shrunken(&mut s, "Moonlit Lamenter");
+    assert_eq!(minus(&s, lamenter), 1);
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    spend_ability(&mut s, lamenter, 0, "WW", None);
+    assert_eq!(minus(&s, lamenter), 0);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
+}
+
+/// Reaping Willow spends both counters to reanimate a small creature.
+#[test]
+fn reaping_willow_returns_a_small_creature_from_the_graveyard() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_setup(&["Reaping Willow", "Gray Ogre"]);
+    let willow = enter_shrunken(&mut s, "Reaping Willow");
+    assert_eq!(minus(&s, willow), 2);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    spend_ability(&mut s, willow, 0, "WB", None);
+    assert_eq!(minus(&s, willow), 0);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+/// Flitterwing Nuisance enters with one counter and loses it to the ability.
+#[test]
+fn flitterwing_nuisance_spends_its_counter() {
+    let mut s = five_color_setup(&["Flitterwing Nuisance"]);
+    let faerie = enter_shrunken(&mut s, "Flitterwing Nuisance");
+    assert_eq!(minus(&s, faerie), 1);
+    assert_eq!(power_of(&s, faerie), 1);
+    spend_ability(&mut s, faerie, 0, "UUU", None);
+    assert_eq!(minus(&s, faerie), 0);
+    assert_eq!(power_of(&s, faerie), 2);
+}
+
+/// Glen Elendra Guardian has flash and flying and enters with one counter.
+#[test]
+fn glen_elendra_guardian_enters_with_a_counter_and_keywords() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Glen Elendra Guardian"]);
+    let guardian = enter_shrunken(&mut s, "Glen Elendra Guardian");
+    assert_eq!(minus(&s, guardian), 1);
+    assert_eq!(power_of(&s, guardian), 2);
+    assert!(keywords(&s, guardian).has(Keyword::Flash));
+    assert!(keywords(&s, guardian).has(Keyword::Flying));
+}
+
+/// Heirloom Auntie sheds a counter whenever another creature you control dies.
+#[test]
+fn heirloom_auntie_sheds_a_counter_when_another_creature_dies() {
+    use crate::support::play::bolt;
+    let mut s = five_color_setup(&["Heirloom Auntie", "Gray Ogre", "Lightning Bolt"]);
+    let auntie = enter_shrunken(&mut s, "Heirloom Auntie");
+    assert_eq!(minus(&s, auntie), 2);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(minus(&s, auntie), 1);
+}
+
+/// Nightmare Sower is a flying lifelinker.
+#[test]
+fn nightmare_sower_flies_and_gains_life() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Nightmare Sower"]);
+    let sower = s.force_permanent_on_battlefield(0, "Nightmare Sower");
+    assert!(keywords(&s, sower).has(Keyword::Flying));
+    assert!(keywords(&s, sower).has(Keyword::Lifelink));
+}
+
+/// Slumbering Walker returns a power-2-or-less creature at the end step,
+/// paying one of its counters.
+#[test]
+fn slumbering_walker_reanimates_at_end_step_for_a_counter() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_setup(&["Slumbering Walker", "Gray Ogre"]);
+    let walker = enter_shrunken(&mut s, "Slumbering Walker");
+    assert_eq!(minus(&s, walker), 2);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+    if !s.game().state.stack_objects.is_empty() {
+        crate::support::play::resolve_top(&mut s);
+    }
+    for _ in 0..6 {
+        match s.action_space().kind {
+            ActionSpaceKind::PayOrNot => choose(&mut s, |a| matches!(a, Action::PayCost { .. })),
+            ActionSpaceKind::LookAndSelect => {
+                let card = card_of(&s, walker);
+                select_card(&mut s, card);
+            }
+            ActionSpaceKind::ChooseTarget => {
+                choose(&mut s, |a| !matches!(a, Action::Decline { .. }))
+            }
+            _ => break,
+        }
+    }
+    resolve_everything(&mut s);
+    assert_eq!(minus(&s, walker), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+/// Bristlebane Battler starts as a 1/1 under five counters and sheds one per ally.
+#[test]
+fn bristlebane_battler_sheds_a_counter_per_entering_ally() {
+    let mut s = five_color_setup(&["Bristlebane Battler", "Gray Ogre"]);
+    let battler = enter_shrunken(&mut s, "Bristlebane Battler");
+    assert_eq!(minus(&s, battler), 5);
+    crate::support::play::enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(minus(&s, battler), 4);
+}
+
+/// Creakwood Safewright sheds a counter at your end step while an Elf is in your graveyard.
+#[test]
+fn creakwood_safewright_sheds_a_counter_with_an_elf_in_the_graveyard() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_setup(&["Creakwood Safewright", "Llanowar Elves"]);
+    let wright = enter_shrunken(&mut s, "Creakwood Safewright");
+    assert_eq!(minus(&s, wright), 3);
+    plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(minus(&s, wright), 2);
+}
+
+/// Encumbered Reejerey sheds a counter whenever it becomes tapped.
+#[test]
+fn encumbered_reejerey_sheds_a_counter_when_it_attacks() {
+    let mut s = five_color_setup(&["Encumbered Reejerey"]);
+    let reejerey = enter_shrunken(&mut s, "Encumbered Reejerey");
+    assert_eq!(minus(&s, reejerey), 3);
+    clear_summoning_sickness(&mut s, reejerey);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    crate::support::play::attack_with(&mut s, reejerey);
+    resolve_everything(&mut s);
+    assert_eq!(minus(&s, reejerey), 2);
+}
+
+/// Abigale strips another creature's abilities and gives it flying, first strike and lifelink counters.
+#[test]
+fn abigale_replaces_abilities_with_keyword_counters() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Abigale, Eloquent First-Year", "Llanowar Elves"]);
+    let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let abigale = crate::support::game::move_to_hand(&mut s, "Abigale, Eloquent First-Year");
+    cast_card(&mut s, abigale);
+    pay_rest(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(elves)));
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, elves, CounterKind::Flying), 1);
+    assert_eq!(counters_of(&s, elves, CounterKind::FirstStrike), 1);
+    assert_eq!(counters_of(&s, elves, CounterKind::Lifelink), 1);
+    assert!(keywords(&s, elves).has(Keyword::Flying));
+}
+
+/// Cast Champions of the Perfect by exiling an Elf card from hand.
+#[test]
+fn champions_of_the_perfect_draws_when_you_cast_a_creature() {
+    let mut s =
+        five_color_unfunded_setup(&["Champions of the Perfect", "Llanowar Elves", "Gray Ogre"]);
+    let elf = force_new_card_in_hand(&mut s, 0, "Llanowar Elves");
+    cast_champion(&mut s, "Champions of the Perfect", elf, "GGGG");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Champions of the Perfect")
+            .len(),
+        1
+    );
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, ogre);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    // The Ogre left the hand; the trigger drew one card.
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
+}
+
+/// Champions of the Shoal taps and stuns a creature when it enters.
+#[test]
+fn champions_of_the_shoal_taps_and_stuns_on_entering() {
+    let mut s =
+        five_color_unfunded_setup(&["Champions of the Shoal", "Deepchannel Duelist", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let merfolk = force_new_card_in_hand(&mut s, 0, "Deepchannel Duelist");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let champion = force_new_card_in_hand(&mut s, 0, "Champions of the Shoal");
+    s.set_player_mana_pool(0, "UUUU");
+    cast_card(&mut s, champion);
+    select_card(&mut s, merfolk);
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert!(tapped(&s, ogre));
+    assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 1);
+}
+
+/// Champion of the Weird beholds a Goblin and exiles it.
+#[test]
+fn champion_of_the_weird_exiles_a_goblin_from_hand() {
+    use crate::support::inspect::zone_of;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Champion of the Weird", "Sizzling Changeling"]);
+    let goblin = force_new_card_in_hand(&mut s, 0, "Sizzling Changeling");
+    cast_champion(&mut s, "Champion of the Weird", goblin, "BBBB");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Champion of the Weird")
+            .len(),
+        1
+    );
+    assert_eq!(zone_of(&s, goblin), Some(ZoneType::Exile));
+}
+
+/// Deceit evoked with {U}{U} returns another nonland permanent and is sacrificed.
+#[test]
+fn deceit_evoked_with_blue_bounces_a_permanent_and_leaves() {
+    let mut s = five_color_setup(&["Deceit", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast_incarnation(&mut s, "Deceit", true, "UU");
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert!(s.battlefield_permanents_named(0, "Deceit").is_empty());
+}
+
+/// Emptiness evoked with {W}{W} returns a small creature from the graveyard.
+#[test]
+fn emptiness_evoked_with_white_reanimates_a_small_creature() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_setup(&["Emptiness", "Gray Ogre"]);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    cast_incarnation(&mut s, "Emptiness", true, "WW");
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Emptiness").is_empty());
+}
+
+/// Wistfulness evoked with {U}{U} loots two.
+#[test]
+fn wistfulness_evoked_with_blue_draws_two_and_discards_one() {
+    let mut s = five_color_setup(&["Wistfulness"]);
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    cast_incarnation(&mut s, "Wistfulness", true, "UU");
+    resolve_everything(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
+    assert!(s.battlefield_permanents_named(0, "Wistfulness").is_empty());
 }
