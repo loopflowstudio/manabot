@@ -351,3 +351,8 @@ For `card-perf` (`managym/examples/bench_states/dft_third.rs`, measuring `action
 - Authored the last 5 Batch C cards (Adrenaline Jockey, Gastal Blockbuster, Riverchurn Monument, Sabotage Strategist, Sita Varma): 186/271 by count. Added `PlayerQuantity::CardsInGraveyard` (value.rs, ability_description, cost_modification, value_tests). Adrenaline Jockey's off-turn clause = two cast triggers (You + Not(YourTurn); Opponent + YourTurn), correct for 2 players only. Sita's "you may" uses `OptionalPayment` with an empty mana cost (PayOrNot prompt). All 191 `dft::` tests pass.
 - Still untested: Jockey off-turn damage, Strategist attack debuff (`ObjectSelector::Triggering` over a `Per::Batch` attack — check it binds every attacker), Riverchurn exhaust, Diversion Unit.
 - Then: Pass 8/7 witnesses, Molt Tender, Slice 7.
+
+## Pass 11 log
+- Added witnesses: Jockey off-turn damage (and none on the opponent's own turn), Strategist batch debuff, Riverchurn exhaust, Diversion Unit counter. Found+fixed a real bug: `ObjectSelector::Triggering` is unbound under `Per::Batch` attacks; batch members bind via `ObjectSelector::Remembered` (Strategist now uses it).
+- Note: p0 acting on p1's turn needs a `pass_priority()` first (active player holds priority).
+- Next: Pass 8 witnesses (Boosted Sloop, Haunted Hellride, Burner Rocket, Roadside Assistance, Thopter Fabricator, Spotcycle, Apocalypse Runner), then Pass 7 witnesses, Molt Tender, Slice 7.
