@@ -26,11 +26,11 @@ use crate::{
             ActivatedTargeting, ActivationSource, CastChoiceStep, DivisionParent, PendingChoice,
             SpellTargeting,
         },
-        play::CastCostPrompt,
         opening::{OpeningChoice, Stage as OpeningStage},
         payment::{
             CostComponent, CostPip, LifePayment, Operation, Payment, PaymentProgress, TapPayment,
         },
+        play::CastCostPrompt,
         retarget::Retargeted,
         trigger::{PendingTrigger, TriggerPlacement},
     },
@@ -1820,11 +1820,16 @@ impl<'game> Projection<'game> {
                 self.announce(*object)?;
                 self.ask_term = Some(AskTerm::AdditionalCosts);
                 let price = |choice| {
-                    game.cast_price_after_choices(*player, *object, choice, CastChoiceStep::Alternative(0))
-                        .as_ref()
-                        .map(pips)
-                        .transpose()
-                        .map(Option::unwrap_or_default)
+                    game.cast_price_after_choices(
+                        *player,
+                        *object,
+                        choice,
+                        CastChoiceStep::Alternative(0),
+                    )
+                    .as_ref()
+                    .map(pips)
+                    .transpose()
+                    .map(Option::unwrap_or_default)
                 };
                 let paid = price(*cast)?;
                 self.ask_text = paid.clone();

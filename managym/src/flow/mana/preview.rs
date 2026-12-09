@@ -192,8 +192,12 @@ impl Game {
                         "Choose X or replicate count before previewing payment.",
                     ));
                 }
-                let Some(cast) = self.fixed_cast_cost_choices(player, *object, cast, CastChoiceStep::Alternative(0))
-                else {
+                let Some(cast) = self.fixed_cast_cost_choices(
+                    player,
+                    *object,
+                    cast,
+                    CastChoiceStep::Alternative(0),
+                ) else {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose the optional or alternative cost before previewing payment.",
@@ -252,10 +256,8 @@ impl Game {
                     let requirements = card.target_requirements_for_modes(&targeting.chosen_modes);
                     let completes = targeting.targets.clause + 1 == requirements.len()
                         && targeting.targets.current_count() + 1
-                            >= requirements[targeting.targets.clause].max_for(
-                                i32::from(targeting.cast.x),
-                                targeting.cast.kicked,
-                            );
+                            >= requirements[targeting.targets.clause]
+                                .max_for(i32::from(targeting.cast.x), targeting.cast.kicked);
                     if self.spell_priced_by_targets(targeting.object, targeting.cast) && !completes
                     {
                         return Ok(PaymentPreview::message(PaymentPreviewState::NeedsChoice,

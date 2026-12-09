@@ -1597,6 +1597,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "is_summoning_sick": "summoning sick",
         "attacked_this_turn": "attacked this turn",
         "kicked": "kicked",
+        "cast_with": "cast with <keyword>",
         "entered_this_turn": "entered this turn",
         "plus1_counters": "+1/+1 counters",
         "cant_be_blocked_this_turn": "cannot be blocked this turn",
@@ -1679,6 +1680,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
     },
     managym.StackObject: {
         "cast_from_graveyard": "cast from graveyard",
+        "cast_with": "cast with <keyword>",
         "combat_damage_to_players": "seats dealt combat damage by the source this turn",
         "mana_spent": "mana spent to cast",
         "source_power": "source power in the ability description",

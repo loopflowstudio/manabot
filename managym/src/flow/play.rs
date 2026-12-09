@@ -24,15 +24,13 @@ use crate::{
         event::GameEvent,
         game::{
             ActivatedTargeting, ActivationSource, CastAlternative, CastChoiceStep, CastChoices,
-            CastOrigin,
-            DivisionParent, Game, HybridAnnouncement, PendingChoice, SpellTargeting,
+            CastOrigin, DivisionParent, Game, HybridAnnouncement, PendingChoice, SpellTargeting,
         },
         knowledge::Announcement,
         modes::ModeSelection,
         payment::{
-            bargain_cost, forage_food_cost, CostComponent,
-            CostPermissionContext, GraveyardExile, Help, Operation, Payment, TappedReturn,
-            FORAGE_CARDS,
+            bargain_cost, forage_food_cost, CostComponent, CostPermissionContext, GraveyardExile,
+            Help, Operation, Payment, TappedReturn, FORAGE_CARDS,
         },
         proposed_event::{EntryFace, EventBinding, LibraryDeparture, ZoneEntry},
         statics::{Asker, CastProhibition, PlayerPlayRules},
@@ -42,8 +40,7 @@ use crate::{
         ability::{Effect, Modes, TargetRequirement, TurnOccurrence},
         card::{
             ActivatedAbilityDefinition, ActivationZone, AdditionalCost, AlternativeCost, CardType,
-            Keyword,
-            PrintedCharacteristics, SpellProfile, StaticAbility,
+            Keyword, PrintedCharacteristics, SpellProfile, StaticAbility,
         },
         effect::{CopyException, Modification},
         game_object::{
@@ -234,7 +231,10 @@ impl CastChoices {
             AdditionalCost::Kicker(_)
             | AdditionalCost::Optional(_)
             | AdditionalCost::Bargain
-            | AdditionalCost::Gift(_) => Self { kicked: pay, ..self },
+            | AdditionalCost::Gift(_) => Self {
+                kicked: pay,
+                ..self
+            },
             AdditionalCost::Pay(_) | AdditionalCost::Replicate(_) => self,
         }
     }
@@ -361,8 +361,7 @@ impl Game {
         }
         let mut price = self.priority_cast_terms(object, cast, spell, permission.as_ref());
         if free_cast
-            || (cast.flash_surcharge
-                && self.alternative_cost_available(player, object, cast))
+            || (cast.flash_surcharge && self.alternative_cost_available(player, object, cast))
         {
             price.mana = self.fixed_cast_price(player, object, cast);
         } else if cast.flash_surcharge {
@@ -1763,12 +1762,15 @@ impl Game {
         candidates
             .take_while(move |&x| {
                 usize::from(x) <= target_limit
-                    && (x == 0 || self.can_pay_cast(player, object, self.announced(object, cast, x)))
+                    && (x == 0
+                        || self.can_pay_cast(player, object, self.announced(object, cast, x)))
             })
             .filter(move |&x| {
                 let prohibitions = &board.play_rules[player.0].cast_prohibitions;
                 prohibitions.is_empty()
-                    || !self.announced(object, cast, x).prohibited_by(self, object, prohibitions)
+                    || !self
+                        .announced(object, cast, x)
+                        .prohibited_by(self, object, prohibitions)
             })
     }
 
@@ -1776,7 +1778,10 @@ impl Game {
     /// it: a replicate count for a replicate spell, X otherwise.
     fn announced(&self, object: ObjectId, cast: CastChoices, n: u8) -> CastChoices {
         if cast.spell(&self.state[object]).replicate().is_some() {
-            CastChoices { replicate: n, ..cast }
+            CastChoices {
+                replicate: n,
+                ..cast
+            }
         } else {
             CastChoices { x: n, ..cast }
         }
@@ -1850,7 +1855,8 @@ impl Game {
         if self.cast_needs_x_announcement(object, cast) {
             return None;
         }
-        let cast = self.fixed_cast_cost_choices(player, object, cast, CastChoiceStep::Alternative(0))?;
+        let cast =
+            self.fixed_cast_cost_choices(player, object, cast, CastChoiceStep::Alternative(0))?;
         if self.spell_priced_by_targets(object, cast)
             || (cast.tiered_mode.is_none()
                 && cast
@@ -2274,7 +2280,11 @@ impl Game {
 
     /// The non-mana cost the cast pays with its mana: its chosen alternative
     /// cost's, or the play permission's (sneak granted to a card).
-    pub(crate) fn cast_nonmana(&self, object: ObjectId, cast: CastChoices) -> Option<crate::state::ability::PaymentCost> {
+    pub(crate) fn cast_nonmana(
+        &self,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Option<crate::state::ability::PaymentCost> {
         match self.chosen_alternative(object, cast) {
             Some(cost) => cost.nonmana(),
             None => self

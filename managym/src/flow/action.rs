@@ -419,10 +419,12 @@ impl Game {
                             "Pay {} more to cast as though it had flash",
                             cost_description(cost)
                         )),
-                        AdditionalCost::Optional(crate::state::ability::PaymentCost::TapPower {
-                            power,
-                            toward: Toward::Teamwork,
-                        }) => Some(format!(
+                        AdditionalCost::Optional(
+                            crate::state::ability::PaymentCost::TapPower {
+                                power,
+                                toward: Toward::Teamwork,
+                            },
+                        ) => Some(format!(
                             "Teamwork {power}: tap creatures with total power {power} or more"
                         )),
                         AdditionalCost::Kicker(_)

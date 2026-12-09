@@ -13,11 +13,11 @@ use managym_state::ability::{
     TriggerSubject, TurnCount, TurnStep, Whose,
 };
 use managym_state::card::{
-    ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost, AlternativeCost,
-    CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
-    EntryChoiceKind, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
-    ReplacementEffect, Restriction, SacrificeCost, SourceQuality, StaticAbility,
-    StaticKeywordGrant, StaticRestriction, StaticScope,
+    ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
+    AlternativeCost, CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource,
+    DamageTransform, EntryChoiceKind, EntryScope, Keyword, Keywords, ManaAbility,
+    PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, SourceQuality,
+    StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope,
 };
 use managym_state::effect::{CopyException, MaxHandSize, Modification};
 use managym_state::mana::{Color, Mana, ManaCost, ManaSpending};

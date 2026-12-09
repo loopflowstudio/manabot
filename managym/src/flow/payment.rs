@@ -1713,8 +1713,11 @@ impl Game {
     /// Whether the spell on the stack was cast with its sneak cost, not
     /// merely a spell that has sneak (CR 702.190a).
     fn is_sneak_cast(&self, spell: ObjectId) -> bool {
-        self.spell_on_stack(spell)
-            .is_some_and(|on_stack| on_stack.spent.was_cast_with(crate::state::permission::PlayKeyword::Sneak))
+        self.spell_on_stack(spell).is_some_and(|on_stack| {
+            on_stack
+                .spent
+                .was_cast_with(crate::state::permission::PlayKeyword::Sneak)
+        })
     }
 
     /// The cards in hand the front component, an exile from hand, may take.
@@ -2616,9 +2619,7 @@ impl Game {
                 // CR 702.190b: the returned attacker's defender is the one
                 // the sneak spell enters attacking; it leaves combat on return.
                 let source = self.payment_source_object(&payment.operation);
-                if let Some(spell) =
-                    source.filter(|_| self.is_sneak_return(&component, source))
-                {
+                if let Some(spell) = source.filter(|_| self.is_sneak_return(&component, source)) {
                     let defender = self
                         .state
                         .permanent_of(object)

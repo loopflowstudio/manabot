@@ -2901,9 +2901,10 @@ impl AlternativeCost {
     pub fn mana(&self) -> ManaCost {
         match self {
             Self::Pay { cost, .. } => cost.mana().unwrap_or_default(),
-            Self::Evoke(cost) | Self::Sneak(cost) | Self::WebSlinging(cost) | Self::Cleave(cost) => {
-                cost.clone()
-            }
+            Self::Evoke(cost)
+            | Self::Sneak(cost)
+            | Self::WebSlinging(cost)
+            | Self::Cleave(cost) => cost.clone(),
         }
     }
 
@@ -2978,9 +2979,10 @@ impl AlternativeCost {
         let spends = |cost: &ManaCost| cost.mana_value > 0 || cost.x > 0;
         match self {
             Self::Pay { cost, .. } => cost.may_spend_mana(),
-            Self::Evoke(cost) | Self::Sneak(cost) | Self::WebSlinging(cost) | Self::Cleave(cost) => {
-                spends(cost)
-            }
+            Self::Evoke(cost)
+            | Self::Sneak(cost)
+            | Self::WebSlinging(cost)
+            | Self::Cleave(cost) => spends(cost),
         }
     }
 }
