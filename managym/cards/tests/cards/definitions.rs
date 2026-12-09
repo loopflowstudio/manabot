@@ -1958,3 +1958,56 @@ fn rejects_cost_modification_at_the_wrong_pricing_stage() {
         ]
     );
 }
+
+#[test]
+fn own_player_zone_selectors_must_use_the_frame_free_variants() {
+    use managym::state::ability::PlayerSelector;
+
+    let from = |from| Effect::SelectCards {
+        may: false,
+        distinct_names: false,
+        random: false,
+        from,
+        predicate: CardPredicate::default(),
+        max_total_mana_value: None,
+        slots: Vec::new(),
+        max_mana_value: None,
+        min: 0,
+        max: 1.into(),
+        effects: vec![],
+        if_declined: vec![],
+    };
+    let reject = |selector, clauses: &[TargetRequirement], fragment: &str| {
+        let mut audit = TargetAudit::default();
+        audit.program(&[from(selector)], clauses, Placement::Spell, "/x");
+        assert!(
+            audit.0.iter().any(|f| f.contains(fragment)),
+            "{fragment}: {:?}",
+            audit.0
+        );
+    };
+    reject(
+        ObjectSelector::ZoneOf {
+            player: PlayerSelector::You,
+            zone: ZoneType::Hand,
+        },
+        &[],
+        "own zone must use Zone",
+    );
+    reject(
+        ObjectSelector::LibraryTopOf {
+            player: PlayerSelector::You,
+            count: Box::new(1.into()),
+        },
+        &[],
+        "own library top must use LibraryTop",
+    );
+    reject(
+        ObjectSelector::ZoneOf {
+            player: PlayerSelector::TargetClause(0),
+            zone: ZoneType::Hand,
+        },
+        &[],
+        "target clause index is out of bounds",
+    );
+}

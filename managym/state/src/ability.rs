@@ -5011,7 +5011,23 @@ impl ObjectSelector {
 
 impl PaymentCost {
     fn reads(&self, read: ContextRead) -> bool {
-        matches!(self, Self::LifeValue(value) if value.reads(read))
+        match self {
+            Self::LifeValue(value) => value.reads(read),
+            Self::All(parts) | Self::AnyOf(parts) => parts.iter().any(|part| part.reads(read)),
+            Self::RemoveCounters { from: what, .. }
+            | Self::Exile { what }
+            | Self::Object { what, .. } => what.reads(read),
+            _ => false,
+        }
+    }
+
+    /// Whether this cost owes mana {X}, filled by the announced X.
+    fn has_x(&self) -> bool {
+        match self {
+            Self::Mana(cost) => cost.x > 0,
+            Self::All(parts) | Self::AnyOf(parts) => parts.iter().any(Self::has_x),
+            _ => false,
+        }
     }
 }
 
@@ -5020,6 +5036,7 @@ impl CastWindow {
         match &self.from {
             CastFrom::ExiledWithSource { .. } if read == ContextRead::SourceRecordedState => true,
             CastFrom::LookLibraryTop(count) if count.reads(read) => true,
+            CastFrom::Cascade if read == ContextRead::SourceLki => true,
             _ => matches!(
                 &self.mana_value,
                 Some(CastManaValue::Below(v) | CastManaValue::TotalAtMost(v)) if v.reads(read)
@@ -5031,6 +5048,7 @@ impl CastWindow {
 impl TargetRequirement {
     fn reads(&self, read: ContextRead) -> bool {
         (read == ContextRead::SourceRecordedState && self.spec.exiled_with_source)
+            || (read == ContextRead::AnnouncedX && self.max_x)
             || self.division.as_ref().is_some_and(|v| v.reads(read))
             || self
                 .total_mana_value_at_most
@@ -5193,7 +5211,9 @@ impl Effect {
             Self::TargetClause { requirement, .. } if requirement.reads(read) => true,
             Self::OptionalPayment { cost, .. } if cost.reads(read) => true,
             Self::CounterUnlessPays { cost, x, .. }
-                if cost.reads(read) || x.as_ref().is_some_and(|v| v.reads(read)) =>
+                if cost.reads(read)
+                    || x.as_ref().is_some_and(|v| v.reads(read))
+                    || (read == ContextRead::AnnouncedX && x.is_none() && cost.has_x()) =>
             {
                 true
             }
@@ -5211,8 +5231,14 @@ impl Effect {
             Self::ApplyContinuous { modification, .. } => modification_reads(modification),
             Self::Move {
                 entry_modifications,
+                with_counter,
                 ..
-            } => entry_modifications.iter().any(modification_reads),
+            } => {
+                with_counter
+                    .as_ref()
+                    .is_some_and(|counters| counters.count.reads(read))
+                    || entry_modifications.iter().any(modification_reads)
+            }
             Self::CreateTokenCopy {
                 count, exceptions, ..
             } => {
@@ -7097,6 +7123,9 @@ mod tests {
             Aggregate, CastFrom, CastManaValue, CastWindow, ContextRead, Effect, EffectValue,
             ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, TargetSpec,
         };
+        use super::{EntryCounters, TargetRequirement};
+        use crate::payment::How;
+        use crate::permanent::CounterKind;
         use crate::predicate::CardPredicate;
 
         let x = || EffectValue::X;
@@ -7183,6 +7212,21 @@ mod tests {
                 x: Some(Box::new(x())),
                 program: vec![].into(),
             },
+            Effect::CounterUnlessPays {
+                cost: PaymentCost::All(vec![
+                    PaymentCost::Life(1),
+                    PaymentCost::AnyOf(vec![PaymentCost::Mana(crate::mana::ManaCost::parse("{X}"))]),
+                ]),
+                x: None,
+                exile_if: None,
+            },
+            Effect::TargetClause {
+                requirement: TargetRequirement {
+                    max_x: true,
+                    ..TargetRequirement::one(TargetSpec::creature())
+                },
+                effects: vec![],
+            },
             Effect::MayCast(window(CastFrom::LookLibraryTop(Box::new(x())), None)),
             Effect::MayCast(window(CastFrom::Hand, Some(CastManaValue::Below(x())))),
             Effect::MayCast(window(
@@ -7206,6 +7250,33 @@ mod tests {
         };
         assert!(life.reads(ContextRead::SourcePower));
         assert!(!life.reads(ContextRead::AnnouncedX));
+
+        let cascade = Effect::MayCast(window(CastFrom::Cascade, None));
+        assert!(cascade.reads(ContextRead::SourceLki));
+        let mut counters = Effect::exile(ObjectSelector::Selected);
+        if let Effect::Move { with_counter, .. } = &mut counters {
+            *with_counter = Some(EntryCounters {
+                kind: CounterKind::PlusOnePlusOne,
+                count: ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+            });
+        }
+        assert!(counters.reads(ContextRead::SourcePower));
+        for cost in [
+            PaymentCost::Exile {
+                what: ObjectSelector::This,
+            },
+            PaymentCost::RemoveCounters {
+                from: ObjectSelector::This,
+                kind: None,
+                count: 1,
+            },
+            PaymentCost::All(vec![PaymentCost::Object {
+                what: ObjectSelector::This,
+                how: How::Sacrificed,
+            }]),
+        ] {
+            assert!(cost.reads(ContextRead::SourceObject), "{cost:?}");
+        }
     }
 
     #[test]

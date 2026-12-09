@@ -3104,10 +3104,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 EffectValue::Fixed(1) => "a card".to_string(),
                 max => format!("{} cards", value_description(triggering, max)),
             };
-            if let ObjectSelector::ZoneOf { player, .. } = from {
-                format!("{} discards {cards} at random", player_description(triggering, player))
-            } else {
-                format!("Discard {cards} at random")
+            match from {
+                ObjectSelector::ZoneOf { player, .. } if *player != PlayerSelector::You => {
+                    format!("{} discards {cards} at random", player_description(triggering, player))
+                }
+                _ => format!("Discard {cards} at random"),
             }
         },
         SelectCards { from, predicate, max, random: true, effects, if_declined, .. } => format!("Choose {} {} at random from {}: {}. If none: {}", value_description(triggering, max), predicate_description(predicate, "cards"), selector_description(triggering, from), effects_description_in(triggering, effects), effects_description_in(triggering, if_declined)),
