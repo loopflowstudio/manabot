@@ -15,7 +15,6 @@
     "diverse-mana": {"calls": 100000},
     "fin_kicker_land_sacrifice": {"boards": 100000, "coupled_forks": 100000},
     "float-origins": {"calls": 100000, "max_plan_calls": 20000},
-    "marvel-armor-grants": {"comparisons": 1000000},
     "mixed-pools": {"calls": 50000}
   }
 }
