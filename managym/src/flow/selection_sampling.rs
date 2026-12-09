@@ -120,6 +120,7 @@ impl VisibleObjects<'_> {
                     }
                 }
             }
+            exposed.extend(game.inspected_library_movers(viewer));
             exposed.retain(|object| library.contains(*object));
         }
         exposed.sort_unstable();
@@ -816,6 +817,35 @@ impl Game {
                 ResolutionRef::Frame(frame) => frame.batch.as_ref(),
                 ResolutionRef::Decision(_) => None,
             })
+    }
+
+    /// Library cards a pending batch moves after a private choice from a
+    /// looked-at prefix (`LibraryDeparture::Inspected`) whose chooser shares
+    /// information with `viewer`. They stay exact while replacements resolve.
+    pub(crate) fn inspected_library_movers(&self, viewer: PlayerId) -> Vec<ObjectId> {
+        let Some(suspended) = &self.state.suspended_decision else {
+            return Vec::new();
+        };
+        let mut movers = Vec::new();
+        suspended.for_each_frame(&mut |frame| {
+            let Some(batch) = frame.batch.as_ref() else {
+                return;
+            };
+            if !self.shares_information(viewer, frame.controller) {
+                return;
+            }
+            for (object, from, _, entry) in batch.pending_movers() {
+                if from == ZoneType::Library
+                    && entry.library_departure == LibraryDeparture::Inspected
+                {
+                    movers.push(object);
+                }
+            }
+        });
+        if movers.is_empty() {
+            return movers;
+        }
+        self.live_sorted(movers.into_iter())
     }
 
     /// Objects outside public zones that every player sees: prospective

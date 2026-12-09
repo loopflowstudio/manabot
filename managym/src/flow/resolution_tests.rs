@@ -4150,6 +4150,257 @@ fn mill_uses_one_player_selector_and_skips_illegal_clause_slots() {
 }
 
 #[test]
+fn manifest_dread_preserves_known_library_below_top_two_and_hides_choice() {
+    use super::EffectFrame;
+    let you = PlayerId(0);
+    for index in 0..2 {
+        let (mut game, _, _) = fixture(you);
+        let objects = game.library_top_objects(you, 6);
+        let definition = |position: usize| game.state[objects[position]].definition_id;
+        let (top, below, own) = (definition(0), definition(2), definition(3));
+        let known = &mut game.state.players[0].known_library;
+        known.public.insert(0, top);
+        known.public.insert(2, below);
+        known.own.insert(3, own);
+        game.run_frame(EffectFrame::new(you, vec![Effect::ManifestDread]));
+        game.tick().unwrap();
+        checked_command(
+            &mut game,
+            Action::SelectCard {
+                player: you,
+                object: objects[index],
+            },
+        );
+        let known = &game.state.players[0].known_library;
+        assert_eq!(known.public.len(), 1, "manifest {index}");
+        assert_eq!(known.public.get(&0), Some(&below));
+        assert_eq!(known.own.len(), 1);
+        assert_eq!(known.own.get(&1), Some(&own));
+    }
+}
+
+/// The graveyard half of Manifest Dread pauses on a replacement order: the
+/// inspector keeps the exact card it put there, and an unseen opponent cannot
+/// sample around the hidden choice.
+#[test]
+fn manifest_dread_suspended_replacement_guards_sampling_and_clears_public_prefix() {
+    use super::EffectFrame;
+    use crate::flow::resolution::Decision;
+    use crate::state::card::{GraveyardMover, Redirect, ReplacementEffect};
+    let you = PlayerId(0);
+    let opponent = PlayerId(1);
+    let expected = "cannot sample while an unseen opponent card move is resolving replacements";
+    for index in 0..2 {
+        let (mut game, _, _) = fixture(you);
+        for to in [
+            Redirect::Exile,
+            Redirect::OwnerLibrary {
+                end: None,
+                reveal: false,
+            },
+        ] {
+            let source = game
+                .scenario_force_battlefield(you, "Gray Ogre", true)
+                .unwrap();
+            let source = game.permanent_object(source).unwrap();
+            game.state[source]
+                .replacement_effects
+                .push(ReplacementEffect::GraveyardInstead {
+                    what: GraveyardMover::all_cards(CardPredicate::default()),
+                    to,
+                });
+        }
+        let objects = game.library_top_objects(you, 6);
+        let top = game.state[objects[0]].definition_id;
+        let below = game.state[objects[2]].definition_id;
+        let known = &mut game.state.players[0].known_library;
+        known.public.insert(0, top);
+        known.public.insert(2, below);
+        game.run_frame(EffectFrame::new(you, vec![Effect::ManifestDread]));
+        game.tick().unwrap();
+        checked_command(
+            &mut game,
+            Action::SelectCard {
+                player: you,
+                object: objects[index],
+            },
+        );
+        assert!(matches!(
+            game.state.suspended_decision.as_ref().unwrap().decision,
+            Decision::OrderReplacement { .. }
+        ));
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        let known = &game.state.players[0].known_library;
+        // The manifest left; the pending graveyard card still sits on top.
+        assert_eq!(
+            known.public.iter().collect::<Vec<_>>(),
+            vec![(&1, &below)],
+            "choice {index}"
+        );
+        assert_eq!(game.determinize(opponent, 3).unwrap_err().0, expected);
+        let known = game.known_decklist(opponent).unwrap();
+        let deck = crate::state::deck::Deck::new(
+            BTreeMap::from([("Hill Giant".into(), 20)]),
+            BTreeMap::new(),
+        );
+        assert!(matches!(
+            game.hypothesize_decklist(&known, &deck, 3),
+            Err(crate::known_decklist::HypothesisError::Agent(error)) if error.0 == expected
+        ));
+        let space = crate::possible_worlds::PossibleWorldSpace::for_viewer(&game, opponent);
+        assert!(space
+            .materialize_index(
+                &game,
+                0,
+                3,
+                crate::possible_worlds::MaterializeMode::PreserveViewerRoot,
+            )
+            .is_err());
+        let graveyard_card = objects[1 - index];
+        let space = crate::possible_worlds::PossibleWorldSpace::for_viewer(&game, you);
+        let materialized = space
+            .materialize_index(
+                &game,
+                0,
+                9,
+                crate::possible_worlds::MaterializeMode::PreserveViewerRoot,
+            )
+            .unwrap();
+        assert_eq!(
+            materialized.state[graveyard_card].definition_id,
+            game.state[graveyard_card].definition_id,
+            "choice {index}"
+        );
+        assert_eq!(
+            materialized.state.zones.zone_of(graveyard_card),
+            Some(ZoneType::Library)
+        );
+        for seed in 0..6 {
+            let mut branch = game.clone();
+            branch.determinize(you, seed).unwrap();
+            assert_eq!(
+                branch.state.zones.zone_of(graveyard_card),
+                Some(ZoneType::Library),
+                "choice {index} seed {seed}"
+            );
+            assert_eq!(
+                branch.state[graveyard_card].definition_id,
+                game.state[graveyard_card].definition_id,
+                "choice {index} seed {seed}"
+            );
+        }
+    }
+}
+
+/// A forced one-card Manifest Dread has no private choice, so a face-down entry
+/// replacement pause keeps the opponent's sampling open at rank 0 and the
+/// commit clears the remembered top position.
+#[test]
+fn forced_manifest_dread_entry_replacement_allows_opponent_sampling() {
+    use super::EffectFrame;
+    use crate::flow::resolution::Decision;
+    use crate::state::card::ReplacementEffect;
+    let you = PlayerId(0);
+    let opponent = PlayerId(1);
+    let (mut game, _, _) = fixture(you);
+    let only = game.library_top_objects(you, 1)[0];
+    for object in game.library_top_objects(you, usize::MAX) {
+        if object != only {
+            game.move_object(object, ZoneType::Exile);
+        }
+    }
+    let definition = game.state[only].definition_id;
+    game.state.players[0]
+        .known_library
+        .public
+        .insert(0, definition);
+    for (controller, on) in [
+        (you, EntryScope::other_you_control(CardPredicate::default())),
+        (
+            opponent,
+            EntryScope::opponents_control(CardPredicate::default()),
+        ),
+    ] {
+        let source = game
+            .scenario_force_battlefield(controller, "Gray Ogre", true)
+            .unwrap();
+        let source = game.permanent_object(source).unwrap();
+        game.state[source].replacement_effects = vec![ReplacementEffect::EntersTapped { on }];
+    }
+    game.run_frame(EffectFrame::new(you, vec![Effect::ManifestDread]));
+    game.tick().unwrap();
+    assert!(matches!(
+        game.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::OrderReplacement { .. }
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    assert_eq!(game.state.zones.zone_of(only), Some(ZoneType::Library));
+    let branch = game.clone().determinize(opponent, 3);
+    assert!(branch.is_ok(), "{branch:?}");
+    let space = crate::possible_worlds::PossibleWorldSpace::for_viewer(&game, opponent);
+    assert!(space
+        .materialize_index(
+            &game,
+            0,
+            3,
+            crate::possible_worlds::MaterializeMode::PreserveViewerRoot,
+        )
+        .is_ok());
+}
+
+#[test]
+fn two_card_manifest_dread_entry_replacement_pins_owner_and_rejects_opponent_sampling() {
+    use super::EffectFrame;
+    use crate::flow::resolution::Decision;
+    use crate::state::card::ReplacementEffect;
+    let you = PlayerId(0);
+    let opponent = PlayerId(1);
+    let (mut game, _, _) = fixture(you);
+    let name = |game: &Game, wanted: &str| {
+        game.library_from_top(you)
+            .find(|&object| game.state[object].name == wanted)
+            .unwrap()
+    };
+    let entering = name(&game, "Gray Ogre");
+    let milled = name(&game, "Lightning Bolt");
+    let looked = [entering, milled];
+    for object in game.library_top_objects(you, usize::MAX) {
+        if !looked.contains(&object) {
+            game.move_object(object, ZoneType::Exile);
+        }
+    }
+    for (controller, on) in [
+        (you, EntryScope::other_you_control(CardPredicate::default())),
+        (
+            opponent,
+            EntryScope::opponents_control(CardPredicate::default()),
+        ),
+    ] {
+        let source = game
+            .scenario_force_battlefield(controller, "Mountain", true)
+            .unwrap();
+        let source = game.permanent_object(source).unwrap();
+        game.state[source].replacement_effects = vec![ReplacementEffect::EntersTapped { on }];
+    }
+    game.run_frame(EffectFrame::new(you, vec![Effect::ManifestDread]));
+    game.tick().unwrap();
+    checked_command(
+        &mut game,
+        Action::SelectCard {
+            player: you,
+            object: looked[0],
+        },
+    );
+    assert!(matches!(
+        game.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::OrderReplacement { .. }
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    assert!(game.clone().determinize(opponent, 3).is_err());
+    assert!(game.clone().determinize(you, 3).is_ok());
+}
+
+#[test]
 fn mill_preserves_known_library() {
     use super::EffectFrame;
     let you = PlayerId(0);

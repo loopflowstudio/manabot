@@ -1230,12 +1230,16 @@ impl Game {
         let Some(targets) = self.resolution_targets(&stacked, source) else {
             if let StackObject::Spell(spell) = stacked {
                 self.run_frame(EffectFrame {
-                    batch: Some(self.graveyard_batch(
+                    batch: Some(self.event_batch(
                         EventBinding::Countered {
                             by: None,
                             exiled: Vec::new(),
                         },
-                        [spell.object],
+                        [self.zone_move_proposal(
+                            spell.object,
+                            ZoneType::Graveyard,
+                            ZoneEntry::default(),
+                        )],
                     )),
                     completion: FrameCompletion::Continue,
                     ..EffectFrame::new(spell.controller, Vec::new())
@@ -4921,7 +4925,8 @@ impl Game {
                 match looked.as_slice() {
                     [] => None,
                     [only] => {
-                        frame.batch = Some(self.manifest_batch(*only, player));
+                        frame.batch =
+                            Some(self.manifest_batch(*only, player, LibraryDeparture::Top));
                         None
                     }
                     _ => Some(Decision::ManifestDread { player, looked }),
