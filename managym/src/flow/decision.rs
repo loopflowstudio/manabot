@@ -1846,7 +1846,7 @@ impl Game {
 
     /// Record that the exact source took its ability's once-each-turn option.
     pub(crate) fn spend_once_each_turn(&mut self, key: crate::state::ability::AbilityKey) {
-        self.state.turn.ability_triggers_this_turn.increment(key);
+        self.state.record_ability_trigger(key);
     }
 
     pub(crate) fn remaining_selection_mana_value(&self, limit: u8, selected: &[ObjectId]) -> i32 {

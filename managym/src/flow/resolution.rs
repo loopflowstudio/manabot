@@ -1545,7 +1545,7 @@ impl Game {
             .filter(|_| ability.effects.iter().any(Effect::reads_resolution_count));
         let effects = ability.effects;
         let resolutions_this_turn = counted_key
-            .map(|key| self.state.turn.ability_resolutions_this_turn.increment(key))
+            .map(|key| self.state.record_ability_resolution(key))
             .unwrap_or(0);
         let program = if ability.program {
             effects.clone()
@@ -1644,8 +1644,7 @@ impl Game {
         }
 
         if let Some(key) = ability_key.filter(|_| reads_resolution_count) {
-            frame.resolutions_this_turn =
-                self.state.turn.ability_resolutions_this_turn.increment(key);
+            frame.resolutions_this_turn = self.state.record_ability_resolution(key);
         }
 
         self.run_frame(frame);
@@ -3337,23 +3336,19 @@ impl Game {
                     return None;
                 }
                 self.state
-                    .turn
-                    .additional_combats
-                    .push(crate::flow::turn::AdditionalCombat {
+                    .push_additional_combat(crate::flow::turn::AdditionalCombat {
                         attackers: attackers.clone(),
                         followed_by_main: *followed_by_main,
                     });
                 None
             }
             Effect::AdditionalEndStep => {
-                self.state.turn.additional_end_steps += 1;
+                self.state.add_additional_end_step();
                 None
             }
             Effect::TakeExtraTurn { during } => {
                 self.state
-                    .turn
-                    .extra_turns
-                    .push(crate::flow::turn::ExtraTurn {
+                    .push_extra_turn(crate::flow::turn::ExtraTurn {
                         player: frame.controller,
                         during: during.clone(),
                         source: frame.source_identity.filter(|_| !during.is_empty()),
@@ -3463,9 +3458,7 @@ impl Game {
             Effect::ControlPlayer { player, duration } => {
                 for player in self.selected_players(player, frame).collect::<Vec<_>>() {
                     self.state
-                        .turn
-                        .player_controls
-                        .push(crate::flow::turn::PlayerControl {
+                        .push_player_control(crate::flow::turn::PlayerControl {
                             player,
                             controller: frame.controller,
                             duration: *duration,

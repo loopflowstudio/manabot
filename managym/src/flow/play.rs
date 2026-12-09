@@ -1167,7 +1167,7 @@ impl Game {
         let controller = (self.state[object].owner != player).then_some(player);
         let from = self.state.zones.zone_of(object).unwrap_or(ZoneType::Hand);
         self.start_public_land_play(player, object);
-        self.state.turn.lands_played += 1;
+        self.state.record_land_play();
         if from != ZoneType::Hand {
             super::turn::saturating_bump(
                 &mut self

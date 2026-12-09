@@ -1478,6 +1478,65 @@ impl TrackedState {
         &mut self.state.exile_links
     }
 
+    /// The active player played a land this turn.
+    pub(crate) fn record_land_play(&mut self) {
+        self.note_turn_or_stack_write();
+        self.state.turn.lands_played += 1;
+    }
+
+    /// The exact source took its ability's once-each-turn option.
+    pub(crate) fn record_ability_trigger(&mut self, key: crate::state::ability::AbilityKey) {
+        self.note_turn_or_stack_write();
+        self.state.turn.ability_triggers_this_turn.increment(key);
+    }
+
+    /// Count a resolution of `key` this turn and return the new total.
+    pub(crate) fn record_ability_resolution(&mut self, key: crate::state::ability::AbilityKey) -> u32 {
+        self.note_turn_or_stack_write();
+        self.state.turn.ability_resolutions_this_turn.increment(key)
+    }
+
+    /// CR 514.3a: a further cleanup step of the same turn.
+    pub(crate) fn repeat_cleanup_step(&mut self) {
+        debug_assert_eq!(
+            self.state.turn.current_step_kind(),
+            crate::flow::turn::StepKind::Cleanup
+        );
+        self.note_turn_or_stack_write();
+        self.state.turn.start_cleanup();
+    }
+
+    pub(crate) fn push_additional_combat(&mut self, combat: crate::flow::turn::AdditionalCombat) {
+        self.note_turn_or_stack_write();
+        self.state.turn.additional_combats.push(combat);
+    }
+
+    pub(crate) fn add_additional_end_step(&mut self) {
+        self.note_turn_or_stack_write();
+        self.state.turn.additional_end_steps += 1;
+    }
+
+    pub(crate) fn push_extra_turn(&mut self, turn: crate::flow::turn::ExtraTurn) {
+        self.note_turn_or_stack_write();
+        self.state.turn.extra_turns.push(turn);
+    }
+
+    pub(crate) fn push_player_control(&mut self, control: crate::flow::turn::PlayerControl) {
+        self.note_turn_or_stack_write();
+        self.state.turn.player_controls.push(control);
+    }
+
+    pub(crate) fn take_turn_beginning(&mut self) -> Option<Box<crate::flow::turn::ExtraTurn>> {
+        self.state.turn.beginning.as_ref()?;
+        self.note_turn_or_stack_write();
+        self.state.turn.beginning.take()
+    }
+
+    pub(crate) fn start_control_interval(&mut self) {
+        self.note_turn_or_stack_write();
+        self.state.turn.start_control_interval();
+    }
+
     /// An appearance arrived in a graveyard this turn.
     pub(crate) fn record_graveyard_arrival(&mut self, object: ObjectId, origin: GraveyardArrival) {
         self.note_turn_or_stack_write();

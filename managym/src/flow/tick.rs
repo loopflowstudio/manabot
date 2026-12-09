@@ -274,7 +274,7 @@ impl Game {
         }
         if self.state.turn.cleanup_priority {
             // CR 514.3a: repeat cleanup after its priority round finishes.
-            self.state.turn.start_cleanup();
+            self.state.repeat_cleanup_step();
         } else {
             self.advance_to_next_step();
         }
@@ -306,7 +306,7 @@ impl Game {
             let turn = &self.state.turn;
             let Some(skipped) = self.skipped_step((turn.current_phase, turn.current_step)) else {
                 if !turn.player_controls.is_empty() {
-                    self.state.turn.start_control_interval();
+                    self.state.start_control_interval();
                 }
                 return;
             };
@@ -367,7 +367,7 @@ impl Game {
             self.emit_observation_event(event);
             // What an extra turn's creator arranged "during that turn" starts
             // with it (CR 500.7), before anything in the turn can happen.
-            if let Some(turn) = self.state.turn.beginning.take() {
+            if let Some(turn) = self.state.take_turn_beginning() {
                 let mut frame = EffectFrame::new(turn.player, turn.during);
                 frame.source_identity = turn.source;
                 frame.completion = FrameCompletion::Continue;
