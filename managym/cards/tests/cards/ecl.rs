@@ -4525,3 +4525,129 @@ fn collective_inferno_doubles_the_damage_a_blocked_attacker_assigned() {
         "4 damage kills a 3/3"
     );
 }
+
+/// Gray Ogre (with `granted` keywords on top of wither) attacks into `blocker`
+/// owned by player 1; stops in the postcombat main.
+fn wither_clash(
+    granted: &[managym::state::card::Keyword],
+    blocker: &str,
+    blocker_indestructible: bool,
+) -> (Scenario, PermanentId, PermanentId) {
+    use crate::support::{game::until_end_of_turn, play::attack_with};
+    use managym::flow::turn::StepKind;
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+    let mut s = five_color_setup(&["Gray Ogre", blocker]);
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, attacker);
+    let mut keywords = vec![Keyword::Wither];
+    keywords.extend_from_slice(granted);
+    until_end_of_turn(
+        &mut s,
+        attacker,
+        Modification::AddKeywords(Keywords::of(&keywords)),
+    );
+    let blocker = s.force_permanent_on_battlefield(1, blocker);
+    if blocker_indestructible {
+        until_end_of_turn(
+            &mut s,
+            blocker,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+        );
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    (s, attacker, blocker)
+}
+
+/// CR 702.2c + 702.80a: wither damage is still damage, so deathtouch destroys
+/// a creature that took a single -1/-1 counter's worth.
+#[test]
+fn wither_with_deathtouch_destroys_the_creature_it_shrinks() {
+    use managym::state::card::Keyword;
+    let (s, _, blocker) = wither_clash(&[Keyword::Deathtouch], "Gigantosaurus", false);
+    assert!(s.game().state.permanents[blocker].is_none());
+}
+
+/// CR 702.15b: lifelink gains life equal to the damage dealt even when that
+/// damage became -1/-1 counters.
+#[test]
+fn wither_with_lifelink_gains_life_for_counters_dealt() {
+    use managym::state::card::Keyword;
+    let (s, _, blocker) = wither_clash(&[Keyword::Lifelink], "Gigantosaurus", false);
+    assert_eq!(counters_of(&s, blocker, CounterKind::MinusOneMinusOne), 2);
+    assert_eq!(s.game().state.players[0].life, 20 + 2);
+}
+
+/// CR 704.5f: toughness 0 or less kills an indestructible creature; wither's
+/// counters can take it there where marked damage never would.
+#[test]
+fn wither_kills_an_indestructible_blocker_at_zero_toughness() {
+    let (s, _, blocker) = wither_clash(&[], "Bear Cub", true);
+    assert!(s.game().state.permanents[blocker].is_none());
+}
+
+/// CR 510.4: a first-strike wither attacker shrinks the blocker before the
+/// regular damage step, so the blocker hits back with reduced power.
+#[test]
+fn first_strike_wither_reduces_the_blockers_power_before_it_deals_damage() {
+    use managym::state::card::Keyword;
+    let (s, attacker, blocker) = wither_clash(&[Keyword::FirstStrike], "Hill Giant", false);
+    assert_eq!(counters_of(&s, blocker, CounterKind::MinusOneMinusOne), 2);
+    assert_eq!(
+        s.game().state.permanents[attacker].as_ref().unwrap().damage,
+        1,
+        "the 3/3 giant, shrunk to 1/1, deals only 1 back"
+    );
+}
+
+/// Abigale's replaced abilities stay lost after Abigale leaves, while
+/// abilities the creature gains afterward are kept (CR 613.1f, 611.2c).
+#[test]
+fn abigale_loss_persists_after_she_leaves_and_later_abilities_are_kept() {
+    use crate::support::{game::until_end_of_turn, inspect::keywords};
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+    let mut s = five_color_setup(&["Abigale, Eloquent First-Year", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+    );
+    let abigale = crate::support::game::move_to_hand(&mut s, "Abigale, Eloquent First-Year");
+    cast_card(&mut s, abigale);
+    pay_rest(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert!(!keywords(&s, ogre).has(Keyword::Haste), "abilities lost");
+    let abigale_permanent = s.battlefield_permanents_named(0, "Abigale, Eloquent First-Year")[0];
+    let abigale_object = s.game().state.permanents[abigale_permanent]
+        .as_ref()
+        .unwrap()
+        .object;
+    crate::support::play::move_and_settle(
+        &mut s,
+        abigale_object,
+        managym::state::zone::ZoneType::Graveyard,
+    );
+    assert!(
+        !keywords(&s, ogre).has(Keyword::Haste),
+        "loss outlasts Abigale"
+    );
+    assert!(keywords(&s, ogre).has(Keyword::Flying), "counters stay");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+    );
+    assert!(keywords(&s, ogre).has(Keyword::Trample), "later gain kept");
+}
