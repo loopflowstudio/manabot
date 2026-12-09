@@ -800,7 +800,6 @@ fn warp_colossus_returns_from_its_exact_exile_appearance_on_a_later_turn() {
 #[test]
 fn warp_delayed_exile_ignores_reentered_and_phased_out_permanents() {
     use crate::support::{game::force_new_card_in_hand, inspect::top_spell, play::castable};
-    use managym::state::effect::Affected;
 
     for disposition in ["exiled", "blinked", "phased out"] {
         let mut s = five_color_unfunded_setup(&["Bygone Colossus"]);
@@ -813,8 +812,8 @@ fn warp_delayed_exile_ignores_reentered_and_phased_out_permanents() {
         let entered = s.game().state.zones.successor(spell).unwrap();
         let (appearance, zone) = match disposition {
             "phased out" => {
-                s.game_mut()
-                    .phase_out(None, PlayerId(0), [Affected::Object(entered)]);
+                let phased = s.game().lookup_current_permanent(entered).unwrap();
+                s.game_mut().phase_out([phased]);
                 (entered, ZoneType::Battlefield)
             }
             "blinked" => {
@@ -2065,7 +2064,7 @@ fn void_trajectory_checks_history_on_resolution() {
         inspect::zone_of,
         play::cast_card,
     };
-    use managym::state::{effect::Affected, game_object::Target};
+    use managym::state::game_object::Target;
 
     for response in ["none", "phase out", "bounce another", "bounce target"] {
         let mut s = five_color_setup(&["Hill Giant", "Gray Ogre", "Tragic Trajectory", "Unsummon"]);
@@ -2080,9 +2079,7 @@ fn void_trajectory_checks_history_on_resolution() {
         assert!(s.choose_target(Target::Permanent(giant)));
         match response {
             "phase out" => {
-                let object = s.game().state.permanents[ogre].as_ref().unwrap().object;
-                s.game_mut()
-                    .phase_out(None, PlayerId(1), [Affected::Object(object)]);
+                s.game_mut().phase_out([ogre]);
             }
             "bounce another" | "bounce target" => {
                 s.pass_priority();

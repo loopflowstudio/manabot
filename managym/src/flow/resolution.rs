@@ -2217,9 +2217,6 @@ impl Game {
         modification: Modification,
         duration: EffectDuration,
     ) {
-        if modification == Modification::PhasedOut {
-            return self.phase_out(frame.source(), frame.controller, affected);
-        }
         let mut source_object = frame.source_ref();
         if duration == EffectDuration::UntilSourceCastFromExile {
             source_object = source_object
@@ -2735,6 +2732,11 @@ impl Game {
                 for id in self.selected_permanents(what, frame) {
                     self.suspect(id);
                 }
+                None
+            }
+            Effect::PhaseOut { what } => {
+                let selected = self.selected_permanents(what, frame);
+                self.phase_out(selected);
                 None
             }
             Effect::Harness { what } => {

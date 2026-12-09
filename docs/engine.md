@@ -233,6 +233,37 @@ to the arrival clause. Scene emits `DiscardedThisTurn` when a roster card reads
 it. Frozen v11 policy inputs omit the flag. Academy's `LegacyCardView` omits
 all three graveyard arrival flags. [Scene history gating](#runtime-facts-history-gating-and-coverage)
 
+Non-layered permanent status, designations, Class level, and per-permanent
+modal history live directly on `Permanent` rather than as `ContinuousEffect`
+records. For example, when J. Jonah Jameson suspects your Gray Ogre:
+
+```python
+ogre = next(p for p in obs.agent_permanents if p.characteristics.name == "Gray Ogre")
+assert ogre.designations == ["suspected"]
+assert ogre.phased_out is False
+assert ogre.class_level == 0
+assert ogre.chosen_modes == []
+# Menace and "can't block" are separate Layer 6 continuous effects on ogre.effects,
+# so losing all abilities removes both while keeping "suspected" in ogre.designations.
+```
+
+| Field on `Permanent` | Meaning | Default (omitted in JSON) | Clears when |
+| --- | --- | --- | --- |
+| `phased_out` | Phased-out status (CR 110.5, 702.26); card definitions phase permanents out with `Effect::PhaseOut { what }` | `false` | Phases in or leaves the battlefield |
+| `designations` | Open list of permanent designations: `"harnessed"` (CR 701.64a), `"suspected"` (CR 701.60a), `"prepared"` (CR 723.3); duration-bounded `"saddled"` stays a continuous effect until end of turn (CR 702.171b) | `[]` | Leaves the battlefield (or unprepared on cast/effect) |
+| `class_level` | Class enchantment level (`>= 2`; `0` means level 1 or not a Class, CR 716.2a) | `0` | Leaves the battlefield |
+| `chosen_modes` | Zero-based mode indices already chosen for `unchosen` / `unchosen_this_turn` triggers (CR 700.2) | `[]` | Leaves the battlefield (cleanup for `unchosen_this_turn`) |
+
+None of these values are copiable (a Clone copying a suspected or prepared
+permanent starts at defaults), and all reset on zone change (CR 400.7).
+Observation JSON (`Observation.toJSON()`) and Experience/Academy omit each key
+at its default so unaffected states keep byte-identical JSON and hashes; absent
+keys in older captures read as defaults while historical continuous-effect
+records remain readable in text and Academy fallbacks. Semantic text renders
+these fields from the permanent, Scene encodes them as sparse programs on the
+permanent node (`phased_out`, `harnessed`, `suspected`, `prepared`,
+`class_level`, `chosen_mode`), and frozen v11 policy inputs omit them.
+
 #### Empty combat steps
 
 When no creature was declared as an attacker or put onto the battlefield
@@ -3607,10 +3638,12 @@ for object in game.state.zones.zone_objects(ZoneType::Graveyard, player).iter() 
 let zone = game.state.zones.zone_of(game.state.object_of(card));
 ```
 
-A prepared permanent carries `Modification::Prepared` on its battlefield
-appearance. Both viewers see the designation in observations, v11 shared
-effects and Scene. Its linked spell copy in exile belongs to whoever controlled
-the permanent when the copy was created. Casting permission follows the
+A prepared permanent carries `"prepared"` in `Permanent.designations` on its
+battlefield appearance rather than a continuous-effect record. Both viewers see
+the designation in observations, semantic text, Academy, and Scene (as a sparse
+`prepared` program on the permanent node); frozen v11 policy inputs omit it. Its
+linked spell copy in exile belongs to whoever controlled the permanent when the
+copy was created. Casting permission follows the
 permanent’s current controller. Both viewers see the current caster and the
 `follows_source_controller` term. If Agent of Treachery takes Blossom-Blessed
 Angel, its new controller can pay for the linked Seed Suture and cast it during
@@ -3718,11 +3751,13 @@ single attention token):
   `exhausted_abilities`. Native projection skips card-frame extraction and
   packs only these 20 columns; battlefield permanents still carry runtime
   programs for counters, counters put this turn, `entered_this_turn` (when true),
-  `power_up_activations` with the activation count (when non-zero), and
-  effective characteristics (so an animated or earthbent land reads as a
-  creature with its granted keywords, counters such as `+1/+1` or loyalty are
-  preserved, and permanents with recent entry or power-up activations remain
-  distinguishable without adding node columns).
+  `power_up_activations` with the activation count (when non-zero), permanent
+  status and designations (`phased_out`, `harnessed`, `suspected`, `prepared`),
+  `class_level` (when non-zero), `chosen_mode` indices, and effective
+  characteristics (so an animated or earthbent land reads as a creature with its
+  granted keywords, counters such as `+1/+1` or loyalty are preserved, and
+  permanents differing in recent entry, power-up activations, status, or
+  designations remain distinguishable without adding node columns).
 - **Card frames (`card_frames=True`, 47 columns):** populates `power` and
   `toughness` across all visible zones and appends 27 explicit frame columns —
   `mana_value`, `plus_one_counters`, `outside`, all nine card types,
@@ -3766,7 +3801,7 @@ available Lessons visible before casting. Taking a Lesson moves one copy to
 hand and reduces the remaining count. A Pop Quiz left in the sideboard cannot
 disclose that inventory on its own.
 
-Effects hold text for abilities, continuous rules (including `Harnessed`,
+Effects hold text for abilities, continuous rules (including
 `NextCreatureCastFlash`, `CantActivatePowerUp`, `CastOnlyFromHand`,
 `GraveyardInstead` exile-on-death replacements, and continuous `MinBlockers`),
 and resolving instructions, linked to their subject permanent or player by
@@ -3918,9 +3953,11 @@ permanent's effective abilities.
 **Current state.** Player nodes carry counters, enduring story, previous-turn
 ownership, extra turns, additional combats and additional end steps. Scheduled
 turns and combats appear in play order per player, with consecutive identical
-entries counted together. Permanents carry transform count, first-strike
-participation, loyalty activation, granted firebending and unblockability.
-`EntryController` identifies the original controller after control changes.
+entries counted together. Permanents carry transform count, first-strike participation, loyalty
+activation, granted firebending, unblockability, phased-out status,
+designations (`harnessed`, `suspected`, `prepared`), Class level, and chosen
+trigger modes. `EntryController` identifies the original controller after
+control changes.
 Spent graveyard types belong to the granting permanent, with a false boolean
 when the other player spent the permission. `UsedAbility`, `AbilityResolved`,
 and `AbilityTriggered` identify the ability by its text. Acquired trigger

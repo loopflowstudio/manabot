@@ -427,11 +427,7 @@ fn cr_509_orphaned_blocker_stays_blocking_and_changes_the_hash() {
         Action::DeclareBlocker { attacker: Some(attacker), .. } if *attacker == departing)
     });
     settle(&mut s);
-    let phasing = s
-        .game()
-        .affected_permanent(departing)
-        .expect("permanent on the battlefield");
-    s.game_mut().phase_out(None, PlayerId(0), [phasing]);
+    s.game_mut().phase_out([departing]);
     let combat = s.game().state.combat.as_ref().unwrap();
     assert!(combat.is_blocking(blocker));
     assert!(!combat.attacker_to_blockers.contains_key(&departing));

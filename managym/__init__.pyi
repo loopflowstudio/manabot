@@ -1367,6 +1367,13 @@ class Permanent:
     dealt_combat_damage: bool
     exhausted_abilities: int
     power_up_activations: int
+    phased_out: bool
+    # Designations held, by lowercase name (harnessed, suspected, prepared).
+    designations: list[str]
+    # Class level; 0 is level 1 or not a Class.
+    class_level: int
+    # Modes a modal trigger already chose on this permanent.
+    chosen_modes: list[int]
     attacked_permanent: int | None
     loyalty_activated_this_turn: bool
     counters_put_this_turn: list[str]

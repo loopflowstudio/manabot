@@ -684,10 +684,11 @@ land types, and a card of several colours blended left to right as printed
 hybrid frames are. Power and toughness sit on a plate at the lower right, and
 above it sit the permanent's active state chips, in priority order: damage
 marked (`2 damage` in red), a small spiral mark when a creature is summoning
-sick, active restrictions and statuses (`Can't be blocked`, `Can't be blocked
-except by N or more creatures` — shortened to `N+ blockers` on narrow cards —
-`Can't block`, `Can't attack or block`, `Doesn't untap`, `Must attack`,
-`Harnessed`, `Powered up` / `Powered up ×N`, `Struck first`, or
+sick, active restrictions, statuses, and designations (`Can't be blocked`,
+`Can't be blocked except by N or more creatures` — shortened to `N+ blockers` on
+narrow cards — `Can't block`, `Can't attack or block`, `Doesn't untap`,
+`Must attack`, `Phased out`, `Level N`, `Harnessed`, `Suspected`, `Prepared`,
+`Powered up` / `Powered up ×N`, `Struck first`, or
 `No abilities` / `Lost base abilities`), counters (`+1/+1`, `Charge ×2`), and
 the effective battlefield keywords and keyword abilities it has now (evergreen
 keywords plus `Prowess`, `Ward`, and active `Firebending N`; anything granted
@@ -742,11 +743,13 @@ counters, each effect by its source and duration, and whatever those do not
 explain as "other effects"), and its full battlefield state (summoning sickness
 in words, attacking or blocking, active restrictions from static abilities or
 effects with their provenance — deduplicating static and continuous `MinBlockers`
-rules with the same threshold — `Harnessed` provenance, power-up activations, and
-ability loss). For example, a creature
+rules with the same threshold — permanent status and designations such as
+`Phased out`, `Level N`, `Harnessed`, `Suspected`, and `Prepared`, power-up
+activations, and ability loss). For example, a creature
 enchanted by Watery Grasp reads “Doesn’t untap · Watery Grasp”. Older recordings without
 extended permanent details still render plain `Defender`, effective keywords,
-recorded effect statuses and granted Firebending. The
+recorded effect statuses (including legacy `Harnessed`, `Suspected`, and
+`ClassLevel` records with their provenance) and granted Firebending. The
 inspection floats beside the card and closes when the pointer leaves, when you
 click or when the game moves on; a card you just clicked does not reopen it
 until the pointer leaves and returns; **Pin the card preview** in Settings keeps it in a pane in the left sidebar

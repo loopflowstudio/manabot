@@ -176,6 +176,11 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
         controller: _,
         control_differs_from_entry: _,
         tapped: _,
+        phased_out: _,
+        designations: _,
+        class_level: _,
+        chosen_modes: _,
+        chosen_modes_this_turn: _,
         summoning_sick: _,
         damage: _,
         deathtouch_damage: _,
@@ -364,10 +369,6 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::base_pt(Some(4), None)),
         permanent(Modification::pump(2, 1)),
         permanent(Modification::Saddled),
-        permanent(Modification::Prepared),
-        permanent(Modification::Harnessed),
-        permanent(Modification::ClassLevel(2)),
-        permanent(Modification::Suspected),
         (true, Modification::Hexproof),
         permanent(Modification::LoseKeywords(Keywords::of(&[
             Keyword::Hexproof,
@@ -425,9 +426,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::CantCast(Box::default())),
         (true, Modification::ProtectionFromEverything),
         (true, Modification::ProtectionFromOpponents),
-        permanent(Modification::PhasedOut),
         permanent(Modification::Control),
-        permanent(Modification::ModeChosen { mode: 1 }),
         permanent(Modification::HasAbilitiesOfSource),
         permanent(Modification::SetName("Humble Merchant".into())),
         permanent(Modification::AllCreatureTypes),
@@ -972,6 +971,7 @@ effect_variants! {
     Unprepare,
     Harness,
     Suspect,
+    PhaseOut,
     Tap,
     Untap,
     Unattach,
@@ -1099,6 +1099,9 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::This,
         },
         Effect::Suspect {
+            what: ObjectSelector::This,
+        },
+        Effect::PhaseOut {
             what: ObjectSelector::This,
         },
         Effect::Connive {
@@ -4458,6 +4461,10 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         attacking => [column(Permanent, permanent::ATTACKING)],
         exhausted_abilities => [column(Permanent, permanent::EXHAUSTED_ABILITIES)],
         power_up_activations => [Excluded("v11 policy inputs are frozen")],
+        phased_out => [Excluded("v11 policy inputs are frozen")],
+        designations => [Excluded("v11 policy inputs are frozen")],
+        class_level => [Excluded("v11 policy inputs are frozen")],
+        chosen_modes => [Excluded("v11 policy inputs are frozen")],
         loyalty_activated_this_turn => [column(Permanent, permanent::LOYALTY_ACTIVATED_THIS_TURN)],
         once_each_turn_used => [column(Permanent, permanent::ONCE_EACH_TURN_USED)],
         granted_firebending => [column(Permanent, permanent::GRANTED_FIREBENDING)],
@@ -6881,12 +6888,11 @@ fn foretold_card_and_permission_reach_only_the_owner() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn phased_out_prepared_designation_reaches_observation_and_v11() {
+fn phased_out_prepared_designation_reaches_observation() {
     let mut s = five_color_setup(&["Goblin Glasswright"]);
     let prepared = crate::support::game::enter_battlefield(&mut s, "Goblin Glasswright");
     let unprepared = s.force_permanent_on_battlefield(0, "Goblin Glasswright");
-    let affected = [prepared, unprepared].map(|id| on_permanent(&s, id));
-    s.game_mut().phase_out(None, PlayerId(0), affected);
+    s.game_mut().phase_out([prepared, unprepared]);
     s.game_mut().scenario_refresh_priority().unwrap();
     s.assert_zone_size(0, ZoneType::Exile, 0);
     for viewer in [0, 1] {
@@ -6899,23 +6905,16 @@ fn phased_out_prepared_designation_reaches_observation_and_v11() {
                 .chain(&observation.opponent_permanents)
                 .find(|row| row.id == observed_id)
                 .unwrap();
-            assert!(permanent
-                .effects
-                .iter()
-                .any(|effect| effect.modification == "PhasedOut"));
-            let designation = permanent
-                .effects
-                .iter()
-                .find(|effect| effect.modification == "Prepared");
-            assert_eq!(designation.is_some(), id == prepared);
-            if let Some(effect) = designation {
-                assert!(missing_program_tokens(&effect.program).is_empty());
-            }
+            assert!(permanent.phased_out);
+            assert_eq!(
+                permanent.designations,
+                if id == prepared {
+                    vec!["prepared".to_string()]
+                } else {
+                    vec![]
+                }
+            );
         }
-        let (encoded, header) = effect_row(&s, viewer, "Modification::Prepared");
-        assert_eq!(header[16], 1.0);
-        let member = encoded.row("effect_members", header[15] as usize);
-        assert_eq!(member[0], (object_index(&s, viewer, prepared) + 1) as f32);
     }
 }
 

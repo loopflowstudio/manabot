@@ -1330,6 +1330,16 @@ class _Renderer:
                 optional += (
                     f"; power-up abilities activated {permanent.power_up_activations}"
                 )
+            if permanent.phased_out:
+                optional += "; phased out"
+            for designation in permanent.designations:
+                optional += f"; {designation}"
+            if permanent.class_level:
+                optional += f"; class level {permanent.class_level}"
+            if permanent.chosen_modes:
+                optional += (
+                    f"; modes already chosen {sorted(permanent.chosen_modes)}"
+                )
             if permanent.counters_put_this_turn:
                 kinds = ", ".join(
                     kind.replace("_", " ") for kind in permanent.counters_put_this_turn
