@@ -3642,6 +3642,15 @@ pub(crate) fn visit_visible_cards(
                 add_object(object, ZoneType::Library);
             }
         }
+        for object in game.inspected_library_movers(agent_player) {
+            if game
+                .state
+                .zones
+                .contains(object, ZoneType::Library, perspective)
+            {
+                add_object(object, ZoneType::Library);
+            }
+        }
         if !game.shares_information(agent_player, perspective) {
             continue;
         }

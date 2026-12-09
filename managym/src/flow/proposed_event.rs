@@ -156,8 +156,8 @@ pub(crate) enum LibraryDeparture {
     /// Sequential removal from the top prefix (draw, mill, top exile, top
     /// cast or play).
     Top,
-    /// A private choice from a looked-at prefix (surveil, pile split,
-    /// selected move, state edit).
+    /// A private choice from a looked-at prefix (surveil, manifest dread,
+    /// pile split, selected move, state edit).
     Inspected,
 }
 
@@ -1696,26 +1696,21 @@ impl Game {
         )
     }
 
-    pub(super) fn manifest_batch(&self, object: ObjectId, controller: PlayerId) -> EventBatch {
+    pub(super) fn manifest_batch(
+        &self,
+        object: ObjectId,
+        controller: PlayerId,
+        library_departure: LibraryDeparture,
+    ) -> EventBatch {
         let event = self.zone_move_proposal(
             object,
             ZoneType::Battlefield,
-            ZoneEntry::manifested(controller),
+            ZoneEntry {
+                library_departure,
+                ..ZoneEntry::manifested(controller)
+            },
         );
         self.event_batch(EventBinding::None, [event])
-    }
-
-    pub(crate) fn graveyard_batch(
-        &self,
-        binding: EventBinding,
-        objects: impl IntoIterator<Item = ObjectId>,
-    ) -> EventBatch {
-        self.event_batch(
-            binding,
-            objects.into_iter().map(|object| {
-                self.zone_move_proposal(object, ZoneType::Graveyard, ZoneEntry::default())
-            }),
-        )
     }
 
     /// A draw or connive inside replacement instructions inherits the replacements
