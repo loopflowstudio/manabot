@@ -301,10 +301,7 @@ impl Game {
                 let _ = self.renew_library_appearance(player, appearance);
             }
         }
-        let state = &mut *self.state;
-        state
-            .zones
-            .shuffle_library_excluding(player, excluded, &mut state.rng);
+        self.state.shuffle_library_excluding(player, excluded);
         self.assert_library_knowledge();
     }
 
@@ -336,7 +333,6 @@ impl Game {
             return appearance;
         }
         self.state
-            .zones
             .reposition(ZoneType::Library, owner, object, index);
         if self.was_revealed_in_library(owner, object) {
             self.renew_library_appearance(owner, appearance).arrival
@@ -568,7 +564,7 @@ impl Game {
     pub(super) fn commit_draw(&mut self, player: PlayerId, draw_step: bool) -> Option<Transition> {
         self.refresh_visible_cards();
         let Some(object) = self.state.zones.top(ZoneType::Library, player) else {
-            self.state.players[player.0].drew_when_empty = true;
+            self.state.set_drew_when_empty(player, true);
             return None;
         };
         let appearance = self.latest_appearance(object)?;
@@ -1270,7 +1266,6 @@ impl Game {
         let to = last.saturating_sub(index);
         self.state.known_library_mut(owner).move_position(from, to);
         self.state
-            .zones
             .reposition(ZoneType::Library, owner, object, index);
         self.assert_library_knowledge();
     }

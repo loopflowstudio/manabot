@@ -3307,6 +3307,80 @@ mod cache_tests {
         }
 
         #[test]
+        fn casting_evicts_only_a_cast_this_turn_reader() {
+            use crate::state::{ability::Condition, predicate::CardPredicate};
+            let condition = Condition::CastThisTurn(CardPredicate::noncreature());
+            let reads = HistoryReads::program(&condition);
+            assert!(!reads.is_empty());
+            let cast = |game: &mut Game| {
+                let object = game
+                    .state
+                    .zones
+                    .top(ZoneType::Library, PlayerId(0))
+                    .unwrap();
+                game.state.record_cast(
+                    PlayerId(0),
+                    crate::flow::turn::RecordedCast {
+                        object,
+                        profile: crate::state::card::SpellProfile::Front,
+                        outside_hand: false,
+                    },
+                );
+            };
+            let (mut game, _) = watching(reads);
+            cast(&mut game);
+            assert!(cached(&game).is_none());
+            let (mut game, board) = watching(HistoryReads::ENTRY);
+            cast(&mut game);
+            assert!(Arc::ptr_eq(&board, &cached(&game).unwrap()));
+        }
+
+        #[test]
+        fn tracked_state_narrow_writes_preserve_unrelated_caches() {
+            use crate::flow::sba::SbaReads;
+            let players = ["a", "b"]
+                .map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
+            let mut game = Game::new(Vec::from(players), 91, true);
+            game.keep_opening_hands();
+            let board = game.layer_board();
+            let index = game.trigger_index();
+            let player = PlayerId(0);
+            let mut other = game.clone();
+
+            game.state.record_land_play();
+            game.state.cast_permissions_mut();
+            game.state.shuffle_library_excluding(player, &[]);
+            let top = game.state.zones.top(ZoneType::Library, player).unwrap();
+            game.state.reposition(ZoneType::Library, player, top, usize::MAX);
+            game.state.swap_library(player, 0, 1);
+            let hand = game.state.zones.zone_objects(ZoneType::Hand, player).to_vec();
+            let library = game.state.zones.zone_objects(ZoneType::Library, player).to_vec();
+            game.state.reassign_hidden(player, hand.clone(), library.clone());
+            assert!(Arc::ptr_eq(&board, &game.layer_board()));
+            assert!(Arc::ptr_eq(&index, &game.trigger_index()));
+
+            // A pure reorder keeps the BoardOnly SBA verdict; a resized hand
+            // and exile links drop it.
+            let probe = |game: &mut Game| game.state.stable_sba = Some(SbaReads::BoardOnly);
+            probe(&mut game);
+            game.state.reassign_hidden(player, hand.clone(), library.clone());
+            assert_eq!(game.state.stable_sba, Some(SbaReads::BoardOnly));
+            let mut bigger = hand;
+            let mut smaller = library;
+            bigger.push(smaller.pop().unwrap());
+            game.state.reassign_hidden(player, bigger, smaller);
+            assert_eq!(game.state.stable_sba, None);
+            probe(&mut game);
+            game.state.exile_links_mut();
+            assert_eq!(game.state.stable_sba, None);
+
+            // Drawing from an empty library arms the SBA loss check.
+            probe(&mut other);
+            other.state.set_drew_when_empty(player, true);
+            assert_eq!(other.state.stable_sba, None);
+        }
+
+        #[test]
         fn unwatched_write_keeps_the_board() {
             let (mut game, board) = watching(HistoryReads::ENTRY);
             lose_life(&mut game);

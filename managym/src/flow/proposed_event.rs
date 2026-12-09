@@ -4588,7 +4588,7 @@ impl Game {
                 delta,
                 by,
             } => {
-                let changed = self.state.players[player.0].counters.change(kind, delta);
+                let changed = self.state.change_player_counters(player, kind, delta);
                 if let Some(by) = by.filter(|_| changed && delta > 0) {
                     self.emit(GameEvent::PlayerCountersPut {
                         player,

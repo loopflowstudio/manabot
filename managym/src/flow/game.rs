@@ -1532,6 +1532,82 @@ impl TrackedState {
         &mut self.state.exile_links
     }
 
+    /// Library order is read by draws, scry and search, never by layered
+    /// characteristics or trigger sources.
+    pub(crate) fn shuffle_library_excluding(&mut self, player: PlayerId, excluded: &[ObjectId]) {
+        self.note_turn_or_stack_write();
+        let state = &mut self.state;
+        state
+            .zones
+            .shuffle_library_excluding(player, excluded, &mut state.rng);
+    }
+
+    /// Move `object` to `index` within its zone without a rules move.
+    pub(crate) fn reposition(&mut self, zone: ZoneType, owner: PlayerId, object: ObjectId, index: usize) {
+        self.note_turn_or_stack_write();
+        self.state.zones.reposition(zone, owner, object, index);
+    }
+
+    pub(crate) fn swap_library(&mut self, owner: PlayerId, a: usize, b: usize) {
+        self.note_turn_or_stack_write();
+        self.state.zones.swap(ZoneType::Library, owner, a, b);
+    }
+
+    pub(crate) fn shuffle_library_canonical(&mut self, owner: PlayerId, rng: &mut impl rand::Rng) {
+        self.note_turn_or_stack_write();
+        self.state
+            .zones
+            .shuffle_canonical(ZoneType::Library, owner, rng);
+    }
+
+    /// Deal `player`'s hand and library to new physical cards. A changed hand
+    /// size moves `CardsInHand` readers and the SBA pass; a pure reorder
+    /// keeps both.
+    pub(crate) fn reassign_hidden(
+        &mut self,
+        player: PlayerId,
+        hand: Vec<ObjectId>,
+        library: Vec<ObjectId>,
+    ) {
+        if self.state.zones.size(ZoneType::Hand, player) == hand.len() {
+            self.note_turn_or_stack_write();
+        } else {
+            self.note_write();
+            self.revisions.hand += 1;
+        }
+        self.state.reassign_hidden(player, hand, library);
+    }
+
+    /// Objects remembered by pending, placing, stacked and delayed triggers.
+    pub(super) fn trigger_bindings_mut(
+        &mut self,
+    ) -> impl Iterator<Item = &mut crate::state::binding::ObjectBinding> {
+        self.note_turn_or_stack_write();
+        self.state.trigger_bindings_mut()
+    }
+
+    /// CR 704.5b: a draw from an empty library, until the next SBA check.
+    /// Read only by the SBA pass.
+    pub(crate) fn set_drew_when_empty(&mut self, player: PlayerId, drew: bool) {
+        self.note_write();
+        self.state.players[player.0].drew_when_empty = drew;
+    }
+
+    /// Change a player's counters; reports whether the total moved.
+    pub(crate) fn change_player_counters(
+        &mut self,
+        player: PlayerId,
+        kind: CounterKind,
+        delta: i32,
+    ) -> bool {
+        self.note_write();
+        let changed = self.state.players[player.0].counters.change(kind, delta);
+        if changed {
+            self.revisions.counters += 1;
+        }
+        changed
+    }
+
     /// The active player played a land this turn.
     pub(crate) fn record_land_play(&mut self) {
         self.note_turn_or_stack_write();

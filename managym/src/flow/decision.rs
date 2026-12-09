@@ -5668,7 +5668,6 @@ impl Game {
         self.forget_public_library_prefix(player, objects.len());
         for object in objects.iter().rev() {
             self.state
-                .zones
                 .reposition(ZoneType::Library, player, *object, usize::MAX);
         }
         self.remember_library_objects(player, objects);
@@ -5780,7 +5779,6 @@ impl Game {
         }
         for object in order {
             self.state
-                .zones
                 .reposition(ZoneType::Library, player, object, 0);
         }
         for (object, before) in placed.iter_mut().zip(before) {
