@@ -4775,6 +4775,21 @@ mod slice_6b_vehicles {
     }
 
     #[test]
+    fn thopter_fabricator_makes_a_thopter_on_your_second_draw_even_on_their_turn() {
+        use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+        let mut s = five_color_unfunded_setup(&["Thopter Fabricator"]);
+        s.force_permanent_on_battlefield(0, "Thopter Fabricator");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.game_mut().draw_cards(PlayerId(0), 1);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Thopter Token").is_empty(), "first draw does not trigger");
+        s.game_mut().draw_cards(PlayerId(0), 1);
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 1);
+    }
+
+    #[test]
     fn roadside_assistance_enchants_an_uncrewed_vehicle() {
         let mut s = five_color_setup(&["Roadside Assistance", "Thundering Broodwagon"]);
         let wagon = s.force_permanent_on_battlefield(0, "Thundering Broodwagon");
