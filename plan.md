@@ -338,3 +338,6 @@ For `card-perf` (`managym/examples/bench_states/dft_third.rs`, measuring `action
 
 ## Pass 7 log
 - Added Scrap Compactor, Marshals' Pathcruiser, Rocketeer Boostbuggy, Mindspring Merfolk, Earthrumbler (158/271); 174 dft:: tests pass (`dft::batch_c_vehicles_and_sacrifice`). Not tested: Boostbuggy attack Treasure, Earthrumbler end-of-turn expiry. Next: Slice 6b Vehicles (15 cards listed in plan) + remaining Batch C (Adrenaline Jockey, Agonasaur Rex, Camera Launcher, Cryptcaller Chariot, Diversion Unit, Gastal Blockbuster, Howler's Heavy, Rangers' Aetherhive, Riverchurn Monument, Sabotage Strategist, Scrounging Skyray, Sita Varma, Thunderhead Gunner). Molt Tender (M1) deferred.
+
+## Pass 8 log
+- Added 15 Slice 6b Vehicle/Aura cards (Air Response Unit … Thundering Broodwagon, Roadside Assistance) via a `vehicle()` helper (crew at activated index 0; other abilities follow); 173/271 by count; 180 dft:: tests pass. Tested: Debris Beetle, Hulldrifter, Broadcast Rambler, Ripclaw Wrangler, Broodwagon, Apocalypse Runner grant. Untested: Boosted Sloop/Haunted Hellride attack triggers, Burner Rocket self-target, Roadside Assistance on uncrewed Vehicle, Thopter Fabricator opp-turn draw, Spotcycle scry, cycling cards, Apocalypse Runner unblockable/after-block. Next: remaining Batch C (13 cards), then those witnesses, Molt Tender, Slice 7.
