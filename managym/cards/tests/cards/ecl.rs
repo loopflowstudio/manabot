@@ -2767,6 +2767,29 @@ fn champion_of_the_clachan_exiles_a_battlefield_kithkin_and_returns_it() {
     assert_eq!(zone_of(&s, aspirant_card), Some(ZoneType::Hand));
 }
 
+/// CR 111.7 + 607.2a: a beheld Kithkin token ceases to exist in exile, so
+/// nothing returns when the Champion leaves.
+#[test]
+fn champion_of_the_clachan_exiling_a_token_returns_nothing() {
+    use crate::support::inspect::zone_of;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Catharsis", "Champion of the Clachan"]);
+    cast_incarnation(&mut s, "Catharsis", true, "WW");
+    resolve_everything(&mut s);
+    let tokens = s.battlefield_permanents_named(0, "Kithkin Token");
+    assert_eq!(tokens.len(), 2);
+    let token = tokens[0];
+    let token_obj = s.game().state.permanents[token].as_ref().unwrap().object;
+    cast_champion(&mut s, "Champion of the Clachan", token_obj, "WWWW");
+    assert!(s.game().state.permanents[token].is_none());
+    assert_eq!(s.battlefield_permanents_named(0, "Kithkin Token").len(), 1);
+    let champion = s.battlefield_permanents_named(0, "Champion of the Clachan")[0];
+    let champion = s.game().state.permanents[champion].as_ref().unwrap().object;
+    crate::support::play::move_and_settle(&mut s, champion, ZoneType::Graveyard);
+    assert_ne!(zone_of(&s, token_obj), Some(ZoneType::Hand));
+    assert_eq!(s.battlefield_permanents_named(0, "Kithkin Token").len(), 1);
+}
+
 /// A countered Champion never links its exiled card (CR 400.7d): it stays exiled.
 #[test]
 fn champion_of_the_clachan_countered_leaves_the_beheld_card_exiled() {
