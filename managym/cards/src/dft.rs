@@ -4328,7 +4328,7 @@ fn prowcatcher_specialist() -> CardDefinition {
 fn hazard_of_the_dunes() -> CardDefinition {
     card(
         "dft.hazard_of_the_dunes",
-        "799664fc-279c-40c1-8e40-44a68c38801b",
+        "c3fbee7a-7e73-43cf-bc39-ccb1c63bf837",
         "Hazard of the Dunes",
         "{3}{G}",
         &[CardType::Creature],
@@ -4345,7 +4345,7 @@ fn hazard_of_the_dunes() -> CardDefinition {
 fn pacesetter_paragon() -> CardDefinition {
     card(
         "dft.pacesetter_paragon",
-        "1acb289f-fb7f-4d83-aaef-4e7b9462c593",
+        "7364b4dc-8cce-498d-a62e-eabc612b062a",
         "Pacesetter Paragon",
         "{2}{R}",
         &[CardType::Creature],
@@ -4363,7 +4363,7 @@ fn pacesetter_paragon() -> CardDefinition {
 fn skystreak_engineer() -> CardDefinition {
     card(
         "dft.skystreak_engineer",
-        "2f920bf2-6a49-47c2-be3c-9787c377673b",
+        "5bc9c501-098d-4560-9826-329b05689e0f",
         "Skystreak Engineer",
         "{1}{U}",
         &[CardType::Creature],
