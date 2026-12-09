@@ -8,7 +8,7 @@ use managym_state::{
         TriggerSubject, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CardDefinition,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CardDefinition, EntryChoiceKind, EntryScope, EntryUnless,
         CardType, CardTypes, CombatRule, Keyword, Keywords, PrintedCharacteristics,
         ReplacementEffect, Restriction, StaticAbility, StaticRestriction, StaticScope,
     },
@@ -115,6 +115,17 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         outpace_oblivion(),
         samut_the_driving_force(),
         slick_imitator(),
+        bleachbone_verge(),
+        riverpyre_verge(),
+        sunbillow_verge(),
+        wastewood_verge(),
+        willowrush_verge(),
+        country_roads(),
+        foul_roads(),
+        reef_roads(),
+        rocky_roads(),
+        wild_roads(),
+        night_market(),
     ]
 }
 
@@ -2864,4 +2875,176 @@ fn slick_imitator() -> CardDefinition {
             )))];
         },
     )
+}
+
+fn verge_land(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    always: &str,
+    conditional: &str,
+    types: [&str; 2],
+) -> CardDefinition {
+    let tap_for = |mana: &str| ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::add_mana(Mana::parse(mana))],
+        ..Default::default()
+    };
+    let controls_type = Condition::at_least(
+        ObjectSelector::each_you_control(CardPredicate {
+            any_of: types.iter().map(|t| CardPredicate::subtype(t)).collect(),
+            ..Default::default()
+        })
+        .count(),
+        1,
+    );
+    let mut conditional_ability = tap_for(conditional);
+    conditional_ability.restrictions = ActivationRestrictions {
+        condition: Some(controls_type),
+        ..Default::default()
+    };
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            types: CardTypes::new([CardType::Land]),
+            activated_abilities: vec![tap_for(always), conditional_ability],
+            text_box: format!(
+                "{{T}}: Add {{{always}}}.\n{{T}}: Add {{{conditional}}}. Activate only if you control a{} {} or a{} {}.",
+                if types[0].starts_with(['A', 'E', 'I', 'O', 'U']) { "n" } else { "" },
+                types[0],
+                if types[1].starts_with(['A', 'E', 'I', 'O', 'U']) { "n" } else { "" },
+                types[1],
+            )
+            .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn bleachbone_verge() -> CardDefinition {
+    verge_land("dft.bleachbone_verge", "52dcdabd-a186-45fe-9fee-6c0f1afeaf16", "Bleachbone Verge", "B", "W", ["Plains", "Swamp"])
+}
+
+fn riverpyre_verge() -> CardDefinition {
+    verge_land("dft.riverpyre_verge", "57a93a71-d77c-417f-85d0-cd420f573331", "Riverpyre Verge", "R", "U", ["Island", "Mountain"])
+}
+
+fn sunbillow_verge() -> CardDefinition {
+    verge_land("dft.sunbillow_verge", "94ed132f-b818-4dbf-9b4a-e5acb067e0a4", "Sunbillow Verge", "W", "R", ["Mountain", "Plains"])
+}
+
+fn wastewood_verge() -> CardDefinition {
+    verge_land("dft.wastewood_verge", "5ceacc7d-d407-4f82-af58-9bdf8426924e", "Wastewood Verge", "G", "B", ["Swamp", "Forest"])
+}
+
+fn willowrush_verge() -> CardDefinition {
+    verge_land("dft.willowrush_verge", "758d93d5-3f66-4395-a928-000485396c87", "Willowrush Verge", "U", "G", ["Forest", "Island"])
+}
+
+fn roads_land(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    color: &str,
+) -> CardDefinition {
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            types: CardTypes::new([CardType::Land]),
+            replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
+                EntryUnless::Condition(Condition::at_least(
+                    ObjectSelector::each_you_control(creature_or_mount_or_vehicle()).count(),
+                    1,
+                )),
+            )],
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::add_mana(Mana::parse(color))],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse(&format!("{{1}}{{{color}}}")),
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
+                    restrictions: ActivationRestrictions::sorcery(),
+                    effects: vec![Effect::create_tokens("token.pilot_1_1_c_crew_saddle", 1)],
+                    ..Default::default()
+                },
+            ],
+            text_box: format!("This land enters tapped unless you control a Mount or Vehicle.\n{{T}}: Add {{{color}}}.\n{{1}}{{{color}}}, {{T}}, Sacrifice this land: Create a 1/1 colorless Pilot creature token with \"This token saddles Mounts and crews Vehicles as though its power were 2 greater.\" Activate only as a sorcery.").into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn creature_or_mount_or_vehicle() -> CardPredicate {
+    CardPredicate {
+        any_of: vec![CardPredicate::subtype("Mount"), CardPredicate::subtype("Vehicle")],
+        ..Default::default()
+    }
+}
+
+fn country_roads() -> CardDefinition {
+    roads_land("dft.country_roads", "897acd91-12ba-4fa8-a26e-c09f009167a8", "Country Roads", "W")
+}
+
+fn foul_roads() -> CardDefinition {
+    roads_land("dft.foul_roads", "a37c026a-c89f-41f3-8812-424124dd3760", "Foul Roads", "B")
+}
+
+fn reef_roads() -> CardDefinition {
+    roads_land("dft.reef_roads", "73a8171a-2629-4356-ae86-b4d03aa14bd3", "Reef Roads", "U")
+}
+
+fn rocky_roads() -> CardDefinition {
+    roads_land("dft.rocky_roads", "6f0d4e8a-aab5-458e-bc0e-2b6b0054646a", "Rocky Roads", "R")
+}
+
+fn wild_roads() -> CardDefinition {
+    roads_land("dft.wild_roads", "4d3d48d1-a98e-40af-b04c-c40b9d52e9ee", "Wild Roads", "G")
+}
+
+fn night_market() -> CardDefinition {
+    CardDefinition {
+        key: "dft.night_market",
+        scryfall_id: "a8c1dce3-6136-4294-9d2b-5ef8527d733b",
+        printed: PrintedCharacteristics {
+            name: "Night Market".into(),
+            types: CardTypes::new([CardType::Land]),
+            replacement_effects: vec![
+                ReplacementEffect::EntersTapped {
+                    on: EntryScope::This,
+                },
+                ReplacementEffect::AsEntersChoose {
+                    kind: EntryChoiceKind::Color,
+                    look_at_opponent_hand: false,
+                },
+            ],
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::AddOneColorManaValue {
+                        amount: 1.into(),
+                        chosen_color: true,
+                        restriction: None,
+                        creature_purposes: vec![],
+                    }],
+                    ..Default::default()
+                },
+                cycling("{3}"),
+            ],
+            text_box: "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.\nCycling {3} ({3}, Discard this card: Draw a card.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

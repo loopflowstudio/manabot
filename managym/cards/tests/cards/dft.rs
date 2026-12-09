@@ -449,6 +449,7 @@ fn loots_exhaust_mana_ability_closes_refuelers_reopened_exhaust() {
     let loot = s.force_permanent_on_battlefield(0, "Loot, the Pathfinder");
     s.allow_priority_floats();
     s.set_player_mana_pool(0, "1G");
+    s.allow_priority_floats();
     activate(&mut s, refueler, 0);
     settle(&mut s);
 
@@ -1654,6 +1655,7 @@ fn afterburner_expert_returns_from_graveyard_and_resets_exhaust() {
     let card = crate::support::inspect::now(&s, card);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     s.set_player_mana_pool(0, "1G");
+    s.allow_priority_floats();
     activate(&mut s, refueler, 0);
     // The trigger sits above the exhaust ability (CR 603.3b): it resolves first.
     assert_eq!(s.game().state.stack_objects.len(), 2, "ability and trigger");
@@ -1699,6 +1701,7 @@ fn manifested_afterburner_expert_returns_from_the_graveyard() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     s.set_player_mana_pool(0, "1G");
+    s.allow_priority_floats();
     activate(&mut s, refueler, 0);
     assert_eq!(s.game().state.stack_objects.len(), 2, "ability and trigger");
     settle(&mut s);
@@ -2852,4 +2855,48 @@ fn perilous_snare_exiles_until_it_leaves_and_adds_counters_at_max_speed() {
     assert!(s.choose_target(Target::Permanent(mine)));
     settle(&mut s);
     assert_eq!(counters(&s, mine), 1);
+}
+
+/// The Verge's second color is offered only while its controller has one of
+/// the two basic land types.
+#[test]
+fn verge_lands_offer_their_second_color_only_with_a_matching_basic_land_type() {
+    use crate::support::{
+        game::move_to_hand,
+        play::castable,
+    };
+    for (extra, white) in [("Forest", false), ("Swamp", true)] {
+        let mut s = five_color_unfunded_setup(&["Bleachbone Verge", extra, "Healer's Hawk"]);
+        put_onto_battlefield(&mut s, 0, "Bleachbone Verge");
+        put_onto_battlefield(&mut s, 0, extra);
+        let hawk = move_to_hand(&mut s, "Healer's Hawk");
+        s.allow_priority_floats();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        // Swamp and Forest cannot make {W}; only the Verge can, with a Swamp.
+        assert_eq!(castable(&mut s, hawk), white, "{extra}");
+    }
+}
+
+/// Roads lands enter tapped unless a Mount or Vehicle is controlled, and
+/// sacrifice for a Pilot at sorcery speed.
+#[test]
+fn roads_lands_enter_tapped_without_a_mount_or_vehicle_and_make_a_pilot() {
+    use crate::support::{
+        inspect::tapped,
+        play::{activate, play_land},
+    };
+    let mut s = five_color_setup(&["Wild Roads", "Elvish Refueler"]);
+    let land = play_land(&mut s, "Wild Roads");
+    assert!(tapped(&s, land), "no Mount or Vehicle");
+
+    let mut s = five_color_setup(&["Wild Roads", "Phoenix Fleet Airship"]);
+    put_onto_battlefield(&mut s, 0, "Phoenix Fleet Airship");
+    let land = play_land(&mut s, "Wild Roads");
+    assert!(!tapped(&s, land), "Vehicle controlled");
+    s.set_player_mana_pool(0, "1G");
+    s.allow_priority_floats();
+    activate(&mut s, land, 1);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Pilot Token").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Wild Roads").is_empty());
 }
