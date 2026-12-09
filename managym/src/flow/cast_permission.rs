@@ -39,7 +39,7 @@ use crate::{
 };
 
 /// The rule chosen to play one exact object. A grant keeps its key when other grants expire.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
 pub enum PlayRoute {
     Hand,
     Grant(usize),
