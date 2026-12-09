@@ -42,7 +42,7 @@ fn attrs(list: &[Attribute]) -> syn::Result<Attrs> {
             continue;
         }
         attr.parse_nested_meta(|meta| {
-            if meta.path.is_ident("skip") || (walk && meta.path.is_ident("skip")) {
+            if meta.path.is_ident("skip") {
                 out.skip = true;
             } else if meta.path.is_ident("skip_serializing") && !walk {
                 out.skip = true;

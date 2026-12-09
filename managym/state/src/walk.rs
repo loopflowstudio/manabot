@@ -57,6 +57,11 @@ walk_leaf!(
     char,
     String,
     (),
+    std::num::NonZeroU8,
+    std::num::NonZeroU16,
+    std::num::NonZeroU32,
+    std::num::NonZeroU64,
+    std::num::NonZeroUsize,
 );
 
 impl<T: Walk + ?Sized> Walk for &T {
@@ -156,11 +161,3 @@ walk_tuple!((A)(A, B)(A, B, C)(A, B, C, D));
 impl Walk for str {
     fn walk(&self, _: &mut dyn Visitor) {}
 }
-
-walk_leaf!(
-    std::num::NonZeroU8,
-    std::num::NonZeroU16,
-    std::num::NonZeroU32,
-    std::num::NonZeroU64,
-    std::num::NonZeroUsize,
-);
