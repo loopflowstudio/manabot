@@ -960,6 +960,16 @@ fn scene_boiling_rock_rioter_departed_graveyard_target_has_no_live_binding() {
 }
 
 #[test]
+fn every_designation_has_its_own_flag_word() {
+    use crate::state::permanent::Designation;
+    let words: std::collections::HashSet<_> = Designation::ALL
+        .into_iter()
+        .map(|designation| super::designation_term(designation).word())
+        .collect();
+    assert_eq!(words.len(), Designation::ALL.len());
+}
+
+#[test]
 fn scene_keeps_the_prepared_designation_on_the_phased_out_source() {
     use crate::state::player::PlayerConfig;
     use std::collections::BTreeMap;

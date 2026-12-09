@@ -1385,6 +1385,7 @@ impl TrackedState {
         permanent: PermanentId,
         edit: impl FnOnce(&mut Permanent) -> R,
     ) -> Option<R> {
+        // `get_mut` goes through `DerefMut`, which is what evicts the caches.
         let permanent = self.permanents.get_mut(permanent.0)?.as_mut()?;
         Some(edit(permanent))
     }

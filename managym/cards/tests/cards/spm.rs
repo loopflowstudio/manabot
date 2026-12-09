@@ -1,5 +1,6 @@
 //! Supportive Parents consumes shared taps without summoning-sickness or
 //! mana-tap semantics.
+use managym::state::permanent::Designation;
 use crate::support::inspect::{top_spell, zone_of};
 use crate::support::{
     game::{five_color_unfunded_setup, move_to_hand, Scenario},
@@ -6279,7 +6280,7 @@ fn j_jonah_jameson_suspects_stack_across_creatures_and_survive_losing_abilities(
             zone::ZoneType,
         },
     };
-    let mut s = five_color_setup(&["J. Jonah Jameson", "Gray Ogre"]);
+    let mut s = five_color_setup(&["J. Jonah Jameson", "Gray Ogre", "Clone"]);
     let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let suspect = |s: &mut crate::support::game::Scenario, target| {
@@ -6297,7 +6298,7 @@ fn j_jonah_jameson_suspects_stack_across_creatures_and_survive_losing_abilities(
             s.game().state.permanents[id]
                 .as_ref()
                 .unwrap()
-                .is_suspected(),
+                .has_designation(Designation::Suspected),
         )
     };
     suspect(&mut s, first);
@@ -6331,6 +6332,26 @@ fn j_jonah_jameson_suspects_stack_across_creatures_and_survive_losing_abilities(
     assert!(cant_block_sources(&s, first).is_empty());
     assert_eq!(suspected(&s, first), 1, "still suspected without abilities");
     assert!(keywords(&s, second).has(Keyword::Menace));
+
+    let designations = |s: &crate::support::game::Scenario, id: PermanentId| {
+        let public_id = s.game().state.permanents[id].as_ref().unwrap().id.0 as i32;
+        let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+        observation
+            .agent_permanents
+            .iter()
+            .find(|permanent| permanent.id == public_id)
+            .map(|permanent| permanent.designations.clone())
+            .expect("observed")
+    };
+    assert_eq!(designations(&s, first), ["suspected"]);
+
+    // A copy takes copiable values only (CR 707.2): not the designation, nor
+    // the menace and can't-block effects that came with it.
+    let clone = crate::support::play::cast_clone_as(&mut s, first);
+    let copy = crate::support::inspect::permanent_of(&s, clone).expect("entered");
+    assert!(designations(&s, copy).is_empty());
+    assert!(!keywords(&s, copy).has(Keyword::Menace));
+    assert!(cant_block_sources(&s, copy).is_empty());
 }
 
 /// Mister Negative's Darkforce Inversion exchanges life totals (CR 701.12a)

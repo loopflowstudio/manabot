@@ -339,6 +339,15 @@ pub(crate) fn variant(name: &str) -> Word {
     (TokenKind::Variant as u16, name_value(name))
 }
 
+fn designation_term(designation: crate::state::permanent::Designation) -> TextTerm {
+    use crate::state::permanent::Designation;
+    match designation {
+        Designation::Harnessed => TextTerm::Harnessed,
+        Designation::Suspected => TextTerm::Suspected,
+        Designation::Prepared => TextTerm::Prepared,
+    }
+}
+
 fn answer(label: AnswerLabel) -> Relation {
     (EdgeKind::Answers, Some(label))
 }
@@ -623,12 +632,8 @@ impl Projection<'_> {
                     .programs
                     .push(vec![TextTerm::PhasedOut.word()]);
             }
-            for name in perm.designations.names() {
-                let term = match name {
-                    "harnessed" => TextTerm::Harnessed,
-                    "suspected" => TextTerm::Suspected,
-                    _ => TextTerm::Prepared,
-                };
+            for designation in perm.designations.iter() {
+                let term = designation_term(designation);
                 self.nodes[node].programs.push(vec![term.word()]);
             }
             if perm.class_level > 0 {

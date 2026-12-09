@@ -1,3 +1,4 @@
+use managym::state::permanent::Designation;
 //! Every entered source creates a separately castable copy of its own inset.
 use crate::cast_prepared_insets;
 use crate::support::{
@@ -301,7 +302,7 @@ fn only_exiled(s: &Scenario, name: &str) -> ObjectId {
 fn is_prepared(s: &Scenario, permanent: PermanentId) -> bool {
     s.game().state.permanents[permanent]
         .as_ref()
-        .is_some_and(|p| p.is_prepared())
+        .is_some_and(|p| p.has_designation(Designation::Prepared))
 }
 
 #[test]

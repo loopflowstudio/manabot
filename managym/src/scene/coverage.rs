@@ -107,7 +107,7 @@ coverage!(PERMANENT, PermanentData {
     exhausted_abilities => Column("exhausted_abilities"),
     power_up_activations => Term(TextTerm::PowerUpActivations),
     phased_out => Term(TextTerm::PhasedOut),
-    designations => Term(TextTerm::Prepared),
+    designations => Derived("one flag word per Designation"),
     class_level => Term(TextTerm::ClassLevel),
     chosen_modes => Term(TextTerm::ChosenMode),
     once_each_turn_used => Derived("UsedAbility and AbilityTriggered programs"),

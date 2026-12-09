@@ -2238,10 +2238,6 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         && loyalty_activated_this_turn == r_loyalty_activated
 }
 
-fn designations_bits(designations: crate::state::permanent::PermanentDesignations) -> u8 {
-    designations.bits()
-}
-
 fn distinguishes_damage_history(
     reads: HistoryReads,
     left: PermanentDamageHistory,
@@ -3092,7 +3088,7 @@ impl Game {
             | u64::from(*phased_out) << 9;
         hasher.word(flags);
         hasher.word(
-            u64::from(designations_bits(*designations)) << 24
+            u64::from(designations.bits()) << 24
                 | u64::from(*class_level) << 16
                 | u64::from(*chosen_modes) << 8
                 | u64::from(*chosen_modes_this_turn),

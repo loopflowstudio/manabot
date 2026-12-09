@@ -1,3 +1,4 @@
+use managym::state::permanent::Designation;
 use crate::{cast_prepared_insets, support::game::Scenario};
 use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::permission::LeaveStack;
@@ -67,7 +68,7 @@ fn croaking_counterpart_prepares_unwind_history_without_copy_exceptions() {
     );
     assert!(s.game().state.permanents[frog]
         .as_ref()
-        .is_some_and(|p| p.is_prepared()));
+        .is_some_and(|p| p.has_designation(Designation::Prepared)));
 
     let copies = s
         .game()
@@ -103,7 +104,7 @@ fn unwind_history_with_no_legal_target_does_not_surveil_or_reprepare() {
     let is_prepared = |s: &Scenario| {
         s.game().state.permanents[diviner]
             .as_ref()
-            .is_some_and(|p| p.is_prepared())
+            .is_some_and(|p| p.has_designation(Designation::Prepared))
     };
     assert!(is_prepared(&s));
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -180,7 +181,7 @@ fn prepared_spells_accept_independent_alternative_costs() {
         assert!(spell.from_prepared);
         assert!(!s.game().state.permanents[improviser]
             .as_ref()
-            .is_some_and(|p| p.is_prepared()));
+            .is_some_and(|p| p.has_designation(Designation::Prepared)));
         settle(&mut s);
         assert_eq!(
             s.battlefield_permanents_named(0, "Heartwood Token").len(),
@@ -14472,7 +14473,7 @@ fn through_upkeep(
     settle(s);
     let prepared = s.game().state.permanents[creature]
         .as_ref()
-        .is_some_and(|p| p.is_prepared());
+        .is_some_and(|p| p.has_designation(Designation::Prepared));
     let copy = s
         .game()
         .state
@@ -14488,7 +14489,7 @@ fn through_upkeep(
 fn is_unprepared(s: &Scenario, creature: managym::state::game_object::PermanentId) -> bool {
     !s.game().state.permanents[creature]
         .as_ref()
-        .is_some_and(|p| p.is_prepared())
+        .is_some_and(|p| p.has_designation(Designation::Prepared))
 }
 
 #[test]

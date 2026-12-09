@@ -2,6 +2,7 @@
 // Zone management, card movement, and utility methods on Game.
 
 use super::history_reads::PlayerHistoryFact;
+use crate::state::permanent::Designation;
 use std::{collections::VecDeque, sync::Arc};
 
 use crate::state::permission::{PlayDuration, PlayFace, PlayKeyword, PlayTerms};
@@ -814,12 +815,12 @@ impl Game {
 
     pub fn is_prepared(&self, source: ObjectId) -> bool {
         self.permanent_of_object(source)
-            .is_some_and(|permanent| permanent.is_prepared())
+            .is_some_and(|permanent| permanent.has_designation(Designation::Prepared))
     }
 
     pub(super) fn is_harnessed(&self, source: ObjectId) -> bool {
         self.permanent_of_object(source)
-            .is_some_and(|permanent| permanent.is_harnessed())
+            .is_some_and(|permanent| permanent.has_designation(Designation::Harnessed))
     }
 
     /// CR 716.2a: a Class's level; a Class with no level set is level 1.
@@ -842,10 +843,10 @@ impl Game {
 
     /// CR 701.64a: harnessing an already harnessed permanent does nothing.
     pub(crate) fn harness(&mut self, id: PermanentId) {
-        if self.live_permanent(id).is_harnessed() {
+        if self.live_permanent(id).has_designation(Designation::Harnessed) {
             return;
         }
-        self.state.edit_permanent(id, |p| p.set_harnessed(true));
+        self.state.edit_permanent(id, |p| p.set_designation(Designation::Harnessed, true));
     }
 
     /// CR 701.60a, 701.60c: a suspected permanent has menace and can't block,
@@ -853,11 +854,11 @@ impl Game {
     /// already suspected does nothing (CR 701.60b).
     pub(super) fn suspect(&mut self, id: PermanentId) {
         let permanent = self.live_permanent(id);
-        if permanent.is_suspected() {
+        if permanent.has_designation(Designation::Suspected) {
             return;
         }
         let (source, controller) = (permanent.object, permanent.controller);
-        self.state.edit_permanent(id, |p| p.set_suspected(true));
+        self.state.edit_permanent(id, |p| p.set_designation(Designation::Suspected, true));
         let timestamp = self.state.id_gen_mut().next_id();
         let record = |modification| ContinuousEffect {
             timestamp,
@@ -896,8 +897,8 @@ impl Game {
 
     pub(super) fn unprepare(&mut self, source: ObjectId) {
         if let Some(id) = self.state.permanent_of(source) {
-            if self.live_permanent(id).is_prepared() {
-                self.state.edit_permanent(id, |p| p.set_prepared(false));
+            if self.live_permanent(id).has_designation(Designation::Prepared) {
+                self.state.edit_permanent(id, |p| p.set_designation(Designation::Prepared, false));
             }
         }
         self.remove_prepared_copy(source);
@@ -915,7 +916,7 @@ impl Game {
         {
             return;
         }
-        self.state.edit_permanent(id, |p| p.set_prepared(true));
+        self.state.edit_permanent(id, |p| p.set_designation(Designation::Prepared, true));
         self.create_prepared_copy(source);
     }
 

@@ -540,18 +540,55 @@ impl serde::Serialize for PermanentDamageHistory {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PermanentDesignations(u8);
 
-impl PermanentDesignations {
-    const NAMES: [(u8, &'static str); 3] = [(1, "harnessed"), (2, "suspected"), (4, "prepared")];
-    const HARNESSED: u8 = 1;
-    const SUSPECTED: u8 = 2;
-    const PREPARED: u8 = 4;
+/// A designation a permanent can carry (CR 701.60, 701.64, 723.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Designation {
+    Harnessed,
+    Suspected,
+    Prepared,
+}
 
-    /// The one list every projection reads, in ascending bit order.
-    pub fn names(self) -> impl Iterator<Item = &'static str> {
-        Self::NAMES
+impl Designation {
+    /// Every designation, in the order projections list them.
+    pub const ALL: [Designation; 3] = [
+        Designation::Harnessed,
+        Designation::Suspected,
+        Designation::Prepared,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Designation::Harnessed => "harnessed",
+            Designation::Suspected => "suspected",
+            Designation::Prepared => "prepared",
+        }
+    }
+
+    fn bit(self) -> u8 {
+        1 << self as u8
+    }
+}
+
+impl PermanentDesignations {
+    pub fn has(self, designation: Designation) -> bool {
+        self.0 & designation.bit() != 0
+    }
+
+    /// Returns whether the designation changed.
+    pub fn set(&mut self, designation: Designation, on: bool) -> bool {
+        let before = self.0;
+        if on {
+            self.0 |= designation.bit();
+        } else {
+            self.0 &= !designation.bit();
+        }
+        before != self.0
+    }
+
+    pub fn iter(self) -> impl Iterator<Item = Designation> {
+        Designation::ALL
             .into_iter()
-            .filter(move |(bit, _)| self.0 & bit != 0)
-            .map(|(_, name)| name)
+            .filter(move |designation| self.has(*designation))
     }
 
     pub fn is_empty(self) -> bool {
@@ -561,24 +598,14 @@ impl PermanentDesignations {
     pub fn bits(self) -> u8 {
         self.0
     }
-
-    fn set(&mut self, bit: u8, on: bool) -> bool {
-        let before = self.0;
-        if on {
-            self.0 |= bit;
-        } else {
-            self.0 &= !bit;
-        }
-        before != self.0
-    }
 }
 
 impl serde::Serialize for PermanentDesignations {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
         let mut map = serializer.serialize_map(None)?;
-        for name in self.names() {
-            map.serialize_entry(name, &true)?;
+        for designation in self.iter() {
+            map.serialize_entry(designation.name(), &true)?;
         }
         map.end()
     }
@@ -865,28 +892,13 @@ impl Permanent {
         std::mem::replace(&mut self.phased_out, phased_out) != phased_out
     }
 
-    pub fn is_harnessed(&self) -> bool {
-        self.designations.0 & PermanentDesignations::HARNESSED != 0
+    pub fn has_designation(&self, designation: Designation) -> bool {
+        self.designations.has(designation)
     }
 
-    pub fn set_harnessed(&mut self, on: bool) -> bool {
-        self.designations.set(PermanentDesignations::HARNESSED, on)
-    }
-
-    pub fn is_suspected(&self) -> bool {
-        self.designations.0 & PermanentDesignations::SUSPECTED != 0
-    }
-
-    pub fn set_suspected(&mut self, on: bool) -> bool {
-        self.designations.set(PermanentDesignations::SUSPECTED, on)
-    }
-
-    pub fn is_prepared(&self) -> bool {
-        self.designations.0 & PermanentDesignations::PREPARED != 0
-    }
-
-    pub fn set_prepared(&mut self, on: bool) -> bool {
-        self.designations.set(PermanentDesignations::PREPARED, on)
+    /// Returns whether the designation changed.
+    pub fn set_designation(&mut self, designation: Designation, on: bool) -> bool {
+        self.designations.set(designation, on)
     }
 
     pub fn class_level(&self) -> u8 {
@@ -958,11 +970,11 @@ mod designation_tests {
     fn designations_list_names_in_bit_order_and_serialize_only_when_set() {
         let mut designations = PermanentDesignations::default();
         assert_eq!(serde_json::to_string(&designations).unwrap(), "{}");
-        assert!(designations.set(PermanentDesignations::PREPARED, true));
-        assert!(!designations.set(PermanentDesignations::PREPARED, true));
-        assert!(designations.set(PermanentDesignations::HARNESSED, true));
+        assert!(designations.set(Designation::Prepared, true));
+        assert!(!designations.set(Designation::Prepared, true));
+        assert!(designations.set(Designation::Harnessed, true));
         assert_eq!(
-            designations.names().collect::<Vec<_>>(),
+            designations.iter().map(Designation::name).collect::<Vec<_>>(),
             ["harnessed", "prepared"]
         );
         assert_eq!(
