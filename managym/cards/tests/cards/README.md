@@ -485,24 +485,6 @@ uv run --extra artifacts python scripts/cards/refresh_trophy_corpus.py --set dft
   name (such as `"Bespoke B?"` for `"Bespoke Bō"`), add the mapping to
   `CARD_NAMES` in `scripts/cards/seventeen_lands.py` so both corpus builds and
   collation validation normalize it.
-- **Offline playability gate:** `coverage.py report` checks manifest presence,
-  `pools_sha256` binding, and 100% card support offline with no R2 credentials.
-  Closed sets and `--close <set>` fail in `## Problems` (exit 1); in-progress
-  sets report under `## Trophy corpus status (informational)` (exit 0):
-
-```sh
-uv run python scripts/cards/coverage.py report --set dft --close dft
-```
-
-```text
-## Problems
-
-- missing_collation: dft
-- trophy_pool_unsupported_cards: dft — 10 cards: Bone Miser; Cavalier of Dawn; Chandra's Ignition; Chrome Mox; Galvanic Blast; Lord of the Undead; Pathbreaker Ibex; Skysovereign, Consul Flagship; Thoughtcast; Whir of Invention
-```
-
-  `tests/infra/test_card_coverage_audit.py` enforces this gate offline in CI
-  (`python_unit`) for all `CLOSED_LIMITED_SETS`.
 - **Pool-bytes consistency check:** Verify that every committed
   `tests/fixtures/trophy_pool_cards/<set>.json` matches the frozen pool
   corpus's SHA-256 and exact distinct card set (fetches pool corpora from R2 or

@@ -62,9 +62,6 @@ an unknown name fails before anything is written.
   `uv run --no-sync python scripts/cards/coverage.py report --set dft --close dft`
   to see exit 1 with `trophy_pool_unsupported_cards` offline, and without
   `--close dft` to see exit 0 under `## Trophy corpus status (informational)`.
-  In a scratch root (copy `tests/fixtures/trophy_pool_cards` and symlink
-  `experiments/data.manifest.json`), edit one `pools_sha256` or delete a record
-  to see `stale_trophy_pool_cards`.
 - **Regenerating pool card lists (`--cards-only`):**
   `uv run --no-sync python scripts/cards/refresh_trophy_corpus.py --set <set> --cards-only`
   on a frozen set hits the local cache with no bucket reads and must leave
