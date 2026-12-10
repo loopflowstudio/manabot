@@ -266,6 +266,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "last known definition",
     "last known spell",
     "last known spell profile",
+    "last known spell X",
     "last known kicker",
     "legend group",
     "legends kept",
@@ -614,6 +615,9 @@ impl<'a> Projection<'a> {
             "last known spell",
             &(spell.mana_value, &spell.colors, spell.spent.total()),
         );
+        if spell.x != 0 {
+            self.field("last known spell X", &spell.x);
+        }
         if !spell.profile.is_front() {
             self.field("last known spell profile", &spell.profile);
         }

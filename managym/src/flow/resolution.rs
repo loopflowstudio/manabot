@@ -77,23 +77,32 @@ impl EffectFrame {
         effects: Vec<Effect>,
         targets: Vec<ResolutionTarget>,
     ) -> Self {
-        let mut bound = Vec::new();
-        let mut index = 0;
-        for effect in effects {
-            match effect {
-                Effect::TargetClause { effects, .. } => {
-                    if !effects.is_empty() {
-                        bound.push(Effect::SelectTargetRequirement { index });
+        // Clause-free programs run as passed, without a second vector.
+        let program = if effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::TargetClause { .. }))
+        {
+            let mut bound = Vec::new();
+            let mut index = 0;
+            for effect in effects {
+                match effect {
+                    Effect::TargetClause { effects, .. } => {
+                        if !effects.is_empty() {
+                            bound.push(Effect::SelectTargetRequirement { index });
+                        }
+                        index += 1;
+                        bound.extend(effects);
                     }
-                    index += 1;
-                    bound.extend(effects);
+                    effect => bound.push(effect),
                 }
-                effect => bound.push(effect),
             }
-        }
+            bound
+        } else {
+            effects
+        };
         Self {
             targets,
-            ..Self::new(controller, bound)
+            ..Self::new(controller, program)
         }
     }
 }
@@ -942,6 +951,7 @@ impl Game {
                     ObjectProperty::ManaValue => {
                         Some(PropertyValue::Number(i32::from(spell.mana_value)))
                     }
+                    ObjectProperty::AnnouncedX => Some(PropertyValue::Number(i32::from(spell.x))),
                     ObjectProperty::ManaSpent => {
                         Some(PropertyValue::Number(i32::from(spell.spent.total())))
                     }
@@ -997,7 +1007,9 @@ impl Game {
             ObjectProperty::Power => PropertyValue::Number(view().power),
             ObjectProperty::Toughness => PropertyValue::Number(view().toughness),
             ObjectProperty::ManaValue => PropertyValue::Number(self.permanent_mana_value(id)),
-            ObjectProperty::ManaSpent | ObjectProperty::ColorsSpent => PropertyValue::Number(0),
+            ObjectProperty::AnnouncedX
+            | ObjectProperty::ManaSpent
+            | ObjectProperty::ColorsSpent => PropertyValue::Number(0),
             ObjectProperty::ManaSymbols(color) => PropertyValue::Number(Self::symbols_in(
                 &self
                     .copiable_printed(self.live_permanent(id).object)
@@ -1040,7 +1052,8 @@ impl Game {
             ObjectProperty::ManaValue => {
                 PropertyValue::Number(i32::from(lki.battlefield.mana_value))
             }
-            ObjectProperty::ManaSpent
+            ObjectProperty::AnnouncedX
+            | ObjectProperty::ManaSpent
             | ObjectProperty::ColorsSpent
             | ObjectProperty::ManaSymbols(_) => PropertyValue::Number(0),
             ObjectProperty::CardTypes => PropertyValue::card_types(&lki.battlefield.types),
@@ -1090,7 +1103,9 @@ impl Game {
     ) -> PropertyValue {
         match property {
             ObjectProperty::ManaValue => PropertyValue::Number(i32::from(mana_value())),
-            ObjectProperty::ManaSpent | ObjectProperty::ColorsSpent => PropertyValue::Number(0),
+            ObjectProperty::AnnouncedX
+            | ObjectProperty::ManaSpent
+            | ObjectProperty::ColorsSpent => PropertyValue::Number(0),
             ObjectProperty::ManaSymbols(color) => {
                 PropertyValue::Number(Self::symbols_in(&card.mana_cost, color))
             }
@@ -4330,7 +4345,7 @@ impl Game {
                 let count = self.effect_value(count, frame).max(0) as usize;
                 let owed = self
                     .selected_players(who, frame)
-                    .flat_map(|player| std::iter::repeat_n(player, count))
+                    .map(|player| (player, count))
                     .collect();
                 frame.cards_drawn = 0;
                 let start = self.cards_drawn_by_seat();
@@ -5453,7 +5468,7 @@ impl Game {
                     _ => return Vec::new(),
                 };
                 let named = CardPredicate {
-                    named: Some(self.layer_view(target).name.clone()),
+                    named: Some(self.layer_view(target).name.as_str().into()),
                     ..Default::default()
                 };
                 std::iter::once(target)

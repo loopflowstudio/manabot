@@ -1171,6 +1171,7 @@ fn observed_predicate_atoms(
         subtypes_any,
         colors_any,
         has_mana_symbol,
+        has_x_in_mana_cost,
         no_abilities,
         has_flashback,
         even_mana_value,
@@ -1204,6 +1205,7 @@ fn observed_predicate_atoms(
         || !subtypes_any.is_empty()
         || !colors_any.is_empty()
         || has_mana_symbol.is_some()
+        || *has_x_in_mana_cost
         || *no_abilities
         || *has_flashback
         || !counters.is_unconstrained()
