@@ -161,6 +161,7 @@ fn rollout_auto_mana_resumes_a_committed_payment_from_its_color_choice() {
         production: ManaProduction::Output {
             source: None,
             tapped: None,
+            then: vec![],
         },
         resume: Some(Box::new(Decision::Payment(payment))),
     });

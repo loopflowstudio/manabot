@@ -6570,6 +6570,7 @@ impl Game {
                 ManaProduction::Output {
                     source: Some(source),
                     tapped: Some(tapped),
+                    ..
                 },
             ..
         }) = self.state.suspended_decision.as_ref().map(|s| &s.decision)
@@ -7295,12 +7296,18 @@ impl Game {
         if let Some(tapped) = &tapped {
             scale_mana_choices(&mut choices, tapped.multiplier);
         }
+        let (then, suffix): (Vec<_>, Vec<_>) =
+            suffix.into_iter().partition(Effect::reads_produced_color);
         let caller = SuspendedResolution {
             frame: caller,
             decision: Decision::ManaChoice {
                 player,
                 choices,
-                production: ManaProduction::Output { source, tapped },
+                production: ManaProduction::Output {
+                    source,
+                    tapped,
+                    then,
+                },
                 resume,
             },
         };

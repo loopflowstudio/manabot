@@ -9684,3 +9684,56 @@ fn goliath_daydreamer_leaves_a_countered_spell_in_the_graveyard() {
     resolve_everything(&mut s);
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
 }
+
+/// Foraging Wickermaw's mana ability makes it the color of the mana it added
+/// (CR 608.2c, 605.3b), once each turn, until cleanup.
+#[test]
+fn foraging_wickermaw_becomes_the_color_of_the_mana_it_added() {
+    let mut s = five_color_unfunded_setup(&["Foraging Wickermaw"]);
+    let wickermaw = s.force_permanent_on_battlefield(0, "Foraging Wickermaw");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    s.allow_priority_floats();
+    assert!(s.game().characteristics(wickermaw).colors.is_empty());
+
+    activate(&mut s, wickermaw, 0);
+    // The Forest pays {1}.
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == forest),
+    );
+    // {R}, the fourth of W, U, B, R, G.
+    choose_mode(&mut s, 3);
+
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana[Color::Red as usize],
+        1
+    );
+    assert_eq!(
+        s.game().characteristics(wickermaw).colors,
+        [Color::Red].into()
+    );
+    assert!(!can_activate(&s, wickermaw), "once each turn");
+
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(s.game().characteristics(wickermaw).colors.is_empty());
+}
+
+/// The ability is a mana ability, so it filters mana while a spell is paid.
+#[test]
+fn foraging_wickermaw_filters_mana_for_a_spell() {
+    let mut s = five_color_unfunded_setup(&["Foraging Wickermaw", "Lightning Bolt"]);
+    let wickermaw = s.force_permanent_on_battlefield(0, "Foraging Wickermaw");
+    s.force_permanent_on_battlefield(0, "Forest");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+
+    assert_eq!(s.game().state.players[1].life, 17);
+    assert_eq!(
+        s.game().characteristics(wickermaw).colors,
+        [Color::Red].into()
+    );
+}

@@ -4237,6 +4237,49 @@
     "text_box": "Changeling (This card is every creature type.)\nFlash\nFlying\nWhen this creature enters, return up to one other target creature you control to its owner's hand."
   },
   {
+    "key": "ecl.foraging_wickermaw",
+    "scryfall_id": "f524bc08-caeb-4362-b960-eb8e0e4159d0",
+    "name": "Foraging Wickermaw",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Scarecrow"],
+    "power": 1,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Surveil", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "restrictions": {"once_each_turn": true},
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "SetChosenColor",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, surveil 1.\n{1}: Add one mana of any color. This creature becomes that color until end of turn. Activate only once each turn."
+  },
+  {
     "key": "ecl.formidable_speaker",
     "scryfall_id": "265522eb-4f6a-40e7-b374-3833fa63c80b",
     "name": "Formidable Speaker",

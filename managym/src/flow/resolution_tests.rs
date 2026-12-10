@@ -3160,6 +3160,7 @@ fn cost_effect_completion_retains_output_and_parent_payment_across_choices() {
             production: ManaProduction::Output {
                 source: None,
                 tapped: None,
+                then: vec![],
             },
             resume: Some(Box::new(Decision::Payment(PaymentProgress::new(
                 player,
@@ -3880,6 +3881,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
                 production: ManaProduction::Output {
                     source: None,
                     tapped: None,
+                    then: vec![],
                 },
                 resume: resume.map(Box::new),
             },
@@ -3924,6 +3926,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
         production: ManaProduction::Output {
             source: None,
             tapped: None,
+            then: vec![],
         },
         resume: None,
     };

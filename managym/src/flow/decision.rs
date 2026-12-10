@@ -907,6 +907,10 @@ pub enum ManaProduction {
         #[serde(serialize_with = "crate::state::game_object::exact")]
         source: Option<ObjectId>,
         tapped: Option<TappedForMana>,
+        /// Instructions about the added mana's color, run once it is chosen
+        /// (CR 608.2c).
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        then: Vec<Effect>,
     },
     /// The type that `source`'s triggered mana ability adds after
     /// `tapped`'s ability produced `produced`, chosen by the tapping player.
@@ -3578,6 +3582,18 @@ impl Game {
         }
         .map(|source| self.mana_origin(source));
         self.state.mana_pool_mut(player).add(mana, origin);
+        if let ManaProduction::Output { source, then, .. } = production {
+            let color = crate::state::mana::Color::COLORS
+                .into_iter()
+                .find(|&color| mana.mana[color as usize] > 0);
+            if let (Some(color), false) = (color, then.is_empty()) {
+                let mut child = EffectFrame::new(player, std::mem::take(then));
+                child.bind_source(*source, *source);
+                child.chosen_value = Some(Box::new(EntryChoice::Color(color)));
+                child.completion = FrameCompletion::Continue;
+                self.run_frame(child);
+            }
+        }
         if let Some(sink) = &mut self.ability_coverage {
             let key = match production {
                 ManaProduction::Output { source, .. } => {
@@ -3595,6 +3611,7 @@ impl Game {
             ManaProduction::Output {
                 source: Some(source),
                 tapped: Some(tapped),
+                ..
             } => {
                 let bonuses = self.production_bonuses(player, tapped);
                 self.resolve_mana_bonuses(player, *source, mana, bonuses, resume.take())

@@ -1863,6 +1863,7 @@ mod tests {
             production: ManaProduction::Output {
                 source: None,
                 tapped: None,
+                then: vec![],
             },
             resume: Some(Box::new(Decision::Payment(PaymentProgress::new(
                 actor,
@@ -2009,6 +2010,7 @@ mod tests {
                 production: ManaProduction::Output {
                     source: None,
                     tapped: None,
+                    then: vec![],
                 },
                 resume: None,
             },

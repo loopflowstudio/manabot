@@ -1614,7 +1614,7 @@ fn is_mana_suffix_effect(effect: &Effect) -> bool {
             on: ObjectSelector::This,
             ..
         } => true,
-        _ => false,
+        _ => effect.reads_produced_color(),
     };
     allowed_suffix && !effect.reads_target()
 }
@@ -1889,6 +1889,22 @@ fn is_static_mana_output(effect: &Effect) -> bool {
                     .iter()
                     .all(|effects| matches!(effects.as_slice(), [e] if fixed_mana_output(e).is_some()))
         )
+}
+
+impl Effect {
+    /// "This creature becomes that color": a mana ability's instruction that
+    /// refers to the mana it added, so it follows the color choice
+    /// (CR 608.2c, 605.3b) rather than preceding it.
+    pub fn reads_produced_color(&self) -> bool {
+        matches!(
+            self,
+            Effect::ApplyContinuous {
+                affected: ObjectSelector::This,
+                modification: crate::effect::Modification::SetChosenColor,
+                ..
+            }
+        )
+    }
 }
 
 /// A leading effect that adds mana now (CR 605.1a), including outputs

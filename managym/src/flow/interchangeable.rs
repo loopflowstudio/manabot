@@ -1899,7 +1899,7 @@ impl<'a> ReferenceCensus<'a> {
                 resume,
             } => {
                 match production {
-                    ManaProduction::Output { source, tapped: _ } => self.mark_opt_object(*source),
+                    ManaProduction::Output { source, .. } => self.mark_opt_object(*source),
                     ManaProduction::Bonus {
                         source,
                         tapped,
