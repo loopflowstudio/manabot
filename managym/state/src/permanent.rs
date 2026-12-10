@@ -122,6 +122,8 @@ pub enum CounterKind {
     Hexproof,
     /// No rules meaning of its own; Lady Octopus counts it.
     Ingenuity,
+    /// No rules meaning of its own; Comforting Counsel counts it.
+    Growth,
     /// No rules meaning of its own; Goliath Daydreamer casts exiled cards
     /// that have one.
     Dream,
@@ -182,6 +184,7 @@ impl CounterKind {
             CounterKind::Film => "film",
             CounterKind::Hexproof => "hexproof",
             CounterKind::Ingenuity => "ingenuity",
+            CounterKind::Growth => "growth",
             CounterKind::Dream => "dream",
         }
     }
@@ -220,7 +223,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 52] = [
+    pub const ALL: [CounterKind; 53] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -272,6 +275,7 @@ impl CounterKind {
         CounterKind::Film,
         CounterKind::Hexproof,
         CounterKind::Ingenuity,
+        CounterKind::Growth,
         CounterKind::Dream,
     ];
 }

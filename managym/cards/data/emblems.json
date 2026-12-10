@@ -177,5 +177,24 @@
       }
     ],
     "text_box": "Creatures you control of the chosen type get +3/+3 and have vigilance and hexproof."
+  },
+  {
+    "key": "emblem.professor_dellian_fel",
+    "label": "Emblem — Professor Dellian Fel",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "GainsLife", "who": "You"},
+          "program": [
+            {
+              "effect": "LoseLife",
+              "player": {"Target": {"players": "Opponent"}},
+              "amount": "TriggeringAmount"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you gain life, target opponent loses that much life."
   }
 ]

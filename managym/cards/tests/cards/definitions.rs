@@ -8,9 +8,9 @@ use managym::state::subtype::is_basic_land_type;
 use managym::state::{
     ability::{
         effect_target_requirements, Ability, Actor, Aggregate, CastWindow, Condition, ContextRead,
-        DelayedEvent, Effect, EffectValue, EntersUnder, EntryCounters, Modes, ObjectClause,
-        ObjectProperty, ObjectSelector, PlayerSelector, Program, TargetRelation, TargetRequirement,
-        TriggerCondition, TurnStep, ValueNeeds,
+        DelayedEvent, Effect, EffectValue, EntersUnder, EntryCounters, ExileStop, Modes,
+        ObjectClause, ObjectProperty, ObjectSelector, PlayerSelector, Program, TargetRelation,
+        TargetRequirement, TargetSpec, TriggerCondition, TurnStep, ValueNeeds,
     },
     card::{
         ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope, ManaAbility,
@@ -1143,6 +1143,7 @@ impl TargetAudit {
                 | Effect::RevealLibraryTop
                 | Effect::PutTopCardsInHand { .. }
                 | Effect::CopyTriggeringObject
+                | Effect::Paradigm
                 | Effect::ChangeTarget { .. }
                 | Effect::Learn
                 | Effect::CounterUnlessPays { .. }
@@ -1306,10 +1307,9 @@ fn exile_until_and_extra_turn_programs_get_the_effect_audit() {
     let clause = TargetRequirement::one(managym::state::ability::TargetSpec::creature());
     let exile_until = |effects| Effect::ExileUntil {
         player: PlayerSelector::You,
-        predicate: CardPredicate::default(),
+        until: ExileStop::Card(CardPredicate::default()),
         effects,
         linked: false,
-        min_total_mana_value: None,
     };
     let mut audit = TargetAudit::default();
     audit.program(&[exile_until(vec![bad()])], "/x");
@@ -2566,6 +2566,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Cityscape Leveler",
             "Conciliator's Duelist",
             "Elrond, Moon-Reader",
+            "Ennis, Debate Moderator",
             "Explosive Getaway",
             "Fire Navy Trebuchet",
             "Fleeting Spirit",
@@ -2644,6 +2645,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Garruk, Curse Breaker",
             "Jace, Reality Sculptor",
             "Lyra, Tolarian Archangel",
+            "Mana Sculpt",
             "Mysterio, Master of Illusion",
             "Pit Automaton",
             "Roads Go Ever, Ever On",

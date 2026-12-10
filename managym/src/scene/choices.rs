@@ -1877,7 +1877,9 @@ impl<'game> Projection<'game> {
                         .ok_or_else(|| SceneReadError::projection("missing optional cost"))?;
                     self.ask_term = Some(match prompt {
                         CastCostPrompt::Alternative(_) => AskTerm::AlternativeCosts,
-                        CastCostPrompt::Additional(_) | CastCostPrompt::Conspire => {
+                        CastCostPrompt::Additional(_)
+                        | CastCostPrompt::Casualty(_)
+                        | CastCostPrompt::Conspire => {
                             AskTerm::AdditionalCosts
                         }
                     });
@@ -1885,6 +1887,11 @@ impl<'game> Projection<'game> {
                         CastCostPrompt::Alternative(cost) => program(&[cost])?,
                         CastCostPrompt::Additional(_) => {
                             program(&cast.spell(card).additional_costs)?
+                        }
+                        CastCostPrompt::Casualty(instance) => {
+                            program(&[crate::state::ability::PaymentCost::Sacrifice(
+                                instance.cost(),
+                            )])?
                         }
                         CastCostPrompt::Conspire => program(&Toward::Conspire)?,
                     };
@@ -1907,6 +1914,14 @@ impl<'game> Projection<'game> {
                                 let (choice, next) = cast
                                     .answer_alternative(index, pay)
                                     .map_err(|_| unsupported(action))?;
+                                game.cast_price_after_choices(*player, *object, choice, next)
+                            }
+                            CastCostPrompt::Casualty(_) => {
+                                let CastChoiceStep::Casualty(index) = *step else {
+                                    return Err(unsupported(action));
+                                };
+                                let choice = if pay { cast.pay_casualty(index) } else { *cast };
+                                let next = CastChoiceStep::Casualty(index + 1);
                                 game.cast_price_after_choices(*player, *object, choice, next)
                             }
                             CastCostPrompt::Conspire => game.effective_spell_cost(

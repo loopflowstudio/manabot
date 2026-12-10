@@ -1451,7 +1451,7 @@
             {
               "effect": "ExileUntil",
               "player": "TriggeringPlayer",
-              "predicate": {"none_of": [{"card_type": "Land"}]},
+              "until": {"Card": {"none_of": [{"card_type": "Land"}]}},
               "effects": [
                 {"effect": "Remember", "what": "Selected"},
                 {

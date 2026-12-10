@@ -2244,6 +2244,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
             "Ether",
             "Foraging Wickermaw",
             "Foreboding Statue",
+            "Rubble Rouser",
             "Tarnished Citadel",
             "The Great Henge"
         ]

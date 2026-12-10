@@ -275,6 +275,8 @@ export interface PlayerTurnHistory {
   flipped_coin?: boolean;
   created_tokens?: boolean;
   plays_outside_hand?: number;
+  cards_left_graveyard?: number;
+  cards_put_into_exile?: number;
   plus_one_counters_put_on_creatures?: number;
   counters_put_on_creatures?: number;
   searched_library?: boolean;

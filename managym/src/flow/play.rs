@@ -80,11 +80,34 @@ enum SettledChoice {
     },
 }
 
+/// One instance of casualty on a spell being cast (CR 702.153a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CasualtyInstance {
+    /// The object whose static grants it.
+    pub source: ObjectId,
+    pub power: u8,
+}
+
+impl CasualtyInstance {
+    pub(crate) fn cost(self) -> crate::state::card::SacrificeCost {
+        crate::state::card::SacrificeCost {
+            count: 1,
+            predicate: CardPredicate {
+                min_power: Some(i32::from(self.power)),
+                ..CardPredicate::card_type(CardType::Creature)
+            },
+            another: false,
+            attached_to_source: false,
+        }
+    }
+}
+
 /// The cost a pending cast cost choice asks about.
 #[derive(Clone, Copy)]
 pub(crate) enum CastCostPrompt<'a> {
     Alternative(&'a AlternativeCost),
     Additional(&'a AdditionalCost),
+    Casualty(CasualtyInstance),
     /// One more instance of conspire (CR 702.78a).
     Conspire,
 }
@@ -236,6 +259,14 @@ impl CastChoices {
             .choose_alternative(CastAlternative::Cost(index))
             .ok_or_else(|| AgentError("an alternative cost is already chosen".into()))?;
         Ok((cast, CastChoiceStep::Additional))
+    }
+
+    /// Take the casualty instance at `index` (CR 702.153a). It is not kicker.
+    pub(crate) fn pay_casualty(self, index: usize) -> Self {
+        Self {
+            casualty: self.casualty | (1 << index),
+            ..self
+        }
     }
 
     /// Apply the answer to an optional additional cost (CR 118.8).
@@ -1026,6 +1057,7 @@ impl Game {
         if spell.additional_costs.is_empty()
             && cast.alternative.is_none()
             && cast.route.is_none()
+            && cast.casualty == 0
             && cast.conspire == 0
         {
             return Vec::new();
@@ -1053,6 +1085,9 @@ impl Game {
                 &PaymentCost::bargain(),
                 Toward::Bargain,
             ));
+        }
+        for instance in self.paid_casualty(object, cast) {
+            components.push(CostComponent::Sacrifice(instance.cost(), Toward::Casualty));
         }
         if cast.conspire > 0 {
             components.push(CostComponent::Tap(
@@ -2127,22 +2162,95 @@ impl Game {
                 }
             }
             CastChoiceStep::Additional => cast,
+            CastChoiceStep::Casualty(start) => {
+                return self.settle_casualty(player, object, cast, start)
+            }
             CastChoiceStep::Conspire => return self.settle_conspire(player, object, cast),
         };
-        let Some(option) = self.tail_cast_cost(player, object, cast) else {
-            return self.settle_conspire(player, object, cast);
-        };
-        let paid = cast.answer_additional(option, true);
-        if self.payable_cast_branch(player, object, paid).is_none() {
-            self.settle_conspire(player, object, cast)
-        } else if self.payable_cast_branch(player, object, cast).is_some() {
-            SettledChoice::Ask {
-                cast,
-                step: CastChoiceStep::Additional,
+        let cast = match self.tail_cast_cost(player, object, cast) {
+            None => cast,
+            Some(option) => {
+                let paid = cast.answer_additional(option, true);
+                if self.payable_cast_branch(player, object, paid).is_none() {
+                    cast
+                } else if self.payable_cast_branch(player, object, cast).is_some() {
+                    return SettledChoice::Ask {
+                        cast,
+                        step: CastChoiceStep::Additional,
+                    };
+                } else {
+                    paid
+                }
             }
-        } else {
-            self.settle_conspire(player, object, paid)
+        };
+        self.settle_casualty(player, object, cast, 0)
+    }
+
+    /// Ask about the first casualty instance from `start` on that can be paid
+    /// beside the costs already chosen. Declining is then always legal.
+    fn settle_casualty(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        start: usize,
+    ) -> SettledChoice {
+        let payable = (start..self.casualty_instances(player, object, cast).len()).find(|&index| {
+            self.payable_cast_branch(player, object, cast.pay_casualty(index))
+                .is_some()
+        });
+        match payable {
+            Some(index) => SettledChoice::Ask {
+                cast,
+                step: CastChoiceStep::Casualty(index),
+            },
+            None => self.settle_conspire(player, object, cast),
         }
+    }
+
+    /// The instances of casualty `object` has as `player` casts it, one per
+    /// granting static, up to the eight `CastChoices` can record.
+    pub(crate) fn casualty_instances(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Vec<CasualtyInstance> {
+        let mut instances = Vec::new();
+        if !self.with_layer_board(|board| board.static_kinds.spells_have_casualty) {
+            return instances;
+        }
+        self.for_each_functioning_static(Some(player), |source, ability| {
+            if let StaticAbility::SpellsHaveCasualty { predicate, power } = ability {
+                if instances.len() < u8::BITS as usize
+                    && cast.matches_spell(self, object, predicate, Asker::Source(source.object))
+                {
+                    instances.push(CasualtyInstance {
+                        source: source.object,
+                        power: *power,
+                    });
+                }
+            }
+        });
+        instances
+    }
+
+    /// The paid casualty instances of `cast`.
+    fn paid_casualty(
+        &self,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> impl Iterator<Item = CasualtyInstance> {
+        let instances = if cast.casualty == 0 {
+            Vec::new()
+        } else {
+            self.casualty_instances(self.caster_of(object, cast), object, cast)
+        };
+        instances
+            .into_iter()
+            .enumerate()
+            .filter(move |(index, _)| cast.casualty & (1 << index) != 0)
+            .map(|(_, instance)| instance)
     }
 
     /// A complete cost branch must leave a legal choice of modes and targets.
@@ -2285,6 +2393,12 @@ impl Game {
             CastChoiceStep::Additional => describe(
                 self.tail_cast_cost(self.caster_of(object, cast), object, cast)
                     .map(CastCostPrompt::Additional),
+            ),
+            CastChoiceStep::Casualty(index) => describe(
+                self.casualty_instances(self.caster_of(object, cast), object, cast)
+                    .get(index)
+                    .copied()
+                    .map(CastCostPrompt::Casualty),
             ),
             CastChoiceStep::Conspire => describe(Some(CastCostPrompt::Conspire)),
         }
@@ -2576,7 +2690,13 @@ impl Game {
                     .map(|cost| cast.answer_additional(cost, pay))
                     .ok_or_else(|| AgentError("no optional cost to choose".into()))?;
                 self.pending_choice = None;
-                self.begin_cast_cost_choice(player, object, answered, CastChoiceStep::Conspire)
+                self.begin_cast_cost_choice(player, object, answered, CastChoiceStep::Casualty(0))
+            }
+            CastChoiceStep::Casualty(index) => {
+                let answered = if pay { cast.pay_casualty(index) } else { cast };
+                self.pending_choice = None;
+                let next = CastChoiceStep::Casualty(index + 1);
+                self.begin_cast_cost_choice(player, object, answered, next)
             }
             CastChoiceStep::Conspire => {
                 self.pending_choice = None;
@@ -3002,7 +3122,13 @@ impl Game {
             ..
         } = targeting;
         let sneaked = self.cast_sneaks(object, cast);
-        targeting.write_choices_to(self.announced_spell_mut(object)?, sneaked);
+        let casualty = self
+            .paid_casualty(object, cast)
+            .map(|instance| instance.source)
+            .collect();
+        let spell = self.announced_spell_mut(object)?;
+        spell.casualty = casualty;
+        targeting.write_choices_to(spell, sneaked);
         let next_spell_costs = self.next_spell_costs(player, object, cast);
         self.begin_payment(
             player,
@@ -3122,6 +3248,7 @@ impl Game {
                 object,
                 profile: cast.profile,
                 outside_hand,
+                ordinal: 0,
             },
         );
         if cast.spell(&self.state[object]).types.is_creature() {

@@ -6463,6 +6463,7 @@ fn an_ordinary_play_grant_does_not_ask_for_a_lore_counter() {
             what: ObjectSelector::Moved,
             until: PlayDuration::WhileInZone,
             terms: Box::new(PlayTerms::default()),
+            to_owner: false,
         },
     ]
     .into();

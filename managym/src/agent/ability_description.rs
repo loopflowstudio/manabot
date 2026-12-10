@@ -12,11 +12,11 @@ use crate::state::{
         Ability, Actor, Aggregate, ArithmeticOp, AttachHost, AttackSize, BoundController, CastFrom,
         CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, DamageKind,
         DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-        EffectValue, EntersUnder, EntryCounters, Except, ExileViewer, HistoryTurn, KeywordAction,
-        LibraryEnd, LinkedChooser, LinkedExile, ObjectClause, ObjectProperty, ObjectSelector,
-        PaymentCost, Per, PlayerQuantity, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier,
-        StackAbilityKind, TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition,
-        TriggerRule, TriggerSubject, TurnCount, TurnOccurrence, TurnStep, Whose,
+        EffectValue, EntersUnder, EntryCounters, Except, ExileStop, ExileViewer, HistoryTurn,
+        KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, ObjectClause, ObjectProperty,
+        ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, SpellTargetFilter,
+        SpellTargetQuantifier, StackAbilityKind, TargetRequirement, TargetSpec, TargetsTogether,
+        TriggerCondition, TriggerRule, TriggerSubject, TurnCount, TurnOccurrence, TurnStep, Whose,
     },
     card::{
         BlockRestriction, CardType, DamageRecipient, DamageSource, DamageTransform, Keyword,
@@ -99,16 +99,31 @@ pub(super) fn stacked_trigger_description(
     game: &crate::flow::game::Game,
     trigger: &crate::state::stack_object::TriggeredAbilityOnStack,
 ) -> String {
-    trigger_description(
+    let rule = crate::flow::resolution::stacked_trigger_rule(trigger);
+    // A spell's cast trigger it acquired from a static names its grantor.
+    let grantor = matches!(
+        rule.event,
+        TriggerCarrier::Condition(condition) if *condition.leaf() == TriggerCondition::YouCastThis
+    )
+    .then(|| game.state.permanents[trigger.acquired?.grantor()?].as_ref())
+    .flatten();
+    let text = trigger_description(
         crate::flow::resolution::stacked_trigger_face(trigger),
         trigger
             .source_object()
             .map_or("Player", |source| game.unnamed_label(source)),
-        crate::flow::resolution::stacked_trigger_rule(trigger),
+        rule,
         Some(&trigger.chosen_modes),
         trigger.x,
         trigger.triggering_amount,
-    )
+    );
+    match grantor {
+        Some(permanent) => format!(
+            "{text} (granted by {})",
+            game.observed_object_name(permanent.object)
+        ),
+        None => text,
+    }
 }
 
 /// A triggered ability's text with its X filled in where its event binds
@@ -1079,6 +1094,23 @@ fn turn_history_at_least_text(
             "{subject} activated {}",
             amount("a loyalty ability", "loyalty abilities")
         ),
+        TurnCount::CardsLeftGraveyard => format!(
+            "{} left {} graveyard",
+            amount("a card", "cards"),
+            match who {
+                PlayerSelector::You => "your",
+                PlayerSelector::EachPlayer => "a",
+                PlayerSelector::EachOpponent => "an opponent's",
+                _ => "that player's",
+            }
+        ),
+        TurnCount::CardsPutIntoExile => {
+            let cards = amount("a card was", "cards were");
+            match who {
+                PlayerSelector::EachPlayer => format!("{cards} put into exile"),
+                _ => format!("{cards} {subject} owned put into exile"),
+            }
+        }
         TurnCount::PlaysOutsideHand => format!(
             "{subject} played {}",
             amount(
@@ -1179,6 +1211,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::CastThisTurn(predicate) => format!(
             "you've cast {} this turn",
             with_indefinite_article(&predicate_description(predicate, "spell"))
+        ),
+        Condition::CastAnotherThisTurn(predicate) => format!(
+            "you've cast another {} this turn",
+            predicate_description(predicate, "spell")
         ),
         Condition::PermanentEnteredThisTurn(predicate) => format!(
             "{} entered the battlefield under your control this turn",
@@ -2659,9 +2695,14 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         }
         EffectValue::ColorsSpentToCast => "the number of colors of mana spent to cast it".into(),
         EffectValue::StationAmount => "the tapped creature’s contribution to station".into(),
-        EffectValue::SpellsCastBeforeTriggering(predicate) => format!(
-            "the number of {} you cast before the triggering spell this turn",
-            predicate_description(predicate, "spells")
+        EffectValue::SpellsCastBeforeTriggering { who, spells } => format!(
+            "the number of {}{} cast before the triggering spell this turn",
+            predicate_description(spells, "spells"),
+            match who {
+                Actor::You => " you",
+                Actor::Opponent => " your opponents",
+                Actor::AnyPlayer => "",
+            }
         ),
         EffectValue::TurnHistory {
             who,
@@ -2747,6 +2788,8 @@ fn turn_history_description(
             by_player("lands played and spells cast from anywhere other than a hand")
         }
         TurnCount::CardsDiscarded => by_player("the number of cards discarded"),
+        TurnCount::CardsLeftGraveyard => by_player("the number of cards that left the graveyard"),
+        TurnCount::CardsPutIntoExile => by_player("the number of cards put into exile"),
         TurnCount::PlusOneCountersPutOnCreatures => {
             by_player("the number of +1/+1 counters put on creatures")
         }
@@ -3181,6 +3224,10 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
         CastFrom::Objects(what) => {
             (String::new(), selector_description(triggering, what))
         }
+        // A triggering spell may be long gone; paradigm copies it anyway.
+        CastFrom::CopiesOf(ObjectSelector::Triggering) => {
+            ("Copy that spell. ".into(), "the copy".into())
+        }
         CastFrom::CopiesOf(what) => (
             format!("Copy {} in exile. ", selector_description(triggering, what)),
             "a copy".into(),
@@ -3428,9 +3475,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Destroy { what } => format!("Destroy {}",selector_description(triggering, what)),
         Airbend { what: what @ ObjectSelector::Each { clause, .. } } if clause.accepts_zone(ZoneType::Battlefield) => format!("Airbend {}. Their owners may cast them from exile for {{2}}", selector_description(triggering, what)),
         Airbend { what } => format!("Airbend {}. Its owner may cast it from exile for {{2}}",selector_description(triggering, what)),
-        GrantPlay { what, until, terms } => {
+        GrantPlay { what, until, terms, to_owner } => {
             let window = match until {
                 PlayDuration::ThisTurn => "this turn",
+                PlayDuration::ThroughYourNextTurn if *to_owner => "until the end of their next turn",
                 PlayDuration::ThroughYourNextTurn => "until the end of your next turn",
                 PlayDuration::UntilYourNextEndStep => "until your next end step",
                 PlayDuration::WhileInZone => "for as long as they remain exiled",
@@ -3464,6 +3512,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                     spending
                 };
                 match (!terms.predicate.is_default()).then_some(&terms.predicate) {
+                    None if *to_owner => format!("For each of {}, its owner may {verb} it {window}{condition}{spending}", selector_description(triggering, what)),
                     Some(spells) => format!(
                         "You may cast {} from among {} {window}{condition}{spending}",
                         predicate_description(spells, "spells"),
@@ -3577,7 +3626,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         CopySpell { what, exceptions, targets } => {
             let spell = selector_description(triggering, what);
             let mut text = match targets {
-                CopyTargets::MayChooseNew | CopyTargets::Set(_) => format!("Copy {spell}"),
+                CopyTargets::MayChooseNew | CopyTargets::Set(_) | CopyTargets::Keep => {
+                    format!("Copy {spell}")
+                }
                 CopyTargets::Each(each) => format!(
                     "Copy {spell} for {} it could target",
                     selector_description(triggering, each),
@@ -3588,6 +3639,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 CopyTargets::MayChooseNew => format!("{text}. You may choose new targets for the copy"),
                 CopyTargets::Each(_) => format!("{text}. Each copy targets a different one of them"),
                 CopyTargets::Set(set) => format!("{text}. The copy targets {}", selector_description(triggering, set)),
+                CopyTargets::Keep => text,
             }
         }
         ChangeTarget { what, may_keep } => {
@@ -3639,18 +3691,16 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             },
             effects_description_in(triggering, effects)
         ),
-        ExileUntil { player, effects, min_total_mana_value: Some(total), .. } => format!(
-            "{} exiles cards from the top of their library until they exile cards with total mana value {} or greater: {}",
+        ExileUntil { player, until, effects, .. } => format!(
+            "{} exiles cards from the top of their library until they exile {}: {}",
             player_description(triggering, player),
-            value_description(triggering, total),
+            match until {
+                ExileStop::Card(predicate) => format!("a {} card", predicate_description(predicate, "card")),
+                ExileStop::TotalManaValue(total) => format!("cards with total mana value {total} or greater"),
+            },
             effects_description_in(triggering, effects)
         ),
-        ExileUntil { player, predicate, effects, .. } => format!(
-            "{} exiles cards from the top of their library until they exile a {} card: {}",
-            player_description(triggering, player),
-            predicate_description(predicate, "card"),
-            effects_description_in(triggering, effects)
-        ),
+        Paradigm => "Paradigm (if this is the first spell with this name you resolved, you may cast a copy of it at the beginning of each of your first main phases)".into(),
         RevealHandDiscardChosen { player, predicate, optional } => format!("{} reveals their hand. You {} a {} from it; that player discards it", player_description(triggering, player), if *optional { "may choose" } else { "choose" }, predicate_description(predicate, "card")),
         OwnerPutsIntoLibrary { target, top: true, .. } => format!("The owner of {} puts it on their choice of the top or bottom of their library", triggering.chosen(target).unwrap_or_else(|| "that target".into())),
         OwnerPutsIntoLibrary { target, top: false, .. } => format!("The owner of {} puts it into their library second from the top or on the bottom", triggering.chosen(target).unwrap_or_else(|| "that target".into())),

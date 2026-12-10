@@ -968,6 +968,7 @@ fn quiet_exile_departure_skips_a_card_a_waiting_trigger_will_return() {
     let source = game.state.zones.zone_objects(ZoneType::Library, HERO)[0];
     // Kykar's mode: "exile ... return it at the beginning of the next end step".
     game.state.delayed_triggers.push(DelayedTrigger {
+        departed: None,
         remembered: vec![ObjectBinding {
             object: flickered,
             selection: None,

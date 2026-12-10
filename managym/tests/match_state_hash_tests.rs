@@ -257,6 +257,7 @@ fn meaningful_mutable_facts_change_the_hash() {
         object,
         profile: SpellProfile::Front,
         outside_hand: false,
+        ordinal: 0,
     });
     assert_ne!(
         without_previous_cast,
@@ -382,6 +383,7 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
         kicked: false,
         x: 0,
         replicate: 0,
+        casualty: Vec::new(),
         conspire: 0,
         spent: Default::default(),
         extra_entry_counters: None,

@@ -3578,6 +3578,12 @@
           "cards_from_library_to_graveyard": {
             "kind": "attribute"
           },
+          "cards_left_graveyard": {
+            "kind": "attribute"
+          },
+          "cards_put_into_exile": {
+            "kind": "attribute"
+          },
           "combat_damage_taken": {
             "kind": "attribute"
           },

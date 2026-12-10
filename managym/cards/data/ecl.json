@@ -2813,6 +2813,7 @@
       {
         "effect": "ExileUntil",
         "player": "EachOpponent",
+        "until": {"TotalManaValue": 5},
         "effects": [
           {
             "effect": "GrantPlay",
@@ -2820,8 +2821,7 @@
             "until": "ThisTurn",
             "terms": {"cost": "WithoutPayingManaCost"}
           }
-        ],
-        "min_total_mana_value": 5
+        ]
       }
     ],
     "text_box": "Each opponent exiles cards from the top of their library until they have exiled cards with total mana value 5 or greater this way. Until end of turn, you may cast cards exiled this way without paying their mana costs."

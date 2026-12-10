@@ -1,38 +1,36 @@
-"""Every closed Limited set's frozen pools play in the installed engine."""
+"""Committed pool card lists agree with the frozen pool corpora they name."""
 
+import json
 from pathlib import Path
 
 import pytest
 
+from manabot.infra.identity import file_sha256
 from manabot.pools import PoolCorpus
-import managym
-from scripts.cards.coverage import CLOSED_LIMITED_SETS
-from scripts.cards.seventeen_lands import trophy_corpus_paths
+from scripts.cards.refresh_trophy_corpus import distinct_pool_cards
+from scripts.cards.seventeen_lands import trophy_corpus_paths, trophy_pool_cards_path
 
 ROOT = Path(__file__).resolve().parents[2]
+RECORDED = sorted(
+    path.stem for path in (ROOT / trophy_pool_cards_path("x")).parent.glob("*.json")
+)
 
 
 @pytest.mark.parametrize(
-    "code, path",
+    "code",
     [
         pytest.param(
             code,
-            trophy_corpus_paths(code).pools,
             marks=pytest.mark.experiment_data(trophy_corpus_paths(code).pools),
             id=code,
         )
-        for code in sorted(CLOSED_LIMITED_SETS)
+        for code in RECORDED
     ],
 )
-def test_closed_set_pools_are_playable(code: str, path: str) -> None:
-    corpus = PoolCorpus.model_validate_json((ROOT / path).read_bytes())
-    unplayable = 0
-    unsupported: set[str] = set()
-    for pool in corpus.pools:
-        missing = managym.unsupported_cards([*pool.cards, *pool.human_build])
-        unplayable += bool(missing)
-        unsupported.update(missing)
-    assert not unplayable, (
-        f"{code}: {unplayable}/{len(corpus.pools)} pools use unsupported cards: "
-        f"{sorted(unsupported)}"
-    )
+def test_pool_card_list_matches_frozen_pools(code: str) -> None:
+    pools = ROOT / trophy_corpus_paths(code).pools
+    record = json.loads((ROOT / trophy_pool_cards_path(code)).read_bytes())
+    assert record == {
+        "cards": distinct_pool_cards(PoolCorpus.read(pools)),
+        "pools_sha256": file_sha256(pools),
+    }

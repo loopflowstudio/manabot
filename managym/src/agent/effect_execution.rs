@@ -1692,6 +1692,7 @@ pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribut
         Toward::Teamwork => " to teamwork",
         Toward::Delve => " to delve",
         Toward::Bargain => " to bargain",
+        Toward::Casualty => " for casualty",
         Toward::Forage => " to forage",
         Toward::GraveyardExile => " from your graveyard",
         Toward::Station => " to station",

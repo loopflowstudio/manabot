@@ -1611,6 +1611,8 @@ fn is_mana_suffix_effect(effect: &Effect) -> bool {
         | Effect::DrainLife { .. }
         | Effect::LoseLife { .. }
         | Effect::CreateDelayedTrigger { .. }
+        // CR 603.12: the reflexive ability uses the stack on its own.
+        | Effect::WhenYouDo { .. }
         | Effect::PutCounters {
             on: ObjectSelector::This,
             ..
@@ -3131,6 +3133,9 @@ pub enum StaticAbility {
     /// counter it does nothing to it; it may still be targeted, and still
     /// leaves the stack when all its targets are illegal (CR 608.2b).
     CantBeCountered,
+    /// "This spell can't be copied" (CR 707.10, 101.2): it stays a legal
+    /// target, and an effect copying it makes nothing.
+    CantBeCopied,
     /// "If [condition], you may cast this spell as though it had flash";
     /// functions from hand (see `Game::has_instant_timing`).
     FlashIf(Condition),
@@ -3202,6 +3207,13 @@ pub enum StaticAbility {
     /// "Untap this during each other player's untap step" (CR 502.3): it
     /// untaps in its controller's opponents' untap steps as well as theirs.
     UntapsDuringOtherUntapSteps,
+    /// "[spells] you cast have casualty N" (CR 702.153a): each instance is
+    /// its own optional sacrifice of a creature with power N or greater, and
+    /// copies the spell when paid.
+    SpellsHaveCasualty {
+        predicate: CardPredicate,
+        power: u8,
+    },
     /// "[Predicate] spells you cast have [convoke, improvise or delve]": the
     /// spell is paid as though it printed `assist`.
     SpellsHaveAssist {
