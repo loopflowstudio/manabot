@@ -5517,6 +5517,80 @@
     "text_box": "Until end of turn, any number of target creatures you control each get +1/+0 and gain \"When this creature dies, draw a card.\""
   },
   {
+    "key": "sos.ral_zarek_guest_lecturer",
+    "scryfall_id": "130fca3b-714a-4e77-b7e9-55554fcc0df2",
+    "name": "Ral Zarek, Guest Lecturer",
+    "mana_cost": "{1}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Ral"],
+    "loyalty": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "Surveil", "count": 2}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"players": "AnyPlayer"}, "max": 2147483647},
+            "effects": [{"effect": "Discard", "who": {"TargetClause": 0}}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Creature",
+                "max_mana_value": 3
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -7}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+            "effects": [
+              {"effect": "FlipCoins", "count": 5},
+              {
+                "effect": "Repeat",
+                "count": "CoinsHeads",
+                "then": {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {
+                    "Replacement": {"replace": "Skip", "who": "You", "what": "Turn"}
+                  },
+                  "duration": "Indefinite"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "+1: Surveil 2.\n−1: Any number of target players each discard a card.\n−2: Return target creature card with mana value 3 or less from your graveyard to the battlefield.\n−7: Flip five coins. Target opponent skips their next X turns, where X is the number of coins that came up heads."
+  },
+  {
     "key": "sos.rancorous_archaic",
     "scryfall_id": "2565e16a-ed31-4867-adb8-f1633d580397",
     "name": "Rancorous Archaic",

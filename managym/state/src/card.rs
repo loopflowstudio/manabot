@@ -954,6 +954,9 @@ pub enum Skipped {
     Step(crate::ability::TurnStep),
     CombatPhases,
     ExtraTurn,
+    /// One whole turn, ordinary or extra (CR 614.10a). Each record on a
+    /// player skips one turn and is spent by it.
+    Turn,
 }
 
 /// Which object a graveyard replacement applies to (CR 400.6).

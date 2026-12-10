@@ -2656,6 +2656,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         }
         EffectValue::CardsDrawnThisWay => "the number of cards drawn this way".into(),
         EffectValue::CountersRemovedThisWay => "the number of counters removed this way".into(),
+        EffectValue::CoinsHeads => "the number of coins that came up heads".into(),
         EffectValue::ExcessDamage => "the excess damage dealt this way".into(),
         EffectValue::TriggeringAmount if triggering.amount > 0 => {
             format!("that many ({})", triggering.amount)
@@ -3743,7 +3744,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         SeparatePiles { look, public: false } => format!("Separate the top {look} cards into face-up and face-down piles. An opponent chooses one for your hand. Put the other in your graveyard."),
         Proliferate => "Proliferate".into(),
         AddCounterOfEachKind { what } => format!("For each kind of counter on {}, give it another counter of that kind", selector_description(triggering, what)),
-        FlipCoin => "Flip a coin".into(),
+        FlipCoins { count: 1 } => "Flip a coin".into(),
+        FlipCoins { count } => format!("Flip {count} coins"),
         Surveil { count } => format!("Surveil {}", value_description(triggering.targeting_only(), count)),
         RevealLibraryTop => "Reveal the top card of your library".into(),
         PutTopCardsInHand { count } => format!("Put the top {count} cards of your library into your hand"),
@@ -4351,6 +4353,10 @@ fn continuous_replacement_description(
             what: Skipped::CombatPhases,
             ..
         } => format!("{subject}: skip all combat phases of the next turn"),
+        ReplacementEffect::Skip {
+            what: Skipped::Turn,
+            ..
+        } => format!("{subject}: skip the next turn"),
         ReplacementEffect::MultiplyTokens { multiplier } => {
             let times = match multiplier {
                 2 => "twice".to_string(),

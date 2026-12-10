@@ -49,7 +49,7 @@ fn assert_witness(value: &EffectValue, token: &str, text: &str) {
     assert_eq!(describe_value(value), text, "{value:?}");
 }
 
-pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 24] {
+pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 25] {
     use EffectValue::*;
     use ObjectSelector::{Moved, This};
 
@@ -71,6 +71,7 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
         LifeLostThisWay => LifeLostThisWay, "the life lost this way";
         CardsDrawnThisWay => CardsDrawnThisWay, "the number of cards drawn this way";
         CountersRemovedThisWay => CountersRemovedThisWay, "the number of counters removed this way";
+        CoinsHeads => CoinsHeads, "the number of coins that came up heads";
         ManaSpentToCast { .. } => ManaSpentToCast { color: None }, "the amount of mana spent to cast it";
         StationAmount => StationAmount, "the tapped creature’s contribution to station";
         TurnHistory { .. } => EffectValue::this_turn_count(PlayerSelector::EachPlayer, TurnCount::CreaturesDied),

@@ -856,6 +856,7 @@ impl ValueEnv for GameValueEnv<'_> {
             EffectValue::LifeLostThisWay => frame.life_lost,
             EffectValue::CardsDrawnThisWay => frame.cards_drawn,
             EffectValue::CountersRemovedThisWay => frame.counters_removed,
+            EffectValue::CoinsHeads => frame.heads,
             EffectValue::StationAmount => frame
                 .spent
                 .contributed(How::Tapped, Toward::Station)
@@ -2039,10 +2040,11 @@ impl Game {
         }
     }
 
-    /// `player` flips a coin (CR 705.1) and returns whether they won. The
-    /// only authority for coin flips: one fair bit from the game's random
+    /// `player` flips `count` coins in one instruction (CR 705.1) and
+    /// returns how many came up heads, each a won flip (CR 705.2). The only
+    /// authority for coin flips: one fair bit per coin from the game's random
     /// source, so replays and forks agree on every outcome.
-    pub(crate) fn flip_coin(&mut self, player: PlayerId) -> bool {
+    pub(crate) fn flip_coins(&mut self, player: PlayerId, count: u8) -> i32 {
         let first_flip = !std::mem::replace(
             &mut self
                 .state
@@ -2050,14 +2052,16 @@ impl Game {
                 .flipped_coin,
             true,
         );
-        // Replaced flips draw no randomness (CR 614.1a, 705.1).
-        let won = if first_flip && self.player_has(player, &Modification::FirstCoinFlipWins) {
-            true
-        } else {
-            self.state.rng_mut().gen_bool(0.5)
-        };
-        self.emit(GameEvent::CoinFlipped { player, won });
-        won
+        // "The first time you flip one or more coins" covers the whole set,
+        // and replaced flips draw no randomness (CR 614.1a, 705.1).
+        let replaced = first_flip && self.player_has(player, &Modification::FirstCoinFlipWins);
+        let mut heads = 0;
+        for _ in 0..count {
+            let won = replaced || self.state.rng_mut().gen_bool(0.5);
+            self.emit(GameEvent::CoinFlipped { player, won });
+            heads += i32::from(won);
+        }
+        heads
     }
 
     fn search_and_exile_named(
@@ -5157,8 +5161,8 @@ impl Game {
                     }
                 })
             }
-            Effect::FlipCoin => {
-                frame.won_flip = self.flip_coin(frame.controller);
+            Effect::FlipCoins { count } => {
+                frame.heads = self.flip_coins(frame.controller, *count);
                 None
             }
             Effect::Proliferate => {

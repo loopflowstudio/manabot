@@ -6,12 +6,12 @@ use crate::support::{
         response_priority_setup, Scenario,
     },
     inspect::{card_of, permanent, permanent_named, permanent_of, zone_of},
-    play::{cast_card, castable, settle},
+    play::{activate, cast_card, castable, settle},
 };
 use managym::state::permanent::{CounterKind, Designation};
 use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
-    flow::turn::StepKind,
+    flow::{event::GameEvent, turn::StepKind},
     state::{
         card::{Keyword, SpellProfile},
         effect::{EffectDuration, Modification},
@@ -4871,7 +4871,7 @@ fn moment_of_reckoning_repeated_modes_resolve_in_announced_order() {
         inspect::{now, permanent_of, top_spell},
         play::{choose_mode, resolve_top},
     };
-    use managym::{decision::Command, flow::event::GameEvent, state::permanent::CounterKind};
+    use managym::{decision::Command, state::permanent::CounterKind};
 
     let mut s = five_color_setup(&[
         "Moment of Reckoning",
@@ -11417,4 +11417,137 @@ fn lorehold_miracle_follows_the_first_draw_of_each_turn() {
     );
     assert_eq!(s.game().state.turn.active_player, PlayerId(0));
     assert_eq!(hand(&s, 0).len(), 2);
+}
+
+/// Ral Zarek with `loyalty` counters on seat 0's main phase.
+fn ral_zarek(s: &mut Scenario, loyalty: i32) -> PermanentId {
+    let ral = enter_battlefield(s, "Ral Zarek, Guest Lecturer");
+    crate::support::game::set_counters(s, ral, CounterKind::Loyalty, loyalty);
+    ral
+}
+
+/// The seats taking the next `count` turns, read in each one's main phase.
+fn next_turn_owners(s: &mut Scenario, count: usize) -> Vec<usize> {
+    (0..count)
+        .map(|_| {
+            let turn = s.game().state.turn.turn_number;
+            s.advance_until(
+                |s| {
+                    s.game().state.turn.turn_number > turn
+                        && s.game().state.turn.current_step_kind() == StepKind::Main
+                },
+                "no next turn".into(),
+            );
+            s.active_player()
+        })
+        .collect()
+}
+
+/// Ultimate the opponent from a fresh board on `seed`: the heads flipped, and
+/// whether the following turns are one skipped turn for each of them.
+fn ral_zarek_ultimate(seed: u64, extra: &[&str]) -> usize {
+    let names = [&["Ral Zarek, Guest Lecturer"], extra].concat();
+    let mut s = five_color_setup(&names);
+    for name in extra {
+        s.force_permanent_on_battlefield(0, name);
+    }
+    let ral = ral_zarek(&mut s, 7);
+    s.game_mut().reseed(seed);
+    activate(&mut s, ral, 3);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    let flips: Vec<bool> = s
+        .game()
+        .state
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            GameEvent::CoinFlipped { won, .. } => Some(*won),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(flips.len(), 5);
+    let heads = flips.into_iter().filter(|&heads| heads).count();
+    let mut expected = vec![0; heads];
+    expected.extend([1, 0, 1]);
+    assert_eq!(next_turn_owners(&mut s, heads + 3), expected, "seed {seed}");
+    heads
+}
+
+#[test]
+fn ral_zarek_ultimate_skips_one_opposing_turn_per_head() {
+    let heads: std::collections::BTreeSet<_> =
+        (0..24).map(|seed| ral_zarek_ultimate(seed, &[])).collect();
+    assert!(heads.len() >= 4, "{heads:?}");
+}
+
+/// Edgar's "first time you flip one or more coins" covers all five.
+#[test]
+fn ral_zarek_ultimate_with_edgar_flips_five_heads() {
+    for seed in 0..3 {
+        assert_eq!(ral_zarek_ultimate(seed, &["Edgar, King of Figaro"]), 5);
+    }
+}
+
+#[test]
+fn ral_zarek_discard_is_chosen_hidden_then_happens_at_once() {
+    use crate::support::{
+        inspect::{hand, offered_cards},
+        play::select_card,
+    };
+    let mut s = five_color_setup(&["Ral Zarek, Guest Lecturer", "Gray Ogre", "Hill Giant"]);
+    for seat in 0..2 {
+        // Distinct cards keep each player's choice live.
+        s.force_card_in_hand(seat, "Gray Ogre");
+        s.force_card_in_hand(seat, "Hill Giant");
+    }
+    let ral = ral_zarek(&mut s, 3);
+    let hands = |s: &Scenario| [hand(s, 0).len(), hand(s, 1).len()];
+    let before = hands(&s);
+    activate(&mut s, ral, 1);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    s.pass_priority();
+    s.pass_priority();
+    let first = offered_cards(&s)[0];
+    select_card(&mut s, first);
+    assert_eq!(hands(&s), before, "nothing leaves until both have chosen");
+    let second = offered_cards(&s)[0];
+    select_card(&mut s, second);
+    settle(&mut s);
+    assert_eq!(hands(&s), [before[0] - 1, before[1] - 1]);
+}
+
+#[test]
+fn ral_zarek_discard_may_target_no_one_and_reanimation_reads_x_as_zero() {
+    use crate::support::game::move_from_library as bury;
+    let mut s = five_color_setup(&[
+        "Ral Zarek, Guest Lecturer",
+        "Slumbering Trudge",
+        "Hill Giant",
+    ]);
+    let ral = ral_zarek(&mut s, 3);
+    activate(&mut s, ral, 1);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, ral, CounterKind::Loyalty),
+        2
+    );
+
+    let mut s = five_color_setup(&[
+        "Ral Zarek, Guest Lecturer",
+        "Slumbering Trudge",
+        "Hill Giant",
+    ]);
+    let ral = ral_zarek(&mut s, 3);
+    // {X}{G} is mana value 1 in a graveyard; Hill Giant's 4 is too much.
+    let fractyl = bury(&mut s, 0, "Slumbering Trudge", ZoneType::Graveyard);
+    let giant = bury(&mut s, 0, "Hill Giant", ZoneType::Graveyard);
+    activate(&mut s, ral, 2);
+    assert!(!s.choose_target(Target::GraveyardCard(giant)));
+    assert!(s.choose_target(Target::GraveyardCard(fractyl)));
+    settle(&mut s);
+    permanent_named(&s, "Slumbering Trudge");
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
 }

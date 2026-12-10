@@ -441,10 +441,9 @@ pub struct EffectFrame {
     /// card's position. A nested selection names its own pool, never this.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub selected_library_top: bool,
-    /// Whether the controller won the scope's latest coin flip
-    /// (`Condition::WonFlip`, CR 705.2).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub won_flip: bool,
+    /// Coins that came up heads in the scope's latest flip (CR 705.1).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub heads: i32,
     /// Whether the scope's latest `PutCounters` placed a counter
     /// (`Condition::CountersPut`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -605,7 +604,7 @@ impl EffectFrame {
             unselected: Vec::new(),
             selected_revealed: false,
             selected_library_top: false,
-            won_flip: false,
+            heads: 0,
             counters_put: false,
             selected_from: None,
             moved: Vec::new(),

@@ -3061,7 +3061,7 @@ impl Game {
                             && self.lki_matches_predicate(lki, predicate, asker)
                     })
             }),
-            Condition::WonFlip => frame.is_some_and(|frame| frame.won_flip),
+            Condition::WonFlip => frame.is_some_and(|frame| frame.heads > 0),
             Condition::CountersPut => frame.is_some_and(|frame| frame.counters_put),
             Condition::CardsThisWayMatch(predicate) => frame.is_some_and(|frame| {
                 frame

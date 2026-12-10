@@ -2814,6 +2814,8 @@ pub enum EffectValue {
     /// Counters actually removed by this scope's `RemoveCounters`
     /// instructions (Garnet: "for each lore counter removed this way").
     CountersRemovedThisWay,
+    /// Coins that came up heads in the scope's latest flip (CR 705.1).
+    CoinsHeads,
     /// Matching casts by the controller strictly before the triggering spell.
     SpellsCastBeforeTriggering {
         who: Actor,
@@ -4961,11 +4963,14 @@ pub enum Effect {
     AddCounterOfEachKind {
         what: ObjectSelector,
     },
-    /// The controller flips a coin (CR 705.1). Calling heads or tails is
-    /// symmetric while nothing cares which face lands, so the flip is one
-    /// fair draw from the game's random source; a following
-    /// `Condition::WonFlip` reads whether the controller won it.
-    FlipCoin,
+    /// The controller flips `count` coins as one instruction (CR 705.1,
+    /// 705.3), each one fair draw from the game's random source. A following
+    /// `EffectValue::CoinsHeads` counts the heads. Calling a flip is
+    /// symmetric, so `Condition::WonFlip` reads heads as the won flip
+    /// (CR 705.2).
+    FlipCoins {
+        count: u8,
+    },
     /// Reveal the top card and bind it as a card revealed this way.
     RevealLibraryTop,
     /// Put the top `count` cards of the controller's library into their
@@ -6566,7 +6571,7 @@ impl Effect {
             | Self::Surveil { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
-            | Self::FlipCoin
+            | Self::FlipCoins { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
             | Self::CopySpell { .. }
@@ -6730,7 +6735,7 @@ impl Effect {
             | Self::SeparatePiles { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
-            | Self::FlipCoin
+            | Self::FlipCoins { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
@@ -6906,7 +6911,7 @@ impl Effect {
             | Self::Surveil { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
-            | Self::FlipCoin
+            | Self::FlipCoins { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
@@ -7064,7 +7069,7 @@ impl Effect {
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
             | Self::Proliferate
-            | Self::FlipCoin
+            | Self::FlipCoins { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
@@ -7201,7 +7206,7 @@ impl Effect {
             | Self::Surveil { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
-            | Self::FlipCoin
+            | Self::FlipCoins { .. }
             | Self::RevealLibraryTop
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
@@ -7486,7 +7491,7 @@ impl Effect {
             | Self::Scry { .. }
             | Self::Proliferate
             | Self::AddCounterOfEachKind { .. }
-            | Self::FlipCoin
+            | Self::FlipCoins { .. }
             | Self::RevealLibraryTop
             | Self::CopyTriggeringObject
             | Self::CopySpell { .. }
@@ -8353,6 +8358,7 @@ impl EffectValue {
             | Self::LifeLostThisWay
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay
+            | Self::CoinsHeads
             | Self::TargetDivision
             | Self::GraveyardsAtLeast { .. }
             | Self::DistinctPermanentNames(_)
@@ -8393,6 +8399,7 @@ impl EffectValue {
             | Self::LifeLostThisWay
             | Self::CardsDrawnThisWay
             | Self::CountersRemovedThisWay
+            | Self::CoinsHeads
             | Self::StationAmount => Needs::FRAME,
             Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => Needs::SOURCE,
         }

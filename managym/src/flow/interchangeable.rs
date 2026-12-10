@@ -1437,7 +1437,7 @@ impl<'a> ReferenceCensus<'a> {
             moved_from,
             selected_revealed: _,
             selected_library_top: _,
-            won_flip: _,
+            heads: _,
             counters_put: _,
             chosen,
             created,

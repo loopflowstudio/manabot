@@ -2145,7 +2145,7 @@ fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
     assert!(!blue(&fork));
     assert!(blue(&game));
     let mut fork = game.clone();
-    fork.state.advance_step_from(0, [false; 2]);
+    fork.state.advance_step_from(0, &mut Default::default());
     assert!(!blue(&fork));
     assert_eq!(game.state.revisions(), fork.state.revisions());
 

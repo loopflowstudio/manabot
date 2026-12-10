@@ -8,6 +8,8 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    // A coin flip names how many coins it flips.
+    (Variant, "Effect::FlipCoin", Some("Effect::FlipCoins")),
     // A cast window's price became its `cost` (`PlayCost`).
     (Field, "free", Some("cost")),
     // `Targets` is a unit variant and spells declare targets in their effects.

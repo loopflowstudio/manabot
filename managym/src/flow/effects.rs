@@ -454,6 +454,33 @@ impl Game {
         })
     }
 
+    /// How many of `player`'s next turns records skip (CR 614.10a).
+    pub(super) fn turn_skip_records(&self, player: PlayerId) -> u32 {
+        (0..2)
+            .map(PlayerId)
+            .map(|you| {
+                self.player_effects(you)
+                    .filter(|record| is_skip(record, you, player, Skipped::Turn))
+                    .count() as u32
+            })
+            .sum()
+    }
+
+    /// End one record for each turn `player` skipped, oldest first.
+    pub(super) fn spend_turn_skips(&mut self, player: PlayerId, mut spent: u32) {
+        if spent == 0 {
+            return;
+        }
+        self.state.effects.retain(|record| {
+            let spends = spent > 0
+                && (0..2).map(PlayerId).any(|you| {
+                    record.affects_player(you) && is_skip(record, you, player, Skipped::Turn)
+                });
+            spent -= u32::from(spends);
+            !spends
+        });
+    }
+
     /// The turn `player` skipped combat in is over, so its records end.
     pub(crate) fn end_skipped_combat_phases(&mut self, player: PlayerId) {
         self.end_effects(|record| {
