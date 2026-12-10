@@ -3729,7 +3729,7 @@ impl Game {
                     exile.clone(),
                 ));
             }
-            if graveyard && entry.resolved_spell {
+            if graveyard && entry.resolved_spell && self.state.effects.has_replacement() {
                 out.extend(self.state.effects.on(object).filter_map(|record| {
                     match &record.modification {
                         Modification::Replacement(effect)

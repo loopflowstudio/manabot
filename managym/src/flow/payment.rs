@@ -138,7 +138,7 @@ pub enum CostComponent {
     /// Behold `remaining` more distinct matching cards (CR 701.4a); with
     /// `exile`, each is exiled and linked to the spell's permanent.
     Behold {
-        predicate: CardPredicate,
+        predicate: Box<CardPredicate>,
         remaining: u8,
         exile: bool,
         /// The chosen type, for "of that type" (CR 205.3m).
@@ -148,7 +148,7 @@ pub enum CostComponent {
     /// type is chosen (CR 601.2b, 701.4a); `scope` is the group of payable
     /// types the chooser has narrowed to.
     BeholdChosenType {
-        predicate: CardPredicate,
+        predicate: Box<CardPredicate>,
         count: u8,
         scope: Option<NameScope>,
     },
@@ -438,7 +438,7 @@ impl CostComponent {
                 count,
                 exile,
             } if *count > 0 => vec![Self::Behold {
-                predicate: predicate.clone(),
+                predicate: Box::new(predicate.clone()),
                 remaining: *count,
                 exile: *exile,
                 creature_type: None,
@@ -449,7 +449,7 @@ impl CostComponent {
                 .into_iter()
                 .collect(),
             PaymentCost::BeholdChosenType { predicate, count } => vec![Self::BeholdChosenType {
-                predicate: predicate.clone(),
+                predicate: Box::new(predicate.clone()),
                 count: *count,
                 scope: None,
             }],
@@ -1296,10 +1296,10 @@ impl Game {
             BeholdTypeOption::Group(group, _) => *scope = Some(group),
             BeholdTypeOption::Type(name) => {
                 payment.owed[0] = CostComponent::Behold {
-                    predicate: CardPredicate {
+                    predicate: Box::new(CardPredicate {
                         subtype: Some(name.to_owned()),
-                        ..predicate.clone()
-                    },
+                        ..(**predicate).clone()
+                    }),
                     remaining: *count,
                     exile: false,
                     creature_type: Some(name.to_owned()),

@@ -1009,34 +1009,39 @@ impl Game {
         cast: CastChoices,
     ) -> Vec<Vec<CostComponent>> {
         let spell = cast.spell(&self.state[object]);
+        if spell.additional_costs.is_empty()
+            && cast.alternative.is_none()
+            && cast.route.is_none()
+            && cast.conspire == 0
+        {
+            return Vec::new();
+        }
         let permission = self.cast_play_permission(object, cast);
-        let extra = permission
-            .as_ref()
-            .map_or(&[][..], |p| p.terms().additional_costs.as_slice());
-        let life = permission
-            .as_ref()
-            .and_then(|permission| permission.life_cost(spell));
-        let kicker = spell.optional_payment().filter(|_| cast.kicked);
-        let costs = spell
-            .payment_costs()
-            .chain(kicker)
-            .chain(extra)
-            .chain(life.as_ref());
-        let bargain = (cast.kicked && spell.bargain())
-            .then(crate::state::ability::PaymentCost::bargain)
-            .into_iter()
-            .flat_map(|cost| CostComponent::resolving_toward(&cost, Toward::Bargain));
-        let conspire = (cast.conspire > 0).then(|| {
-            CostComponent::Tap(Self::conspire_taps(spell, cast.conspire), Toward::Conspire)
-        });
-        let components: Vec<_> = self
-            .cast_nonmana(object, cast)
-            .into_iter()
-            .flat_map(|cost| CostComponent::resolving_toward(&cost, Toward::Alternative))
-            .chain(costs.flat_map(|cost| CostComponent::for_cast(cost, cast.x)))
-            .chain(bargain)
-            .chain(conspire)
-            .collect();
+        let mut components = Vec::new();
+        if let Some(cost) = self.cast_nonmana(object, cast) {
+            components.extend(CostComponent::resolving_toward(&cost, Toward::Alternative));
+        }
+        let mut owe = |cost: &PaymentCost| components.extend(CostComponent::for_cast(cost, cast.x));
+        spell.payment_costs().for_each(&mut owe);
+        if cast.kicked {
+            spell.optional_payment().into_iter().for_each(&mut owe);
+        }
+        if let Some(permission) = &permission {
+            permission.terms().additional_costs.iter().for_each(&mut owe);
+            permission.life_cost(spell).iter().for_each(&mut owe);
+        }
+        if cast.kicked && spell.bargain() {
+            components.extend(CostComponent::resolving_toward(
+                &PaymentCost::bargain(),
+                Toward::Bargain,
+            ));
+        }
+        if cast.conspire > 0 {
+            components.push(CostComponent::Tap(
+                Self::conspire_taps(spell, cast.conspire),
+                Toward::Conspire,
+            ));
+        }
         if components.is_empty() {
             Vec::new()
         } else if components
