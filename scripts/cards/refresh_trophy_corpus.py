@@ -50,8 +50,6 @@ def refresh(code: str, *, held_out: int = 100, publish: bool = True) -> None:
     corpus = build_corpus(
         data.ROOT / paths.games, source, target=None, expansion=code.upper()
     )
-    if not corpus.trophies:
-        raise SystemExit(f"No corpus written: {code} has no completed trophies")
     snapshot = data.ROOT / paths.corpus
     partial = snapshot.with_suffix(".json.partial")
     snapshot.parent.mkdir(parents=True, exist_ok=True)

@@ -532,13 +532,8 @@ fixed or filed. [Release-note mechanic rulings ledger](../managym/README.md#rele
 
 1. Generate `managym/cards/src/collation/<set>.json` with
    `scripts/cards/refresh_collation.py` and register it in `SOURCES` in
-   `managym/cards/src/collation.rs`. When MTGJSON has no Arena booster for the
-   set, point both products in `BOOSTERS` at the paper booster (e.g.,
-   `("play", "play")`) and record Arena departures in `OVERRIDES` /
-   `VARIANT_SHARES` citing [Draftmancer `BoosterFactory.ts`](https://github.com/Senryoku/Draftmancer/blob/master/src/BoosterFactory.ts)
-   (pinned commit and line) or the
-   [MTG Arena drop rates](https://magic.wizards.com/en/mtgarena/drop-rates),
-   judged against 17Lands unopened packs.
+   `managym/cards/src/collation.rs`. A set MTGJSON gives no Arena booster
+   follows the [paper-booster fallback](../managym/cards/tests/cards/README.md#booster-collation).
 2. Remove the host's `SHEETS` entries and split sheet TSVs. Run
    `uv run python scripts/cards/coverage.py refresh --bulk <default-cards.jsonl.gz>`
    to generate its booster worklist and

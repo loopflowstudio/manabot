@@ -118,8 +118,6 @@ def prefetch(directory: Path, url: str = SOURCE_URL) -> Source:
     total = partial.stat().st_size
     if int(headers.get("content-length", -1)) != total:
         raise ValueError("incomplete public game dump")
-    if total > FETCH_BUDGET:
-        raise ValueError("source exceeds the 256 MiB fetch budget")
     source = Source(
         url=url,
         retrieved_at=datetime.now(timezone.utc).isoformat(),

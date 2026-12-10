@@ -14,13 +14,6 @@ MTGJSON is data to check, not authority: a departure from it goes in
 (scripts/cards/validate_collation.py). Overrides set `balance_colors`, adjust
 individual `card_weights`, or rescale `rarity_weights` before printings merge by
 Oracle ID. Each source must report the pinned `MTGJSON_VERSION`.
-
-A set whose MTGJSON data has no Arena booster points both products in `BOOSTERS`
-at the paper one, e.g. ("play", "play"), and records the Arena departures in
-`OVERRIDES` / `VARIANT_SHARES`. Take the hypothesis from Draftmancer's
-src/BoosterFactory.ts (cite a pinned commit and line) or
-https://magic.wizards.com/en/mtgarena/drop-rates; 17Lands unopened packs judge
-it.
 """
 
 import argparse

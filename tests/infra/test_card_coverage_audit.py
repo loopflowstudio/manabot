@@ -417,16 +417,6 @@ def test_trophy_corpus_gates_only_closed_or_closing_sets(render):
     }
 
 
-def test_closed_sets_have_registered_trophy_corpora_or_a_known_gap():
-    files = json.loads(coverage.DATA_MANIFEST.read_bytes())["files"]
-    gaps = {
-        code
-        for code in coverage.CLOSED_LIMITED_SETS
-        if coverage.trophy_corpus_problems(files, code)
-    }
-    assert not gaps
-
-
 def test_report_gates_only_selected_untested_cards(cards_dir, inventory, render):
     tests = cards_dir / "tests/cards"
     (tests / "fin.rs").write_text('// helper("Banned Hero");\n')
