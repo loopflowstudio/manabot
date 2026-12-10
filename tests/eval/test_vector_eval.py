@@ -39,6 +39,7 @@ from manabot.backends import inference
 from manabot.backends.torch import policy as torch_policy
 from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import ObservationSpace
 from manabot.eval import (
@@ -530,7 +531,7 @@ def test_quick_search_matches_academy_on_cpu(
 
 def test_scene_only_vector_opens_without_v11_layout() -> None:
     config = ObservationConfig(max_actions=1, action_overflow="first-legal")
-    space = SceneSpace.from_config(config)
+    space = SceneSpace(DecisionSettings.from_config(config))
     game = vector_runner.game_input(space, space, seat_mana=False)
     assert game.v11 is None
     settings = game.replay_config().model_dump()
@@ -595,7 +596,7 @@ def test_scene_and_v11_share_paired_tla_games(
     assert admission is not None and settings.scene is not None
     inputs = admission.inputs
     assert "policy_input" in inputs
-    space = SceneSpace.from_config(settings.observation)
+    space = settings.scene_space
     resume_setup(inputs, inputs, space)
     vocabulary = program_vocabulary()
     catalog = vocabulary.catalog
