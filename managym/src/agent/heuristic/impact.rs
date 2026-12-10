@@ -1198,10 +1198,12 @@ fn observed_predicate_atoms(
         max_power,
         min_mana_value,
         max_mana_value,
+        max_power_plus_toughness,
     } = rule;
     // Whether an Equipment is attached needs the other permanents' rows.
     let unknown = *equipped
         || *modified
+        || max_power_plus_toughness.is_some()
         || *attacking_alone
         || source_relation.is_some()
         || subtype.is_some()
