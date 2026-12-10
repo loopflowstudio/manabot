@@ -331,10 +331,6 @@ impl Game {
             return Some(step);
         }
         let turn_step = super::triggers::turn_step(kind)?;
-        // CR 103.8a skips a draw step with no skip effect anywhere.
-        if turn_step != TurnStep::Draw && !self.has_skip_effects() {
-            return None;
-        }
         if turn_step == TurnStep::Combat && self.skips(active, Skipped::CombatPhases) {
             return Some(PHASE_STEPS[phase].len() - 1);
         }

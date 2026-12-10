@@ -3610,21 +3610,13 @@ impl Game {
         {
             return true;
         }
-        self.has_printed_skip()
+        // The layer board answers "any printed skip?" without a battlefield scan.
+        self.with_layer_board(|board| board.arithmetic.skip_replacements)
             && self
                 .matching_replacements(None, |_, you, effect| effect.skips(you, player, what))
                 .next()
                 .is_some()
             || self.state.effects.has_replacement() && self.record_skips(player, what)
-    }
-
-    /// Whether any skip effect could apply, answered without a battlefield scan.
-    pub(super) fn has_skip_effects(&self) -> bool {
-        self.state.effects.has_replacement() || self.has_printed_skip()
-    }
-
-    fn has_printed_skip(&self) -> bool {
-        self.with_layer_board(|board| board.arithmetic.skip_replacements)
     }
 
     fn graveyard_replacement_matcher(
