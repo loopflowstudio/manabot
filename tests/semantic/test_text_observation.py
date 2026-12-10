@@ -5159,8 +5159,18 @@ def test_teferis_protection_reaches_text_as_the_casters_protection() -> None:
     for _ in range(2):  # both players pass and the spell resolves
         priority = capture_text_decision(env)
         submit_response(env, priority, priority.actions[0].reference)
-    text = capture_text_decision(env).text
-    [effect] = [line for line in text.splitlines() if "You: protection" in line]
-    assert (
-        "until its controller's next turn: You: protection from everything (" in effect
-    )
+    # Both seats read the line, so it names the holder only under "affects".
+    for holder in ("You", "Opponent"):
+        text = capture_text_decision(env).text
+        [effect] = [
+            line
+            for line in text.splitlines()
+            if "protection from" in line and line.startswith("Effect ")
+        ]
+        assert (
+            "until its controller's next turn: protection from everything (" in effect
+        )
+        assert effect.endswith(f"affects {holder} (record 2).")
+        if holder == "You":
+            decision = capture_text_decision(env)
+            submit_response(env, decision, decision.actions[0].reference)
