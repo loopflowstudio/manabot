@@ -2894,19 +2894,29 @@ impl Game {
         })
     }
 
+    /// The entry's own `AsEntersExileFromGraveyard`: which cards, how many,
+    /// and the counters it brings for each.
+    fn entry_exile_replacement(
+        &self,
+        entering: &ProspectiveEntry<'_>,
+    ) -> Option<(&CardPredicate, &EffectValue, Option<(CounterKind, u8)>)> {
+        self.own_entry_replacements(entering)
+            .iter()
+            .find_map(|effect| match effect {
+                ReplacementEffect::AsEntersExileFromGraveyard {
+                    predicate,
+                    max,
+                    counters_per_card,
+                } => Some((predicate, max, *counters_per_card)),
+                _ => None,
+            })
+    }
+
     /// `AsEntersExileFromGraveyard`: pick one card at a time, stopping at any
     /// point. X is the entering spell's, so 0 if it was not cast.
     fn entry_exile_choice(&self, entering: &ProspectiveEntry<'_>) -> Option<Decision> {
         let (object, entry) = (entering.object, entering.entry);
-        let (predicate, max) = self
-            .own_entry_replacements(entering)
-            .iter()
-            .find_map(|effect| match effect {
-                ReplacementEffect::AsEntersExileFromGraveyard { predicate, max, .. } => {
-                    Some((predicate, max))
-                }
-                _ => None,
-            })?;
+        let (predicate, max, _) = self.entry_exile_replacement(entering)?;
         let player = self.entry_controller(object, entry);
         let frame = entry.replacement_frame(player, object);
         let max = self
@@ -2949,22 +2959,8 @@ impl Game {
     /// which already carries their counters.
     pub(crate) fn choose_entry_exile(&mut self, batch: &mut EventBatch, cards: Vec<ObjectId>) {
         let member = batch.cursor;
-        let counters = match &batch.events[member].event {
-            event @ ProposedEvent::ZoneMove { .. } => {
-                ProspectiveEntry::of(self, event).and_then(|entering| {
-                    self.own_entry_replacements(&entering)
-                        .iter()
-                        .find_map(|effect| match effect {
-                            ReplacementEffect::AsEntersExileFromGraveyard {
-                                counters_per_card,
-                                ..
-                            } => *counters_per_card,
-                            _ => None,
-                        })
-                })
-            }
-            _ => unreachable!("an entry exile belongs to a zone move"),
-        };
+        let counters = ProspectiveEntry::of(self, &batch.events[member].event)
+            .and_then(|entering| self.entry_exile_replacement(&entering)?.2);
         let pending = &mut batch.events[member];
         if let (Some((kind, each)), ProposedEvent::ZoneMove { entry, .. }) =
             (counters, &mut pending.event)
