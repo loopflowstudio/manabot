@@ -27,6 +27,7 @@ use crate::{
             CastOrigin, DivisionParent, Game, HybridAnnouncement, PendingChoice, SpellTargeting,
         },
         knowledge::Announcement,
+        mana::PaymentModel,
         modes::ModeSelection,
         payment::{
             forage_food_cost, CostComponent, CostPermissionContext, GraveyardExile, Help,
@@ -1498,17 +1499,33 @@ impl Game {
             _ => None,
         });
         if let Some(power) = teamwork {
-            if !self.any_teamwork_taps(player, power, &[], &mut |_| true) {
+            let available: i64 = self
+                .untapped_creature_powers(player, None, Toward::Teamwork)
+                .map(|(_, power)| power.max(0))
+                .sum();
+            if available < power {
                 return None;
             }
         }
         let payable = |announced| {
             let priced = self.price_spell_cost(player, object, cast, targets, announced);
             let paid = match teamwork {
-                Some(power) => self.any_teamwork_taps(player, power, &[], &mut |taps| {
-                    self.with_teamwork_tapped(taps)
-                        .can_pay_priced_spell(player, object, cast, &priced, life, extra)
-                }),
+                Some(power) => {
+                    let help = self.spell_help(player, object, cast, &priced);
+                    let model = self.payment_model_with_help(player, None, help, None, None, false);
+                    let mut test = |taps: &[PermanentId]| {
+                        self.with_teamwork_tapped(taps)
+                            .can_pay_priced_spell(player, object, cast, &priced, life, extra)
+                    };
+                    self.any_teamwork_taps(
+                        &model,
+                        help.waterbend > 0,
+                        player,
+                        power,
+                        &[],
+                        &mut test,
+                    )
+                }
                 None => self.can_pay_priced_spell(player, object, cast, &priced, life, extra),
             };
             paid.then_some(priced)
@@ -1534,6 +1551,8 @@ impl Game {
     /// creatures of each mana profile that can cover the remaining power.
     pub(super) fn any_teamwork_taps(
         &self,
+        model: &PaymentModel<'_>,
+        waterbend: bool,
         player: PlayerId,
         owed: i64,
         tapped: &[PermanentId],
@@ -1544,7 +1563,7 @@ impl Game {
         }
         let mut taps = tapped.to_vec();
         let mut owed = owed;
-        let (kinds, mut plain) = self.split_teamwork_taps(player, tapped);
+        let (kinds, mut plain) = self.split_teamwork_taps(model, waterbend, player, tapped);
         plain.sort_by_key(|(_, power)| std::cmp::Reverse(*power));
         for (id, power) in plain {
             if owed <= 0 {
