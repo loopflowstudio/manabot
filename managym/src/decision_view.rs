@@ -7,8 +7,8 @@ use crate::{
     agent::{
         action::{ActionSpaceKind, AgentError},
         observation::{
-            ActionOption, CardData, Observation, PermanentData, PlayerData, SideboardCardData,
-            StackObjectData, TurnData,
+            ActionOption, CardData, KeywordData, Observation, PermanentData, PlayerData,
+            SideboardCardData, StackObjectData, TurnData, KEYWORD_COUNT,
         },
         shared_effects::SharedEffectData,
     },
@@ -16,14 +16,19 @@ use crate::{
         decision::{Decision, DecisionBranch, EffectFrame, ResolutionRef},
         game::{ActivationSource, DivisionParent, Game, PendingChoice},
         payment::{CostComponent, Operation},
-        trigger::PendingTrigger,
+        trigger::{DelayedTrigger, DelayedTriggerEvent, PendingTrigger},
+        turn::{PhaseKind, PlayerControl},
     },
     state::{
-        ability::{single_mode, Effect},
+        ability::{
+            single_mode, Actor, DelayedExpiry, DelayedFrequency, Effect, Per, SpellTargetFilter,
+            TriggerCondition, TriggerSubject, TurnStep,
+        },
         card::CardDefId,
         game_object::{ObjectId, PlayerId, Target},
         mana::ManaCost,
         payment::{How, Toward},
+        predicate::CardPredicate,
         stack_object::{StackObject, TargetAnswers},
     },
 };
@@ -183,6 +188,10 @@ pub enum ChosenObjectAction {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProgramHolder {
+    Spell,
+    ActivatedAbility,
+    TriggeredAbility,
+    DelayedTrigger,
     Announcement,
     Resolution,
     PlacingTrigger,
@@ -223,6 +232,9 @@ pub struct DecisionProgram {
     pub sacrifice: Option<VisibleReference>,
     /// How many objects a cost of several beholds or taps still names.
     pub picks_owed: Option<usize>,
+    /// Keywords a static grants this spell on the stack, in `Keyword::ALL`
+    /// order.
+    pub granted_keywords: [bool; KEYWORD_COUNT],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -257,6 +269,7 @@ impl DecisionProgram {
             mana: None,
             sacrifice: None,
             picks_owed: None,
+            granted_keywords: [false; KEYWORD_COUNT],
         }
     }
 
@@ -286,15 +299,155 @@ pub struct Division {
     pub targets: Vec<ClauseTarget>,
 }
 
-/// Programs that are pending but not the current holder.
+/// What is pending besides the current holder. All of it is public except
+/// `offered_triggers`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PendingPrograms {
-    /// Each stack entry's ability definition, top first like the board's
-    /// `stack_objects`.
-    pub stack_definitions: Vec<Option<i32>>,
+    /// Both seats while opening hands are unsettled.
+    pub opening: Option<[OpeningSeat; 2]>,
+    /// Stack entries, top first like the board's `stack_objects`.
+    pub stack: Vec<DecisionProgram>,
+    /// Delayed triggers waiting for their event (CR 603.7).
+    pub delayed: Vec<DelayedProgram>,
+    /// Turns that will be taken out of order, next first (CR 500.7).
+    pub turns: Vec<ScheduledTurn>,
+    /// The current additional combat, then queued ones, next first (CR 500.8).
+    pub combats: Vec<ScheduledCombat>,
+    /// Scheduled and active player control, in creation order.
+    pub controls: Vec<PlayerControl>,
+    pub delegation: Option<Delegation>,
     /// The waiting trigger each offer would place, aligned with the offers;
     /// empty when none is offered.
     pub offered_triggers: Vec<Option<OfferedTrigger>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OpeningSeat {
+    pub mulligans: usize,
+    pub status: OpeningStatus,
+    /// Cards still to bottom, for the seat doing it.
+    pub to_bottom: Option<usize>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpeningStatus {
+    Deciding,
+    Bottoming,
+    Entering,
+    Kept,
+    Waiting,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DelayedProgram {
+    /// `context` is the watched object.
+    pub program: DecisionProgram,
+    pub event: WaitingEvent,
+    pub frequency: DelayedFrequency,
+    pub expiry: DelayedExpiry,
+}
+
+/// The event a delayed trigger waits for, as far as readers tell events apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WaitingEvent {
+    Dies,
+    DiesOrExiled,
+    AnyCreatureDies,
+    EndStep,
+    YouCastSpell,
+    Upkeep,
+    YourEndStep,
+    YourNextEndStep,
+    TapForMana,
+    /// Any other `TriggerCondition`.
+    Condition,
+}
+
+impl WaitingEvent {
+    pub(crate) fn of(event: &DelayedTriggerEvent) -> Self {
+        match event {
+            DelayedTriggerEvent::Leaves {
+                or_exiled: false, ..
+            } => Self::Dies,
+            DelayedTriggerEvent::Leaves {
+                or_exiled: true, ..
+            } => Self::DiesOrExiled,
+            DelayedTriggerEvent::Whenever(condition) => Self::watching(condition),
+            DelayedTriggerEvent::OnTurn { condition, .. } => match Self::watching(condition) {
+                Self::YourEndStep => Self::YourNextEndStep,
+                event => event,
+            },
+        }
+    }
+
+    /// The watchers that cards print most are told apart.
+    fn watching(condition: &TriggerCondition) -> Self {
+        if condition.mana_tap().is_some() {
+            return Self::TapForMana;
+        }
+        match condition {
+            TriggerCondition::Dies {
+                subject:
+                    TriggerSubject::Matching {
+                        whose,
+                        predicate,
+                        another: false,
+                    },
+                per: Per::Object,
+            } if whose.is_any() && **predicate == CardPredicate::creature() => {
+                Self::AnyCreatureDies
+            }
+            TriggerCondition::BeginningOf {
+                step: TurnStep::End,
+                whose,
+                attached_controller: false,
+            } => match whose {
+                Actor::You => Self::YourEndStep,
+                _ => Self::EndStep,
+            },
+            TriggerCondition::BeginningOf {
+                step: TurnStep::Upkeep,
+                whose: Actor::AnyPlayer,
+                attached_controller: false,
+            } => Self::Upkeep,
+            TriggerCondition::Casts {
+                who: Actor::You,
+                nth: None,
+                targets: SpellTargetFilter::Any,
+                owner: Actor::AnyPlayer,
+                cast_from: None,
+                cast_outside_hand: false,
+                not_owned_by_caster: false,
+                ..
+            } => Self::YouCastSpell,
+            _ => Self::Condition,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScheduledTurn {
+    pub player: PlayerId,
+    /// What the turn's creator arranged for that turn alone.
+    pub during: Vec<Effect>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScheduledCombat {
+    /// Zero is the current combat.
+    pub ordinal: usize,
+    pub followed_by_main: bool,
+    /// Consecutive combats after a main phase.
+    pub after_main: bool,
+    /// Only matching creatures can attack during it.
+    pub attackers: Option<CardPredicate>,
+}
+
+/// One player is choosing for another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Delegation {
+    pub chooser: PlayerId,
+    pub player: PlayerId,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -344,16 +497,7 @@ impl Game {
         viewer: PlayerId,
     ) -> Result<(DecisionHolder, PendingPrograms), AgentError> {
         let mut holder = DecisionHolder::default();
-        let mut pending = PendingPrograms {
-            stack_definitions: self
-                .state
-                .stack_objects
-                .iter()
-                .rev()
-                .map(|object| self.stack_ability_definition(object, viewer))
-                .collect(),
-            offered_triggers: Vec::new(),
-        };
+        let mut pending = self.pending_programs(viewer);
         let chooser = self.action_space().and_then(|space| space.player);
         let choosing = chooser == Some(viewer) && !self.is_game_over();
         if choosing {
@@ -489,6 +633,176 @@ impl Game {
                 source
             }
         }
+    }
+
+    /// Everything pending besides the chooser's holder, without the
+    /// chooser's offered triggers.
+    pub(crate) fn pending_programs(&self, viewer: PlayerId) -> PendingPrograms {
+        PendingPrograms {
+            opening: self
+                .state
+                .opening()
+                .map(|opening| [0, 1].map(|seat| opening.seat(seat))),
+            stack: self
+                .state
+                .stack_objects
+                .iter()
+                .rev()
+                .map(|object| self.stack_program(object, viewer))
+                .collect(),
+            delayed: self
+                .state
+                .delayed_triggers
+                .iter()
+                .map(|trigger| self.delayed_program(trigger, viewer))
+                .collect(),
+            turns: self.scheduled_turns(),
+            combats: self.scheduled_combats(),
+            controls: self.state.turn.player_controls.iter().cloned().collect(),
+            delegation: self.delegation(),
+            offered_triggers: Vec::new(),
+        }
+    }
+
+    fn stack_program(&self, object: &StackObject, viewer: PlayerId) -> DecisionProgram {
+        let holder = match object {
+            StackObject::Spell(_) => ProgramHolder::Spell,
+            StackObject::ActivatedAbility(_) => ProgramHolder::ActivatedAbility,
+            StackObject::TriggeredAbility(_) => ProgramHolder::TriggeredAbility,
+        };
+        let mut program = DecisionProgram::new(holder, object.controller(), viewer);
+        program.ability = object.ability_index();
+        program.kicked = object.kicked();
+        program.x = object.x();
+        match object {
+            StackObject::Spell(spell) => {
+                program.source = self.object_reference(spell.object, viewer);
+                program.mode = single_mode(&spell.chosen_modes);
+                if spell.chosen_modes.len() > 1 {
+                    program.chosen_modes.clone_from(&spell.chosen_modes);
+                }
+                program.granted_keywords = KeywordData::from_keywords(
+                    &self.spell_keywords(spell.object, spell.controller),
+                )
+                .flags();
+            }
+            StackObject::ActivatedAbility(ability) => {
+                program.source = self.visible_reference(ability.source_object(), viewer);
+                program.inherited_from = ability.inherited_from.map(|id| id.0);
+                program.source_transforms = ability.source_transforms;
+            }
+            StackObject::TriggeredAbility(ability) => {
+                program.mode = single_mode(&ability.chosen_modes);
+                program.triggering_amount = ability.triggering_amount;
+                program.trigger_damage = trigger_damage(
+                    crate::flow::resolution::stacked_trigger_rule(ability).event,
+                    ability.triggering_amount,
+                );
+                program.inherited_from = ability.inherited_from.map(|id| id.0);
+                program.source_transforms = ability.source_transforms;
+                program.source = ability
+                    .source_ref()
+                    .map(|r| self.visible_reference(r, viewer))
+                    .unwrap_or_default();
+                program.remembered = self.remembered_references(&ability.remembered, viewer);
+                program.context = ability.context.map(|t| self.target_reference(t, viewer));
+            }
+        }
+        // Stack definitions remain public after the original source departs;
+        // a face-down source's ability records none (CR 708.2).
+        if let Some(definition) = object.source_definition_id().and_then(|id| id.catalog_id()) {
+            program.source.definition = Some(definition.0);
+        }
+        program.targets = self.clause_targets(
+            object.targets(),
+            object.target_req_indices(),
+            object.target_divisions(),
+            viewer,
+        );
+        program
+    }
+
+    /// A waiting delayed trigger is public: its source, controller, event,
+    /// watched object, remembered subjects and how long it lasts.
+    fn delayed_program(&self, trigger: &DelayedTrigger, viewer: PlayerId) -> DelayedProgram {
+        let mut program =
+            DecisionProgram::new(ProgramHolder::DelayedTrigger, trigger.controller, viewer);
+        program.source = trigger
+            .source_ref()
+            .map(|r| self.visible_reference(r, viewer))
+            .unwrap_or_default();
+        program.source.definition = program.source.definition.or_else(|| {
+            self.observed_source_definition(trigger.source_object())
+                .map(|definition| definition.0)
+        });
+        if let DelayedTriggerEvent::Leaves { watched, .. } = &trigger.event {
+            program.context = Some(self.visible_reference(*watched, viewer));
+        }
+        program.remembered = self.remembered_references(&trigger.remembered, viewer);
+        program.x = trigger.x;
+        DelayedProgram {
+            program,
+            event: WaitingEvent::of(&trigger.event),
+            frequency: trigger.frequency,
+            expiry: trigger.expiry,
+        }
+    }
+
+    /// Queued extra turns, newest first, then the turn order's resume point.
+    fn scheduled_turns(&self) -> Vec<ScheduledTurn> {
+        let turn = &self.state.turn;
+        turn.extra_turns
+            .iter()
+            .rev()
+            .map(|extra| ScheduledTurn {
+                player: extra.player,
+                during: extra.during.clone(),
+            })
+            .chain(turn.resume_with.map(|player| ScheduledTurn {
+                player,
+                during: Vec::new(),
+            }))
+            .collect()
+    }
+
+    fn scheduled_combats(&self) -> Vec<ScheduledCombat> {
+        let turn = &self.state.turn;
+        // Consecutive combats after a main phase resume the turn elsewhere
+        // than the next main phase.
+        let consecutive = turn.current_phase_kind() == PhaseKind::Combat
+            && !turn.combat_followed_by_main
+            && turn.extra_main_resume.is_some();
+        let current = (turn.combat_attackers.is_some()
+            || turn.combat_followed_by_main
+            || consecutive)
+            .then(|| ScheduledCombat {
+                ordinal: 0,
+                followed_by_main: turn.combat_followed_by_main,
+                after_main: consecutive,
+                attackers: turn.combat_attackers.as_deref().cloned(),
+            });
+        let queued = turn
+            .additional_combats
+            .iter()
+            .rev()
+            .enumerate()
+            .map(|(index, combat)| ScheduledCombat {
+                ordinal: index + 1,
+                followed_by_main: combat.followed_by_main,
+                after_main: combat.after_main,
+                attackers: combat.attackers.clone(),
+            });
+        current.into_iter().chain(queued).collect()
+    }
+
+    fn delegation(&self) -> Option<Delegation> {
+        if self.is_game_over() {
+            return None;
+        }
+        let space = self.action_space()?;
+        let chooser = space.player?;
+        let player = space.actions.first()?.player();
+        (player != chooser).then_some(Delegation { chooser, player })
     }
 
     pub(crate) fn effect_program(&self, effect: &EffectFrame, viewer: PlayerId) -> DecisionProgram {
@@ -853,37 +1167,6 @@ impl Game {
                 division: divisions.get(index).copied().unwrap_or(0),
             })
             .collect()
-    }
-
-    /// Stack definitions remain public after the original source departs.
-    fn stack_ability_definition(&self, object: &StackObject, viewer: PlayerId) -> Option<i32> {
-        let inherited = match object {
-            StackObject::Spell(_) => None,
-            StackObject::ActivatedAbility(ability) => ability.inherited_from,
-            StackObject::TriggeredAbility(ability) => ability.inherited_from,
-        };
-        inherited
-            .map(|id| id.0)
-            .or_else(|| {
-                object
-                    .source_definition_id()
-                    .and_then(|id| id.catalog_id())
-                    .map(|id| id.0)
-            })
-            .or_else(|| {
-                match object {
-                    StackObject::Spell(spell) => self.object_reference(spell.object, viewer),
-                    StackObject::ActivatedAbility(ability) => {
-                        self.visible_reference(ability.source_object(), viewer)
-                    }
-                    StackObject::TriggeredAbility(ability) => ability
-                        .source_ref()
-                        .map(|r| self.visible_reference(r, viewer))
-                        .unwrap_or_default(),
-                }
-                .definition
-            })
-            .map(|id| id as i32)
     }
 
     fn offered_triggers(&self, viewer: PlayerId) -> Vec<Option<OfferedTrigger>> {

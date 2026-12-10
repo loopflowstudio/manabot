@@ -238,9 +238,9 @@ impl EffectContext<'_, '_> {
             self.board
                 .stack_objects
                 .iter()
-                .zip(&self.board.pending.stack_definitions)
+                .zip(&self.board.pending.stack)
                 .find(|(entry, _)| entry.stack_object_id == stack.stack_object_id)
-                .and_then(|(_, definition)| *definition)
+                .and_then(|(_, program)| program.ability_definition())
                 .unwrap_or(stack.source_card_registry_key)
         } else {
             stack.source_card_registry_key
