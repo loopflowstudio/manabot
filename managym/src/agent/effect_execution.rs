@@ -140,6 +140,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "chosen resolution value",
     "chosen to proliferate",
     "counters removed this way",
+    "countered this way",
     "entering Aura",
     "legal attachment",
     "life bid passes",
@@ -1698,6 +1699,7 @@ pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribut
         Toward::GraveyardExile => " from your graveyard",
         Toward::Station => " to station",
         Toward::LinkedExile => " to be exiled with this",
+        Toward::Conspire => " to conspire",
     };
     let game = visible.game;
     let object = Projection::label(visible.reference(paid.object));
@@ -2119,6 +2121,9 @@ fn project_frame(
     }
     if effect.counters_removed != 0 {
         out.field("counters removed this way", &effect.counters_removed);
+    }
+    if effect.countered != 0 {
+        out.field("countered this way", &effect.countered);
     }
     let source_definition = effect
         .source()

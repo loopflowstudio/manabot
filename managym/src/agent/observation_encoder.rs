@@ -868,6 +868,7 @@ pub(super) struct CardFacts<'a> {
     keywords: KeywordData,
     grants: &'a [CastPermissionData],
     counters: &'a BTreeMap<String, i32>,
+    chosen_creature_type: Option<&'a str>,
 }
 
 pub(super) trait EncodingCard {
@@ -880,6 +881,7 @@ pub(super) struct ProjectedCard {
     columns: CardColumns,
     grants: Vec<CastPermissionData>,
     counters: BTreeMap<String, i32>,
+    chosen_creature_type: Option<String>,
 }
 
 impl ProjectedCard {
@@ -919,6 +921,7 @@ impl ProjectedCard {
             columns,
             grants: card.cast_permissions,
             counters: card.counters,
+            chosen_creature_type: card.chosen_creature_type,
         }
     }
 }
@@ -930,6 +933,7 @@ impl EncodingCard for ProjectedCard {
             keywords: self.columns.keywords,
             grants: &self.grants,
             counters: &self.counters,
+            chosen_creature_type: self.chosen_creature_type.as_deref(),
         }
     }
 
@@ -945,6 +949,7 @@ impl EncodingCard for CardData {
             keywords: self.keywords,
             grants: &self.cast_permissions,
             counters: &self.counters,
+            chosen_creature_type: self.chosen_creature_type.as_deref(),
         }
     }
 
@@ -1279,9 +1284,16 @@ fn facts<'a>(
         for name in names {
             push(item.stack_object_id, FactKind::Keyword, name_value(name), 1);
         }
+        if let Some(name) = &item.chosen_creature_type {
+            let value = name_value(name);
+            push(item.stack_object_id, FactKind::ChosenSubtype, value, 1);
+        }
     }
     // Counters and open keywords on a visible card off the battlefield.
     for card in cards.clone() {
+        if let Some(name) = card.chosen_creature_type {
+            push(card.id, FactKind::ChosenSubtype, name_value(name), 1);
+        }
         for name in card.keywords.open_keywords() {
             push(card.id, FactKind::Keyword, name_value(name), 1);
         }
@@ -2506,6 +2518,7 @@ mod tests {
         mana_value: u8,
     ) -> CardData {
         CardData {
+            chosen_creature_type: None,
             characteristics: crate::agent::observation::CharacteristicsData {
                 name: format!("Card {id}"),
                 printed_loyalty: None,
@@ -2713,6 +2726,7 @@ mod tests {
                 sneak_defender: None,
                 from_prepared: true,
                 flashback: false,
+                chosen_creature_type: None,
                 spell: Some(crate::agent::observation::SpellData::from_legacy_card(
                     spell, 0,
                 )),
@@ -2739,6 +2753,7 @@ mod tests {
                 sneak_defender: None,
                 from_prepared: false,
                 flashback: false,
+                chosen_creature_type: None,
                 spell: None,
             },
         ];
