@@ -1940,6 +1940,9 @@ pub enum TurnCount {
     /// +1/+1 counters the player put on creatures (CR 122.6), including
     /// counters a creature entered with.
     PlusOneCountersPutOnCreatures,
+    /// Counters of any kind the player put on creatures (CR 122.6),
+    /// including counters a creature entered with.
+    CountersPutOnCreatures,
     /// Damage dealt to the player, combat and noncombat (CR 120.3). Damage
     /// dealt while their life total can't change counts (CR 119.7);
     /// prevented damage and life loss without damage do not.
@@ -2778,7 +2781,18 @@ pub enum EffectValue {
     DistinctPermanentNames(Box<CardPredicate>),
     /// Matching permanents that entered the battlefield under your control
     /// this turn, counting each object once and including ones that left.
-    PermanentsEnteredThisTurn(Box<CardPredicate>),
+    PermanentsEnteredThisTurn {
+        predicate: Box<CardPredicate>,
+        /// "another": the ability's source appearance is not counted
+        /// (CR 109.1, 400.7).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        another: bool,
+    },
+    /// Matching creatures you declared as attackers this turn (CR 508.1a),
+    /// counting each object once and reading ones that left as they last
+    /// existed. A creature put onto the battlefield attacking never attacked
+    /// (CR 508.4).
+    AttackedThisTurn(Box<CardPredicate>),
 }
 
 /// One cost element (CR 118.1), wherever it is paid: an activation's cost,
@@ -8201,7 +8215,8 @@ impl EffectValue {
             | Self::TargetDivision
             | Self::GraveyardsAtLeast { .. }
             | Self::DistinctPermanentNames(_)
-            | Self::PermanentsEnteredThisTurn(_) => false,
+            | Self::PermanentsEnteredThisTurn { .. }
+            | Self::AttackedThisTurn(_) => false,
         }
     }
 
@@ -8209,8 +8224,17 @@ impl EffectValue {
         use ValueNeeds as Needs;
         match self {
             Self::Fixed(_) | Self::GraveyardsAtLeast { .. } => Needs::default(),
-            Self::DistinctPermanentNames(predicate)
-            | Self::PermanentsEnteredThisTurn(predicate) => Needs::predicate(predicate),
+            Self::DistinctPermanentNames(predicate) | Self::AttackedThisTurn(predicate) => {
+                Needs::predicate(predicate)
+            }
+            Self::PermanentsEnteredThisTurn { predicate, another } => {
+                let needs = Needs::predicate(predicate);
+                if *another {
+                    needs.union(Needs::SOURCE)
+                } else {
+                    needs
+                }
+            }
             Self::Arithmetic { left, right, .. } => left.needs().union(right.needs()),
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }

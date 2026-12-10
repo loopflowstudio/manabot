@@ -1093,6 +1093,10 @@ fn turn_history_at_least_text(
             "{subject} sacrificed {}",
             amount("a permanent", "permanents")
         ),
+        TurnCount::CountersPutOnCreatures => format!(
+            "{subject} put {}",
+            amount("a counter on a creature", "counters on creatures")
+        ),
         TurnCount::PlusOneCountersPutOnCreatures => format!(
             "{subject} put {}",
             amount(
@@ -2358,9 +2362,14 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the number of differently named {} you control",
             predicate_description(predicate, "permanents"),
         ),
-        EffectValue::PermanentsEnteredThisTurn(predicate) => format!(
-            "the number of {} that entered the battlefield under your control this turn",
+        EffectValue::PermanentsEnteredThisTurn { predicate, another } => format!(
+            "the number of {}{} that entered the battlefield under your control this turn",
+            if *another { "other " } else { "" },
             predicate_description(predicate, "permanents"),
+        ),
+        EffectValue::AttackedThisTurn(predicate) => format!(
+            "the number of {} you attacked with this turn",
+            predicate_description(predicate, "creatures"),
         ),
         EffectValue::ChosenNumber => "the chosen number".into(),
         EffectValue::GraveyardsAtLeast { cards } => {
@@ -2667,6 +2676,7 @@ fn turn_history_description(
         TurnCount::PlusOneCountersPutOnCreatures => {
             by_player("the number of +1/+1 counters put on creatures")
         }
+        TurnCount::CountersPutOnCreatures => by_player("the number of counters put on creatures"),
         TurnCount::CardsDrawn => by_player("the number of cards drawn"),
         TurnCount::PermanentsSacrificed => by_player("the number of permanents sacrificed"),
     }

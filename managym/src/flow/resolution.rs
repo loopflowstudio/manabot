@@ -783,7 +783,7 @@ impl ValueEnv for GameValueEnv<'_> {
         })
     }
 
-    fn entered_permanents(&self, predicate: &CardPredicate) -> usize {
+    fn entered_permanents(&self, predicate: &CardPredicate, another: bool) -> usize {
         self.game
             .state
             .turn
@@ -791,9 +791,26 @@ impl ValueEnv for GameValueEnv<'_> {
             .iter()
             .filter(|&&(object, entered_under)| {
                 entered_under == self.controller
+                    && !(another && self.source == Some(object))
                     && self
                         .game
                         .recorded_object_matches_predicate(object, predicate, self.asker)
+            })
+            .count()
+    }
+
+    fn attacked_creatures(&self, predicate: &CardPredicate) -> usize {
+        if self.game.state.turn.active_player != self.controller {
+            return 0;
+        }
+        self.game
+            .state
+            .turn
+            .attacks_this_turn
+            .iter()
+            .filter(|&&(object, _)| {
+                self.game
+                    .recorded_object_matches_predicate(object, predicate, self.asker)
             })
             .count()
     }

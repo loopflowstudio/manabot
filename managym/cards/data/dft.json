@@ -1737,7 +1737,7 @@
             "token": "token.pilot_1_1_c_crew_saddle",
             "count": {
               "value": "PermanentsEnteredThisTurn",
-              "any_of": [{"subtype": "Mount"}, {"subtype": "Vehicle"}]
+              "predicate": {"any_of": [{"subtype": "Mount"}, {"subtype": "Vehicle"}]}
             }
           }
         ]

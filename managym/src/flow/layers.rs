@@ -1136,8 +1136,12 @@ impl ReadSet {
             EffectValue::DistinctPermanentNames(predicate) => {
                 self.distinct_names(predicate);
             }
-            EffectValue::PermanentsEnteredThisTurn(predicate) => {
+            EffectValue::PermanentsEnteredThisTurn { predicate, .. } => {
                 self.state.history.include(HistoryReads::ENTERED_PERMANENTS);
+                self.predicate(predicate);
+            }
+            EffectValue::AttackedThisTurn(predicate) => {
+                self.state.history.include(HistoryReads::ATTACKS);
                 self.predicate(predicate);
             }
             EffectValue::Devotion { .. } => {
@@ -3121,7 +3125,7 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             .distinct_permanent_names(self.controller, predicate, self.source, usize::MAX)
     }
 
-    fn entered_permanents(&self, predicate: &CardPredicate) -> usize {
+    fn entered_permanents(&self, predicate: &CardPredicate, another: bool) -> usize {
         let Some(source) = self.source else { return 0 };
         self.eval
             .input
@@ -3132,8 +3136,21 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             .iter()
             .filter(|&&(object, entered_under)| {
                 entered_under == self.controller
+                    && !(another && source.object == object)
                     && self.eval.matches_history_object(object, predicate, source)
             })
+            .count()
+    }
+
+    fn attacked_creatures(&self, predicate: &CardPredicate) -> usize {
+        let Some(source) = self.source else { return 0 };
+        let turn = &self.eval.input.game().state.turn;
+        if turn.active_player != self.controller {
+            return 0;
+        }
+        turn.attacks_this_turn
+            .iter()
+            .filter(|&&(object, _)| self.eval.matches_history_object(object, predicate, source))
             .count()
     }
 

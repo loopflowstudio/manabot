@@ -2488,6 +2488,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "counters_put_on_creatures": {
+          "description": "Counters of any kind this player put on creatures (CR 122.6),\nincluding those a creature entered the battlefield with.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "creatures_died": {
           "type": "integer",
           "format": "uint32",

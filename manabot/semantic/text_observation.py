@@ -431,6 +431,8 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(
             f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"
         )
+    if count := history.counters_put_on_creatures:
+        parts.append(f"put {count} counter{'' if count == 1 else 's'} on creatures")
     if history.searched_library:
         parts.append("searched their library")
     if amount := history.noncombat_damage_taken:

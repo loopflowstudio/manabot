@@ -3,21 +3,29 @@
 use crate::support::{
     game::{
         clear_summoning_sickness, enter_battlefield, five_color_setup, five_color_unfunded_setup,
-        force_new_card_in_hand, Scenario,
+        force_new_card_in_hand, move_card, move_from_library, set_counters, until_end_of_turn,
+        Scenario,
     },
     inspect::{
         assert_choice_contract, can_activate, can_cast, card_of, counters_of, has_action,
         object_public_id, offer_labels, tap_pays_choice, tapped, top_spell,
     },
     play::{
-        activate, cast_card, castable, choose, fork_choosing, pass_until, pay_rest,
-        resolve_everything, select_card, settle, spend_colorless, tap_for_mana, target_opponent,
+        activate, attack_with, attack_with_group, cast_card, castable, choose, enter_and_settle,
+        fork_choosing, move_and_settle, pass_until, pay_rest, resolve_everything, select_card,
+        settle, spend_colorless, tap_for_mana, target_opponent,
     },
 };
 use managym::{
     agent::{
         action::{Action, ActionSpaceKind, ActionType},
         observation::Observation,
+    },
+    flow::turn::StepKind,
+    state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+        zone::ZoneType,
     },
     state::{
         game_object::{PermanentId, PlayerId, Target},
@@ -5239,4 +5247,365 @@ fn mornsong_aria_searches_in_each_draw_step() {
         assert_eq!(s.zone_size(player, ZoneType::Library), library - 1);
         s.assert_life(player, 17);
     }
+}
+
+fn pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
+    s.game().characteristics(id).pt()
+}
+
+/// Finish the current turn's end step triggers, from before that step.
+fn resolve_end_step(s: &mut Scenario) {
+    s.advance_to_step(StepKind::End);
+    resolve_everything(s);
+}
+
+/// "Another creature entered": the Outrider's own entry doesn't count, an
+/// opponent's creature doesn't either, and a creature of yours still counts
+/// after it leaves (CR 400.7).
+#[test]
+fn bristlebane_outrider_grows_after_another_creature_enters() {
+    let mut s = five_color_setup(&["Bristlebane Outrider", "Hill Giant", "Savannah Lions"]);
+    let outrider = enter_and_settle(&mut s, "Bristlebane Outrider");
+    let outrider = s.game().state.permanent_of(outrider).unwrap();
+    assert_eq!(pt(&s, outrider), (3, 5));
+
+    move_from_library(&mut s, 1, "Hill Giant", ZoneType::Battlefield);
+    assert_eq!(pt(&s, outrider), (3, 5));
+
+    let lions = enter_battlefield(&mut s, "Savannah Lions");
+    assert_eq!(pt(&s, outrider), (5, 5));
+    let object = s.game().state.permanents[lions].as_ref().unwrap().object;
+    move_and_settle(&mut s, object, ZoneType::Graveyard);
+    assert_eq!(pt(&s, outrider), (5, 5));
+}
+
+/// Power 2 or less can't block it; a legal blocker stays blocking after its
+/// power drops to 2 or less (ruling).
+#[test]
+fn bristlebane_outrider_stays_blocked_when_the_blocker_shrinks() {
+    let mut s = five_color_setup(&["Bristlebane Outrider", "Hill Giant", "Savannah Lions"]);
+    let outrider = s.force_permanent_on_battlefield(0, "Bristlebane Outrider");
+    clear_summoning_sickness(&mut s, outrider);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, outrider);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    let may_block = |s: &Scenario, creature| {
+        has_action(
+            s,
+            |a| matches!(a, Action::DeclareBlocker { blocker, attacker: Some(_), .. } if *blocker == creature),
+        )
+    };
+    let mut blocked = false;
+    while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+        assert!(!may_block(&s, lions), "power 2 or less can't block");
+        let block = may_block(&s, giant);
+        blocked |= block;
+        choose(&mut s, |a| match a {
+            Action::DeclareBlocker {
+                blocker, attacker, ..
+            } => attacker.is_some() == (block && *blocker == giant),
+            _ => false,
+        });
+    }
+    assert!(blocked);
+    until_end_of_turn(
+        &mut s,
+        giant,
+        Modification::ModifyPt {
+            power: -2,
+            toughness: 0,
+        },
+    );
+    s.advance_to_step(StepKind::EndOfCombat);
+    s.assert_life(1, 20);
+    assert_eq!(
+        s.game().state.permanents[outrider].as_ref().unwrap().damage,
+        1
+    );
+}
+
+/// The intervening-if reads "another creature": the Farmer entering alone
+/// does not trigger, and a creature entering during the end step is too late
+/// (ruling).
+#[test]
+fn wary_farmer_surveils_only_if_another_creature_entered_before_the_end_step() {
+    for companion in [false, true] {
+        let mut s = five_color_setup(&["Wary Farmer", "Hill Giant"]);
+        enter_and_settle(&mut s, "Wary Farmer");
+        if companion {
+            enter_and_settle(&mut s, "Hill Giant");
+        }
+        s.advance_to_step(StepKind::End);
+        assert_eq!(!s.game().state.stack_objects.is_empty(), companion);
+        resolve_everything(&mut s);
+        if !companion {
+            enter_battlefield(&mut s, "Hill Giant");
+            assert!(s.game().state.pending_triggers.is_empty());
+            assert!(s.game().state.stack_objects.is_empty());
+        }
+    }
+}
+
+/// Three declared Merfolk attackers turn the anthem on for a Navigator that
+/// flashes in afterwards, and it untaps the others; a dead attacker still
+/// counts. Two attackers are not enough.
+#[test]
+fn deepway_navigator_counts_merfolk_that_attacked_this_turn() {
+    for attacking in [2, 3] {
+        let mut s = five_color_setup(&["Deepway Navigator", "Adept Watershaper"]);
+        let merfolk: Vec<_> = (0..attacking)
+            .map(|_| enter_battlefield(&mut s, "Adept Watershaper"))
+            .collect();
+        for &creature in &merfolk {
+            clear_summoning_sickness(&mut s, creature);
+        }
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &merfolk);
+        assert!(merfolk.iter().all(|&id| tapped(&s, id)));
+        pass_until(&mut s, ActionSpaceKind::Priority);
+
+        let navigator = enter_and_settle(&mut s, "Deepway Navigator");
+        let navigator = s.game().state.permanent_of(navigator).unwrap();
+        assert!(merfolk.iter().all(|&id| !tapped(&s, id)));
+        let bonus = i32::from(attacking == 3);
+        assert_eq!(pt(&s, navigator), (2 + bonus, 2));
+        assert_eq!(pt(&s, merfolk[0]), (3 + bonus, 4));
+
+        let dead = s.game().state.permanents[merfolk[1]]
+            .as_ref()
+            .unwrap()
+            .object;
+        move_and_settle(&mut s, dead, ZoneType::Graveyard);
+        assert_eq!(pt(&s, navigator), (2 + bonus, 2));
+    }
+}
+
+/// Any counter you put on a creature counts at either player's end step,
+/// including counters it entered with. The opponent's counters, a counter on
+/// a planeswalker, and one put during the end step itself don't (ruling).
+#[test]
+fn lasting_tarfire_burns_after_you_put_a_counter_on_a_creature() {
+    let deck = [
+        "Lasting Tarfire",
+        "Brambleback Brute",
+        "Chandra, Torch of Defiance",
+    ];
+    let setup = || {
+        let mut s = five_color_setup(&deck);
+        s.force_permanent_on_battlefield(0, "Lasting Tarfire");
+        s
+    };
+
+    let mut s = setup();
+    enter_and_settle(&mut s, "Brambleback Brute");
+    resolve_end_step(&mut s);
+    s.assert_life(1, 18);
+    // The next turn has no counter yet.
+    s.advance_to_step(StepKind::Upkeep);
+    resolve_end_step(&mut s);
+    s.assert_life(1, 18);
+    // A counter put during the opponent's turn burns at their end step.
+    s.advance_to_step(StepKind::Upkeep);
+    s.advance_to_step(StepKind::Upkeep);
+    enter_and_settle(&mut s, "Brambleback Brute");
+    resolve_end_step(&mut s);
+    s.assert_life(1, 16);
+
+    let mut s = setup();
+    move_from_library(&mut s, 1, "Brambleback Brute", ZoneType::Battlefield);
+    enter_and_settle(&mut s, "Chandra, Torch of Defiance");
+    resolve_end_step(&mut s);
+    s.assert_life(1, 20);
+
+    let mut s = setup();
+    s.advance_to_step(StepKind::End);
+    enter_and_settle(&mut s, "Brambleback Brute");
+    resolve_everything(&mut s);
+    s.assert_life(1, 20);
+}
+
+/// A counter Blossombind forbids was never put.
+#[test]
+fn lasting_tarfire_ignores_a_prohibited_counter() {
+    let mut s = five_color_setup(&["Lasting Tarfire", "Blossombind", "Honor", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Lasting Tarfire");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    blossombind(&mut s, giant);
+    let honor = force_new_card_in_hand(&mut s, 0, "Honor");
+    cast_card(&mut s, honor);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    resolve_everything(&mut s);
+    resolve_end_step(&mut s);
+    s.assert_life(1, 20);
+}
+
+/// X grows with each creature that entered this turn, keeps counting ones
+/// that left, and starts over next turn; combat makes a Kithkin on your turn.
+#[test]
+fn kinbinding_counts_creatures_that_entered_this_turn() {
+    let mut s = five_color_setup(&["Kinbinding", "Hill Giant", "Savannah Lions"]);
+    let old = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Kinbinding");
+    assert_eq!(pt(&s, old), (3, 3));
+    let lions = enter_battlefield(&mut s, "Savannah Lions");
+    assert_eq!(pt(&s, old), (4, 4));
+    assert_eq!(pt(&s, lions), (3, 2));
+    let object = s.game().state.permanents[lions].as_ref().unwrap().object;
+    move_and_settle(&mut s, object, ZoneType::Graveyard);
+    assert_eq!(pt(&s, old), (4, 4));
+
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    resolve_everything(&mut s);
+    let tokens = s.battlefield_permanents_named(0, "Kithkin Token");
+    assert_eq!(tokens.len(), 1);
+    // Lions and the token.
+    assert_eq!(pt(&s, old), (5, 5));
+    assert_eq!(pt(&s, tokens[0]), (3, 3));
+
+    s.advance_to_step(StepKind::Upkeep);
+    assert_eq!(pt(&s, old), (3, 3));
+}
+
+/// Six -1/-1 counters; each batch of permanent cards reaching your graveyard
+/// removes one, instants remove none, and without a counter nothing triggers.
+#[test]
+fn moonshadow_loses_one_counter_per_batch_of_permanent_cards() {
+    let mut s = five_color_setup(&[
+        "Moonshadow",
+        "Hill Giant",
+        "Savannah Lions",
+        "Day of Judgment",
+        "Lightning Bolt",
+        "Kinbinding",
+    ]);
+    let shadow = enter_and_settle(&mut s, "Moonshadow");
+    let shadow = s.game().state.permanent_of(shadow).unwrap();
+    let counters = |s: &Scenario| counters_of(s, shadow, CounterKind::MinusOneMinusOne);
+    assert_eq!(counters(&s), 6);
+    assert_eq!(pt(&s, shadow), (1, 1));
+
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s), 6);
+
+    // Indestructible keeps the Shadow through the wrath; the two other
+    // creature cards arrive as one batch.
+    until_end_of_turn(
+        &mut s,
+        shadow,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+    );
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let wrath = force_new_card_in_hand(&mut s, 0, "Day of Judgment");
+    cast_card(&mut s, wrath);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s), 5);
+
+    // A token is not a card.
+    s.force_permanent_on_battlefield(0, "Kinbinding");
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    resolve_everything(&mut s);
+    let token = s.battlefield_permanents_named(0, "Kithkin Token")[0];
+    let token = s.game().state.permanents[token].as_ref().unwrap().object;
+    move_and_settle(&mut s, token, ZoneType::Graveyard);
+    assert_eq!(counters(&s), 5);
+
+    set_counters(&mut s, shadow, CounterKind::MinusOneMinusOne, 0);
+    move_from_library(&mut s, 0, "Hill Giant", ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(s.game().state.pending_triggers.is_empty());
+}
+
+/// The card is drawn only if a creature entered under your control this turn,
+/// and not at all when the target is gone (ruling: illegal target).
+#[test]
+fn thoughtweft_charge_draws_only_after_a_creature_entered() {
+    for entered in [false, true] {
+        let mut s = five_color_setup(&["Thoughtweft Charge", "Hill Giant", "Savannah Lions"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        if entered {
+            enter_battlefield(&mut s, "Savannah Lions");
+        }
+        let charge = force_new_card_in_hand(&mut s, 0, "Thoughtweft Charge");
+        let library = s.zone_size(0, ZoneType::Library);
+        cast_card(&mut s, charge);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        resolve_everything(&mut s);
+        assert_eq!(pt(&s, giant), (6, 6));
+        assert_eq!(
+            s.zone_size(0, ZoneType::Library),
+            library - usize::from(entered)
+        );
+    }
+}
+
+#[test]
+fn thoughtweft_charge_with_a_lost_target_draws_nothing() {
+    let mut s = five_color_setup(&["Thoughtweft Charge", "Savannah Lions"]);
+    let lions = enter_battlefield(&mut s, "Savannah Lions");
+    let charge = force_new_card_in_hand(&mut s, 0, "Thoughtweft Charge");
+    let library = s.zone_size(0, ZoneType::Library);
+    cast_card(&mut s, charge);
+    assert!(s.choose_target(Target::Permanent(lions)));
+    let object = s.game().state.permanents[lions].as_ref().unwrap().object;
+    move_card(&mut s, object, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library);
+}
+
+/// A lone attacker gets +X/+X for your Kithkin, locked in at resolution; two
+/// attackers get nothing (ruling: X is determined once).
+#[test]
+fn thoughtweft_imbuer_pumps_a_lone_attacker_once() {
+    for lone in [true, false] {
+        let mut s = five_color_setup(&["Thoughtweft Imbuer", "Wary Farmer", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Thoughtweft Imbuer");
+        let farmer = s.force_permanent_on_battlefield(0, "Wary Farmer");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_summoning_sickness(&mut s, giant);
+        clear_summoning_sickness(&mut s, farmer);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        if lone {
+            attack_with(&mut s, giant);
+        } else {
+            attack_with_group(&mut s, &[giant, farmer]);
+        }
+        pass_until(&mut s, ActionSpaceKind::Priority);
+        resolve_everything(&mut s);
+        assert_eq!(pt(&s, giant), if lone { (5, 5) } else { (3, 3) });
+
+        let object = s.game().state.permanents[farmer].as_ref().unwrap().object;
+        move_and_settle(&mut s, object, ZoneType::Graveyard);
+        assert_eq!(pt(&s, giant), if lone { (5, 5) } else { (3, 3) });
+    }
+}
+
+/// Another Elemental's trigger happens twice; a non-Elemental's does not.
+#[test]
+fn twinflame_travelers_doubles_other_elementals_triggers() {
+    let mut s = five_color_setup(&[
+        "Twinflame Travelers",
+        "Moonshadow",
+        "Kinbinding",
+        "Hill Giant",
+    ]);
+    s.force_permanent_on_battlefield(0, "Twinflame Travelers");
+    let shadow = enter_and_settle(&mut s, "Moonshadow");
+    let shadow = s.game().state.permanent_of(shadow).unwrap();
+    s.force_permanent_on_battlefield(0, "Kinbinding");
+    move_from_library(&mut s, 0, "Hill Giant", ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, shadow, CounterKind::MinusOneMinusOne), 4);
+
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Kithkin Token").len(), 1);
 }

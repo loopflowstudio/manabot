@@ -522,6 +522,35 @@
     "text_box": "Trample, ward {2}\nThis creature enters with five -1/-1 counters on it.\nWhenever another creature you control enters while this creature has a -1/-1 counter on it, remove a -1/-1 counter from this creature."
   },
   {
+    "key": "ecl.bristlebane_outrider",
+    "scryfall_id": "38b17a3c-4457-47e3-986e-ff0b94c41b1a",
+    "name": "Bristlebane Outrider",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Kithkin", "Knight"],
+    "power": 3,
+    "toughness": 5,
+    "statics": [
+      {"BlockRestriction": {"CantBeBlockedBy": {"card_type": "Creature", "max_power": 2}}},
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "PermanentsEnteredThisTurn",
+            "predicate": {"card_type": "Creature"},
+            "another": true
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 0}}]
+      }
+    ],
+    "text_box": "This creature can't be blocked by creatures with power 2 or less.\nAs long as another creature entered the battlefield under your control this turn, this creature gets +2/+0."
+  },
+  {
     "key": "ecl.burdened_stoneback",
     "scryfall_id": "3278b8d0-3d2b-4d3d-bbf1-fd9b714b53ed",
     "name": "Burdened Stoneback",
@@ -1276,6 +1305,54 @@
       }
     ],
     "text_box": "At the beginning of your end step, untap target Merfolk you control.\nOther Merfolk you control get +1/+1."
+  },
+  {
+    "key": "ecl.deepway_navigator",
+    "scryfall_id": "d988e28b-fa60-4b60-8229-7a15932c784b",
+    "name": "Deepway Navigator",
+    "mana_cost": "{W}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Untap",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Merfolk"
+                },
+                "except": "This"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Merfolk"}}
+        },
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "AttackedThisTurn", "subtype": "Merfolk"},
+          "op": "Ge",
+          "right": 3
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}]
+      }
+    ],
+    "text_box": "Flash\nWhen this creature enters, untap each other Merfolk you control.\nAs long as you attacked with three or more Merfolk this turn, Merfolk you control get +1/+0."
   },
   {
     "key": "ecl.disruptor_of_currents",
@@ -2629,6 +2706,44 @@
     "text_box": "You may cast this spell as though it had flash if you control a Faerie.\nFlying\nThis creature has hexproof as long as it's untapped. (It can't be the target of spells or abilities your opponents control.)"
   },
   {
+    "key": "ecl.kinbinding",
+    "scryfall_id": "b6e35fd5-de7e-40a8-a23c-00d07fd1ac56",
+    "name": "Kinbinding",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [{"effect": "CreateToken", "token": "token.kithkin_1_1_gw", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "PermanentsEnteredThisTurn",
+                "predicate": {"card_type": "Creature"}
+              },
+              "toughness": {
+                "value": "PermanentsEnteredThisTurn",
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Creatures you control get +X/+X, where X is the number of creatures that entered the battlefield under your control this turn.\nAt the beginning of combat on your turn, create a 1/1 green and white Kithkin creature token."
+  },
+  {
     "key": "ecl.kindle_the_inner_flame",
     "scryfall_id": "9a2adcea-f6b1-4611-b8b8-f19fdee2c571",
     "name": "Kindle the Inner Flame",
@@ -2772,6 +2887,28 @@
       }
     ],
     "text_box": "Vivid — When this creature enters, create X 1/1 green and white Kithkin creature tokens, where X is the number of colors among permanents you control.\nTap three untapped creatures you control: This creature gets +3/+0 and gains flying until end of turn."
+  },
+  {
+    "key": "ecl.lasting_tarfire",
+    "scryfall_id": "9c4a95ac-072f-4219-80a0-1ce71f1b8411",
+    "name": "Lasting Tarfire",
+    "mana_cost": "{1}{R}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "CountersPutOnCreatures"},
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [{"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}}]
+        }
+      }
+    ],
+    "text_box": "At the beginning of each end step, if you put a counter on a creature this turn, this enchantment deals 2 damage to each opponent."
   },
   {
     "key": "ecl.lavaleaper",
@@ -3072,6 +3209,63 @@
       {"replace": "EntersWithCounters", "on": "This", "kind": "minus_one_minus_one", "count": 1}
     ],
     "text_box": "This creature enters with a -1/-1 counter on it.\n{1}{W}, Remove a counter from this creature: Draw a card. Activate only as a sorcery."
+  },
+  {
+    "key": "ecl.moonshadow",
+    "scryfall_id": "2573e694-eaa0-42ca-b470-2ab507cbcec1",
+    "name": "Moonshadow",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 7,
+    "toughness": 7,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "ActiveIf",
+            "active_if": {
+              "if": "Compare",
+              "left": {
+                "value": "Property",
+                "of": "This",
+                "property": {"Counters": "minus_one_minus_one"}
+              },
+              "op": "Ge",
+              "right": 1
+            },
+            "condition": {
+              "when": "PutIntoGraveyard",
+              "whose": "You",
+              "predicate": {
+                "card_types_any": [
+                  "Artifact",
+                  "Battle",
+                  "Creature",
+                  "Enchantment",
+                  "Land",
+                  "Planeswalker"
+                ]
+              },
+              "per": "Batch"
+            }
+          },
+          "program": [
+            {
+              "effect": "RemoveCounters",
+              "from": "This",
+              "count": 1,
+              "chosen": "minus_one_minus_one"
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "minus_one_minus_one", "count": 6}
+    ],
+    "text_box": "Menace\nThis creature enters with six -1/-1 counters on it.\nWhenever one or more permanent cards are put into your graveyard from anywhere while this creature has a -1/-1 counter on it, remove a -1/-1 counter from this creature."
   },
   {
     "key": "ecl.morcants_eyes",
@@ -4503,6 +4697,98 @@
     "text_box": "This spell costs {X} less to cast, where X is the greatest mana value among Elementals you control.\nFlying\nWhen this creature enters, if you cast it, return all non-Elemental creatures to their owners' hands."
   },
   {
+    "key": "ecl.thoughtweft_charge",
+    "scryfall_id": "19cfc015-b6d5-4918-99a7-990209e77441",
+    "name": "Thoughtweft Charge",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Targets",
+            "modification": {"ModifyPt": {"power": 3, "toughness": 3}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "If",
+            "condition": {"if": "PermanentEnteredThisTurn", "card_type": "Creature"},
+            "then": [{"effect": "DrawCards", "count": 1}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Target creature gets +3/+3 until end of turn. If a creature entered the battlefield under your control this turn, draw a card."
+  },
+  {
+    "key": "ecl.thoughtweft_imbuer",
+    "scryfall_id": "7e585a6c-2d95-450e-98cb-8794d7d8ecca",
+    "name": "Thoughtweft Imbuer",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Kithkin", "Advisor"],
+    "power": 0,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Object",
+            "attackers": "Alone"
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Triggering",
+              "modification": {
+                "ModifyPt": {
+                  "power": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "subtype": "Kithkin"
+                      }
+                    }
+                  },
+                  "toughness": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "subtype": "Kithkin"
+                      }
+                    }
+                  }
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever a creature you control attacks alone, it gets +X/+X until end of turn, where X is the number of Kithkin you control."
+  },
+  {
     "key": "ecl.thoughtweft_lieutenant",
     "scryfall_id": "2c54ec67-9317-455e-a045-fa4ed9cb676f",
     "name": "Thoughtweft Lieutenant",
@@ -4552,6 +4838,30 @@
       }
     ],
     "text_box": "Whenever this creature or another Kithkin you control enters, target creature you control gets +1/+1 and gains trample until end of turn."
+  },
+  {
+    "key": "ecl.twinflame_travelers",
+    "scryfall_id": "5fc9f409-3aef-4403-bf17-6e9a72ecfada",
+    "name": "Twinflame Travelers",
+    "mana_cost": "{2}{U}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Sorcerer"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "TriggersAdditionalTime",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"subtype": "Elemental"},
+            "another": true
+          }
+        }
+      }
+    ],
+    "text_box": "Flying\nIf a triggered ability of another Elemental you control triggers, it triggers an additional time."
   },
   {
     "key": "ecl.unexpected_assistance",
@@ -4706,6 +5016,35 @@
       }
     ],
     "text_box": "At the beginning of combat on your turn, you may blight 1. When you do, target creature gains haste until end of turn. (To blight 1, put a -1/-1 counter on a creature you control.)"
+  },
+  {
+    "key": "ecl.wary_farmer",
+    "scryfall_id": "22d20c0d-176d-49c9-aa0b-2c5778548cc5",
+    "name": "Wary Farmer",
+    "mana_cost": "{1}{G/W}{G/W}",
+    "types": ["Creature"],
+    "subtypes": ["Kithkin", "Citizen"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "PermanentsEnteredThisTurn",
+              "predicate": {"card_type": "Creature"},
+              "another": true
+            },
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [{"effect": "Surveil", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your end step, if another creature entered the battlefield under your control this turn, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
     "key": "ecl.wild_unraveling",

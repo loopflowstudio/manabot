@@ -290,6 +290,7 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     noncombat_damage_taken: 1,
     proliferated: true,
     plus_one_counters_put_on_creatures: 1,
+    counters_put_on_creatures: 1,
     combat_damage_taken: 1,
     equip_abilities_activated: 1,
     max_attack_batch_power: 1,
@@ -458,7 +459,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, TurnCount;
         LifeGained, LifeLost, LoyaltyActivations, EquipActivations, CardsDiscarded,
         CardsFromLibraryToGraveyard, CreaturesDied, CardsDrawn, PermanentsSacrificed,
-        SpellsCast, PlusOneCountersPutOnCreatures, DamageTaken, CombatDamageTaken,
+        SpellsCast, PlusOneCountersPutOnCreatures, CountersPutOnCreatures, DamageTaken, CombatDamageTaken,
         NoncombatDamageTaken, PlaysOutsideHand,
     );
     witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
