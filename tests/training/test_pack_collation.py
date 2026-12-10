@@ -43,6 +43,7 @@ def test_coverage_report_gates_only_closed_sets_in_repo(
         "summary",
         None,
         coverage.ROOT / "managym/cards",
+        manifest_files=json.loads(coverage.DATA_MANIFEST.read_bytes())["files"],
     )
     capsys.readouterr()
     assert failures == set()

@@ -433,7 +433,7 @@ doppler run -p manabot -c prd -- \
 ```
 
 ```text
-hob: 1,412 trophies (1,412 eligible); 1,412/1,412 pools playable (100 held out)
+hob: 5,369 trophies (5,369 eligible); 5,369/5,369 pools playable (100 held out)
 published 4 files to experiments/data.manifest.json
 ```
 
@@ -446,14 +446,16 @@ prints `playable/total` pools and any unsupported card names, and publishes all
 four files to R2 and `experiments/data.manifest.json`. Commit the manifest
 update.
 
-- **Frozen once:** Rerunning refuses to overwrite an existing
-  `corpus-v1/corpus.json` or `pools-v1/corpus.json` (resuming from a retained
+- **Frozen once:** Rerunning refuses to overwrite a `corpus-v1/corpus.json` or
+  `pools-v1/corpus.json` that exists locally or in the manifest (resuming from a retained
   `source.json` + `games.csv.gz` works). To re-freeze, choose a new versioned
   directory.
 - **Pre-closure sets and local runs:** Every source draft becomes a pool so
   defining the remaining cards later raises the playable count without moving
   any pool between train and held-out splits. Pass `--no-publish` to build and
   inspect playable counts locally without R2 credentials.
+- **Replayed matches:** 17Lands occasionally records a second game for one
+  match. The whole event is left out and its id printed; no result is repaired.
 - **17Lands card-name fixes:** If a 17Lands CSV column mangles a non-ASCII card
   name (such as `"Bespoke B?"` for `"Bespoke Bō"`), add the mapping to
   `CARD_NAMES` in `scripts/cards/seventeen_lands.py` so both corpus builds and

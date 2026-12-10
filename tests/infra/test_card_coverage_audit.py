@@ -10,7 +10,13 @@ from uuid import UUID
 
 import pytest
 
-from scripts.cards import coverage, coverage_records, limited_sheets, refresh_printings
+from scripts.cards import (
+    coverage,
+    coverage_records,
+    limited_sheets,
+    refresh_printings,
+    seventeen_lands,
+)
 from scripts.cards.printing_records import Printing, read_printings
 
 
@@ -180,7 +186,15 @@ def render(cards_dir, wave, inventory, capsys):
         tasks=None,
         pool=catalog,
         closed=coverage.CLOSED_LIMITED_SETS,
+        manifest_files=None,
     ):
+        if manifest_files is None:
+            # Every closed set's corpus is registered unless a test says otherwise.
+            manifest_files = {
+                path
+                for code in closed
+                for path in seventeen_lands.trophy_corpus_paths(code)
+            }
         run.failures = coverage.report(
             coverage_records.read_records(wave),
             pool,
@@ -190,6 +204,7 @@ def render(cards_dir, wave, inventory, capsys):
             tasks,
             cards_dir,
             closed=closed,
+            manifest_files=manifest_files,
         )
         return capsys.readouterr().out
 
@@ -379,6 +394,37 @@ def test_collation_gates_only_closed_or_closing_sets(render, wave):
     assert render.failures == {
         "collation_target_mismatch: fin — 0 only in Limited targets, 3 only in collation"
     }
+
+
+def test_trophy_corpus_gates_only_closed_or_closing_sets(render):
+    paths = ", ".join(seventeen_lands.trophy_corpus_paths("sos"))
+    finding = f"missing_trophy_corpus: sos — missing {paths}"
+
+    result = render("sos", bulk=None, closed=set(), manifest_files=set())
+    assert f"## Trophy corpus status (informational)\n\n- {finding}" in result
+    assert finding not in result.split("## Problems", 1)[1]
+    assert not render.failures
+
+    result = render("sos", bulk=None, closed={"sos"}, manifest_files=set())
+    assert finding in result.split("## Problems", 1)[1]
+    assert finding in render.failures
+
+    # A partial corpus names exactly what is absent; legacy sets keep old paths.
+    present = set(seventeen_lands.trophy_corpus_paths("tla")[:-1])
+    assert coverage.trophy_corpus_problems(present, "tla") == {
+        "missing_trophy_corpus: tla — missing "
+        "experiments/data/mtg409/pools-v2/corpus.json"
+    }
+
+
+def test_closed_sets_have_registered_trophy_corpora_or_a_known_gap():
+    files = json.loads(coverage.DATA_MANIFEST.read_bytes())["files"]
+    gaps = {
+        code
+        for code in coverage.CLOSED_LIMITED_SETS
+        if coverage.trophy_corpus_problems(files, code)
+    }
+    assert not gaps
 
 
 def test_report_gates_only_selected_untested_cards(cards_dir, inventory, render):
@@ -802,7 +848,9 @@ def test_refresh_printings_resolve_bulk_downloads_caches_and_reuses(
 
     def fake_check_output(cmd):
         assert cmd[-1] == refresh_printings.DEFAULT_BULK_URL
-        return json.dumps({"jsonl_download_uri": "https://example.invalid/dc.jsonl.gz"}).encode()
+        return json.dumps(
+            {"jsonl_download_uri": "https://example.invalid/dc.jsonl.gz"}
+        ).encode()
 
     def fake_run(cmd, *, check):
         assert check is True
@@ -820,5 +868,7 @@ def test_refresh_printings_resolve_bulk_downloads_caches_and_reuses(
     # Cached file is reused without a second download unless refresh_cache=True.
     assert refresh_printings.resolve_bulk(None, cache=cache) == cache
     assert len(downloads) == 1
-    assert refresh_printings.resolve_bulk(None, refresh_cache=True, cache=cache) == cache
+    assert (
+        refresh_printings.resolve_bulk(None, refresh_cache=True, cache=cache) == cache
+    )
     assert len(downloads) == 2

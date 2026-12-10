@@ -17,9 +17,9 @@ from datetime import datetime, timezone
 import gzip
 import io
 from pathlib import Path
+import subprocess
 import tarfile
 from typing import Literal, TextIO
-from urllib.request import Request, urlopen
 
 from pydantic import Field
 
@@ -27,12 +27,14 @@ from manabot.infra.files import atomic_json
 from manabot.infra.identity import StrictModel, canonical_sha256, file_sha256
 import managym
 from managym import Deck, DeckImportError, Decklist
+from scripts.cards.seventeen_lands import CARD_NAMES
 
 SOURCE_URL = (
     "https://17lands-public.s3.amazonaws.com/analysis_data/game_data/"
     "game_data_public.TLA.PremierDraft.csv.gz"
 )
 PUBLIC_DATA_HOST = "https://data.17landscapes.com/analysis_data/game_data"
+FETCH_BUDGET = 256 * 1024 * 1024
 
 
 def source_url(expansion: str) -> str:
@@ -67,7 +69,8 @@ class Trophy(StrictModel):
     event_id: str
     draft_time: str
     games: tuple[GameEvidence, ...]
-    # This is the exact counted-list translation, with source card names intact.
+    # This is the exact counted-list translation of the source card names
+    # (after the `?` repairs in CARD_NAMES).
     # Native import resolves canonical names/keys; it alone decides eligibility.
     decklist: Decklist
     deck: Deck | None
@@ -75,10 +78,6 @@ class Trophy(StrictModel):
     @property
     def eligible(self) -> bool:
         return self.deck is not None
-
-    @property
-    def source_id(self) -> str:
-        return f"TLA:PremierDraft:{self.event_id}:{self.games[-1].build_index}"
 
 
 class Corpus(StrictModel):
@@ -115,30 +114,61 @@ def prefetch(directory: Path, url: str = SOURCE_URL) -> Source:
     if destination.exists():
         raise ValueError("source bytes exist without provenance; use a new directory")
     partial = directory / "games.csv.gz.partial"
-    request = Request(url, headers={"User-Agent": "manabot/0.3.0"})
-    with urlopen(request, timeout=60) as response, partial.open("wb") as output:
-        expected = int(response.headers["Content-Length"])
-        if expected > 256 * 1024 * 1024:
-            raise ValueError("source exceeds the pilot's 256 MiB fetch budget")
-        total = 0
-        while chunk := response.read(1024 * 1024):
-            total += len(chunk)
-            if total > expected:
-                raise ValueError("source exceeded its declared length")
-            output.write(chunk)
-        if total != expected:
-            raise ValueError("incomplete public game dump")
-        source = Source(
-            url=url,
-            retrieved_at=datetime.now(timezone.utc).isoformat(),
-            etag=response.headers.get("ETag"),
-            last_modified=response.headers.get("Last-Modified"),
-            sha256=file_sha256(partial),
-            bytes=total,
-        )
+    headers = _download(url, partial)
+    total = partial.stat().st_size
+    if int(headers.get("content-length", -1)) != total:
+        raise ValueError("incomplete public game dump")
+    if total > FETCH_BUDGET:
+        raise ValueError("source exceeds the 256 MiB fetch budget")
+    source = Source(
+        url=url,
+        retrieved_at=datetime.now(timezone.utc).isoformat(),
+        etag=headers.get("etag"),
+        last_modified=headers.get("last-modified"),
+        sha256=file_sha256(partial),
+        bytes=total,
+    )
     partial.replace(destination)
     atomic_json(receipt, source.model_dump(mode="json"))
     return source
+
+
+def _download(url: str, path: Path) -> dict[str, str]:
+    """Write the body to `path`; return the final response's lowercased headers."""
+    # curl: framework Python lacks a CA bundle (managym/cards/AGENTS.md).
+    dumped = subprocess.run(
+        [
+            "curl",
+            "-fsSL",
+            "--max-filesize",
+            str(FETCH_BUDGET),
+            "--connect-timeout",
+            "60",
+            "--speed-limit",
+            "1",
+            "--speed-time",
+            "60",
+            "--user-agent",
+            "manabot/0.3.0",
+            "--dump-header",
+            "-",
+            "--output",
+            str(path),
+            url,
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    # Redirects dump one blank-line-separated block each; the last one is the body's.
+    final = dumped.strip().replace("\r\n", "\n").split("\n\n")[-1]
+    return {
+        name.strip().lower(): value.strip()
+        for name, separator, value in (
+            line.partition(":") for line in final.splitlines()
+        )
+        if separator
+    }
 
 
 def _decklist(row: dict[str, str], event_id: str) -> Decklist:
@@ -151,7 +181,8 @@ def _decklist(row: dict[str, str], event_id: str) -> Decklist:
                 if count < 0:
                     raise ValueError(f"negative source count: {event_id} {field}")
                 if count:
-                    lines.append(f"{count} {field.removeprefix(prefix)}")
+                    name = field.removeprefix(prefix)
+                    lines.append(f"{count} {CARD_NAMES.get(name, name)}")
     return Decklist("\n".join(lines) + "\n", f"{event_id}.txt")
 
 
@@ -207,6 +238,10 @@ def build_corpus(
     trophies are selected before admission, so unsupported cards cannot change
     the source population or cause additional fetching/resampling. A target of
     None selects every completed trophy after validating the entire history.
+
+    17Lands occasionally records a second game for one match, which leaves that
+    event's record ambiguous. A complete selection leaves the whole event out
+    and prints its id; a first-N selection cannot see later rows and refuses.
     """
     if target is not None and target < 1:
         raise ValueError("target must be positive")
@@ -215,6 +250,7 @@ def build_corpus(
     events: dict[str, dict[int, GameEvidence]] = {}
     # Insertion order retains source selection order; keys prevent reselection.
     trophies: dict[str, Trophy] = {}
+    replayed: set[str] = set()
     scanned = 0
     exhausted = True
     with _open_csv(path) as stream:
@@ -243,9 +279,14 @@ def build_corpus(
                 raise ValueError(f"malformed CSV row {scanned}")
             if row["expansion"] != expansion or row["event_type"] != "PremierDraft":
                 raise ValueError(f"unexpected population in row {scanned}")
-            if row["game_number"] != "1" or row["won"] not in ("True", "False"):
-                raise ValueError(f"unexpected game result in row {scanned}")
             event_id = row["draft_id"]
+            if row["won"] not in ("True", "False") or (
+                row["game_number"] != "1" and target is not None
+            ):
+                raise ValueError(f"unexpected game result in row {scanned}")
+            if row["game_number"] != "1":
+                replayed.add(event_id)
+                continue
             if event_id in trophies:
                 continue
             games = events.setdefault(event_id, {})
@@ -281,7 +322,9 @@ def build_corpus(
         # Match number orders the history even when rows arrive out of order.
         # Recover only the selected builds on a second pass over the frozen bytes.
         selected: dict[int, dict[int, GameEvidence]] = {}
-        for games in events.values():
+        for event_id, games in events.items():
+            if event_id in replayed:
+                continue
             final = games[max(games)]
             if (
                 final.match_number <= 9
@@ -290,6 +333,11 @@ def build_corpus(
             ):
                 selected[final.row] = games
         del events
+        if replayed:
+            print(
+                f"left out {len(replayed)} events with a replayed match: "
+                + ", ".join(sorted(replayed))
+            )
         with _open_csv(path) as stream:
             rows = csv.reader(stream)
             columns = next(rows)

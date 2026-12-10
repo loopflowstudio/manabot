@@ -165,3 +165,47 @@ def test_card_weights_reject_unmatched_names(card_weights):
             ("fin", "arena", "sheet"),
             card_weights=card_weights,
         )
+
+
+def _paper_only(monkeypatch, boosters: tuple[str, str]) -> None:
+    """MTGJSON data for a set that ships `play` and no Arena booster."""
+    card = {
+        "uuid": "c",
+        "name": "Card",
+        "rarity": "common",
+        "types": ["Creature"],
+        "identifiers": {"scryfallOracleId": "oid"},
+    }
+    booster = {
+        "sourceSetCodes": ["NEW"],
+        "sheets": {"common": {"cards": {"c": 1}}},
+        "boosters": [{"contents": {"common": 1}, "weight": 1}],
+    }
+    payload = {
+        "meta": {"version": "fixture", "date": "2026-12-10"},
+        "data": {"cards": [card], "booster": {"play": booster}},
+    }
+    monkeypatch.setattr(refresh_collation, "fetch", lambda code: (payload, "digest"))
+    monkeypatch.setitem(refresh_collation.BOOSTERS, "new", boosters)
+
+
+def test_paper_booster_serves_both_products_until_arena_departs(monkeypatch):
+    _paper_only(monkeypatch, ("play", "play"))
+    assert refresh_collation.build_set("new")["boosters"]["arena"] == "paper"
+
+    monkeypatch.setitem(
+        refresh_collation.OVERRIDES,
+        ("new", "arena", "common"),
+        {"balance_colors": True},
+    )
+    boosters = refresh_collation.build_set("new")["boosters"]
+    assert boosters["arena"]["sheets"]["common"]["balance_colors"]
+    assert not boosters["paper"]["sheets"]["common"]["balance_colors"]
+
+
+def test_missing_arena_booster_names_the_fallback(monkeypatch):
+    _paper_only(monkeypatch, ("play", "play-arena"))
+    with pytest.raises(
+        SystemExit, match=r'(?s)no play-arena booster.*\("play", "play"\)'
+    ):
+        refresh_collation.build_set("new")
