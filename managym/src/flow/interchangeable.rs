@@ -1609,7 +1609,7 @@ impl<'a> ReferenceCensus<'a> {
                 }
                 ProposedEvent::LifeChange { lifelink, .. } => self.mark_opt_object(*lifelink),
                 ProposedEvent::PlayerCounterChange { .. } => {}
-                ProposedEvent::Destroy { target }
+                ProposedEvent::Destroy { target, .. }
                 | ProposedEvent::Sacrifice { target }
                 | ProposedEvent::CounterChange { target, .. } => self.mark_object(*target),
                 ProposedEvent::CreateTokens {

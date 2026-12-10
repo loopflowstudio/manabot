@@ -7290,7 +7290,7 @@
     ],
     "statics": [
       {
-        "static": "CombatRule",
+        "static": "CreatureRule",
         "scope": "This",
         "rule": "AttacksDespiteDefender",
         "condition": {

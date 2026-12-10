@@ -164,7 +164,7 @@ def test_bilbo_scores_reduced_adventure_and_retains_exile_replacement(
         (TOKEN_KINDS["field"], managym.catalog_token_value("adventure"))
     ]
     assert word("variant", "ReplacementEffect::GraveyardInstead") in replacement.text
-    assert word("variant", "Redirect::Exile") in replacement.text
+    assert word("variant", "ReplacementZone::Exile") in replacement.text
     actions = score(policy, scene)
 
     branch = env.clone_env()

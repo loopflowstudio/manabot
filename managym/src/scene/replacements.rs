@@ -20,7 +20,7 @@ use crate::{
     },
     state::{
         ability::Effect,
-        card::{EntryChoiceKind, GraveyardMover, Redirect, ReplacementEffect},
+        card::{EntryChoiceKind, GraveyardMover, ReplacementEffect, ReplacementZone},
         effect::Modification,
         game_object::{ObjectId, Target},
         mana::Color,
@@ -33,7 +33,7 @@ use crate::{
 pub(super) fn exile_instead_of_graveyard() -> Result<Program, SceneReadError> {
     program(&ReplacementEffect::GraveyardInstead {
         what: GraveyardMover::This,
-        to: Redirect::Exile,
+        to: ReplacementZone::Exile,
     })
 }
 

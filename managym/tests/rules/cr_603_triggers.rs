@@ -834,7 +834,7 @@ fn batch_attack_trigger_binds_remembered_and_delayed_whenever_uses_shared_matche
             per: Per::Object,
             attackers: AttackSize::Any,
             attacked: Actor::Opponent,
-            attacked_kind: AttackedKind::PlayerOrPlaneswalker,
+            attacked_kind: AttackedKind::Any,
             nth: None,
         })),
         controller: PlayerId(0),

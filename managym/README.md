@@ -2617,8 +2617,9 @@ Unconditional static "can't block" rules (`StaticAbility::restriction(..., Restr
 and duration-limited `Modification::Restriction(Restriction::CantBlock)` effects
 exclude the creature from eligible blockers and report
 `PermanentRestriction::CantBlock` once per source in permanent details;
-attacker-specific `BlockRestriction::CantBlock(predicate)` requires a nonempty
-predicate and filters only matching attacker–blocker pairs.
+filtered `BlockRestriction` rules (`CantBlock` and `CantBeBlockedBy`, in either
+`StaticAbility::BlockRestriction` or `Modification::BlockRestriction`) require
+a nonempty predicate and share one attacker–blocker pair check.
 [Blocking restrictions (CR 509.1b)](../docs/engine.md#blocking-restrictions)
 
 ### Reading creature types and counted bonuses

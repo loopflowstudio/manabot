@@ -268,7 +268,7 @@
     "toughness": 4,
     "statics": [
       {
-        "static": "CombatRule",
+        "static": "CreatureRule",
         "scope": {
           "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
         },
@@ -3822,7 +3822,7 @@
     ],
     "statics": [
       {
-        "static": "CombatRule",
+        "static": "CreatureRule",
         "scope": "This",
         "rule": "AttacksDespiteDefender",
         "condition": {
@@ -5639,7 +5639,7 @@
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "IsDealtDamage", "subject": "This", "kind": "Any"},
+          "condition": {"when": "IsDealtDamage", "subject": "This"},
           "program": [
             {
               "effect": "DealDamage",
@@ -5696,8 +5696,7 @@
                     ]
                   }
                 }
-              },
-              "kind": "Any"
+              }
             },
             "program": [
               {
@@ -9596,7 +9595,7 @@
               "affected": "This",
               "modification": {
                 "GrantStatic": {
-                  "static": "CombatRule",
+                  "static": "CreatureRule",
                   "scope": "This",
                   "rule": "AttacksDespiteDefender"
                 }
@@ -10344,7 +10343,6 @@
         "Triggered": {
           "condition": {
             "when": "DealsDamage",
-            "kind": "Any",
             "source": "This",
             "to": {"Permanent": {"Matching": {"predicate": {"subtype": "Vampire"}}}}
           },

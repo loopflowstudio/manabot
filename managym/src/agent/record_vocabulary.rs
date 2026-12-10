@@ -25,7 +25,7 @@ use crate::{
     },
     flow::turn::PlayerTurnHistory,
     state::{
-        card::{Keyword, Restriction, SourceQuality},
+        card::{Keyword, Restriction, Skipped, SourceQuality},
         mana::Color,
         permanent::CounterKind,
         subtype::subtypes,
@@ -161,7 +161,12 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
         let record = format!("Modification::{name}");
         if matches!(
             name,
-            "EntersWithCounters" | "GraveyardInstead" | "ModifyDamage" | "MultiplyTokens"
+            "EntersWithCounters"
+                | "ExileInstead"
+                | "GraveyardInstead"
+                | "ModifyDamage"
+                | "MultiplyTokens"
+                | "Skip"
         ) {
             out.record(Token, &record, None);
             continue;
@@ -334,9 +339,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             card::{
                 ActivatedAbilityDefinition, CardDefId, CardType, DamageRecipient, DamageSource,
                 DamageTransform, EntryChoiceKind, EntryCopyScope, EntryScope, EntryUnless,
-                GraveyardMover, Keywords, LoyaltyCost, Redirect, ReplacementEffect, Restriction,
-                SacrificeCost, SpellProfile, StateBasedAction, StaticAbility, StaticScope, TapCost,
-                TransformAction,
+                GraveyardMover, Keywords, LoyaltyCost, ReplacementEffect, ReplacementZone,
+                Restriction, SacrificeCost, SpellProfile, StateBasedAction, StaticAbility,
+                StaticScope, TapCost, TransformAction,
             },
             cost_modification::{CostModification, CostSubject},
             effect::{CopyEffect, CopyException, Modification},
@@ -472,7 +477,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     register_rules(out, &PLAYER_HISTORY_WITNESS);
 
-    witnesses!(out, EventCause; Effect, Cost, TurnAction);
+    witnesses!(out, EventCause; Effect, Cost, TurnAction, StateBasedAction);
     witnesses!(out, ManaExpiry; Step, EndOfCombat, EndOfTurn);
     witnesses!(out, DayNight; Day, Night);
     witnesses!(out, DamageKind; Any, Combat, Noncombat);
@@ -756,18 +761,18 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Replacement(Box::new(ReplacementEffect::ModifyDamage {
             source: DamageSource::This,
             recipient: DamageRecipient::This,
-            combat: Some(true),
+            kind: DamageKind::Combat,
             transform: DamageTransform::Prevent(1),
         })),
         // Other modifications are projected as fact rows or their own fields.
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,
             BecomeCreature, Nonlegendary, Legendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
             Firebending, SetBasePt, ModifyPt, Saddled, LoseKeywords,
-            ExileIfWouldLeave, KeepUnspentMana,
+            KeepUnspentMana,
             MaxHandSize, DamageCantBePrevented, NothingCanBeCountered, EachCreatureAttacksAndAvoidsController,
             AdditionalLandPlay,
-            NextCreatureCastFlash, NextSpellFree, CombatRule, CantBeBlockedBy,
-            SkipsCombatPhasesNextTurn, LifeTotalCantChange,
+            NextCreatureCastFlash, NextSpellFree, CreatureRule, BlockRestriction,
+            LifeTotalCantChange,
             CantActivatePowerUp, CantGainLife, CastOnlyFromHand, CantCastOrActivateNonmana,
             FirstCoinFlipWins, ReuseExhaustOnceEachTurn, ExtraPowerUpActivation,
             SeesOpponentsHands, PayLifeForMana,
@@ -795,18 +800,19 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             linked: true,
             gain_life: 2,
         },
-        GraveyardInstead { what: GraveyardMover::This, to: Redirect::Exile },
+        GraveyardInstead { what: GraveyardMover::This, to: ReplacementZone::Exile },
+        ExileInstead,
         DiscardedInstead { by: Actor::You, to: ZoneType::Exile },
         EntersPrepared,
         DrawInstead { who: Actor::You, except_first_in_draw_step: true, effects: vec![] },
         ConniveInstead { whose, predicate: creature(), effects: vec![] },
         ModifyLifeGain { who: Actor::You, multiplier: 1, additional: 1 },
         ModifyMill { who: Actor::Opponent, multiplier: 1, additional: 4 },
-        SkipExtraTurn { who: Actor::Opponent },
+        Skip { who: Actor::Opponent, what: Skipped::ExtraTurn },
         ModifyDamage {
             source: DamageSource::This,
             recipient: DamageRecipient::This,
-            combat: Some(true),
+            kind: DamageKind::Combat,
             transform: DamageTransform::Prevent(1),
         },
         EntersTapped { on: EntryScope::This },
@@ -991,7 +997,10 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
         ("ZoneType", &["Stack", "Command"][..]),
         ("DamageTransform", &["PreventAll"][..]),
         ("ReplacementEffect", &["AdventureExile"][..]),
-        ("EventCause", &["Effect", "Cost", "TurnAction"][..]),
+        (
+            "EventCause",
+            &["Effect", "Cost", "TurnAction", "StateBasedAction"][..],
+        ),
         (
             "EventBinding",
             &[

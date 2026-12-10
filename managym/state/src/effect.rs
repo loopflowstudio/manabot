@@ -152,9 +152,6 @@ pub enum Modification<N = i32> {
     Saddled,
     /// Layer 6: loses these keywords, whatever grants them.
     LoseKeywords(Keywords),
-    /// Replacement: if it would leave the battlefield, exile it instead of
-    /// putting it anywhere else (unearth, CR 702.84a).
-    ExileIfWouldLeave,
     /// Rules effect on a player: unspent mana of this color stays as steps
     /// and phases end (CR 106.4).
     KeepUnspentMana(Color),
@@ -194,17 +191,13 @@ pub enum Modification<N = i32> {
     /// damage assignment for the creatures they control (CR 611.2c), read as
     /// a record so it survives ability loss and covers creatures entering
     /// later ("assign combat damage equal to toughness").
-    CombatRule(super::card::CombatRule),
-    /// Rules effect: creatures matching the predicate can't block it
+    CreatureRule(super::card::CreatureRule),
+    /// Rules effect: a filtered block restriction on the affected creature
     /// (CR 509.1b). A record, not an ability, so losing all abilities leaves it.
-    CantBeBlockedBy(Box<super::predicate::CardPredicate>),
+    BlockRestriction(Box<super::card::BlockRestriction>),
     /// Rules effect on a player: spells they cast are priced by this
     /// modification while the record lasts (CR 601.2f).
     SpellCost(std::sync::Arc<super::cost_modification::CostModification>),
-    /// Rules effect on a player: they skip every combat phase of their next
-    /// turn, additional ones included (CR 500.11). It ends in the cleanup step
-    /// of a turn that player takes.
-    SkipsCombatPhasesNextTurn,
     /// Rules effect on a player: their life total can't change (CR 119.7):
     /// life gain, life loss and damage leave it alone, and they can pay no
     /// life other than 0 (CR 119.8).
@@ -295,7 +288,6 @@ impl<N> Modification<N> {
             | Self::Replacement(_)
             | Self::Saddled
             | Self::LoseKeywords(_)
-            | Self::ExileIfWouldLeave
             | Self::KeepUnspentMana(_)
             | Self::MaxHandSize(_)
             | Self::DamageCantBePrevented
@@ -306,10 +298,9 @@ impl<N> Modification<N> {
             | Self::NextCreatureCastFlash
             | Self::NextSpellFree(_)
             | Self::NextSpellCost(_)
-            | Self::CombatRule(_)
-            | Self::CantBeBlockedBy(_)
+            | Self::CreatureRule(_)
+            | Self::BlockRestriction(_)
             | Self::SpellCost(_)
-            | Self::SkipsCombatPhasesNextTurn
             | Self::LifeTotalCantChange
             | Self::CantActivatePowerUp
             | Self::CantCast(_)
@@ -439,7 +430,6 @@ impl<N> Modification<N> {
             Self::Replacement(effect) => Modification::Replacement(effect.clone()),
             Self::Saddled => Modification::Saddled,
             Self::LoseKeywords(keywords) => Modification::LoseKeywords(*keywords),
-            Self::ExileIfWouldLeave => Modification::ExileIfWouldLeave,
             Self::KeepUnspentMana(color) => Modification::KeepUnspentMana(*color),
             Self::LoyaltyAtInstantSpeed(p) => Modification::LoyaltyAtInstantSpeed(p.clone()),
             Self::AdditionalLandPlay => Modification::AdditionalLandPlay,
@@ -452,10 +442,9 @@ impl<N> Modification<N> {
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::NextSpellFree(p) => Modification::NextSpellFree(p.clone()),
             Self::NextSpellCost(modifier) => Modification::NextSpellCost(modifier.clone()),
-            Self::CombatRule(rule) => Modification::CombatRule(*rule),
-            Self::CantBeBlockedBy(p) => Modification::CantBeBlockedBy(p.clone()),
+            Self::CreatureRule(rule) => Modification::CreatureRule(*rule),
+            Self::BlockRestriction(r) => Modification::BlockRestriction(r.clone()),
             Self::SpellCost(modifier) => Modification::SpellCost(modifier.clone()),
-            Self::SkipsCombatPhasesNextTurn => Modification::SkipsCombatPhasesNextTurn,
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
             Self::CantActivatePowerUp => Modification::CantActivatePowerUp,
             Self::CantCast(spells) => Modification::CantCast(spells.clone()),
@@ -810,7 +799,7 @@ mod tests {
                     // These containers share the same rule payloads.
                     if left == "Modification"
                         && right == "StaticAbility"
-                        && matches!(*name, "Restriction" | "CombatRule")
+                        && matches!(*name, "Restriction" | "CreatureRule" | "BlockRestriction")
                     {
                         continue;
                     }

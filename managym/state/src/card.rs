@@ -8,7 +8,7 @@ use super::{
         effect_target_requirements, Ability, Actor, Condition, Effect, EffectValue, ObjectSelector,
         PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, Whose,
     },
-    game_object::ObjectId,
+    game_object::{ObjectId, PlayerId},
     mana::{Color, Colors, Mana, ManaCost},
     payment::How,
     permanent::CounterKind,
@@ -883,6 +883,13 @@ impl DamageTransform {
 }
 
 impl ReplacementEffect {
+    /// Whether this is a skip that makes `player` pass over `what`, with `who`
+    /// read against `you`.
+    pub fn skips(&self, you: PlayerId, player: PlayerId, what: Skipped) -> bool {
+        matches!(self, Self::Skip { who, what: skipped }
+            if *skipped == what && who.includes(you, player))
+    }
+
     /// The variant's rules name, independent of its parameters.
     pub const fn name(&self) -> &'static str {
         self.into_str()
@@ -899,7 +906,7 @@ impl ReplacementEffect {
     pub const fn exile_this_instead_of_dying() -> Self {
         Self::GraveyardInstead {
             what: GraveyardMover::ThisPermanent,
-            to: Redirect::Exile,
+            to: ReplacementZone::Exile,
         }
     }
 
@@ -924,6 +931,25 @@ impl ReplacementEffect {
             }
         )
     }
+}
+
+/// What a skip passes over (CR 500.11, 614.10): it has no turn-based actions,
+/// triggers or priority.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum Skipped {
+    Step(crate::ability::TurnStep),
+    CombatPhases,
+    ExtraTurn,
 }
 
 /// Which object a graveyard replacement applies to (CR 400.6).
@@ -995,7 +1021,7 @@ impl GraveyardMover {
     serde::Serialize,
     crate::walk::Walk,
 )]
-pub enum Redirect {
+pub enum ReplacementZone {
     Exile,
     OwnerLibrary {
         /// An unspecified position shuffles the card into the library.
@@ -1345,8 +1371,11 @@ pub enum ReplacementEffect {
     },
     GraveyardInstead {
         what: GraveyardMover,
-        to: Redirect,
+        to: ReplacementZone,
     },
+    /// "If it would [leave], exile it instead": replaces a departure from the
+    /// stack or the battlefield to any other zone (CR 702.84a, 122.1h).
+    ExileInstead,
     DiscardedInstead {
         by: super::ability::Actor,
         to: ZoneType,
@@ -1405,11 +1434,12 @@ pub enum ReplacementEffect {
         multiplier: i32,
         additional: i32,
     },
-    /// "If [who] would begin an extra turn, that player skips that turn
-    /// instead" (CR 614.10). The extra turn stays queued until it would
-    /// begin, so the replacement only matters while this permanent remains.
-    SkipExtraTurn {
+    /// "[who] skips [what]" (CR 614.1b, 614.10). Printed, `who` is read
+    /// against the source's controller; as a record on a player, against that
+    /// player. An extra turn stays queued until it would begin.
+    Skip {
         who: super::ability::Actor,
+        what: Skipped,
     },
     /// Matching permanents enter the battlefield untapped (CR 614.1d).
     EntersUntapped {
@@ -1418,8 +1448,9 @@ pub enum ReplacementEffect {
     ModifyDamage {
         source: DamageSource,
         recipient: DamageRecipient,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        combat: Option<bool>,
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "crate::ability::DamageKind::is_any")]
+        kind: crate::ability::DamageKind,
         transform: DamageTransform,
     },
     /// Matching permanents enter the battlefield tapped (CR 614.1c, 614.1d): `on`
@@ -2817,7 +2848,7 @@ impl SourceQuality {
     serde::Serialize,
     crate::walk::Walk,
 )]
-pub enum CombatRule {
+pub enum CreatureRule {
     AttacksDespiteDefender,
     AssignDamageWithToughnessWhenGreater,
     AssignDamageWithAbsolutePower,
@@ -3009,10 +3040,6 @@ pub enum StaticAbility {
     /// Printed foretell (CR 702.143): during its owner's turn it may be exiled
     /// face down from hand for {2}, then cast on a later turn for this cost.
     Foretell(ManaCost),
-    /// "Skip your [step]" (CR 614.10, 500.11): the controller's turns pass
-    /// over that step entirely, with no turn-based actions, triggers or
-    /// priority in it.
-    SkipStep(crate::ability::TurnStep),
     /// Ward (CR 702.21): registration expands it into its "becomes the
     /// target" trigger, "counter it unless that player pays [cost]".
     Ward(PaymentCost),
@@ -3038,10 +3065,11 @@ pub enum StaticAbility {
     /// ("as long as this has three or more fire counters on it, it's an
     /// artifact creature") or on what its scope covers.
     TypeGrant(StaticTypeGrant),
-    /// An exception to attack declaration or combat damage assignment.
-    CombatRule {
+    /// An exception to how a creature attacks, assigns combat damage, crews,
+    /// saddles or stations.
+    CreatureRule {
         scope: StaticScope,
-        rule: CombatRule,
+        rule: CreatureRule,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
     },
@@ -3097,6 +3125,8 @@ pub enum StaticAbility {
 }
 
 /// A state-based action a static ability can exempt permanents from.
+/// Only the exemptable subset of CR 704.5: the engine's working list of every
+/// state-based action it performs is `PresentationRule`.
 #[derive(
     managym_state_derive::Authoring,
     managym_state_derive::CatalogBin,

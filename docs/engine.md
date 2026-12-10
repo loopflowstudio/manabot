@@ -2464,7 +2464,7 @@ places the counters.
 
 ### Graveyard replacements
 
-`ReplacementEffect::GraveyardInstead { what: GraveyardMover, to: Redirect }`
+`ReplacementEffect::GraveyardInstead { what: GraveyardMover, to: ReplacementZone }`
 redirects objects that would be put into a graveyard (CR 400.6). Use
 `GraveyardMover::Matching { whose, predicate, include_tokens }` for
 battlefield permanents that redirect other objects — omitting `"include_tokens"`
@@ -2520,19 +2520,38 @@ creature reaches exile (CR 603.12). The Darkness Crystal excludes tokens with
 grants life during the move (CR 614.6). For a duration-limited “if that
 creature would die this turn, exile it instead” effect on the affected
 permanent, wrap `{"replace": "GraveyardInstead", "what": "ThisPermanent", "to": "Exile"}`
-in `Modification::Replacement` (`Modification::ExileIfWouldLeave` remains on
-`Modification` for unearth's leave-to-any-zone replacement, CR 702.84a).
+in `Modification::Replacement`. For a destination-agnostic “if it would leave
+the battlefield, exile it instead of putting it anywhere else” replacement
+(such as unearth, CR 702.84a), wrap the unit variant
+`ReplacementEffect::ExileInstead` in `Modification::Replacement`:
 
-[Necrodominance](../managym/cards/data/mh3.json) · [Dryad Militant](../managym/cards/data/prtr.json) · [The Darkness Crystal](../managym/cards/data/fin.json) · [Head of the Hunt](../managym/cards/data/hob.json)
+```jsonc
+// Cityscape Leveler (unearth): "If it would leave the battlefield, exile it instead of putting it anywhere else."
+{
+  "effect": "ApplyContinuous",
+  "affected": "Moved",
+  "modification": {"Replacement": "ExileInstead"},
+  "duration": "Indefinite"
+}
+```
+
+The engine uses the same replacement for finality counters and stack-exit exile
+(flashback, escape).
+
+[Necrodominance](../managym/cards/data/mh3.json) · [Dryad Militant](../managym/cards/data/prtr.json) · [The Darkness Crystal](../managym/cards/data/fin.json) · [Head of the Hunt](../managym/cards/data/hob.json) · [Cityscape Leveler](../managym/cards/data/bro.json)
 
 ### Damage replacements
 
 `ReplacementEffect::ModifyDamage` filters a proposed damage event by source,
-recipient and combat status before applying its transform (CR 614.1, 615.1).
-For example, Twinflame Tyrant doubles damage from sources you control to an
-opponent or a permanent they control.
+recipient, and `kind` (`DamageKind`: `"Any"` omitted by default, `"Combat"`, or
+`"Noncombat"`, matching `TriggerCondition::DealsDamage`) before applying its
+transform (CR 614.1, 615.1). Twinflame Tyrant doubles all damage from sources
+you control to opponents or their permanents, Diamond Weapon prevents combat
+damage to itself, and Crystal Barricade prevents noncombat damage to your other
+creatures:
 
-```json
+```jsonc
+// Twinflame Tyrant: doubles combat and noncombat damage ("kind" omitted = "Any").
 {
   "replace": "ModifyDamage",
   "source": {
@@ -2546,6 +2565,30 @@ opponent or a permanent they control.
     }
   },
   "transform": "Double"
+}
+
+// Diamond Weapon: "Prevent all combat damage that would be dealt to Diamond Weapon."
+{
+  "replace": "ModifyDamage",
+  "source": {"Matching": {}},
+  "recipient": "This",
+  "kind": "Combat",
+  "transform": "PreventAll"
+}
+
+// Crystal Barricade: "Prevent all noncombat damage that would be dealt to other creatures you control."
+{
+  "replace": "ModifyDamage",
+  "source": {"Matching": {}},
+  "recipient": {
+    "Matching": {
+      "whose": {"controlled_by": "You"},
+      "permanents": {"card_type": "Creature"},
+      "another": true
+    }
+  },
+  "kind": "Noncombat",
+  "transform": "PreventAll"
 }
 ```
 
@@ -2573,6 +2616,50 @@ the damage is redirected. When damage can't be prevented (CR 615.12), Adamantois
 it without a choice between the two abilities. When several `PreventAll`
 effects apply, the first represents them in the choice and applies automatically
 if it is the only option. [Absolute Virtue and Ancient Adamantoise](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json)
+
+### Skip replacements
+
+`ReplacementEffect::Skip { who, what }` skips a step (`{"Step": <TurnStep>}`),
+every combat phase (`"CombatPhases"`), or an extra turn (`"ExtraTurn"`) for a
+matching player (CR 614.1b, 614.10, 500.11). Printed skip abilities live in
+`replacement_effects`; spell and ability skip effects wrap the same
+`ReplacementEffect::Skip` in `Modification::Replacement` on the affected player:
+
+```jsonc
+// Necrodominance: "Skip your draw step."
+{"replace": "Skip", "who": "You", "what": {"Step": "Draw"}}
+
+// Trouble in Pairs: "If an opponent would begin an extra turn, that player skips that turn instead."
+{"replace": "Skip", "who": "Opponent", "what": "ExtraTurn"}
+
+// Empty City Ruse: "Target opponent skips all combat phases of their next turn."
+{
+  "effect": "ApplyContinuous",
+  "affected": {"select": "Target", "players": "Opponent"},
+  "modification": {
+    "Replacement": {"replace": "Skip", "who": "You", "what": "CombatPhases"}
+  },
+  "duration": "Indefinite"
+}
+```
+
+A skipped step, phase, or extra turn never begins: no turn-based actions,
+beginning-of-step triggers, or priority windows occur in it (CR 500.11). On turn
+1, the starting player's draw step is skipped the same way by rule (CR 103.8a),
+so passing on an empty stack in turn 1's upkeep advances directly to the
+precombat main phase (`step_after_passes` reports `PRECOMBAT_MAIN_STEP`).
+
+- `who` is evaluated relative to the source's controller on a printed replacement
+  and relative to the affected player on a player-attached
+  `Modification::Replacement` record (so Empty City Ruse writes `"who": "You"`
+  on its target opponent).
+- A `Skip { what: CombatPhases, .. }` record retires during the affected
+  player's cleanup step, skipping any additional combat phases on that turn as
+  well.
+- `{"Step": "Combat"}` skips only the beginning-of-combat step; use
+  `"CombatPhases"` to skip entire combat phases.
+
+[Necrodominance](../managym/cards/data/mh3.json) · [Trouble in Pairs](../managym/cards/data/mkc.json) · [Empty City Ruse](../managym/cards/data/ptk.json)
 
 ### Duplicate replacement folding
 
@@ -2614,13 +2701,16 @@ candidate before filtering or folding. [Daunting Defender](../managym/cards/data
 
 A temporary restriction or replacement applies from its holder. For Fleeting
 Flight, `DamageRecipient::This` is the protected creature, even if it loses
-all abilities. For Lightning, Army of One, `Actor::You` is the player affected
-by its damage-doubling record. [Fleeting Flight](../managym/cards/data/fdn.json) · [Lightning, Army of One](../managym/cards/data/fin.json)
+all abilities. For Lightning, Army of One and Empty City Ruse, `Actor::You` is
+the player affected by the damage-doubling or skip record.
+[Fleeting Flight](../managym/cards/data/fdn.json) · [Lightning, Army of One](../managym/cards/data/fin.json) · [Empty City Ruse](../managym/cards/data/ptk.json)
 
 | Rule kind | Printed / static form | Duration-limited continuous form |
 | --- | --- | --- |
 | Permanent restriction | `{"static": "Restriction", "scope": ..., "kind": ..., "unless": ...}` (`StaticAbility::Restriction`) | `Modification::Restriction(kind)` |
-| Replacement or prevention | Damage, graveyard, tokens, and battlefield entry through `PrintedCharacteristics.replacement_effects` | Damage, graveyard, tokens, and own-entry counters through `Modification::Replacement(Box<ReplacementEffect>)` |
+| Filtered block restriction | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` (`StaticAbility::BlockRestriction`) | `Modification::BlockRestriction(restriction)` |
+| Creature rule (defender, damage stat, crew/saddle/station) | `{"static": "CreatureRule", "scope": ..., "rule": ..., "condition": ...}` (`StaticAbility::CreatureRule`) | `Modification::CreatureRule(rule)` on a player |
+| Replacement or prevention | Damage, graveyard, tokens, skips, and battlefield entry through `PrintedCharacteristics.replacement_effects` | Damage, graveyard, departure exile (`ExileInstead`), tokens, skips, and own-entry counters through `Modification::Replacement(Box<ReplacementEffect>)` |
 | Player rule | `{"static": "PlayerHas", "who": ..., "modification": ..., "condition": ...}` (omit `"who"` for `"You"`) | `Effect::ApplyContinuous` on `ObjectSelector::Players(...)` ([Player selectors](#player-selectors-in-object-slots)) |
 | State-based action exemption (`LegendRule`, `ZeroLoyalty`) | `{"static": "Continuous", "scope": ..., "condition": ..., "modifications": [{"StateBasedActionDoesntApply": ...}]}` (Layer 6) | `Modification::StateBasedActionDoesntApply(action)` on a player or permanent |
 | Stack-only "can't be countered" (CR 113.6b) | `"CantBeCountered"` (`StaticAbility::CantBeCountered`) | `{"GrantStatic": "CantBeCountered"}` (`Modification::GrantStatic`) |
@@ -3308,8 +3398,10 @@ After entry, the token's attack link points to the chosen defender.
 
 ### Blocking restrictions
 
-Three types separate unconditional static prohibitions, duration-limited
-effects, and attacker-specific restrictions (CR 509.1b).
+Unconditional blocking rules use `Restriction`, while predicate-filtered
+attacker–blocker rules share `BlockRestriction` across both static abilities
+(`StaticAbility::BlockRestriction`) and duration-limited continuous effects
+(`Modification::BlockRestriction`, CR 509.1b).
 
 ```jsonc
 // Falkenrath Forebear: "This creature can't block."
@@ -3334,6 +3426,16 @@ effects, and attacker-specific restrictions (CR 509.1b).
   }
 }
 
+// Speed, Young Avenger: "Target creature with haste can't be blocked this turn except by creatures with haste."
+{
+  "effect": "ApplyContinuous",
+  "affected": "Target",
+  "modification": {
+    "BlockRestriction": {"CantBeBlockedBy": {"none_of": [{"keyword": "haste"}]}}
+  },
+  "duration": "EndOfTurn"
+}
+
 // Relentless X-ATM092: "This creature can't be blocked except by three or more creatures."
 {"static": "Restriction", "scope": "This", "kind": {"MinBlockers": 3}}
 ```
@@ -3344,21 +3446,24 @@ reports `PermanentRestriction::CantBlock` (`source: None`, shown as Academy's
 block (CR 113.2a). Blood Hypnotist's target cannot block until cleanup and
 reports `PermanentRestriction::CantBlock` while the continuous effect lasts.
 Wanderlight Spirit remains an eligible blocker, omits the unconditional
-`CantBlock` chip, and is rejected only against nonflying attackers. Relentless
-X-ATM092 requires at least three blockers. Academy shows its threshold as
-`3+ blockers` when the full label would exceed the card's width.
+`CantBlock` chip, and is rejected only against nonflying attackers. Speed,
+Young Avenger's restriction is a continuous effect record, so losing abilities
+does not remove it. Relentless X-ATM092 requires at least three blockers.
+Academy shows its threshold as `3+ blockers` when the full label would exceed
+the card's width.
 
 | Meaning | Authoring form | Eligibility & permanent details |
 | --- | --- | --- |
 | Unconditional static "can't block" | `{"static": "Restriction", "scope": ..., "kind": "CantBlock"}` (with optional `"unless"`) | Evaluated through the shared restriction evaluator alongside effect records; excludes from `eligible_blockers` and reports `PermanentRestriction::CantBlock` (`source: None` for own static, source name for external statics such as Void Winnower). |
 | Duration-limited "can't block [duration]" | `Effect::ApplyContinuous` with `"modification": {"Restriction": "CantBlock"}` | Shares the same `Restriction` type and evaluator until its `EffectDuration` expires; deduplicated per permanent in `permanent_details` so an own static plus a `Modification::Restriction(Restriction::CantBlock)` record emits one own `CantBlock` entry without hiding external sources. |
 | Minimum blocker count ("can't be blocked except by N or more creatures") | `{"static": "Restriction", "scope": ..., "kind": {"MinBlockers": n}}` or `"modification": {"Restriction": {"MinBlockers": n}}` | `min_blockers_on` enforces the threshold in combat. `permanent_details` reports `PermanentRestriction::MinBlockers` with `amount: Some(n)` and names external static sources. Own statics and continuous restrictions have `source: None`. The continuous effect record carries its source and duration. Observation, `text_observation`, and Scene expose the printed definition and the active effect record. |
-| Attacker-specific "can't block [predicate]" | `{"BlockRestriction": {"CantBlock": <predicate>}}` with a nonempty `CardPredicate` | Checked per attacker–blocker pair only; leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
+| Filtered pair restriction ("can't block [predicate]" / "can't be blocked by [predicate]") | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` as a static or inside `Effect::ApplyContinuous`'s `modification`, with a nonempty `CardPredicate` | Checked through one shared attacker–blocker pair evaluator; leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
 
 The catalog test rejects an empty `CardPredicate` in both
 `BlockRestriction::CantBlock` and `BlockRestriction::CantBeBlockedBy`.
 Use `Restriction::CantBlock` or `Restriction::CantBeBlocked` when the rule
 applies regardless of the other creature.
+[Speed, Young Avenger](../managym/cards/data/msh.json) ·
 [Continuous restrictions](#continuous-restrictions-replacements-and-player-statics)
 
 ### Block triggers and effect-added blockers
@@ -3401,6 +3506,47 @@ Observation and Academy expose `PermanentData.blocked` and the live attacker
 in `PermanentData.blocking`. Scene shows the same links. When an attacker
 leaves, Scene and decision memory retain its blocker's blocking status.
 `BlockersDeclared` records only the declaration.
+
+### Creature rules
+
+`CreatureRule` covers rules exceptions for how a creature attacks, assigns
+combat damage, stations permanents, or pays crew and saddle costs. Printed
+abilities use `StaticAbility::CreatureRule { scope, rule, condition }`;
+duration-limited rules effects attach `Modification::CreatureRule(rule)` to a
+player so the rule survives ability loss and covers creatures entering later
+(CR 611.2c):
+
+```jsonc
+// Cloudspire Captain: "This creature saddles Mounts and crews Vehicles as though its power were 2 greater."
+{"static": "CreatureRule", "scope": "This", "rule": {"CrewSaddlePowerBonus": 2}}
+
+// Ancient Lumberknot: creatures you control with toughness > power assign combat damage with toughness.
+{
+  "static": "CreatureRule",
+  "scope": {
+    "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+  },
+  "rule": "AssignDamageWithToughnessWhenGreater"
+}
+
+// The Kingpin of Crime: until end of turn, creatures you control assign combat damage with toughness when greater.
+{
+  "effect": "ApplyContinuous",
+  "affected": {"Players": "You"},
+  "modification": {"CreatureRule": "AssignDamageWithToughnessWhenGreater"},
+  "duration": "EndOfTurn"
+}
+```
+
+With Cloudspire Captain (a 2/3) on the battlefield, it contributes 4 power when
+crewing a Vehicle or saddling a Mount while still dealing 2 combat damage.
+With The Kingpin of Crime's attack trigger paid, a 1/5 you control assigns 5
+combat damage that turn even if it loses its abilities or enters after the
+trigger resolves. The six `CreatureRule` variants are `AttacksDespiteDefender`,
+`AssignDamageWithToughnessWhenGreater`, `AssignDamageWithAbsolutePower`,
+`StationWithToughnessWhenGreater`, `CrewSaddleWithToughness`, and
+`CrewSaddlePowerBonus(n)` (which stacks across instances).
+[Cloudspire Captain](../managym/cards/data/dft.json) · [Ancient Lumberknot](../managym/cards/data/vow.json) · [The Kingpin of Crime](../managym/cards/data/msh.json)
 
 ## Objects and zones
 
@@ -4539,6 +4685,11 @@ also has no mid-step check.
 
 **Proposed events.** Damage, life change, mill, destruction, counter change and
 zone movement are submitted as a typed `ProposedEvent` before any state mutates.
+State-based destruction for lethal damage or damage from a source with
+deathtouch (CR 704.5g–h) submits `ProposedEvent::Destroy` with
+`EventCause::StateBasedAction`, sharing the single `Keyword::Indestructible`
+check with spell and ability destruction while keeping shield counters
+(`CounterKind::Shield`, CR 122.1c) scoped to `EventCause::Effect`.
 The affected player or object's controller chooses among competing applicable
 replacements (CR 616.1). The engine retains the batch and its caller through
 each choice, rechecks applicability, then commits the results together. When

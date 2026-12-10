@@ -9,6 +9,8 @@ use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::turn::{PhaseKind, StepKind},
     state::{
+        ability::Actor,
+        card::{ReplacementEffect, Skipped},
         effect::Modification,
         game_object::{PlayerId, Target},
     },
@@ -97,9 +99,13 @@ fn empty_city_ruse_skips_the_opponents_next_combat_phases() {
     target_opponent(&mut s);
     settle(&mut s);
     let skips = |s: &crate::support::game::Scenario| {
-        s.game()
-            .player_effects(PlayerId(1))
-            .any(|effect| effect.modification == Modification::SkipsCombatPhasesNextTurn)
+        s.game().player_effects(PlayerId(1)).any(|effect| {
+            effect.modification
+                == Modification::replacement(ReplacementEffect::Skip {
+                    who: Actor::You,
+                    what: Skipped::CombatPhases,
+                })
+        })
     };
     assert!(skips(&s));
     s.advance_to_active_step(1, StepKind::Upkeep);

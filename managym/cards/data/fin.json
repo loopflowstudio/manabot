@@ -2909,7 +2909,7 @@
     ],
     "statics": [
       {
-        "static": "CombatRule",
+        "static": "CreatureRule",
         "scope": "This",
         "rule": "AttacksDespiteDefender",
         "condition": {"Not": {"if": "SourceMatches", "counters": "Absent"}}
@@ -2963,7 +2963,7 @@
         "replace": "ModifyDamage",
         "source": {"Matching": {}},
         "recipient": "This",
-        "combat": true,
+        "kind": "Combat",
         "transform": "PreventAll"
       }
     ],
@@ -10288,7 +10288,7 @@
       },
       {
         "Triggered": {
-          "condition": {"when": "IsDealtDamage", "subject": "Attached", "kind": "Any"},
+          "condition": {"when": "IsDealtDamage", "subject": "Attached"},
           "program": [{"effect": "Sacrifice", "what": "This"}]
         }
       }

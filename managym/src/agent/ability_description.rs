@@ -19,8 +19,9 @@ use crate::state::{
         TriggerRule, TriggerSubject, TurnCount, TurnOccurrence, TurnStep, Whose,
     },
     card::{
-        CardType, DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, Redirect,
-        ReplacementEffect, Restriction, StaticAbility, StaticRestriction, StaticScope,
+        BlockRestriction, CardType, DamageRecipient, DamageSource, DamageTransform, Keyword,
+        Keywords, ReplacementEffect, ReplacementZone, Restriction, Skipped, StaticAbility,
+        StaticRestriction, StaticScope,
     },
     cost_modification::{CastOrigin, CostChange, CostModification, CostSubject, ManaAmount},
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
@@ -940,12 +941,12 @@ fn attack_with_defender(
 ) -> String {
     use crate::state::ability::AttackedKind;
     match (attacked, attacked_kind) {
-        (Actor::AnyPlayer, AttackedKind::PlayerOrPlaneswalker) => attack,
+        (Actor::AnyPlayer, AttackedKind::Any) => attack,
         (who, AttackedKind::Player) => format!("{attack} {}", actor_noun(who)),
-        (Actor::You, AttackedKind::PlayerOrPlaneswalker) => {
+        (Actor::You, AttackedKind::Any) => {
             format!("{attack} you or a planeswalker you control")
         }
-        (Actor::Opponent, AttackedKind::PlayerOrPlaneswalker) => {
+        (Actor::Opponent, AttackedKind::Any) => {
             format!("{attack} an opponent or a planeswalker they control")
         }
     }
@@ -4050,10 +4051,6 @@ fn continuous_description_in(
         Modification::LoseKeywords(keywords) => {
             format!("{subject} loses {}{until}", keywords_description(keywords))
         }
-        Modification::ExileIfWouldLeave => format!(
-            "If {} would leave the battlefield{until}, exile it instead",
-            subject.to_lowercase()
-        ),
         Modification::Replacement(replacement) => {
             continuous_replacement_description(triggering, affected, replacement, &subject, until)
         }
@@ -4082,13 +4079,19 @@ fn continuous_description_in(
                 "the next {spells} {subject} cast can be cast without paying its mana cost{until}"
             )
         }
-        Modification::CombatRule(rule) => {
-            format!("{subject} {}{until}", combat_rule_description(*rule))
+        Modification::CreatureRule(rule) => {
+            format!("{subject} {}{until}", creature_rule_description(*rule))
         }
-        Modification::CantBeBlockedBy(predicate) => {
-            let blockers = predicate_description(predicate, "creature");
-            format!("{subject} can't be blocked by {blockers}{until}")
-        }
+        Modification::BlockRestriction(restriction) => match restriction.as_ref() {
+            BlockRestriction::CantBeBlockedBy(predicate) => {
+                let blockers = predicate_description(predicate, "creature");
+                format!("{subject} can't be blocked by {blockers}{until}")
+            }
+            BlockRestriction::CantBlock(predicate) => {
+                let attackers = predicate_description(predicate, "creature");
+                format!("{subject} can't block {attackers}{until}")
+            }
+        },
         Modification::NextCreatureCastFlash => {
             let this_turn = match duration {
                 EffectDuration::EndOfTurn => " this turn",
@@ -4097,9 +4100,6 @@ fn continuous_description_in(
             format!(
                 "the next creature card {subject} play{this_turn} can be played as though it had flash"
             )
-        }
-        Modification::SkipsCombatPhasesNextTurn => {
-            format!("{subject}: skip all combat phases of the next turn")
         }
         Modification::CantActivatePowerUp => {
             format!("{subject} can't activate power-up abilities{until}")
@@ -4209,8 +4209,8 @@ fn continuous_replacement_description(
             "Prevent all damage that would be dealt by {}{until}",
             subject.to_lowercase()
         ),
-        ReplacementEffect::ModifyDamage { transform: DamageTransform::PreventAll, recipient: DamageRecipient::This, combat, .. } => {
-            let combat = if *combat == Some(true) { "combat " } else { "" };
+        ReplacementEffect::ModifyDamage { transform: DamageTransform::PreventAll, recipient: DamageRecipient::This, kind, .. } => {
+            let combat = if *kind == DamageKind::Combat { "combat " } else { "" };
             format!("Prevent all {combat}damage that would be dealt to {}{until}", subject.to_lowercase())
         }
         ReplacementEffect::ModifyDamage {
@@ -4235,10 +4235,18 @@ fn continuous_replacement_description(
         ReplacementEffect::Riot { .. } => format!(
             "{subject} enters with your choice of a +1/+1 counter or haste"
         ),
-        ReplacementEffect::GraveyardInstead { to: Redirect::Exile, .. } => format!(
+        ReplacementEffect::ExileInstead => format!(
+            "If {} would leave the battlefield{until}, exile it instead",
+            subject.to_lowercase()
+        ),
+        ReplacementEffect::GraveyardInstead { to: ReplacementZone::Exile, .. } => format!(
             "If {} would die{until}, exile it instead",
             subject.to_lowercase()
         ),
+        ReplacementEffect::Skip {
+            what: Skipped::CombatPhases,
+            ..
+        } => format!("{subject}: skip all combat phases of the next turn"),
         ReplacementEffect::MultiplyTokens { multiplier } => {
             let times = match multiplier {
                 2 => "twice".to_string(),
@@ -5142,25 +5150,25 @@ mod tests {
     }
 }
 
-fn combat_rule_description(rule: crate::state::card::CombatRule) -> String {
+fn creature_rule_description(rule: crate::state::card::CreatureRule) -> String {
     match rule {
-        crate::state::card::CombatRule::AttacksDespiteDefender => {
+        crate::state::card::CreatureRule::AttacksDespiteDefender => {
             "can attack as though they didn't have defender".into()
         }
-        crate::state::card::CombatRule::AssignDamageWithToughnessWhenGreater => {
+        crate::state::card::CreatureRule::AssignDamageWithToughnessWhenGreater => {
             "assign combat damage equal to toughness rather than power when toughness is greater"
                 .into()
         }
-        crate::state::card::CombatRule::AssignDamageWithAbsolutePower => {
+        crate::state::card::CreatureRule::AssignDamageWithAbsolutePower => {
             "assign combat damage equal to the absolute value of negative power".into()
         }
-        crate::state::card::CombatRule::StationWithToughnessWhenGreater => {
+        crate::state::card::CreatureRule::StationWithToughnessWhenGreater => {
             "station with toughness when it is greater".into()
         }
-        crate::state::card::CombatRule::CrewSaddleWithToughness => {
+        crate::state::card::CreatureRule::CrewSaddleWithToughness => {
             "saddle Mounts and crew Vehicles using toughness rather than power".into()
         }
-        crate::state::card::CombatRule::CrewSaddlePowerBonus(bonus) => {
+        crate::state::card::CreatureRule::CrewSaddlePowerBonus(bonus) => {
             format!("saddle Mounts and crew Vehicles as though power were {bonus} greater")
         }
     }

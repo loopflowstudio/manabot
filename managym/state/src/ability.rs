@@ -217,7 +217,7 @@ impl Ability {
                 per: Per::Object,
                 attackers: AttackSize::WithGreaterPower,
                 attacked: Actor::AnyPlayer,
-                attacked_kind: AttackedKind::PlayerOrPlaneswalker,
+                attacked_kind: AttackedKind::Any,
                 nth: None,
             },
             program: vec![Effect::Train].into(),
@@ -1255,7 +1255,7 @@ impl TriggerCondition {
             per,
             attackers: AttackSize::Any,
             attacked: Actor::AnyPlayer,
-            attacked_kind: AttackedKind::PlayerOrPlaneswalker,
+            attacked_kind: AttackedKind::Any,
             nth: None,
         }
     }
@@ -1317,12 +1317,12 @@ impl DayNight {
 pub enum AttackedKind {
     Player,
     #[default]
-    PlayerOrPlaneswalker,
+    Any,
 }
 
 impl AttackedKind {
     pub fn is_any(&self) -> bool {
-        *self == Self::PlayerOrPlaneswalker
+        *self == Self::Any
     }
 }
 
@@ -1839,14 +1839,21 @@ impl Whose {
     Eq,
     serde::Serialize,
     crate::walk::Walk,
+    Default,
 )]
+#[author(default)]
 pub enum DamageKind {
+    #[default]
     Any,
     Combat,
     Noncombat,
 }
 
 impl DamageKind {
+    pub fn is_any(&self) -> bool {
+        *self == Self::Any
+    }
+
     pub fn includes(self, combat: bool) -> bool {
         match self {
             Self::Any => true,

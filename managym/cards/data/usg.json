@@ -147,14 +147,14 @@
         "replace": "ModifyDamage",
         "source": {"Matching": {}},
         "recipient": "This",
-        "combat": true,
+        "kind": "Combat",
         "transform": "PreventAll"
       },
       {
         "replace": "ModifyDamage",
         "source": "This",
         "recipient": {"Matching": {"players": "AnyPlayer", "permanents": {}}},
-        "combat": true,
+        "kind": "Combat",
         "transform": "PreventAll"
       }
     ],

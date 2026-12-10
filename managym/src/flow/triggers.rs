@@ -1770,7 +1770,7 @@ impl Game {
                     };
                     size_matches
                         && attacked.includes(source_controller, defender)
-                        && (*attacked_kind == AttackedKind::PlayerOrPlaneswalker
+                        && (*attacked_kind == AttackedKind::Any
                             || matches!(target, AttackTarget::Player(_)))
                         && nth.is_none_or(ordinal_matches)
                         && matches_subject(subject, id)

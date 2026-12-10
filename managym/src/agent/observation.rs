@@ -732,11 +732,11 @@ pub const MODIFICATION_NAMES: [&str; 86] = [
     "CantActivateAbilities",
     "MustBeBlockedByAllAble",
     "LoseKeywords",
-    "ExileIfWouldLeave",
+    "ExileInstead",
     "GraveyardInstead",
     "KeepUnspentMana",
     "NextCreatureCastFlash",
-    "SkipsCombatPhasesNextTurn",
+    "Skip",
     "LifeTotalCantChange",
     "ProtectionFromEverything",
     "Control",
@@ -773,8 +773,8 @@ pub const MODIFICATION_NAMES: [&str; 86] = [
     "SpellCost",
     "NextSpellFree",
     "Legendary",
-    "CombatRule",
-    "CantBeBlockedBy",
+    "CreatureRule",
+    "BlockRestriction",
     Restriction::CantAttackYou.name(),
     Restriction::CantBlockYourCreatures.name(),
     "CantGainLife",
@@ -958,13 +958,11 @@ impl ContinuousEffectData {
             | Modification::Legendary
             | Modification::LoseAllAbilities
             | Modification::Saddled
-            | Modification::ExileIfWouldLeave
             | Modification::AdditionalLandPlay
             | Modification::NextCreatureCastFlash
             | Modification::NextSpellFree(_)
-            | Modification::CombatRule(_)
-            | Modification::CantBeBlockedBy(_)
-            | Modification::SkipsCombatPhasesNextTurn
+            | Modification::CreatureRule(_)
+            | Modification::BlockRestriction(_)
             | Modification::LifeTotalCantChange
             | Modification::CantGainLife
             | Modification::CastOnlyFromHand
