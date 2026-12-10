@@ -6586,20 +6586,19 @@ fn dynamite_diver_keeps_its_own_power_while_it_saddles_and_crews() {
 mod cursecloth_wrappings {
     use crate::support::{
         game::{five_color_setup, plant_in_graveyard, put_onto_battlefield, Scenario},
-        inspect::{current_object, has_action, permanent_named, zone_of},
-        play::{activate, activate_card, cast_clone_as, pay_rest, settle},
+        inspect::{has_action, permanent_named, zone_of},
+        play::{activate, settle},
     };
     use managym::{
         agent::action::Action,
         state::{
             game_object::{ObjectId, Target},
-            mana::Color,
             zone::ZoneType,
         },
     };
 
     /// Tap the Wrappings to give the graveyard `name` embalm.
-    fn grant(s: &mut Scenario, name: &str) -> ObjectId {
+    pub(super) fn grant(s: &mut Scenario, name: &str) -> ObjectId {
         put_onto_battlefield(s, 0, "Cursecloth Wrappings");
         let card = plant_in_graveyard(s, 0, name);
         s.game_mut().scenario_refresh_priority().unwrap();
@@ -6616,43 +6615,6 @@ mod cursecloth_wrappings {
             s,
             |action| matches!(action, Action::ActivateCardAbility { object, .. } if *object == card),
         )
-    }
-
-    #[test]
-    fn embalm_exiles_as_a_cost_and_copies_with_no_mana_cost() {
-        let mut s = five_color_setup(&["Cursecloth Wrappings", "Gray Ogre"]);
-        let card = grant(&mut s, "Gray Ogre");
-        activate_card(&mut s, card, 0);
-        pay_rest(&mut s);
-        // Ruling: the card is exiled before anyone could respond.
-        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
-        settle(&mut s);
-
-        let token = permanent_named(&s, "Gray Ogre");
-        let object = s.game().state.permanents[token].as_ref().unwrap().object;
-        let object = &s.game().state[object];
-        assert!(object.mana_cost.is_none());
-        let view = s.game().characteristics(token);
-        assert_eq!(view.colors.iter().collect::<Vec<_>>(), [&Color::White]);
-        assert!(view.subtypes.iter().any(|subtype| subtype == "Zombie"));
-        assert!(view.subtypes.iter().any(|subtype| subtype == "Ogre"));
-        // The Wrappings' own anthem reaches the new Zombie.
-        assert_eq!((view.power, view.toughness), (3, 3));
-    }
-
-    #[test]
-    fn embalmed_token_has_the_cards_enters_ability() {
-        let mut s = five_color_setup(&["Cursecloth Wrappings", "Wall of Omens"]);
-        let card = grant(&mut s, "Wall of Omens");
-        let hand = s
-            .game()
-            .state
-            .zones
-            .size(ZoneType::Hand, s.game().active_player());
-        activate_card(&mut s, card, 0);
-        settle(&mut s);
-        let player = s.game().active_player();
-        assert_eq!(s.game().state.zones.size(ZoneType::Hand, player), hand + 1);
     }
 
     #[test]
@@ -6681,40 +6643,255 @@ mod cursecloth_wrappings {
         }));
     }
 
-    /// The token's missing mana cost and white color are copiable values.
-    #[test]
-    fn a_clone_of_the_embalmed_token_copies_the_exceptions() {
-        let mut s = five_color_setup(&["Cursecloth Wrappings", "Gray Ogre", "Clone"]);
-        let card = grant(&mut s, "Gray Ogre");
-        activate_card(&mut s, card, 0);
-        pay_rest(&mut s);
-        settle(&mut s);
-        let token = permanent_named(&s, "Gray Ogre");
-        cast_clone_as(&mut s, token);
-
-        let copy = s
-            .game()
-            .state
-            .zones
-            .zone_objects(ZoneType::Battlefield, s.game().active_player())
-            .iter()
-            .copied()
-            .filter(|object| s.game().state[*object].name == "Gray Ogre")
-            .filter_map(|object| s.game().state.permanent_of(object))
-            .find(|id| *id != token)
-            .expect("the Clone entered as a copy");
-        let view = s.game().characteristics(copy);
-        assert_eq!(view.colors.iter().collect::<Vec<_>>(), [&Color::White]);
-        assert!(view.subtypes.iter().any(|subtype| subtype == "Zombie"));
-        let object = s.game().state.permanents[copy].as_ref().unwrap().object;
-        assert!(current_object(&s, object).mana_cost.is_none());
-    }
-
     /// CR 118.6: a card with no mana cost has an unpayable embalm cost.
     #[test]
     fn a_creature_card_without_a_mana_cost_cannot_be_embalmed() {
         let mut s = five_color_setup(&["Cursecloth Wrappings", "Dryad Arbor"]);
         let card = grant(&mut s, "Dryad Arbor");
         assert!(!offers_activation(&s, card));
+    }
+}
+
+/// Ruling: the token copies the printed card, not what the card was
+/// before it reached the graveyard.
+#[test]
+fn embalmed_token_copies_only_the_printed_card() {
+    use crate::support::game::{five_color_setup, move_card, put_onto_battlefield, set_counters};
+    use crate::support::inspect::{counters, permanent_named};
+    use crate::support::play::{activate, activate_card, pay_rest, settle};
+    use managym::state::game_object::Target;
+    use managym::state::permanent::CounterKind;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Cursecloth Wrappings", "Gray Ogre"]);
+    let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 3);
+    let object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    let card = move_card(&mut s, object, ZoneType::Graveyard);
+    put_onto_battlefield(&mut s, 0, "Cursecloth Wrappings");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let wrappings = permanent_named(&s, "Cursecloth Wrappings");
+    activate(&mut s, wrappings, 0);
+    s.choose_target(Target::GraveyardCard(card));
+    settle(&mut s);
+    activate_card(&mut s, card, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let token = permanent_named(&s, "Gray Ogre");
+    assert_eq!(counters(&s, token), 0);
+}
+
+/// The token's missing mana cost and white color are copiable values.
+#[test]
+fn a_clone_of_the_embalmed_token_copies_the_exceptions() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::{current_object, permanent_named};
+    use crate::support::play::{activate_card, cast_clone_as, pay_rest, settle};
+    use cursecloth_wrappings::grant;
+    use managym::state::mana::Color;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Cursecloth Wrappings", "Gray Ogre", "Clone"]);
+    let card = grant(&mut s, "Gray Ogre");
+    activate_card(&mut s, card, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let token = permanent_named(&s, "Gray Ogre");
+    cast_clone_as(&mut s, token);
+
+    let copy = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Battlefield, s.game().active_player())
+        .iter()
+        .copied()
+        .filter(|object| s.game().state[*object].name == "Gray Ogre")
+        .filter_map(|object| s.game().state.permanent_of(object))
+        .find(|id| *id != token)
+        .expect("the Clone entered as a copy");
+    let view = s.game().characteristics(copy);
+    assert_eq!(view.colors.iter().collect::<Vec<_>>(), [&Color::White]);
+    assert!(view.subtypes.iter().any(|subtype| subtype == "Zombie"));
+    let object = s.game().state.permanents[copy].as_ref().unwrap().object;
+    assert!(current_object(&s, object).mana_cost.is_none());
+}
+
+#[test]
+fn embalmed_token_has_the_cards_enters_ability() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{activate_card, settle};
+    use cursecloth_wrappings::grant;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Cursecloth Wrappings", "Wall of Omens"]);
+    let card = grant(&mut s, "Wall of Omens");
+    let hand = s
+        .game()
+        .state
+        .zones
+        .size(ZoneType::Hand, s.game().active_player());
+    activate_card(&mut s, card, 0);
+    settle(&mut s);
+    let player = s.game().active_player();
+    assert_eq!(s.game().state.zones.size(ZoneType::Hand, player), hand + 1);
+}
+
+#[test]
+fn embalm_exiles_as_a_cost_and_copies_with_no_mana_cost() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::{permanent_named, zone_of};
+    use crate::support::play::{activate_card, pay_rest, settle};
+    use cursecloth_wrappings::grant;
+    use managym::state::mana::Color;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Cursecloth Wrappings", "Gray Ogre"]);
+    let card = grant(&mut s, "Gray Ogre");
+    activate_card(&mut s, card, 0);
+    pay_rest(&mut s);
+    // Ruling: the card is exiled before anyone could respond.
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    settle(&mut s);
+
+    let token = permanent_named(&s, "Gray Ogre");
+    let object = s.game().state.permanents[token].as_ref().unwrap().object;
+    let object = &s.game().state[object];
+    assert!(object.mana_cost.is_none());
+    let view = s.game().characteristics(token);
+    assert_eq!(view.colors.iter().collect::<Vec<_>>(), [&Color::White]);
+    assert!(view.subtypes.iter().any(|subtype| subtype == "Zombie"));
+    assert!(view.subtypes.iter().any(|subtype| subtype == "Ogre"));
+    // The Wrappings' own anthem reaches the new Zombie.
+    assert_eq!((view.power, view.toughness), (3, 3));
+}
+
+mod mimeoplasm {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard, Scenario},
+        inspect::{counters, offered_cards, offered_targets, permanent_named, zone_of},
+        play::{activate, cast, choose_mode, enter_and_settle, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            game_object::{ObjectId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    const NAME: &str = "Mimeoplasm, Revered One";
+
+    /// Cast for X and resolve up to the as-enters choice, if there is one.
+    fn cast_for(s: &mut Scenario, x: usize) {
+        cast(s, NAME);
+        choose_mode(s, x);
+        for _ in 0..20 {
+            if s.action_space().kind == ActionSpaceKind::LookAndSelect
+                || s.game().state.stack_objects.is_empty()
+            {
+                return;
+            }
+            s.advance_default_action();
+        }
+    }
+
+    fn graveyard(s: &mut Scenario, names: &[&str]) -> Vec<ObjectId> {
+        names
+            .iter()
+            .map(|name| plant_in_graveyard(s, 0, name))
+            .collect()
+    }
+
+    fn finish(s: &mut Scenario) {
+        let decline = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|action| matches!(action, Action::Decline { .. }))
+            .expect("stopping early is offered");
+        s.step_action(decline);
+    }
+
+    /// X bounds the choice; stopping at zero, one or two is all offered.
+    #[test]
+    fn exiles_up_to_x_and_enters_with_three_counters_for_each() {
+        let mut s = five_color_setup(&[NAME, "Gray Ogre", "Wind Drake", "Wall of Omens"]);
+        let cards = graveyard(&mut s, &["Gray Ogre", "Wind Drake", "Wall of Omens"]);
+        cast_for(&mut s, 2);
+        assert_eq!(offered_cards(&s).len(), 3);
+        s.assert_exact_restore(|s| {
+            select_card(s, cards[0]);
+            select_card(s, cards[1]);
+        });
+        settle(&mut s);
+
+        let ooze = permanent_named(&s, NAME);
+        assert_eq!(counters(&s, ooze), 6);
+        assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, cards[1]), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, cards[2]), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn stopping_with_nothing_exiled_leaves_a_zero_toughness_creature() {
+        let mut s = five_color_setup(&[NAME, "Gray Ogre"]);
+        let cards = graveyard(&mut s, &["Gray Ogre"]);
+        cast_for(&mut s, 1);
+        finish(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Graveyard));
+        assert!(s.battlefield_permanents_named(0, NAME).is_empty());
+    }
+
+    /// X is 0 for a creature that was not cast (CR 107.3m).
+    #[test]
+    fn entering_without_being_cast_exiles_nothing() {
+        let mut s = five_color_setup(&[NAME, "Gray Ogre"]);
+        let cards = graveyard(&mut s, &["Gray Ogre"]);
+        enter_and_settle(&mut s, NAME);
+        // State-based actions run as priority is next given.
+        s.pass_priority();
+        assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Graveyard));
+        assert!(s.battlefield_permanents_named(0, NAME).is_empty());
+    }
+
+    #[test]
+    fn doubling_season_doubles_the_entry_counters() {
+        let mut s = five_color_setup(&[NAME, "Gray Ogre", "Doubling Season"]);
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        let cards = graveyard(&mut s, &["Gray Ogre"]);
+        cast_for(&mut s, 1);
+        select_card(&mut s, cards[0]);
+        settle(&mut s);
+        let ooze = permanent_named(&s, NAME);
+        assert_eq!(counters(&s, ooze), 6);
+    }
+
+    /// The copy keeps this ability and the counters, so it can change again,
+    /// each time with base power and toughness 0/0 and only among the cards
+    /// this permanent exiled.
+    #[test]
+    fn copies_one_exiled_card_after_another() {
+        let mut s = five_color_setup(&[NAME, "Gray Ogre", "Wind Drake", "Wall of Omens"]);
+        let cards = graveyard(&mut s, &["Gray Ogre", "Wind Drake", "Wall of Omens"]);
+        cast_for(&mut s, 2);
+        select_card(&mut s, cards[0]);
+        select_card(&mut s, cards[1]);
+        settle(&mut s);
+        let ooze = permanent_named(&s, NAME);
+
+        for (index, name, offered) in [(0, "Gray Ogre", 2), (1, "Wind Drake", 2)] {
+            activate(&mut s, ooze, 0);
+            assert_eq!(offered_targets(&s).len(), offered, "{name}");
+            let target = offered_targets(&s)
+                .into_iter()
+                .find(|target| {
+                    matches!(target, Target::ExiledCard(card) if s.game().state[*card].name == name)
+                })
+                .unwrap_or_else(|| panic!("{name} is offered (card {index})"));
+            assert!(s.choose_target(target));
+            settle(&mut s);
+            let view = s.game().characteristics(ooze);
+            assert!(view.subtypes.iter().all(|subtype| subtype != "Ooze"));
+            // 0/0 plus the six counters.
+            assert_eq!((view.power, view.toughness), (6, 6), "{name}");
+        }
     }
 }

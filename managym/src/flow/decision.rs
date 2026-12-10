@@ -1012,6 +1012,9 @@ impl SelectionDomain {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum SelectionOrigin {
     OutsideGame,
+    /// A choice made as a permanent enters; it answers the entry in the
+    /// retained event batch.
+    AsEnters,
     Milled,
     Library,
     Hand,
@@ -5559,6 +5562,14 @@ impl Game {
             .into_iter()
             .filter(|object| !selected.contains(object) && self.selection_present(origin, *object))
             .collect();
+        if origin == SelectionOrigin::AsEnters {
+            let mut frame = suspended.frame;
+            let mut batch = frame.batch.take().expect("retained entry");
+            self.choose_entry_exile(&mut batch, selected);
+            frame.batch = Some(batch);
+            self.run_frame(frame);
+            return;
+        }
         if let Some(mut walk) = walk {
             walk.chosen.extend(selected);
             walk.unchosen.extend(unselected);

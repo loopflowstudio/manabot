@@ -1005,6 +1005,9 @@ impl ReplacementCandidate {
                 format!("Choose {kind:?} as this enters")
             }
             ReplacementEffect::AsTransforms(_) => "As this transforms".into(),
+            ReplacementEffect::AsEntersExileFromGraveyard { .. } => {
+                "Exile cards from your graveyard as this enters".into()
+            }
             ReplacementEffect::EntersAsCopy { .. } => "Enter as a copy".into(),
         }
     }
@@ -1032,6 +1035,13 @@ pub(crate) struct PendingEvent {
     pub(crate) second_card_first: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) entry_payment: Option<Box<crate::state::ability::PaymentCost>>,
+    /// The graveyard cards chosen to be exiled as this permanent enters;
+    /// `Some` once the choice is made.
+    #[serde(
+        serialize_with = "crate::state::game_object::exact",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(crate) entry_exiled: Option<Vec<ObjectId>>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) prevented: bool,
     /// Damage prevented by `DamageTransform::PreventAndRemoveCounters`: the
@@ -1099,6 +1109,7 @@ impl PendingEvent {
             || !self.applied.is_empty()
             || self.selected_copy.is_some()
             || self.second_card_first.is_some()
+            || self.entry_exiled.is_some()
             || matches!(&self.event, ProposedEvent::ZoneMove { entry, .. }
                 if entry.chosen.is_some() || entry.attack_target.is_some() || entry.blocked_attacker.is_some() || entry.attached_to.is_some())
     }
@@ -1887,6 +1898,7 @@ impl Game {
             riot_owed: 0,
             second_card_first: None,
             entry_payment: None,
+            entry_exiled: None,
             prevented: shield_removal.is_some(),
             counter_removal: shield_removal,
             counter_gain: None,
@@ -2695,6 +2707,7 @@ impl Game {
             self.record_entering_blockers(entering_blocks);
         }
 
+        self.link_entry_exiles(batch, &results);
         if let EventBinding::Moved {
             linked: Some((linked_source, returns)),
             ..
@@ -2833,6 +2846,16 @@ impl Game {
                 look_at_opponent_hand: false,
             });
         }
+        if pending.entry_exiled.is_none() {
+            if let Some(decision) = self.entry_exile_choice(entering) {
+                return Some(MemberQuestion {
+                    member,
+                    object: Some(object),
+                    decision,
+                    look_at_opponent_hand: false,
+                });
+            }
+        }
         if entry.chosen.is_some() {
             return None;
         }
@@ -2856,6 +2879,127 @@ impl Game {
             .decision(self, player),
             look_at_opponent_hand,
         })
+    }
+
+    /// `AsEntersExileFromGraveyard`: pick one card at a time, stopping at any
+    /// point. X is the entering spell's, so 0 if it was not cast.
+    fn entry_exile_choice(&self, entering: &ProspectiveEntry<'_>) -> Option<Decision> {
+        let (object, entry) = (entering.object, entering.entry);
+        let (predicate, max) = self
+            .own_entry_replacements(entering)
+            .iter()
+            .find_map(|effect| match effect {
+                ReplacementEffect::AsEntersExileFromGraveyard { predicate, max, .. } => {
+                    Some((predicate, max))
+                }
+                _ => None,
+            })?;
+        let player = self.entry_controller(object, entry);
+        let frame = entry.replacement_frame(player, object);
+        let max = self
+            .effect_value_in(max, &frame, None, Asker::Frame(&frame))
+            .max(0) as usize;
+        if max == 0 {
+            return None;
+        }
+        let candidates: Vec<_> = self
+            .state
+            .zone_cards(ZoneType::Graveyard, player)
+            .map(|card| self.state.object_of(card))
+            .filter(|&card| {
+                card != object
+                    && self.object_matches_predicate(card, predicate, Asker::Frame(&frame))
+            })
+            .collect();
+        let max = max.min(candidates.len());
+        (max > 0).then(|| Decision::SelectCards {
+            origin: super::decision::SelectionOrigin::AsEnters,
+            player,
+            from: None,
+            pool: candidates.clone(),
+            look: None,
+            candidates,
+            selected: Vec::new(),
+            max_total_mana_value: None,
+            slots: None,
+            min: 0,
+            max,
+            may: false,
+            distinct_names: false,
+            effects: Vec::new(),
+            if_declined: Vec::new(),
+            walk: None,
+        })
+    }
+
+    /// The chosen cards leave the graveyard in the same batch as the entry,
+    /// which already carries their counters.
+    pub(crate) fn choose_entry_exile(&mut self, batch: &mut EventBatch, cards: Vec<ObjectId>) {
+        let member = batch.cursor;
+        let counters = match &batch.events[member].event {
+            event @ ProposedEvent::ZoneMove { .. } => {
+                ProspectiveEntry::of(self, event).and_then(|entering| {
+                    self.own_entry_replacements(&entering)
+                        .iter()
+                        .find_map(|effect| match effect {
+                            ReplacementEffect::AsEntersExileFromGraveyard {
+                                counters_per_card,
+                                ..
+                            } => *counters_per_card,
+                            _ => None,
+                        })
+                })
+            }
+            _ => unreachable!("an entry exile belongs to a zone move"),
+        };
+        let pending = &mut batch.events[member];
+        if let (Some((kind, each)), ProposedEvent::ZoneMove { entry, .. }) =
+            (counters, &mut pending.event)
+        {
+            entry
+                .counters
+                .change(kind, i32::from(each) * cards.len() as i32);
+        }
+        pending.entry_exiled = Some(cards.clone());
+        let ordinal = pending.ordinal;
+        for card in cards {
+            let event = self.zone_move_proposal(card, ZoneType::Exile, ZoneEntry::default());
+            batch.events.extend(self.pending_event(ordinal, event));
+        }
+    }
+
+    /// CR 607.2a: link what an entry exiled to the permanent that arrived.
+    fn link_entry_exiles(&mut self, batch: &EventBatch, results: &[EventResult]) {
+        for (entering, arrival) in batch.events.iter().zip(results) {
+            let Some(cards) = &entering.entry_exiled else {
+                continue;
+            };
+            let Some(source) = arrival
+                .arrivals()
+                .find(|&object| self.state.zones.zone_of(object) == Some(ZoneType::Battlefield))
+            else {
+                continue;
+            };
+            let ability_set = self.linked_to_printed(source).set;
+            for (pending, result) in batch.events.iter().zip(results) {
+                if !matches!(&pending.event, ProposedEvent::ZoneMove { object_id, .. } if cards.contains(object_id))
+                {
+                    continue;
+                }
+                for object in result.arrivals() {
+                    if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
+                        self.state
+                            .exile_links_mut()
+                            .push(crate::flow::trigger::ExileLink {
+                                source,
+                                ability_set,
+                                exiled_object: object,
+                                return_to: None,
+                            });
+                    }
+                }
+            }
+        }
     }
 
     /// CR 508.4: a creation may already specify attacking before its

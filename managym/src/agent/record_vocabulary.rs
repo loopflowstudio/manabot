@@ -777,6 +777,11 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         AsEntersChoose {
             kind: EntryChoiceKind::Color, look_at_opponent_hand: true,
         },
+        AsEntersExileFromGraveyard {
+            predicate: creature(),
+            max: EffectValue::X,
+            counters_per_card: Some((CounterKind::PlusOnePlusOne, 3)),
+        },
         ExileIfWouldDie {
             whose,
             predicate: creature(),

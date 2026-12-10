@@ -373,6 +373,7 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::GraveyardInstead { .. }
             | ReplacementEffect::ModifyCounters { .. } => self.counter_or_zone_replacements = true,
             ReplacementEffect::AsEntersChoose { .. }
+            | ReplacementEffect::AsEntersExileFromGraveyard { .. }
             | ReplacementEffect::DiscardedInstead { .. }
             | ReplacementEffect::DrawInstead { .. }
             | ReplacementEffect::ModifyMill { .. }

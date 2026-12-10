@@ -430,6 +430,8 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::HasAbilitiesOfSource),
         permanent(Modification::SetName("Humble Merchant".into())),
         permanent(Modification::AllCreatureTypes),
+        permanent(Modification::GrantEmbalm),
+        permanent(Modification::NoManaCost),
         (
             true,
             Modification::replacement(ReplacementEffect::MultiplyTokens { multiplier: 2 }),

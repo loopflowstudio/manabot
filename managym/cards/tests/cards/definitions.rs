@@ -112,7 +112,10 @@ fn walk_values(
                     {
                         Needs::SOURCE.union(Needs::CAST_SPELL)
                     }
-                    (_, "EntersWithCounters" | "EntersTappedUnless") => Needs::RESOLUTION,
+                    (
+                        _,
+                        "EntersWithCounters" | "EntersTappedUnless" | "AsEntersExileFromGraveyard",
+                    ) => Needs::RESOLUTION,
                     (_, "ModifyDamage") | ("CombatRule", "condition") => Needs::SOURCE,
                     (_, "Continuous" | "KeywordGrant") => {
                         if field

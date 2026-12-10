@@ -1337,6 +1337,16 @@ pub enum ReplacementEffect {
         to: ZoneType,
     },
     EntersPrepared,
+    /// "As this enters, exile up to `max` [predicate] cards from your
+    /// graveyard" (CR 614.1c). The exiles are simultaneous with the entry and
+    /// linked to the permanent that arrives (CR 607.2a). It enters with
+    /// `counters_per_card` for each card exiled.
+    AsEntersExileFromGraveyard {
+        predicate: CardPredicate,
+        max: EffectValue,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        counters_per_card: Option<(CounterKind, u8)>,
+    },
     /// "If [who] would draw a card, [effects] instead" (CR 614.1a, 614.6):
     /// each card drawn is its own event (CR 121.2), and a replaced draw is
     /// no draw, so an empty library loses nothing (CR 121.4). The effects

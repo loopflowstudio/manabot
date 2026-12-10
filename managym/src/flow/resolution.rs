@@ -1456,6 +1456,32 @@ impl Game {
         Some(crate::state::ability::LinkedAbilitySource { creator, set })
     }
 
+    /// "Except it has this ability": the retained ability stays linked to
+    /// what the permanent exiled (CR 607.2a), although the copy establishes a
+    /// new printed set. The old links stay for abilities already on the stack.
+    fn carry_exile_links(&mut self, source: ObjectId, before: crate::state::ability::AbilitySet) {
+        let after = self.printed_ability_set(source);
+        if after == before {
+            return;
+        }
+        let carried: Vec<_> = self
+            .state
+            .exile_links
+            .iter()
+            .filter(|link| {
+                link.source == source && link.ability_set == before && link.return_to.is_none()
+            })
+            .map(|link| crate::flow::trigger::ExileLink {
+                ability_set: after,
+                ..link.clone()
+            })
+            .filter(|link| !self.state.exile_links.contains(link))
+            .collect();
+        if !carried.is_empty() {
+            self.state.exile_links_mut().extend(carried);
+        }
+    }
+
     /// The link of `object`'s printed abilities (CR 607.2a), as its static
     /// abilities read cards exiled with it.
     pub(crate) fn linked_to_printed(
@@ -4197,8 +4223,12 @@ impl Game {
                             *duration,
                         );
                     } else {
+                        let before = self.printed_ability_set(object);
                         self.supersede_copy_effects(object);
                         self.state[object].become_copy_of_values(values, faces, &exceptions);
+                        if *retain_ability {
+                            self.carry_exile_links(object, before);
+                        }
                     }
                 }
                 self.refresh_control();
