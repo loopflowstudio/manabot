@@ -18,7 +18,9 @@
 - Games saved by the base: `git archive <base> | tar -x -C .runs/qa/base`, `touch` every extracted `managym/` file (archive mtimes make cargo reuse newer artifacts), build there with its own `CARGO_TARGET_DIR`, serve with `PYTHONPATH` at it and `python -P` (else the checkout shadows it; print `managym.__file__`), then `resume` the same `ACADEMY_TRACES_DIR` on HEAD. Any changed offer description ends a resumed game as `record_diverged`.
 
 - `new_game.config` takes `{card: count}` decks and `villain_type: "random"`;
-  skip `work_status` replies and read `recovery.frame.match_id` (a Command is
+  skip `work_status` replies and read `recovery.frame.match_id` (a Command
+  carries `command_id`, `answers: []`, `match_id`, `expected_revision`,
+  `offer_id` and `prompt_id`, and is
   answered by `command_outcome`, whose frame is `update.frame`). One Command
   can send several updates, so drain the socket before choosing the next offer
   (a reply's frame is `update.frame`, an observation's `recovery.frame`)
