@@ -3031,16 +3031,15 @@ impl Game {
 
     /// The chosen objects leave in the same batch as the entry, which already
     /// carries their counters (CR 614.12a).
-    pub(crate) fn choose_entry_move(&mut self, batch: &mut EventBatch, chosen: Vec<ObjectId>) {
+    pub(crate) fn choose_entry_move(
+        &mut self,
+        batch: &mut EventBatch,
+        how: How,
+        chosen: Vec<ObjectId>,
+    ) {
         let member = batch.cursor;
-        let Some((how, counters)) = ProspectiveEntry::of(self, &batch.events[member].event)
-            .and_then(|entering| {
-                let (_, how, _, counters) = self.entry_move_replacement(&entering)?;
-                Some((how, counters))
-            })
-        else {
-            return;
-        };
+        let counters = ProspectiveEntry::of(self, &batch.events[member].event)
+            .and_then(|entering| self.entry_move_replacement(&entering)?.3);
         let pending = &mut batch.events[member];
         if let (Some((kind, each)), ProposedEvent::ZoneMove { entry, .. }) =
             (counters, &mut pending.event)
@@ -3066,7 +3065,6 @@ impl Game {
             let Some(cards) = &entering.entry_moved else {
                 continue;
             };
-            // CR 607.2a links only what was exiled.
             let Some(source) = arrival
                 .arrivals()
                 .find(|&object| self.state.zones.zone_of(object) == Some(ZoneType::Battlefield))

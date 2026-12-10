@@ -5618,10 +5618,10 @@ impl Game {
             .into_iter()
             .filter(|object| !selected.contains(object) && self.selection_present(origin, *object))
             .collect();
-        if matches!(origin, SelectionOrigin::AsEnters(_)) {
+        if let SelectionOrigin::AsEnters(how) = origin {
             let mut frame = suspended.frame;
             let mut batch = frame.batch.take().expect("retained entry");
-            self.choose_entry_move(&mut batch, selected);
+            self.choose_entry_move(&mut batch, how, selected);
             frame.batch = Some(batch);
             self.run_frame(frame);
             return;

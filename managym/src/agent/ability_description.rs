@@ -3446,12 +3446,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                     Some(ManaSpending::AnyType) => ", spending mana as though it were mana of any type",
                     None => "",
                 };
-                let spending = match terms.cost {
+                let mut spending = match terms.cost {
                     PlayCost::WithoutPayingManaCost => format!(" without paying its mana cost{spending}"),
                     PlayCost::PayLifeManaValue => format!("{spending}. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost"),
                     _ => spending.into(),
                 };
-                let mut spending = spending;
                 if let Some(entry) = &terms.enters_with {
                     spending = format!(
                         "{spending}. A permanent cast this way enters with a {} counter on it",

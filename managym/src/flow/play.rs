@@ -2364,12 +2364,7 @@ impl Game {
                     cost,
                 } = ability
                 {
-                    let applies = match who {
-                        crate::state::ability::Actor::You => source.controller == caster,
-                        crate::state::ability::Actor::Opponent => source.controller != caster,
-                        crate::state::ability::Actor::AnyPlayer => true,
-                    };
-                    if applies
+                    if who.includes(source.controller, caster)
                         && cast.matches_spell(self, object, predicate, Asker::Source(source.object))
                     {
                         visit(cost);
