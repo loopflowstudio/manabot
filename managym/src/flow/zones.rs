@@ -3,6 +3,7 @@
 
 use super::history_reads::PlayerHistoryFact;
 use crate::state::permanent::Designation;
+use crate::state::stack_object::TargetAnswers;
 use std::{collections::VecDeque, sync::Arc};
 
 use crate::state::permission::{PlayDuration, PlayFace, PlayKeyword, PlayTerms};
@@ -1118,8 +1119,7 @@ impl Game {
         &mut self,
         appearance: LatestAppearance,
         controller: PlayerId,
-        targets: Vec<Target>,
-        target_req_indices: Vec<usize>,
+        answers: TargetAnswers,
         cast: CastChoices,
     ) -> Option<LatestAppearance> {
         let prior = appearance.id();
@@ -1152,9 +1152,7 @@ impl Game {
             profile: cast.profile,
             leave_stack: cast.leave_stack,
             source_definition_id,
-            targets,
-            target_req_indices,
-            target_divisions: Vec::new(),
+            answers,
             kicked: cast.kicked,
             x: cast.x,
             replicate: cast.replicate,
@@ -2261,7 +2259,7 @@ impl Game {
             cast_from: spell.cast_from,
             spent: spell.spent.clone(),
             colors: object.colors(),
-            targets: spell.targets.clone(),
+            targets: spell.answers.chosen.clone(),
         }
     }
 

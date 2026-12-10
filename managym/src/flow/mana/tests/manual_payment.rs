@@ -617,7 +617,7 @@ fn owned_activation_keeps_its_targets_and_effect_when_mana_ends_the_grant() {
         };
         assert_eq!(ability.ability_index, 0);
         assert_eq!(ability.effects, [damage]);
-        assert_eq!(ability.targets, [target]);
+        assert_eq!(ability.answers.chosen, [target]);
         assert_eq!(ability.x, i32::from(announces_x));
         for _ in 0..2 {
             let holder = game.action_space().unwrap().player.unwrap();
@@ -2156,8 +2156,7 @@ fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
     game.push_spell_to_stack(
         game.latest_appearance(spell).unwrap(),
         player,
-        vec![],
-        vec![],
+        Default::default(),
         Default::default(),
     )
     .unwrap();

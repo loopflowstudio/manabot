@@ -6330,7 +6330,7 @@ impl Game {
                     spell.cast_from == ZoneType::Hand && self.state.card_of(object).is_some();
                 spec.targets_permanent.as_deref().is_none_or(|clause| {
                     self.with_layer_board(|board| {
-                        spell.targets.iter().any(|target| match *target {
+                        spell.answers.chosen.iter().any(|target| match *target {
                             Target::Permanent(id) => {
                                 self.state
                                     .permanents
@@ -6348,7 +6348,7 @@ impl Game {
                         controller,
                         spell.controller,
                         self.state[object].owner,
-                        spell.targets.len(),
+                        spell.answers.chosen.len(),
                         Some(cast_from_owners_hand),
                     )
                     .any(|predicate| {

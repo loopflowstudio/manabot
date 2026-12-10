@@ -2262,11 +2262,11 @@ impl Observation {
                                 &card.spell_effects_for_modes(&spell.chosen_modes),
                             ));
                         }
-                        if spell.target_divisions.iter().any(|&amount| amount > 0) {
+                        if spell.answers.divisions.iter().any(|&amount| amount > 0) {
                             details.push(super::effect_execution::division_description(
                                 &game.visible_objects(viewer),
-                                &spell.targets,
-                                &spell.target_divisions,
+                                &spell.answers.chosen,
+                                &spell.answers.divisions,
                             ));
                         }
                         (!details.is_empty())

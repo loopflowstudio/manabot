@@ -1719,7 +1719,7 @@ pub fn counter_pending_spell(s: &mut Scenario, spell: ObjectId, caster: usize) {
     if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
         assert!(s.choose_target(target));
     }
-    assert_eq!(top_spell(s).targets, [target]);
+    assert_eq!(top_spell(s).answers.chosen, [target]);
     resolve_top(s);
     assert_eq!(zone_of(s, spell), Some(ZoneType::Graveyard));
 }

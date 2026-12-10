@@ -9,6 +9,7 @@
 //! it without strings. Neither raw game serialization nor storage IDs enter
 //! the policy or text view.
 
+use crate::state::stack_object::TargetAnswers;
 use serde::Serialize;
 
 use crate::{
@@ -646,9 +647,9 @@ impl<'a> Projection<'a> {
         self.field("X", &spell.x);
         self.field("last known kicker", &spell.kicked);
         self.spell_modes(&spell.chosen_modes);
-        self.division(&spell.targets, &spell.target_divisions);
-        self.field("target clauses", &spell.target_req_indices);
-        for target in &spell.targets {
+        self.division(&spell.answers.chosen, &spell.answers.divisions);
+        self.field("target clauses", &spell.answers.clauses);
+        for target in &spell.answers.chosen {
             self.target("target", *target);
         }
     }
@@ -902,7 +903,7 @@ impl<'a> Projection<'a> {
                 self.field("source transforms", &ability.source_transforms);
                 self.field("inherited definition", &ability.inherited_from);
                 self.effects("captured activation", &ability.effects);
-                for target in &ability.targets {
+                for target in &ability.answers.chosen {
                     self.target("target", *target);
                 }
                 if let Some(grant) = ability.acquired.and_then(|grant| grant.attachment) {
@@ -960,20 +961,24 @@ impl<'a> Projection<'a> {
                     self.field("quota type", &kind);
                 }
                 self.spell_modes(&spell.chosen_modes);
-                self.field("target clauses", &spell.target_req_indices);
-                self.division(&spell.targets, &spell.target_divisions);
-                for target in &spell.targets {
+                self.field("target clauses", &spell.answers.clauses);
+                self.division(&spell.answers.chosen, &spell.answers.divisions);
+                for target in &spell.answers.chosen {
                     self.target("target", *target);
                 }
             }
             Operation::Activation {
                 source,
                 ability_index,
-                targets,
-                target_divisions,
+                answers,
                 x,
                 ..
             } => {
+                let TargetAnswers {
+                    chosen: targets,
+                    divisions: target_divisions,
+                    ..
+                } = answers;
                 match source {
                     ActivationSource::Permanent(id) => {
                         self.target("paid source", Target::Permanent(*id))
@@ -1784,13 +1789,9 @@ fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) -> Resul
     match &payment.operation {
         Operation::Spell { object, .. } => {
             let spell = out.visible.game.announced_spell(*object)?;
-            out.division(&spell.targets, &spell.target_divisions);
+            out.division(&spell.answers.chosen, &spell.answers.divisions);
         }
-        Operation::Activation {
-            targets,
-            target_divisions,
-            ..
-        } => out.division(targets, target_divisions),
+        Operation::Activation { answers, .. } => out.division(&answers.chosen, &answers.divisions),
     }
     let required = payment.owed.first();
     match required {
@@ -2827,9 +2828,7 @@ mod tests {
                     source_definition_id: game.state[source_object].definition_id,
                     source_object,
                     ability_index: 0,
-                    targets: Vec::new(),
-                    target_req_indices: Vec::new(),
-                    target_divisions: Vec::new(),
+                    answers: Default::default(),
                     attached: None,
                     x: 0,
                     loyalty_change: None,
@@ -3433,9 +3432,7 @@ mod tests {
                 triggering_amount: 3,
                 remembered: Vec::new(),
                 source_transforms: 0,
-                targets: Vec::new(),
-                target_req_indices: Vec::new(),
-                target_divisions: Vec::new(),
+                answers: Default::default(),
                 context: None,
                 departed: None,
                 player: None,

@@ -7,6 +7,7 @@
 // `Game::cost_components` and its arms here.
 
 use super::history_reads::PlayerHistoryFact;
+use crate::state::stack_object::TargetAnswers;
 use std::borrow::Borrow;
 
 use crate::{
@@ -61,13 +62,8 @@ pub enum Operation<A = Box<ActivatedAbilityDefinition>> {
         ability: A,
         #[serde(skip_serializing_if = "Option::is_none")]
         copiable_ability: Option<std::sync::Arc<crate::state::effect::CopyException>>,
-        targets: Vec<Target>,
-        /// The clause of each target (`ActivatedTargeting::target_req_indices`).
-        #[serde(skip_serializing_if = "Vec::is_empty")]
-        target_req_indices: Vec<usize>,
-        /// Announced divided amounts aligned with `targets` (CR 602.2b).
-        #[serde(skip_serializing_if = "Vec::is_empty")]
-        target_divisions: Vec<i32>,
+        #[serde(flatten, serialize_with = "TargetAnswers::serialize_activated")]
+        answers: TargetAnswers,
         /// The announced value of X (CR 602.2b, 601.2b).
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         x: i32,
@@ -86,9 +82,7 @@ impl<A> Operation<A> {
             ability_index,
             ability,
             copiable_ability: None,
-            targets: Vec::new(),
-            target_req_indices: Vec::new(),
-            target_divisions: Vec::new(),
+            answers: TargetAnswers::default(),
             x,
         }
     }
@@ -2214,15 +2208,16 @@ impl Game {
         match operation {
             Operation::Spell { object, cast, .. } => {
                 let spell = self.announced_spell(*object)?;
-                Ok(self.spell_cost_components(player, *object, *cast, &spell.targets))
+                Ok(self.spell_cost_components(player, *object, *cast, &spell.answers.chosen))
             }
             Operation::Activation {
                 source,
                 ability,
                 x,
-                targets,
+                answers,
                 ..
             } => {
+                let targets = &answers.chosen;
                 let mut owed = Vec::new();
                 let ability = ability.borrow();
                 if let Some((power, toward)) = ability.tap_power().filter(|(power, _)| *power > 0) {
@@ -3220,9 +3215,7 @@ impl Game {
                 ability_index,
                 ability,
                 copiable_ability,
-                targets,
-                target_req_indices,
-                target_divisions,
+                answers,
                 x,
             } => {
                 let cycling = ability.cycling;
@@ -3255,9 +3248,7 @@ impl Game {
                     )?,
                 };
                 ability.copiable_ability = copiable_ability;
-                ability.targets = targets;
-                ability.target_req_indices = target_req_indices;
-                ability.target_divisions = target_divisions;
+                ability.answers = answers;
                 let source_object = ability.source_object;
                 // The source's own sacrifice is on the receipt.
                 let mut source_costs = Vec::new();

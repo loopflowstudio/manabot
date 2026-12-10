@@ -4,6 +4,7 @@
 
 #[cfg(test)]
 use crate::state::permission::{PlayDuration, PlayTerms};
+use crate::state::stack_object::TargetAnswers;
 
 use super::observation_layout::relation;
 use super::{
@@ -1019,8 +1020,8 @@ impl Game {
                     source_transforms: trigger.source_lki.as_ref().map_or(0, |lki| lki.transforms),
                     active_clause: Some(active_clause),
                     targets: self.clause_targets(
-                        &trigger.targets.chosen,
-                        &trigger.targets.clauses,
+                        &trigger.targets.answers.chosen,
+                        &trigger.targets.answers.clauses,
                         &[],
                         viewer,
                     ),
@@ -1151,9 +1152,9 @@ impl Game {
         frame.x = i32::from(spell.x);
         frame.spell_modes(&self.state[object], &spell.chosen_modes);
         frame.targets = self.clause_targets(
-            &spell.targets,
-            &spell.target_req_indices,
-            &spell.target_divisions,
+            &spell.answers.chosen,
+            &spell.answers.clauses,
+            &spell.answers.divisions,
             viewer,
         );
         Ok(())
@@ -1170,9 +1171,9 @@ impl Game {
         frame.ability = Some(targeting.ability_index);
         frame.active_clause = Some(targeting.targets.clause);
         frame.targets = self.clause_targets(
-            &targeting.targets.chosen,
-            &targeting.targets.clauses,
-            &targeting.targets.divisions,
+            &targeting.targets.answers.chosen,
+            &targeting.targets.answers.clauses,
+            &targeting.targets.answers.divisions,
             viewer,
         );
     }
@@ -1251,16 +1252,19 @@ impl Game {
                         self.fill_activated_targeting(targeting, viewer, &mut frame);
                     }
                     // The placement frame shows the trigger; this frame shows its shares.
-                    DivisionParent::Trigger {
-                        chosen, divisions, ..
-                    } => {
+                    DivisionParent::Trigger { targets, .. } => {
                         let clauses = self
                             .state
                             .trigger_placement
                             .as_ref()
                             .and_then(|placement| placement.placing.as_ref())
-                            .map_or(&[][..], |trigger| &trigger.targets.clauses);
-                        frame.targets = self.clause_targets(chosen, clauses, divisions, viewer);
+                            .map_or(&[][..], |trigger| &trigger.targets.answers.clauses);
+                        frame.targets = self.clause_targets(
+                            &targets.answers.chosen,
+                            clauses,
+                            &targets.answers.divisions,
+                            viewer,
+                        );
                     }
                 }
             }
@@ -1523,12 +1527,15 @@ impl Game {
             Operation::Activation {
                 source,
                 ability_index,
-                targets,
-                target_req_indices,
-                target_divisions,
+                answers,
                 x,
                 ..
             } => {
+                let TargetAnswers {
+                    chosen: targets,
+                    clauses: target_req_indices,
+                    divisions: target_divisions,
+                } = answers;
                 frame.source = self.activation_reference(*source, viewer);
                 frame.ability = Some(*ability_index);
                 frame.x = *x;

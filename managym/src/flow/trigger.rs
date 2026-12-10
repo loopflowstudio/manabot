@@ -334,10 +334,10 @@ impl serde::Serialize for PendingTrigger {
         if let Some(source) = &self.source_identity {
             map.serialize_entry("source_card", &source.object())?;
         }
-        map.serialize_entry("targets", &self.targets.chosen)?;
-        map.serialize_entry("target_req_indices", &self.targets.clauses)?;
-        if !self.targets.divisions.is_empty() {
-            map.serialize_entry("target_divisions", &self.targets.divisions)?;
+        map.serialize_entry("targets", &self.targets.answers.chosen)?;
+        map.serialize_entry("target_req_indices", &self.targets.answers.clauses)?;
+        if !self.targets.answers.divisions.is_empty() {
+            map.serialize_entry("target_divisions", &self.targets.answers.divisions)?;
         }
         map.serialize_entry("requirement_index", &self.targets.clause)?;
         if self.source_identity.is_some() {

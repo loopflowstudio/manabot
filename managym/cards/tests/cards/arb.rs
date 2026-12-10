@@ -80,7 +80,7 @@ fn maelstrom_pulse_checks_only_its_target_and_matches_actual_token_names() {
     assert!(!offered_targets(&s).contains(&Target::Permanent(namesake)));
     assert!(s.choose_target(Target::Permanent(soldier)));
     crate::support::play::spend_colorless(&mut s);
-    assert_eq!(top_spell(&s).targets, [Target::Permanent(soldier)]);
+    assert_eq!(top_spell(&s).answers.chosen, [Target::Permanent(soldier)]);
     let mut illegal = s.clone();
     move_card(&mut illegal, kept, ZoneType::Exile);
     settle(&mut illegal);

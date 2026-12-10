@@ -433,7 +433,7 @@ fn web_slinging_can_force_a_granted_cost_and_kicker_for_legal_targets() {
     );
     pay_rest(&mut s);
     assert!(top_spell(&s).kicked);
-    assert!(top_spell(&s).targets.is_empty());
+    assert!(top_spell(&s).answers.chosen.is_empty());
     assert_eq!(top_spell(&s).spent.total(), 4);
     assert!(s.game().state.permanents[ogre].is_none());
 }
@@ -5528,7 +5528,7 @@ fn peter_parkers_camera_copy_of_a_divided_trigger_keeps_the_division() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     let divisions = |s: &crate::support::game::Scenario| match s.game().state.stack_objects.last() {
-        Some(StackObject::TriggeredAbility(t)) => t.target_divisions.clone(),
+        Some(StackObject::TriggeredAbility(t)) => t.answers.divisions.clone(),
         other => panic!("expected a divided trigger, found {other:?}"),
     };
     assert_eq!(divisions(&s), vec![3]);

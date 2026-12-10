@@ -884,7 +884,7 @@ fn felling_blow_reads_power_after_the_counter_and_keeps_both_targets_bound() {
     s.choose_target_named("Gray Ogre");
     s.choose_target_named("Steel Hellkite");
     assert_eq!(
-        top_spell(&s).targets,
+        top_spell(&s).answers.chosen,
         vec![Target::Permanent(source), Target::Permanent(victim)]
     );
     let pending = s.game().clone();
@@ -9282,7 +9282,7 @@ fn divine_resilience_targets_one_creature_or_any_number_when_kicked() {
     cast_card(&mut s, spell);
     spend_colorless(&mut s);
     assert!(top_spell(&s).kicked);
-    assert!(top_spell(&s).targets.is_empty());
+    assert!(top_spell(&s).answers.chosen.is_empty());
     s.restore(&empty);
 
     let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -9305,7 +9305,7 @@ fn divine_resilience_targets_one_creature_or_any_number_when_kicked() {
             choose(&mut s, |action| matches!(action, Action::Decline { .. }));
         }
         spend_colorless(&mut s);
-        assert_eq!(top_spell(&s).targets.len(), count);
+        assert_eq!(top_spell(&s).answers.chosen.len(), count);
         settle(&mut s);
         for (i, target) in [a, b].into_iter().enumerate() {
             assert_eq!(keywords(&s, target).has(Keyword::Indestructible), i < count);
@@ -9359,7 +9359,7 @@ fn fiery_annihilation_exiles_only_equipment_still_attached_to_its_target() {
         assert_eq!(offered_targets(&s), [Target::Permanent(on_giant)]);
         assert!(s.choose_target(Target::Permanent(on_giant)));
         spend_colorless(&mut s);
-        assert_eq!(top_spell(&s).targets.len(), 2);
+        assert_eq!(top_spell(&s).answers.chosen.len(), 2);
         if moved {
             attach(&mut s, on_giant, ogre);
         }

@@ -9,6 +9,7 @@ use super::{
     AnswerLabel, AskTerm, EdgeKind, EffectNode, Instructions, NodeData, Program, Projection,
     Relation, SceneReadError, TextTerm, Word,
 };
+use crate::state::stack_object::TargetAnswers;
 use crate::{
     agent::action::{Action, ActionSpaceKind},
     cards::{
@@ -211,9 +212,9 @@ impl<'game> Projection<'game> {
         self.bind(
             node,
             &text,
-            &t.targets.chosen,
-            &t.targets.clauses,
-            &t.targets.divisions,
+            &t.targets.answers.chosen,
+            &t.targets.answers.clauses,
+            &t.targets.answers.divisions,
         )?;
         Ok(text)
     }
@@ -239,8 +240,8 @@ impl<'game> Projection<'game> {
         self.bind(
             node,
             &text,
-            &trigger.targets.chosen,
-            &trigger.targets.clauses,
+            &trigger.targets.answers.chosen,
+            &trigger.targets.answers.clauses,
             divisions,
         )?;
         Ok(text)
@@ -406,11 +407,14 @@ impl<'game> Projection<'game> {
                 ability,
                 source,
                 x,
-                targets,
-                target_req_indices,
-                target_divisions,
+                answers,
                 ..
             } => {
+                let TargetAnswers {
+                    chosen: targets,
+                    clauses: target_req_indices,
+                    divisions: target_divisions,
+                } = answers;
                 let node =
                     self.announce_activation(player, *source, program(&ability.effects)?, *x);
                 self.bind(
@@ -1208,8 +1212,8 @@ impl<'game> Projection<'game> {
             self.bind(
                 node,
                 &text,
-                &trigger.targets.chosen,
-                &trigger.targets.clauses,
+                &trigger.targets.answers.chosen,
+                &trigger.targets.answers.clauses,
                 &[],
             )?;
             return self.choose_target(actions, &text, trigger.targets.clause);
@@ -2122,11 +2126,10 @@ impl<'game> Projection<'game> {
                     DivisionParent::Activation(t) => {
                         (self.activation_targeting(t)?, t.targets.clause)
                     }
-                    DivisionParent::Trigger {
-                        requirement,
-                        divisions,
-                        ..
-                    } => (self.trigger_targeting(divisions)?, *requirement),
+                    DivisionParent::Trigger { targets, .. } => (
+                        self.trigger_targeting(&targets.answers.divisions)?,
+                        targets.clause,
+                    ),
                 };
                 self.divide_targets(
                     actions,

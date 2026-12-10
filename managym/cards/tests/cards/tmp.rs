@@ -351,7 +351,7 @@ fn rolling_thunder_at_zero_cannot_choose_targets() {
     cast(&mut s, "Rolling Thunder");
     choose_mode(&mut s, 0);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
-    assert!(top_spell(&s).targets.is_empty());
+    assert!(top_spell(&s).answers.chosen.is_empty());
     assert_eq!(top_spell(&s).x, 0);
     settle(&mut s);
     s.assert_life(1, 20);
