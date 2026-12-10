@@ -6464,6 +6464,7 @@ fn an_ordinary_play_grant_does_not_ask_for_a_lore_counter() {
             until: PlayDuration::WhileInZone,
             terms: Box::new(PlayTerms::default()),
             to_owner: false,
+            keyword: None,
         },
     ]
     .into();

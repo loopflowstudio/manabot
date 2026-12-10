@@ -1945,6 +1945,20 @@ impl<'game> Projection<'game> {
                     })
                 })
             }
+            (Some(PendingChoice::HarmonizeTap { object, .. }), _) => {
+                self.ask_term = Some(AskTerm::AdditionalCosts);
+                self.ask_text = program(&Toward::Harmonize)?;
+                self.announce(*object)?;
+                self.offers(actions, |view, action| match action {
+                    Action::SelectCard { object, .. } => {
+                        Ok((vec![TextTerm::Tap.word()], Some(view.card(*object)?)))
+                    }
+                    Action::Decline { .. } => {
+                        Ok((literal(Some(TextTerm::Decline.word()), Vec::new()), None))
+                    }
+                    _ => Err(unsupported(action)),
+                })
+            }
             (Some(PendingChoice::AdditionalCost { object, cast, .. }), _) => {
                 self.ask_term = Some(AskTerm::AdditionalCosts);
                 self.announce(*object)?;

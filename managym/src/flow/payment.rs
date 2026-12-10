@@ -2521,12 +2521,20 @@ impl Game {
         operation: Operation,
     ) -> Result<(), AgentError> {
         let owed = self.cost_components(player, &operation)?;
+        let mut receipt = PaymentReceipt::default();
+        // CR 702.180b: the creature chosen at announcement taps with the
+        // other chosen costs, and is reserved from mana abilities until then.
+        if let Operation::Spell { cast, .. } = &operation {
+            if let Some(creature) = cast.harmonize.creature() {
+                receipt.contribute(creature, How::Tapped, Toward::Harmonize);
+            }
+        }
         self.advance_payment(
             player,
             Payment {
                 operation,
                 owed,
-                receipt: PaymentReceipt::default(),
+                receipt,
                 stage: CostStage::default(),
             },
         )

@@ -1407,6 +1407,7 @@ impl Game {
                             ..PlayTerms::default()
                         }),
                         to_owner: false,
+                        keyword: None,
                     }],
                 },
             ]),
@@ -3951,6 +3952,7 @@ impl Game {
                 until,
                 terms,
                 to_owner,
+                keyword,
             } => {
                 let origin = frame
                     .source_ref()
@@ -3976,6 +3978,7 @@ impl Game {
                     let grant = PlayGrant {
                         origin,
                         group,
+                        keyword: *keyword,
                         source: match until {
                             PlayDuration::WhileControllingSource
                             | PlayDuration::WhileSourceOnBattlefield

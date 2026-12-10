@@ -25,7 +25,8 @@ use crate::{
         event::GameEvent,
         game::{
             ActivatedTargeting, ActivationSource, CastAlternative, CastChoiceStep, CastChoices,
-            CastOrigin, DivisionParent, Game, HybridAnnouncement, PendingChoice, SpellTargeting,
+            CastOrigin, DivisionParent, Game, HarmonizeTap, HybridAnnouncement, PendingChoice,
+            SpellTargeting,
         },
         knowledge::Announcement,
         mana::PaymentModel,
@@ -1537,6 +1538,17 @@ impl Game {
                 .ok()?;
             announced.payable_spell_cost(player, spell, cast, targets)
         };
+        if cast.harmonize.is_unchosen() && self.cast_harmonizes(object, cast) {
+            // CR 601.2a, f: the creature's power is read with the card on the
+            // stack, which a power that counts graveyard cards observes.
+            if cast.origin.is_none() {
+                return announced();
+            }
+            return self.harmonize_taps(player).find_map(|harmonize| {
+                let tapped = CastChoices { harmonize, ..cast };
+                self.payable_spell_cost(player, object, tapped, targets)
+            });
+        }
         let moves = cast
             .origin
             .is_none()
@@ -1809,11 +1821,16 @@ impl Game {
             }),
             _ => None,
         });
+        // CR 702.180b: the creature tapped to harmonize can't also make mana.
+        let harmonizer = cast
+            .harmonize
+            .creature()
+            .and_then(|creature| self.state.permanent_of(creature));
         // A creature tapped to conspire can't also tap for the mana.
         let taps = extra.iter().find_map(|component| match component {
             CostComponent::Tap(cost, Toward::Conspire) => Some((
                 self.sacrifice_candidates(player, &cost.predicate, Asker::Source(object))
-                    .filter(|&id| !self.live_permanent(id).tapped)
+                    .filter(|&id| !self.live_permanent(id).tapped && Some(id) != harmonizer)
                     .collect::<Vec<_>>(),
                 cost.count,
             )),
@@ -1830,7 +1847,7 @@ impl Game {
                 player,
                 &pool,
                 &cost,
-                CostPermissionContext::from_help(help),
+                CostPermissionContext::from_help(help).with_reserved_tap(harmonizer),
                 life.into(),
                 sacrifice,
                 graveyard.clone().and_then(|mut cost| {
@@ -2109,6 +2126,7 @@ impl Game {
         let cast =
             self.fixed_cast_cost_choices(player, object, cast, CastChoiceStep::Alternative(0))?;
         if self.spell_priced_by_targets(object, cast)
+            || self.cast_harmonizes(object, cast)
             || (cast.tiered_mode.is_none()
                 && cast
                     .spell(&self.state[object])
@@ -2843,6 +2861,20 @@ impl Game {
         object: ObjectId,
         mut cast: CastChoices,
     ) -> Result<(), AgentError> {
+        if cast.harmonize.is_unchosen() && self.cast_harmonizes(object, cast) {
+            match self.harmonize_options(player, object, cast).as_slice() {
+                [] => return Err(AgentError("no payable harmonize cost".into())),
+                &[harmonize] => cast.harmonize = harmonize,
+                _ => {
+                    self.pending_choice = Some(PendingChoice::HarmonizeTap {
+                        player,
+                        object,
+                        cast,
+                    });
+                    return Ok(());
+                }
+            }
+        }
         if cast.additional_cost.is_none() && self.spell_cost_branches(object, cast).len() > 1 {
             match self.spell_cost_options(player, object, cast).as_slice() {
                 [] => return Err(AgentError("no payable additional cost".into())),
@@ -2885,6 +2917,73 @@ impl Game {
             }
         }
         self.advance_spell_modes(player, object, cast, Vec::new())
+    }
+
+    /// Whether this cast uses a harmonize permission, printed or granted.
+    pub(crate) fn cast_harmonizes(&self, object: ObjectId, cast: CastChoices) -> bool {
+        cast.route.is_some() && self.cast_keyword(object, cast) == Some(PlayKeyword::Harmonize)
+    }
+
+    /// Declining, then each untapped creature `player` controls. Tapping for
+    /// harmonize is not a {T} cost, so summoning sickness doesn't matter
+    /// (CR 302.6).
+    fn harmonize_taps(&self, player: PlayerId) -> impl Iterator<Item = HarmonizeTap> + '_ {
+        std::iter::once(HarmonizeTap::Declined).chain(
+            self.iter_battlefield_permanents(player)
+                .filter(|&id| {
+                    !self.live_permanent(id).tapped && self.characteristics(id).is_creature()
+                })
+                .map(|id| HarmonizeTap::Creature(self.live_permanent(id).object)),
+        )
+    }
+
+    /// The harmonize choices that leave the cast payable (CR 601.2h).
+    pub(crate) fn harmonize_options(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Vec<HarmonizeTap> {
+        self.harmonize_taps(player)
+            .filter(|&harmonize| {
+                self.can_pay_cast(player, object, CastChoices { harmonize, ..cast })
+            })
+            .collect()
+    }
+
+    /// The generic mana `creature` takes off a harmonize cost: its power,
+    /// negative power counting as zero (CR 702.180a, 107.1b).
+    pub(crate) fn harmonize_reduction(&self, creature: ObjectId) -> u8 {
+        self.state.permanent_of(creature).map_or(0, |id| {
+            let power = self.characteristics(id).power.max(0);
+            u8::try_from(power).unwrap_or(u8::MAX)
+        })
+    }
+
+    /// Answer the pending harmonize choice: `creature` to tap, or none.
+    pub(crate) fn harmonize_tap_action(
+        &mut self,
+        player: PlayerId,
+        creature: Option<ObjectId>,
+    ) -> Result<(), AgentError> {
+        let Some(PendingChoice::HarmonizeTap {
+            player: chooser,
+            object,
+            cast,
+        }) = self.pending_choice
+        else {
+            return Err(AgentError("no harmonize choice is pending".into()));
+        };
+        let harmonize = creature.map_or(HarmonizeTap::Declined, HarmonizeTap::Creature);
+        if chooser != player
+            || !self
+                .harmonize_options(player, object, cast)
+                .contains(&harmonize)
+        {
+            return Err(AgentError("illegal harmonize tap".into()));
+        }
+        self.pending_choice = None;
+        self.begin_mode_selection(player, object, CastChoices { harmonize, ..cast })
     }
 
     fn advance_spell_modes(
@@ -3159,6 +3258,7 @@ impl Game {
             | PendingChoice::FreeCastChoice { object, cast, .. }
             | PendingChoice::CastCostChoice { object, cast, .. }
             | PendingChoice::AdditionalCost { object, cast, .. }
+            | PendingChoice::HarmonizeTap { object, cast, .. }
             | PendingChoice::AnnounceHybrid { object, cast, .. }
             | PendingChoice::SpellMode { object, cast, .. } => Some((*object, *cast)),
             PendingChoice::ChooseTargets { targeting, .. } => {
@@ -3222,6 +3322,11 @@ impl Game {
                 object,
                 cast,
                 ..
+            })
+            | Some(PendingChoice::HarmonizeTap {
+                player,
+                object,
+                cast,
             }) => SpellTargeting::new(*player, *object, *cast, Vec::new()),
             _ => return Ok(()),
         };

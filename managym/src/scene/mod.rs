@@ -1003,7 +1003,8 @@ impl Projection<'_> {
                     | Toward::Saddle
                     | Toward::Printed
                     | Toward::Station
-                    | Toward::Teamwork,
+                    | Toward::Teamwork
+                    | Toward::Harmonize,
                 ) => answer(AnswerLabel::Tapped),
                 (How::Discarded, _) => answer(AnswerLabel::Discarded),
                 (How::Beheld, _) => answer(AnswerLabel::Beheld),

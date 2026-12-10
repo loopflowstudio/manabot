@@ -502,6 +502,9 @@ pub struct CastChoices {
     /// How many instances of conspire are paid (CR 702.78a).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub conspire: u8,
+    /// The creature a harmonize cast taps (CR 702.180b).
+    #[serde(skip_serializing_if = "HarmonizeTap::is_unchosen")]
+    pub harmonize: HarmonizeTap,
     /// The selected additional-cost branch, if the spell offered a choice.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub additional_cost: Option<usize>,
@@ -524,6 +527,31 @@ pub struct CastChoices {
     /// serialized: the stack entry's `cast_from` already shows the zone.
     #[serde(skip)]
     pub origin: Option<CastOrigin>,
+}
+
+/// "You may tap an untapped creature you control" as a harmonize spell is
+/// cast (CR 702.180a). The choice is made at CR 601.2b and the creature taps
+/// at CR 601.2h (CR 702.180b).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub enum HarmonizeTap {
+    /// Not yet announced; affordability tries every option.
+    #[default]
+    Unchosen,
+    Declined,
+    Creature(#[serde(serialize_with = "crate::state::game_object::exact")] ObjectId),
+}
+
+impl HarmonizeTap {
+    pub(crate) fn is_unchosen(&self) -> bool {
+        matches!(self, Self::Unchosen)
+    }
+
+    pub(crate) fn creature(self) -> Option<ObjectId> {
+        match self {
+            Self::Creature(object) => Some(object),
+            Self::Unchosen | Self::Declined => None,
+        }
+    }
 }
 
 /// Where the alternative cost a cast takes in place of its mana cost (CR 118.9)
@@ -771,6 +799,15 @@ pub enum PendingChoice {
         object: ObjectId,
         cast: CastChoices,
     },
+    /// Which creature a harmonize cast taps, if any (CR 702.180b): chosen
+    /// after the other cost announcements and before targets.
+    HarmonizeTap {
+        player: PlayerId,
+        #[serde(rename = "card")]
+        object: ObjectId,
+        #[serde(flatten)]
+        cast: CastChoices,
+    },
     AnnounceHybrid {
         player: PlayerId,
         object: ObjectId,
@@ -827,6 +864,7 @@ impl PendingChoice {
             | Self::FreeCastChoice { player, .. }
             | Self::CastCostChoice { player, .. }
             | Self::AdditionalCost { player, .. }
+            | Self::HarmonizeTap { player, .. }
             | Self::ActivationX { player, .. }
             | Self::SpellMode { player, .. }
             | Self::DivideAmount { player, .. } => *player,

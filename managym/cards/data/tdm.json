@@ -57,6 +57,35 @@
     "text_box": "Flying\nWhenever this creature or another Dragon you control enters, you gain 3 life."
   },
   {
+    "key": "tdm.channeled_dragonfire",
+    "scryfall_id": "24204881-690c-4043-8771-20cb93385072",
+    "name": "Channeled Dragonfire",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 2,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Harmonize",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{5}{R}{R}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Channeled Dragonfire deals 2 damage to any target.\nHarmonize {5}{R}{R} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
+  },
+  {
     "key": "tdm.dirgur_island_dragon",
     "scryfall_id": "b1d21a9a-6b0c-4fbc-a427-81be885d326b",
     "name": "Dirgur Island Dragon",
@@ -185,6 +214,68 @@
     "text_box": "Flying, deathtouch\nWhen this creature enters, exile up to two target cards from a single graveyard."
   },
   {
+    "key": "tdm.glacial_dragonhunt",
+    "scryfall_id": "95994c88-e404-4a4f-8be6-b99d703d4609",
+    "name": "Glacial Dragonhunt",
+    "mana_cost": "{U}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 1},
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Hand"},
+        "max": 1,
+        "effects": [
+          {"effect": "DiscardCards", "what": "Selected"},
+          {
+            "effect": "If",
+            "condition": {"if": "CardsThisWayMatch", "none_of": [{"card_type": "Land"}]},
+            "then": [
+              {
+                "effect": "WhenYouDo",
+                "program": [
+                  {
+                    "effect": "DealDamage",
+                    "amount": 3,
+                    "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Harmonize",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{4}{U}{R}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Draw a card, then you may discard a card. When you discard a nonland card this way, Glacial Dragonhunt deals 3 damage to target creature.\nHarmonize {4}{U}{R} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
+  },
+  {
+    "key": "tdm.mammoth_bellow",
+    "scryfall_id": "468b17b4-79ce-4dfa-8873-a9cfc347e38f",
+    "name": "Mammoth Bellow",
+    "mana_cost": "{2}{U}{R}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "CreateToken", "token": "token.elephant_5_5_g", "count": 1}],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Harmonize",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{5}{U}{R}{G}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Create a 5/5 green Elephant creature token.\nHarmonize {5}{G}{U}{R} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
+  },
+  {
     "key": "tdm.marang_river_regent",
     "scryfall_id": "f890bdc7-32e6-4492-bac7-7cabf54a8bfd",
     "name": "Marang River Regent",
@@ -223,6 +314,34 @@
       }
     },
     "text_box": "Flying\nWhen this creature enters, return up to two other target nonland permanents to their owners' hands."
+  },
+  {
+    "key": "tdm.natures_rhythm",
+    "scryfall_id": "1397d904-c51d-451e-8505-7f3118acc1f6",
+    "name": "Nature's Rhythm",
+    "mana_cost": "{X}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_type": "Creature"},
+        "max_mana_value": "X",
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}, "ShuffleLibrary"],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Harmonize",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{X}{G}{G}{G}{G}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Search your library for a creature card with mana value X or less, put it onto the battlefield, then shuffle.\nHarmonize {X}{G}{G}{G}{G} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by an amount of generic mana equal to its power. Then exile this spell.)"
   },
   {
     "key": "tdm.purging_stormbrood",
@@ -338,6 +457,36 @@
       }
     },
     "text_box": "Flying, vigilance\nAt the beginning of combat on your turn, another target creature you control gets +1/+0 until end of turn."
+  },
+  {
+    "key": "tdm.roamers_routine",
+    "scryfall_id": "fb8c2d5c-ba0c-4d50-8898-5c6574b1e974",
+    "name": "Roamer's Routine",
+    "mana_cost": "{2}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"supertype": "basic", "card_type": "Land"},
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Harmonize",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{4}{G}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\nHarmonize {4}{G} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
   },
   {
     "key": "tdm.runescale_stormbrood",
@@ -469,6 +618,39 @@
     "text_box": "Flying\nWard—Discard a card."
   },
   {
+    "key": "tdm.songcrafter_mage",
+    "scryfall_id": "9523bc07-49e5-409c-ae6b-b28e305eef36",
+    "name": "Songcrafter Mage",
+    "mana_cost": "{U}{R}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Bard"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "GrantPlay",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_types_any": ["Instant", "Sorcery"]
+              },
+              "until": "ThisTurn",
+              "terms": {"face": "FrontOnly", "cost": "OwnManaCost", "leave_stack": "Exile"},
+              "keyword": "Harmonize"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen this creature enters, target instant or sorcery card in your graveyard gains harmonize until end of turn. Its harmonize cost is equal to its mana cost. (You may cast that card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile the spell.)"
+  },
+  {
     "key": "tdm.stormshriek_feral",
     "scryfall_id": "0ec92c44-7cf0-48a5-a3ca-bc633496d887",
     "name": "Stormshriek Feral",
@@ -509,6 +691,58 @@
       }
     },
     "text_box": "Flying, haste\n{1}{R}: This creature gets +1/+0 until end of turn."
+  },
+  {
+    "key": "tdm.synchronized_charge",
+    "scryfall_id": "1f721f8d-fd2f-480b-8645-4bf6ce38dde9",
+    "name": "Synchronized Charge",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 2,
+          "division": 2
+        }
+      },
+      {
+        "effect": "PutCounters",
+        "on": "Targets",
+        "kind": "plus_one_plus_one",
+        "amount": "TargetDivision"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "counters": "Present",
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"AddKeywords": ["vigilance", "trample"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Harmonize",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{4}{G}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Distribute two +1/+1 counters among one or two target creatures you control. Creatures you control with counters on them gain vigilance and trample until end of turn.\nHarmonize {4}{G} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
   },
   {
     "key": "tdm.teval_arbiter_of_virtue",
@@ -580,6 +814,48 @@
     "text_box": "Flying\nWhen this creature enters, you gain 5 life."
   },
   {
+    "key": "tdm.unending_whisper",
+    "scryfall_id": "fc48180a-ccac-469f-938d-c050821d0160",
+    "name": "Unending Whisper",
+    "mana_cost": "{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "DrawCards", "count": 1}],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Harmonize",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{5}{U}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Draw a card.\nHarmonize {5}{U} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
+  },
+  {
+    "key": "tdm.urenis_rebuff",
+    "scryfall_id": "722716df-9cea-40a7-924b-c28497e227e6",
+    "name": "Ureni's Rebuff",
+    "mana_cost": "{1}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "to": "Hand"
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Harmonize",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{5}{U}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Return target creature to its owner's hand.\nHarmonize {5}{U} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
+  },
+  {
     "key": "tdm.whirlwing_stormbrood",
     "scryfall_id": "56a25eb1-bdb8-4f86-8d9a-3055ad1b2a13",
     "name": "Whirlwing Stormbrood",
@@ -618,5 +894,71 @@
       }
     },
     "text_box": "Flash\nFlying\nYou may cast sorcery spells and Dragon spells as though they had flash."
+  },
+  {
+    "key": "tdm.wild_ride",
+    "scryfall_id": "abc8c6f5-6135-428e-8476-1751f82623f9",
+    "name": "Wild Ride",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"ModifyPt": {"power": 3, "toughness": 0}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Harmonize",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{4}{R}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Target creature gets +3/+0 and gains haste until end of turn.\nHarmonize {4}{R} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
+  },
+  {
+    "key": "tdm.winternight_stories",
+    "scryfall_id": "64d9367c-f50c-4568-aa63-6760c44ecaeb",
+    "name": "Winternight Stories",
+    "mana_cost": "{2}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 3},
+      {
+        "effect": "OptionalPayment",
+        "cost": {"cost": "DiscardMatching", "card_type": "Creature"},
+        "if_declined": [{"effect": "Discard", "count": 2}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Harmonize",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{4}{U}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Draw three cards. Then discard two cards unless you discard a creature card.\nHarmonize {4}{U} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by {X}, where X is its power. Then exile this spell.)"
   }
 ]

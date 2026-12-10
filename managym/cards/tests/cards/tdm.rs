@@ -5,10 +5,24 @@ use managym::state::permission::PlayCost;
 use managym::state::permission::{PlayDuration, PlayTerms};
 
 use crate::support::{
-    game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
-    inspect::{can_cast, card_of, now, offered_cards, top_spell},
-    play::{cast_card, select_card, settle},
+    game::{
+        five_color_unfunded_setup, force_new_card_in_hand, move_card, move_to_hand,
+        plant_in_graveyard, response_priority_setup, Scenario,
+    },
+    inspect::{
+        can_cast, card_of, counters_of, hand, keywords, library_card, now, observed, offered_cards,
+        tapped, top_spell, zone_of,
+    },
+    play::{
+        cast_card, choose, choose_mode, enter_and_settle, resolve_top, select_card, settle,
+        target_opponent,
+    },
 };
+use managym::agent::action::Action;
+use managym::flow::{cast_permission::PlayRoute, game::PendingChoice};
+use managym::state::card::Keyword;
+use managym::state::game_object::{ObjectId, PermanentId, Target};
+use managym::state::permanent::CounterKind;
 use managym::state::{
     game_object::PlayerId,
     mana::Color,
@@ -1407,4 +1421,326 @@ fn bloomvine_regent_triggers_for_each_dragon_entering_alongside_it() {
 fn resolve_search(s: &mut crate::support::game::Scenario) {
     s.pass_priority();
     s.pass_priority();
+}
+
+// --- Harmonize (CR 702.180) -------------------------------------------------
+
+/// Cast `card` from the graveyard and tap `creature` for harmonize, or decline.
+/// With one legal option the engine takes it without asking.
+fn harmonize(s: &mut Scenario, card: ObjectId, creature: Option<ObjectId>) {
+    cast_card(s, card);
+    answer_harmonize(s, creature);
+}
+
+fn answer_harmonize(s: &mut Scenario, creature: Option<ObjectId>) {
+    if !matches!(
+        s.game().pending_choice,
+        Some(PendingChoice::HarmonizeTap { .. })
+    ) {
+        return;
+    }
+    choose(s, |action| match action {
+        Action::SelectCard { object, .. } => Some(*object) == creature,
+        Action::Decline { .. } => creature.is_none(),
+        _ => false,
+    });
+}
+
+/// A graveyard `spell` for the first seat beside `creatures`, funded by `pool`.
+fn harmonize_board(
+    spell: &str,
+    creatures: &[&str],
+    pool: &str,
+) -> (Scenario, ObjectId, Vec<(PermanentId, ObjectId)>) {
+    // Gray Ogre is in every library, for tests that add one.
+    let mut names = vec![spell, "Gray Ogre"];
+    names.extend(creatures.iter().filter(|name| **name != "Gray Ogre"));
+    let mut s = five_color_unfunded_setup(&names);
+    let creatures = creatures
+        .iter()
+        .map(|name| {
+            let permanent = s.force_permanent_on_battlefield(0, name);
+            (permanent, card_of(&s, permanent))
+        })
+        .collect();
+    let card = plant_in_graveyard(&mut s, 0, spell);
+    let card = now(&s, card);
+    s.set_player_mana_pool(0, pool);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    (s, card, creatures)
+}
+
+/// CR 702.180a-b: Channeled Dragonfire's {5}{R}{R} falls by the tapped
+/// creature's power, summoning sick or not, and the spell is exiled.
+#[test]
+fn channeled_dragonfire_harmonizes_with_and_without_a_tap() {
+    // Gray Ogre (2/2): {3}{R}{R}, offered only through the tap.
+    let (mut s, card, creatures) = harmonize_board("Channeled Dragonfire", &["Gray Ogre"], "RRCCC");
+    let (ogre, ogre_card) = creatures[0];
+    assert!(can_cast(&s, card));
+    harmonize(&mut s, card, Some(ogre_card));
+    target_opponent(&mut s);
+    assert!(tapped(&s, ogre));
+    assert_eq!(top_spell(&s).spent.total(), 5);
+    assert_eq!(
+        top_spell(&s)
+            .spent
+            .contributed(How::Tapped, Toward::Harmonize)
+            .count(),
+        1
+    );
+    settle(&mut s);
+    s.assert_life(1, 18);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+
+    // With the full cost in the pool the tap is a choice.
+    let (mut s, card, creatures) =
+        harmonize_board("Channeled Dragonfire", &["Gray Ogre"], "RRCCCCC");
+    let (ogre, _) = creatures[0];
+    cast_card(&mut s, card);
+    let frame = s.game().semantic_decision_frame().unwrap();
+    let labels: Vec<_> = frame.offers.iter().map(|o| o.label.as_str()).collect();
+    assert!(
+        labels.contains(&"Tap Gray Ogre for harmonize (reduce by {2})"),
+        "{labels:?}"
+    );
+    assert!(labels.contains(&"Don't tap a creature for harmonize"));
+    s.assert_exact_restore(|s| answer_harmonize(s, None));
+    target_opponent(&mut s);
+    assert!(!tapped(&s, ogre));
+    assert_eq!(top_spell(&s).spent.total(), 7);
+}
+
+/// A harmonize reduction is generic only (CR 702.180a): {R}{R} remain.
+#[test]
+fn harmonize_never_reduces_colored_pips() {
+    let (s, card, _) = harmonize_board("Channeled Dragonfire", &["Craw Wurm"], "RCCCCC");
+    assert!(!can_cast(&s, card));
+    let (mut s, card, creatures) = harmonize_board("Channeled Dragonfire", &["Craw Wurm"], "RR");
+    harmonize(&mut s, card, Some(creatures[0].1));
+    target_opponent(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+}
+
+/// CR 601.2g-h, 702.180b: the creature tapped for harmonize makes no mana.
+/// Llanowar Elves is worth {1} to this cost either way, never {2}.
+#[test]
+fn harmonize_tap_cannot_also_pay_with_mana() {
+    let (s, card, _) = harmonize_board("Channeled Dragonfire", &["Llanowar Elves"], "RRCCC");
+    assert!(!can_cast(&s, card));
+}
+
+/// CR 601.2f: Thalia's increase applies before the reduction, so her own two
+/// power takes {5}{U} plus {1} down to {4}{U}.
+#[test]
+fn harmonize_reduces_after_cost_increases() {
+    let (mut s, card, creatures) =
+        harmonize_board("Ureni's Rebuff", &["Thalia, Guardian of Thraben"], "UCCCC");
+    let (thalia, thalia_card) = creatures[0];
+    harmonize(&mut s, card, Some(thalia_card));
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    assert_eq!(top_spell(&s).spent.total(), 5);
+    assert!(tapped(&s, thalia));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+/// CR 702.180a: a countered harmonize spell is exiled, and sorcery timing
+/// still holds.
+#[test]
+fn countered_harmonize_spell_is_exiled() {
+    let mut s = five_color_unfunded_setup(&["Unending Whisper", "Counterspell"]);
+    let card = plant_in_graveyard(&mut s, 0, "Unending Whisper");
+    let card = now(&s, card);
+    let counter = move_to_hand(&mut s, "Counterspell");
+    s.set_player_mana_pool(0, "UCCCCC");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    harmonize(&mut s, card, None);
+    let spell = top_spell(&s).object;
+    s.set_player_mana_pool(0, "UU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, counter);
+    choose(
+        &mut s,
+        |action| matches!(action, Action::ChooseTarget { target: Target::StackSpell(object), .. } if *object == spell),
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+}
+
+#[test]
+fn unending_whisper_is_a_sorcery_from_the_graveyard() {
+    let (mut s, card, _) = harmonize_board("Unending Whisper", &[], "UCCCCC");
+    let hand = hand(&s, 0).len();
+    harmonize(&mut s, card, None);
+    settle(&mut s);
+    assert_eq!(self::hand(&s, 0).len(), hand + 1);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+
+    let mut s = response_priority_setup(&["Unending Whisper"]);
+    let card = plant_in_graveyard(&mut s, 1, "Unending Whisper");
+    let card = now(&s, card);
+    s.set_player_mana_pool(1, "UCCCCC");
+    s.pass_priority();
+    assert!(!can_cast(&s, card));
+}
+
+#[test]
+fn winternight_stories_discards_a_creature_or_two_cards() {
+    let (mut s, card, _) = harmonize_board("Winternight Stories", &[], "UCCCC");
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let before = hand(&s, 0).len();
+    harmonize(&mut s, card, None);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert!(hand(&s, 0).len() >= before + 1);
+}
+
+#[test]
+fn mammoth_bellow_harmonizes_an_elephant() {
+    let (mut s, card, creatures) = harmonize_board("Mammoth Bellow", &["Craw Wurm"], "URG");
+    harmonize(&mut s, card, Some(creatures[0].1));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Elephant Token").len(), 1);
+}
+
+/// The announced X counts the reduction (CR 601.2f): {G}{G}{G}{G} and a
+/// four-power creature reach X = 4.
+#[test]
+fn natures_rhythm_x_counts_the_harmonize_reduction() {
+    let (mut s, card, creatures) = harmonize_board("Nature's Rhythm", &["Hill Giant"], "GGGGC");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 4);
+    answer_harmonize(&mut s, Some(creatures[0].1));
+    assert_eq!(top_spell(&s).x, 4);
+    assert_eq!(top_spell(&s).spent.total(), 5);
+}
+
+#[test]
+fn roamers_routine_harmonizes_a_tapped_basic_land() {
+    let (mut s, card, creatures) = harmonize_board("Roamer's Routine", &["Craw Wurm"], "G");
+    let lands = s.battlefield_permanents_named(0, "Forest").len();
+    harmonize(&mut s, card, Some(creatures[0].1));
+    resolve_top(&mut s);
+    let forest = library_card(&s, 0, "Forest");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == forest),
+    );
+    settle(&mut s);
+    let forests = s.battlefield_permanents_named(0, "Forest");
+    assert_eq!(forests.len(), lands + 1);
+    assert!(forests.iter().any(|&id| tapped(&s, id)));
+}
+
+/// Ruling: with one of two targets gone, the other keeps its one counter.
+#[test]
+fn synchronized_charge_divides_and_grants_vigilance_and_trample() {
+    for lose_one in [false, true] {
+        let (mut s, card, creatures) = harmonize_board(
+            "Synchronized Charge",
+            &["Gray Ogre", "Hill Giant", "Craw Wurm"],
+            "G",
+        );
+        let (ogre, giant) = (creatures[0].0, creatures[1].0);
+        harmonize(&mut s, card, Some(creatures[2].1));
+        for id in [ogre, giant] {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == id),
+            );
+        }
+        // Each of two targets takes one counter, so nothing else is asked.
+        if lose_one {
+            let object = card_of(&s, ogre);
+            move_card(&mut s, object, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 1);
+        assert!(keywords(&s, giant).has(Keyword::Vigilance));
+        assert!(keywords(&s, giant).has(Keyword::Trample));
+    }
+}
+
+#[test]
+fn ureni_s_rebuff_returns_a_creature() {
+    let (mut s, card, creatures) = harmonize_board("Ureni's Rebuff", &["Craw Wurm"], "U");
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    harmonize(&mut s, card, Some(creatures[0].1));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == victim),
+    );
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+#[test]
+fn wild_ride_pumps_and_hastes() {
+    let (mut s, card, creatures) = harmonize_board("Wild Ride", &["Gray Ogre", "Hill Giant"], "RC");
+    let ogre = creatures[0].0;
+    harmonize(&mut s, card, Some(creatures[1].1));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == ogre),
+    );
+    settle(&mut s);
+    assert_eq!(observed(&s, ogre).power, 5);
+    assert!(keywords(&s, ogre).has(Keyword::Haste));
+}
+
+/// "When you discard a nonland card this way": the damage target is chosen
+/// only then, and a discarded land deals nothing.
+#[test]
+fn glacial_dragonhunt_deals_damage_only_for_a_nonland_discard() {
+    for (discard, dies) in [("Gray Ogre", true), ("Mountain", false)] {
+        let (mut s, card, creatures) = harmonize_board("Glacial Dragonhunt", &["Craw Wurm"], "UR");
+        let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let chosen = force_new_card_in_hand(&mut s, 0, discard);
+        harmonize(&mut s, card, Some(creatures[0].1));
+        resolve_top(&mut s);
+        select_card(&mut s, chosen);
+        if dies {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == victim),
+            );
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Gray Ogre").is_empty(),
+            dies,
+            "{discard}"
+        );
+    }
+}
+
+/// Songcrafter Mage grants harmonize at the card's mana cost (CR 702.180a),
+/// beside any printed harmonize, until end of turn.
+#[test]
+fn songcrafter_mage_grants_harmonize_beside_the_printed_one() {
+    let mut s = five_color_unfunded_setup(&["Songcrafter Mage", "Unending Whisper"]);
+    let whisper = plant_in_graveyard(&mut s, 0, "Unending Whisper");
+    let whisper = now(&s, whisper);
+    enter_and_settle(&mut s, "Songcrafter Mage");
+    s.set_player_mana_pool(0, "UCCCCC");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let routes = s
+        .action_space()
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::CastSpell { object, .. } if *object == whisper))
+        .count();
+    assert_eq!(routes, 2);
+    let mage = s.battlefield_permanents_named(0, "Songcrafter Mage")[0];
+    choose(
+        &mut s,
+        |a| matches!(a, Action::CastSpell { object, route: Some(PlayRoute::Grant(_)), .. } if *object == whisper),
+    );
+    let mage_card = card_of(&s, mage);
+    answer_harmonize(&mut s, Some(mage_card));
+    // {U} less nothing: the granted cost is the mana cost and has no generic.
+    assert_eq!(top_spell(&s).spent.total(), 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, whisper), Some(ZoneType::Exile));
 }

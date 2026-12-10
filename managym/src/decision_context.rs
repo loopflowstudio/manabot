@@ -908,6 +908,10 @@ impl Game {
             Some(PendingChoice::AdditionalCost { .. }) => {
                 ("additional_cost", "Choose how to pay the additional cost.")
             }
+            Some(PendingChoice::HarmonizeTap { .. }) => (
+                "additional_cost",
+                "Choose a creature to tap for harmonize, or decline. The cost is reduced by generic mana equal to its power.",
+            ),
             Some(PendingChoice::AnnounceX {
                 object: object_id,
                 cast,

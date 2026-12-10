@@ -4723,6 +4723,10 @@ pub enum Effect {
         /// that owner's.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         to_owner: bool,
+        /// The keyword the permission gives the card: "gains harmonize"
+        /// (CR 702.180a).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        keyword: Option<crate::permission::PlayKeyword>,
     },
     /// Let the designated player look at each face-down exiled card `what`
     /// names (CR 406.3), until it leaves exile, while `condition` holds.
@@ -7823,6 +7827,7 @@ impl Effect {
                     ..PlayTerms::default()
                 }),
                 to_owner: false,
+                keyword: None,
             },
         ]
     }
@@ -9416,6 +9421,7 @@ mod tests {
         assert!(affected(EffectDuration::WhileSourceOnBattlefield).reads(R::SourceObject));
         assert!(!affected(EffectDuration::EndOfTurn).reads(R::SourceObject));
         let grant = |until| Effect::GrantPlay {
+            keyword: None,
             what: ObjectSelector::Triggering,
             until,
             terms: Box::new(PlayTerms::default()),

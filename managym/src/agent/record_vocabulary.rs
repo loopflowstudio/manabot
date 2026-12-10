@@ -327,7 +327,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         flow::{
             cast_permission::PlayRoute,
             event::GameEvent,
-            game::{CastAlternative, CastChoiceStep, CastChoices, HybridAnnouncement},
+            game::{
+                CastAlternative, CastChoiceStep, CastChoices, HarmonizeTap, HybridAnnouncement,
+            },
             payment::{CostComponent, Help},
             proposed_event::{CandidateEffect, CounterProvenance, EventBinding, EventCause},
             turn::{AdditionalCombat, Bending},
@@ -464,6 +466,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
         Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile, Casualty, Conspire,
+        Harmonize,
     );
     witnesses!(out, Bending; Water, Earth, Fire, Air);
     witnesses!(out, TurnCount;
@@ -884,6 +887,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(
         out,
         &CastChoices {
+            harmonize: HarmonizeTap::Declined,
             leave_stack: LeaveStack::ExileInsteadOfGraveyard,
             profile: SpellProfile::Omen,
             // Projection clears the route; this retains the original route keys.
@@ -1207,6 +1211,7 @@ mod tests {
                     ..PlayTerms::default()
                 }),
                 to_owner: false,
+                keyword: None,
             }],
             otherwise: Effect::exile_top_to_play(1, PlayDuration::ThisTurn),
         };

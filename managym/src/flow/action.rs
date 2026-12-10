@@ -134,6 +134,8 @@ impl Game {
                             "from exile after warp".to_string()
                         } else if grant.is_keyword(PlayKeyword::Adventure) {
                             "from exile on an adventure".to_string()
+                        } else if grant.is_keyword(PlayKeyword::Harmonize) {
+                            "with granted harmonize".to_string()
                         } else {
                             let using = grant
                                 .origin
@@ -168,6 +170,12 @@ impl Game {
                                 format!("with warp for {price}")
                             }
                             (_, _, Some(PlayKeyword::Escape)) => "with escape".into(),
+                            (_, _, Some(PlayKeyword::Harmonize)) => match &play.terms.cost {
+                                PlayCost::Mana(cost) => {
+                                    format!("with harmonize for {}", cost_description(cost))
+                                }
+                                _ => "with harmonize".into(),
+                            },
                             (_, _, Some(PlayKeyword::Mayhem)) => match &play.terms.cost {
                                 PlayCost::Mana(cost) => {
                                     format!("with mayhem for {}", cost_description(cost))
@@ -469,6 +477,15 @@ impl Game {
                 object: object_id, ..
             } => {
                 let name = &self.state.entry_object(*object_id).name;
+                if matches!(
+                    self.pending_choice,
+                    Some(PendingChoice::HarmonizeTap { .. })
+                ) {
+                    return Some(format!(
+                        "Tap {name} for harmonize (reduce by {{{}}})",
+                        self.harmonize_reduction(*object_id)
+                    ));
+                }
                 let paying = self.paying().and_then(|(_, _, component)| match component {
                     CostComponent::ExileFromHand(_) | CostComponent::Exile { .. } => {
                         Some(format!("Exile {name} to pay"))
@@ -636,6 +653,14 @@ impl Game {
                         .is_some_and(|trigger| self.pending_mode_rule(trigger).is_some()) =>
             {
                 Some("Finish choosing modes".into())
+            }
+            Action::Decline { .. }
+                if matches!(
+                    &self.pending_choice,
+                    Some(PendingChoice::HarmonizeTap { .. })
+                ) =>
+            {
+                Some("Don't tap a creature for harmonize".into())
             }
             Action::Decline { .. }
                 if matches!(
@@ -1609,6 +1634,26 @@ impl Game {
                     .collect(),
                 focus: vec![self.state[object].id],
             }),
+            PendingChoice::HarmonizeTap {
+                player,
+                object,
+                cast,
+            } => Some(ActionSpace {
+                player: Some(*player),
+                kind: ActionSpaceKind::PayOrNot,
+                actions: self
+                    .harmonize_options(*player, *object, *cast)
+                    .into_iter()
+                    .map(|tap| match tap.creature() {
+                        Some(object) => Action::SelectCard {
+                            player: *player,
+                            object,
+                        },
+                        None => Action::Decline { player: *player },
+                    })
+                    .collect(),
+                focus: vec![self.state[*object].id],
+            }),
             PendingChoice::FreeCastChoice { player, object, .. }
             | PendingChoice::CastCostChoice { player, object, .. } => Some(ActionSpace {
                 player: Some(*player),
@@ -2072,6 +2117,14 @@ impl Game {
                 self.choose_division_amount(*player, *mode)
             }
             Action::SelectCard { player, object }
+                if matches!(
+                    self.pending_choice,
+                    Some(PendingChoice::HarmonizeTap { .. })
+                ) =>
+            {
+                self.harmonize_tap_action(*player, Some(*object))
+            }
+            Action::SelectCard { player, object }
                 if self.state.suspended_decision.is_none() && self.paying().is_some() =>
             {
                 self.pay_with_object(*player, *object)
@@ -2094,6 +2147,9 @@ impl Game {
                     }
                     Some(PendingChoice::CastCostChoice { .. }) => {
                         self.cast_cost_choice_action(*player, false)
+                    }
+                    Some(PendingChoice::HarmonizeTap { .. }) => {
+                        self.harmonize_tap_action(*player, None)
                     }
                     None if self.placing_trigger().is_some() => {
                         self.decline_trigger_target(*player)

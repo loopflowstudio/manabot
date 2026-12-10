@@ -2,7 +2,7 @@
 //! Offers, public stack inspection and text capture share this projection. It never
 //! evaluates hidden state or predicts an outcome; unbound quantities remain symbolic.
 use crate::state::ability::{Program, TriggerCarrier, TriggerRuleBody};
-use crate::state::permission::{LeaveStack, PlayCost, PlayDuration};
+use crate::state::permission::{LeaveStack, PlayCost, PlayDuration, PlayKeyword};
 
 use crate::cards::content_pack::default_content_pack;
 use crate::state::ability::{Modes, WhenKicked, SELECT_EXACTLY_MAX};
@@ -3532,7 +3532,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Destroy { what } => format!("Destroy {}",selector_description(triggering, what)),
         Airbend { what: what @ ObjectSelector::Each { clause, .. } } if clause.accepts_zone(ZoneType::Battlefield) => format!("Airbend {}. Their owners may cast them from exile for {{2}}", selector_description(triggering, what)),
         Airbend { what } => format!("Airbend {}. Its owner may cast it from exile for {{2}}",selector_description(triggering, what)),
-        GrantPlay { what, until, terms, to_owner } => {
+        GrantPlay { what, until, terms, to_owner, keyword } => {
             let window = match until {
                 PlayDuration::ThisTurn => "this turn",
                 PlayDuration::ThroughYourNextTurn if *to_owner => "until the end of their next turn",
@@ -3547,7 +3547,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             };
             let condition = terms.condition.as_ref().map(|c| format!(" if {}", condition_text_in(triggering, c))).unwrap_or_default();
             if terms.leave_stack == LeaveStack::Exile {
-                format!("{} gains flashback at its mana cost {window}{condition}", selector_description(triggering, what))
+                let keyword = if *keyword == Some(PlayKeyword::Harmonize) { "harmonize" } else { "flashback" };
+                format!("{} gains {keyword} at its mana cost {window}{condition}", selector_description(triggering, what))
             } else {
                 let verb = if terms.play_lands { "play" } else { "cast" };
                 let spending = match terms.spending {

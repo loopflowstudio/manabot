@@ -1369,6 +1369,7 @@ fn effect_witnesses() -> Vec<Effect> {
                 ..PlayTerms::default()
             }),
             to_owner: false,
+            keyword: Some(managym::state::permission::PlayKeyword::Harmonize),
         },
         Effect::Remember {
             what: ObjectSelector::chosen(CardPredicate::creature()),
