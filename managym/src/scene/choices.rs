@@ -1999,6 +1999,7 @@ impl<'game> Projection<'game> {
                         predicate,
                         remaining,
                         exile,
+                        ..
                     } => {
                         self.ask_term = Some(AskTerm::Behold);
                         self.ask_text = program(predicate)?;

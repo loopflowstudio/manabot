@@ -2931,6 +2931,8 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             exile,
         } => behold_description(predicate, *count, *exile).to_lowercase(),
         PaymentCost::Blight(count) => format!("blight {count}"),
+        PaymentCost::BlightX { max } => format!("blight X, where X can't be greater than {}", describe_value(max)),
+        PaymentCost::BeholdChosenType { predicate, count } => format!("choose a creature type and {} of that type", behold_description(predicate, *count, false).to_lowercase()),
         PaymentCost::TapX(cost) => format!(
             "X {}tapped {}",
             if cost.another { "other " } else { "" },

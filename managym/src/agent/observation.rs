@@ -3584,7 +3584,10 @@ impl VisibleCard {
                 Some(crate::state::permanent::EntryChoice::CreatureType(name)) => {
                     Some(name.clone())
                 }
-                _ => None,
+                _ => game
+                    .spell_on_stack(object_id)
+                    .and_then(|spell| spell.spent.creature_type())
+                    .map(str::to_owned),
             },
             is_lesson: object.has_subtype("Lesson"),
             power_toughness: game.object_pt(object_id),

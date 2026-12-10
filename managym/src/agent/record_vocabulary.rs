@@ -663,7 +663,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Discard,
         AnyOf(vec![vec![CostComponent::Life(1)]]),
         Exile { what: this.clone() },
-        Behold { predicate: creature(), remaining: 1, exile: false },
+        Behold { predicate: creature(), remaining: 1, exile: false, creature_type: None },
         Blight(1),
         Reveal(predicate()),
         DiscardMatching(predicate()),
@@ -715,6 +715,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Exile { what: this.clone() },
         Behold { predicate: creature(), count: 1, exile: false },
         Blight(1),
+        BlightX {
+            max: Box::new(EffectValue::Fixed(1)),
+        },
+        BeholdChosenType {
+            predicate: creature(),
+            count: 2,
+        },
         Object { what: this, how: How::Tapped },
         Tap(tap(), toward),
         TapPower { power: 4, toward },

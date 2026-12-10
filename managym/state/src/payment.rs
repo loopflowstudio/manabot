@@ -156,6 +156,9 @@ struct Paid {
     /// The play permission whose keyword cost paid for the cast (mayhem).
     #[serde(skip_serializing_if = "Option::is_none")]
     cast_with: Option<crate::permission::PlayKeyword>,
+    /// The creature type chosen while paying (CR 601.2b).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    creature_type: Option<String>,
 }
 
 static NOTHING: Paid = Paid {
@@ -163,6 +166,7 @@ static NOTHING: Paid = Paid {
     contributions: Vec::new(),
     life: 0,
     cast_with: None,
+    creature_type: None,
 };
 
 /// What one payment spent: one entry per unit of mana in spend order, the
@@ -203,6 +207,7 @@ impl PaymentReceipt {
             contributions,
             life: _,
             cast_with: _,
+            creature_type: _,
         } = paid;
         for SpentMana {
             color: _,
@@ -255,7 +260,21 @@ impl PaymentReceipt {
         if let Some(keyword) = self.paid().cast_with {
             receipt.cast_with(keyword);
         }
+        if let Some(name) = self.creature_type() {
+            receipt.choose_creature_type(name);
+        }
         receipt
+    }
+
+    /// Record the creature type chosen as a cost was paid.
+    pub fn choose_creature_type(&mut self, name: &str) {
+        Arc::make_mut(self.0.get_or_insert_with(Default::default)).creature_type =
+            Some(name.to_owned());
+    }
+
+    /// The creature type chosen while paying, if any.
+    pub fn creature_type(&self) -> Option<&str> {
+        self.paid().creature_type.as_deref()
     }
 
     /// Record that the cast was paid with `keyword`'s cost (CR 118.9).

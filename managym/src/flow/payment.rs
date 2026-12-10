@@ -23,6 +23,7 @@ use crate::{
         },
         statics::Asker,
     },
+    state::subtype::creature_type_names,
     state::{
         ability::{
             Effect, EffectValue, ObjectProperty, ObjectSelector, PaymentCost, PropertyValue,
@@ -131,6 +132,8 @@ pub enum CostComponent {
         predicate: CardPredicate,
         remaining: u8,
         exile: bool,
+        /// The type this branch chose, for "of that type" (CR 205.3m).
+        creature_type: Option<String>,
     },
     /// Blight N (CR 701.68a): choose a creature to take `-1/-1` counters.
     Blight(u16),
@@ -232,6 +235,7 @@ impl CostComponent {
                 predicate,
                 remaining,
                 exile,
+                ..
             } => {
                 crate::agent::ability_description::behold_description(predicate, *remaining, *exile)
             }
@@ -419,8 +423,15 @@ impl CostComponent {
                 predicate: predicate.clone(),
                 remaining: *count,
                 exile: *exile,
+                creature_type: None,
             }],
             PaymentCost::Behold { .. } => Vec::new(),
+            PaymentCost::BlightX { .. } => cast_x
+                .map(|x| Self::Blight(u16::from(x)))
+                .into_iter()
+                .collect(),
+            // Expanded per payable type by `Game::behold_chosen_type`.
+            PaymentCost::BeholdChosenType { .. } => Vec::new(),
             PaymentCost::Blight(count) => vec![Self::Blight(*count)],
             PaymentCost::Life(life) => vec![Self::Life(*life)],
             PaymentCost::Tap(cost, toward) => vec![Self::Tap(cost.clone(), *toward)],
@@ -1161,6 +1172,47 @@ impl Game {
             .filter_map(|id| self.permanent_object(id))
     }
 
+    /// "Choose a creature type and behold `count` of that type": one payment
+    /// for each type `player` can behold that many of (CR 601.2b, 701.4a).
+    /// No payable type leaves an alternative nothing can pay.
+    pub(super) fn behold_chosen_type(
+        &self,
+        player: PlayerId,
+        source: ObjectId,
+        predicate: &CardPredicate,
+        count: u8,
+    ) -> CostComponent {
+        let candidates: Vec<_> = self
+            .behold_candidates(player, Some(source), predicate)
+            .collect();
+        let branches = creature_type_names()
+            .iter()
+            .filter_map(|&name| {
+                let of_type = CardPredicate {
+                    subtype: Some(name.to_owned()),
+                    ..predicate.clone()
+                };
+                let payable = candidates
+                    .iter()
+                    .filter(|&&object| {
+                        self.object_matches_predicate(object, &of_type, Asker::Source(source))
+                    })
+                    .take(usize::from(count))
+                    .count()
+                    == usize::from(count);
+                payable.then(|| {
+                    vec![CostComponent::Behold {
+                        predicate: of_type,
+                        remaining: count,
+                        exile: false,
+                        creature_type: Some(name.to_owned()),
+                    }]
+                })
+            })
+            .collect();
+        CostComponent::AnyOf(branches)
+    }
+
     pub(crate) fn behold_label(&self, object: ObjectId, exile: bool) -> String {
         let name = self.observed_object_name(object);
         if exile {
@@ -1436,8 +1488,14 @@ impl Game {
                 true
             }
             CostComponent::Behold {
-                remaining, exile, ..
+                remaining,
+                exile,
+                creature_type,
+                ..
             } => {
+                if let Some(name) = creature_type {
+                    receipt.choose_creature_type(name);
+                }
                 if *exile {
                     let Some(exiled) = self
                         .latest_appearance(object)

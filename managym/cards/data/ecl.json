@@ -1566,6 +1566,46 @@
     "text_box": "When this creature enters, if {W}{W} was spent to cast it, create two 1/1 green and white Kithkin creature tokens.\nWhen this creature enters, if {R}{R} was spent to cast it, creatures you control get +1/+1 and gain haste until end of turn.\nEvoke {R/W}{R/W} (You may cast this spell for its evoke cost. If you do, it's sacrificed when it enters.)"
   },
   {
+    "key": "ecl.celestial_reunion",
+    "scryfall_id": "583b2863-aca1-4dab-9196-ea453b5d9454",
+    "name": "Celestial Reunion",
+    "mana_cost": "{X}{G}",
+    "types": ["Sorcery"],
+    "additional_costs": [
+      {
+        "Optional": {
+          "cost": "BeholdChosenType",
+          "predicate": {"card_type": "Creature"},
+          "count": 2
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_type": "Creature"},
+        "max_mana_value": "X",
+        "max": 1,
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Matching",
+              "of": "Selected",
+              "predicate": {"source_relation": "ChosenSubtype"}
+            },
+            "to": "Battlefield"
+          },
+          {"effect": "Move", "what": "Selected", "to": "Hand"},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, you may choose a creature type and behold two creatures of that type.\nSearch your library for a creature card with mana value X or less, reveal it, put it into your hand, then shuffle. If this spell's additional cost was paid and the revealed card is the chosen type, put that card onto the battlefield instead of putting it into your hand."
+  },
+  {
     "key": "ecl.champion_of_the_clachan",
     "scryfall_id": "46ce3474-381c-433b-acd8-4e628d0048d2",
     "name": "Champion of the Clachan",
@@ -8468,6 +8508,53 @@
       {"replace": "EntersWithCounters", "on": "This", "kind": "minus_one_minus_one", "count": 2}
     ],
     "text_box": "This creature enters with two -1/-1 counters on it.\nAt the beginning of your end step, you may remove a counter from this creature. When you do, return target creature card with power 2 or less from your graveyard to the battlefield."
+  },
+  {
+    "key": "ecl.soul_immolation",
+    "scryfall_id": "234b70df-8c34-4da7-946e-b8b55a8df390",
+    "name": "Soul Immolation",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Sorcery"],
+    "additional_costs": [
+      {
+        "Pay": {
+          "cost": "BlightX",
+          "max": {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "property": "Toughness",
+            "aggregate": "Max"
+          }
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": "X",
+        "what": {
+          "Union": [
+            {"Players": "EachOpponent"},
+            {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, blight X. X can't be greater than the greatest toughness among creatures you control. (Put X -1/-1 counters on a creature you control.)\nSoul Immolation deals X damage to each opponent and each creature they control."
   },
   {
     "key": "ecl.soulbright_seeker",

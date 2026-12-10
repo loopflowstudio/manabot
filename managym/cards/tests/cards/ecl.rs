@@ -9548,3 +9548,71 @@ fn kirol_copies_a_triggered_ability_once_each_turn() {
     assert_eq!(hand(&s, 0).len(), cards + 2);
     assert!(!can_activate(&s, kirol));
 }
+
+/// Soul Immolation announces X up to the greatest toughness, blights one
+/// creature that need not survive, and deals X to each opponent.
+#[test]
+fn soul_immolation_blights_x_up_to_the_greatest_toughness() {
+    let mut s = five_color_setup(&["Soul Immolation", "Gray Ogre", "Llanowar Elves"]);
+    let soul = force_new_card_in_hand(&mut s, 0, "Soul Immolation");
+    assert!(!castable(&mut s, soul), "no creature to blight");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, soul);
+    assert_eq!(offer_labels(&s), ["X = 0", "X = 1", "X = 2"]);
+    choose_mode(&mut s, 2);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.game().state.players[1].life, 18);
+    assert!(s.game().state.permanents[theirs].is_none());
+}
+
+/// Celestial Reunion offers one behold per shared creature type, and puts a
+/// found creature of that type onto the battlefield.
+#[test]
+fn celestial_reunion_puts_a_creature_of_the_chosen_type_onto_the_battlefield() {
+    let mut s = five_color_setup(&["Celestial Reunion", "Llanowar Elves", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let reunion = force_new_card_in_hand(&mut s, 0, "Celestial Reunion");
+    let found = library_card(&s, 0, "Llanowar Elves");
+    cast_card(&mut s, reunion);
+    choose_mode(&mut s, 1);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    let labels = offer_labels(&s);
+    assert_eq!(labels.len(), 2, "Druid or Elf: {labels:?}");
+    let elf = labels
+        .iter()
+        .position(|label| label.contains("Elf"))
+        .unwrap();
+    choose_mode(&mut s, elf);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    pay_rest(&mut s);
+    assert_eq!(top_spell(&s).spent.creature_type(), Some("Elf"));
+    resolve_top(&mut s);
+    select_card(&mut s, found);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, found), Some(ZoneType::Battlefield));
+}
+
+/// Without the behold, Celestial Reunion puts the found creature into hand.
+#[test]
+fn celestial_reunion_unpaid_puts_the_creature_into_hand() {
+    let mut s = five_color_setup(&["Celestial Reunion", "Llanowar Elves"]);
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let reunion = force_new_card_in_hand(&mut s, 0, "Celestial Reunion");
+    let found = library_card(&s, 0, "Llanowar Elves");
+    cast_card(&mut s, reunion);
+    choose_mode(&mut s, 1);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, found);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, found), Some(ZoneType::Hand));
+}

@@ -343,12 +343,11 @@ pub(super) enum XAnnouncements {
     Scan(RangeInclusive<u8>),
 }
 
-fn life_cost_announces_x(cost: &PaymentCost) -> bool {
+fn cost_announces_x(cost: &PaymentCost) -> bool {
     match cost {
         PaymentCost::LifeValue(value) => matches!(**value, EffectValue::X),
-        PaymentCost::AnyOf(parts) | PaymentCost::All(parts) => {
-            parts.iter().any(life_cost_announces_x)
-        }
+        PaymentCost::BlightX { .. } => true,
+        PaymentCost::AnyOf(parts) | PaymentCost::All(parts) => parts.iter().any(cost_announces_x),
         _ => false,
     }
 }
@@ -1034,7 +1033,17 @@ impl Game {
             .cast_nonmana(object, cast)
             .into_iter()
             .flat_map(|cost| CostComponent::resolving_toward(&cost, Toward::Alternative))
-            .chain(costs.flat_map(|cost| CostComponent::for_cast(cost, cast.x)))
+            .chain(costs.flat_map(|cost| match cost {
+                crate::state::ability::PaymentCost::BeholdChosenType { predicate, count } => {
+                    vec![self.behold_chosen_type(
+                        self.caster_of(object, cast),
+                        object,
+                        predicate,
+                        *count,
+                    )]
+                }
+                _ => CostComponent::for_cast(cost, cast.x),
+            }))
             .chain(bargain)
             .chain(conspire)
             .collect();
@@ -1044,7 +1053,13 @@ impl Game {
             .iter()
             .any(|component| matches!(component, CostComponent::AnyOf(_)))
         {
-            CostComponent::alternatives(components)
+            let alternatives = CostComponent::alternatives(components.clone());
+            if alternatives.is_empty() {
+                // A choice with no option can't be paid, unlike no cost.
+                vec![components]
+            } else {
+                alternatives
+            }
         } else {
             vec![components]
         }
@@ -1417,7 +1432,7 @@ impl Game {
         // cost has no X; a replaced printed X is zero. Replicate announces
         // its count at the same boundary (CR 702.56a).
         let additional_x = card.required_waterbend().is_some_and(|cost| cost.x > 0)
-            || card.payment_costs().any(life_cost_announces_x)
+            || card.payment_costs().any(cost_announces_x)
             || self
                 .cast_play_permission(object, cast)
                 .is_some_and(|permission| {
@@ -1425,7 +1440,7 @@ impl Game {
                         .terms()
                         .additional_costs
                         .iter()
-                        .any(life_cost_announces_x)
+                        .any(cost_announces_x)
                 });
         selected_x || (!printed_x && additional_x) || card.replicate().is_some()
     }
@@ -1906,9 +1921,21 @@ impl Game {
             .min()
             .unwrap_or(usize::MAX);
         let payable = move |x| self.can_pay_cast(player, object, self.announced(object, cast, x));
-        let limit = u8::try_from(target_limit).unwrap_or(u8::MAX);
+        // "X can't be greater than ..." (CR 107.3a).
+        let cost_limit = spell
+            .payment_costs()
+            .filter_map(|cost| match cost {
+                PaymentCost::BlightX { max } => {
+                    let frame = self.cost_frame(player, Some(object));
+                    Some(self.effect_value(max, &frame).max(0) as usize)
+                }
+                _ => None,
+            })
+            .min()
+            .unwrap_or(usize::MAX);
+        let limit = u8::try_from(target_limit.min(cost_limit)).unwrap_or(u8::MAX);
         let (candidates, checked) = match request {
-            XAnnouncements::Menu if spell.payment_costs().any(life_cost_announces_x) => {
+            XAnnouncements::Menu if spell.payment_costs().any(cost_announces_x) => {
                 let (mut low, mut high) = (0, limit);
                 while low < high {
                     let mid = low + (high - low).div_ceil(2);

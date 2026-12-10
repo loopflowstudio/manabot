@@ -2962,6 +2962,18 @@ pub enum PaymentCost {
     },
     /// Blight N (CR 701.68a): put N -1/-1 counters on a creature you control.
     Blight(u16),
+    /// "Blight X. X can't be greater than `max`" (CR 107.3a, 701.68a): the
+    /// announced X is the number of counters.
+    BlightX {
+        max: Box<EffectValue>,
+    },
+    /// "Choose a creature type and behold `count` [predicate]s of that type"
+    /// (CR 701.4a, 205.3m). The chosen type stays on the payment receipt.
+    /// Spell costs only: the cast offers one payment per payable type.
+    BeholdChosenType {
+        predicate: CardPredicate,
+        count: u8,
+    },
     /// Pay with one named object rather than a choice (CR 602.2b, 118.3):
     /// tap ({T}, CR 107.5), sacrifice, exile, return to hand or discard the
     /// source (`This`), or exile or tap the permanent that granted the
@@ -3036,6 +3048,8 @@ impl PaymentCost {
             | Self::ExileFromGraveyardX { .. }
             | Self::Behold { .. }
             | Self::Blight(_)
+            | Self::BlightX { .. }
+            | Self::BeholdChosenType { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }
             | Self::AddCounters { .. }
@@ -3240,6 +3254,8 @@ impl PaymentCost {
             | Self::Exile { .. }
             | Self::Behold { .. }
             | Self::Blight(_)
+            | Self::BlightX { .. }
+            | Self::BeholdChosenType { .. }
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }
@@ -6164,6 +6180,8 @@ impl PaymentCost {
             | Self::Forage
             | Self::Behold { .. }
             | Self::Blight(_)
+            | Self::BlightX { .. }
+            | Self::BeholdChosenType { .. }
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardX { .. }
             | Self::ExileFromGraveyardSymbols { .. } => false,
@@ -6194,6 +6212,8 @@ impl PaymentCost {
             | Self::ExileFromGraveyardX { .. }
             | Self::Behold { .. }
             | Self::Blight(_)
+            | Self::BlightX { .. }
+            | Self::BeholdChosenType { .. }
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }

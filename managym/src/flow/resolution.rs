@@ -1377,6 +1377,11 @@ impl Game {
             source_identity: source,
             kicked: spell.kicked,
             x: i32::from(spell.x),
+            chosen_value: spell.spent.creature_type().map(|name| {
+                Box::new(crate::state::permanent::EntryChoice::CreatureType(
+                    name.to_owned(),
+                ))
+            }),
             spent: spell.spent,
             completion: FrameCompletion::Spell {
                 object,
