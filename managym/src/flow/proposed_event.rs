@@ -952,6 +952,9 @@ impl ReplacementCandidate {
                     format!("Mill {multiplier} times as many cards plus {additional}")
                 }
             },
+            ReplacementEffect::ModifyDraw { additional, .. } => {
+                format!("Draw {additional} additional cards")
+            }
             // `functioning_replacements` hands out the wrapped replacement.
             ReplacementEffect::ActiveIf { .. } => "Apply a conditional replacement".into(),
             ReplacementEffect::Skip { .. } => "Skip it".into(),
@@ -1417,6 +1420,10 @@ pub(crate) enum EventBinding {
     Draw {
         owed: VecDeque<(PlayerId, usize)>,
         start: [u32; 2],
+        /// Replacements of the whole instruction, which cannot apply again
+        /// to a player's draws or anything that replaces them (CR 614.5).
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        applied: Vec<(PlayerId, ReplacementId)>,
     },
     /// One creature's connive: the event's replacement instructions run
     /// instead, or else the connive instructions themselves.
@@ -3389,14 +3396,17 @@ impl Game {
 
     /// Own replacements of the face that would enter, as it would exist on
     /// the battlefield (CR 614.12): a static ability that removes its
-    /// abilities (an ability loss, or a basic land type, CR 305.7) leaves it
-    /// none. Other permanents can still replace the same entry.
+    /// abilities (an ability loss, or a basic land type, CR 305.7), or the
+    /// effect putting it there (CR 611.2e), leaves it none. Other permanents
+    /// can still replace the same entry.
     fn own_entry_replacements(&self, entering: &ProspectiveEntry<'_>) -> &[ReplacementEffect] {
         let Some(face) = self.battlefield_entry_face(entering.object, entering.entry) else {
             return &[];
         };
         if !face.replacement_effects.is_empty()
-            && (self.layer_board().removes_abilities || !face.statics.is_empty())
+            && (self.layer_board().removes_abilities
+                || !face.statics.is_empty()
+                || entering.entry.entry_modifications.is_some())
             && entering
                 .replacement_view()
                 .is_some_and(|(_, view)| view.printed_replacements(face).is_empty())
@@ -3744,6 +3754,38 @@ impl Game {
         applies: impl Fn(ObjectId, PlayerId, &ReplacementEffect) -> bool + 'a,
     ) -> impl Iterator<Item = ReplacementCandidate> + 'a {
         matching_sources(self.functioning_replacements(controller), applies)
+    }
+
+    /// How many cards each instructed player draws after the replacements of
+    /// the whole instruction (CR 121.2a), with the replacements that applied.
+    /// Every `ModifyDraw` adds a fixed number, so their order cannot matter
+    /// and nobody is asked. `already` replaced an event this instruction
+    /// descends from (CR 614.5).
+    pub(super) fn instructed_draws(
+        &self,
+        instruction: impl IntoIterator<Item = (PlayerId, usize)>,
+        already: &[ReplacementId],
+    ) -> (VecDeque<(PlayerId, usize)>, Vec<(PlayerId, ReplacementId)>) {
+        let mut owed = VecDeque::new();
+        let mut applied = Vec::new();
+        for (player, mut count) in instruction {
+            // "Would draw one or more cards": nothing to replace otherwise.
+            if count > 0 {
+                for (source, controller, index, effect) in self.functioning_replacements(None) {
+                    let ReplacementEffect::ModifyDraw { who, additional } = effect else {
+                        continue;
+                    };
+                    let identity =
+                        ReplacementCandidate::printed(source, index, effect.clone()).identity;
+                    if who.includes(controller, player) && !already.contains(&identity) {
+                        count += additional;
+                        applied.push((player, identity));
+                    }
+                }
+            }
+            owed.push_back((player, count));
+        }
+        (owed, applied)
     }
 
     /// Whether `player` skips `what` (CR 614.10): the starting player's first

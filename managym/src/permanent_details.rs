@@ -79,6 +79,11 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
             exile,
         } => crate::agent::ability_description::behold_description(predicate, *count, *exile),
         PaymentCost::Blight(count) => format!("Blight {count}"),
+        PaymentCost::TapX(cost) => format!(
+            "Tap X {}untapped {}",
+            if cost.another { "other " } else { "" },
+            crate::agent::ability_description::predicate_description(&cost.predicate, "permanents")
+        ),
         PaymentCost::Tap(cost, _) => format!(
             "Tap {} {}untapped {}",
             cost.count,

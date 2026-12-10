@@ -405,6 +405,7 @@ impl CostComponent {
             PaymentCost::RemoveCounters { .. }
             | PaymentCost::RemoveCountersX { .. }
             | PaymentCost::SacrificeX(_)
+            | PaymentCost::TapX(_)
             | PaymentCost::ExileFromGraveyardX { .. } => Vec::new(),
             PaymentCost::Reveal(predicate) => vec![Self::Reveal(Box::new(predicate.clone()))],
             PaymentCost::ExileFromHand(predicate) => {

@@ -6,6 +6,7 @@ use super::card::{CardType, CardTypes, Keyword, PrintedCharacteristics};
 use super::game_object::{ObjectId, ObjectKind, PlayerId};
 use super::mana::{Color, ManaCost};
 use super::permanent::{CounterKind, EntryChoice, Parity};
+use super::permission::PlayKeyword;
 use super::zone::ZoneType;
 
 /// How the candidate relates to the source of the asking ability.
@@ -300,6 +301,10 @@ pub struct CardPredicate {
     /// characteristics are now (layer 5).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub colors_any: Vec<Color>,
+    /// "multicolored" is two or more colors (CR 105.2b), as its
+    /// characteristics are now (layer 5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_colors: Option<u8>,
     /// Has a mana-cost symbol of this color, including hybrid and Phyrexian.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub has_mana_symbol: Option<Color>,
@@ -309,10 +314,16 @@ pub struct CardPredicate {
     /// Has no abilities after continuous effects are applied (CR 113.12, 613.1f).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_abilities: bool,
-    /// A face-up card with flashback (CR 702.34). Only cards outside the
-    /// battlefield can match: a permanent never has flashback to use.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub has_flashback: bool,
+    /// A face-up card with this keyword ability that plays it ("card with
+    /// flashback", "card with warp"). Only cards outside the battlefield can
+    /// match.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub play_keyword: Option<PlayKeyword>,
+    /// "cast for its warp cost": the permanent's own cast paid that keyword's
+    /// cost (CR 400.7d, 702.185a). A copy was never cast. Matches live and
+    /// entering permanents; a departure does not record the keyword.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cast_with: Option<PlayKeyword>,
     /// Even mana value includes zero and uses the chosen X on the stack (CR 202.3e).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub even_mana_value: bool,
@@ -332,7 +343,7 @@ pub struct CardPredicate {
     pub min_toughness: Option<u8>,
     /// Card's toughness must be this value or less.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub max_toughness: Option<i32>,
+    pub max_toughness: Option<u8>,
     /// "with toughness greater than its power" (CR 208.1), compared on
     /// effective power and toughness on the battlefield.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -383,6 +394,11 @@ pub struct CardPredicate {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_mana_value: Option<u8>,
 }
+
+// Every selector, target, trigger and effect frame embeds predicates, so a
+// wider one slows search. Box a rare field, or pack a narrow one, instead.
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(std::mem::size_of::<CardPredicate>() <= 240);
 
 impl CardPredicate {
     pub fn is_default(&self) -> bool {
@@ -440,10 +456,12 @@ impl CardPredicate {
                 discarded_this_turn: false,
                 subtypes_any: _,
                 colors_any,
+                min_colors: None,
                 has_mana_symbol: None,
                 has_x_in_mana_cost: false,
                 no_abilities: false,
-                has_flashback: false,
+                play_keyword: None,
+                cast_with: None,
                 even_mana_value: false,
                 supertype: None,
                 any_of: _,
@@ -819,18 +837,21 @@ impl CardPredicate {
                 && (!p.put_into_graveyard_this_turn || arrival.is_some())
                 && (!p.discarded_this_turn || arrival == Some(GraveyardArrival::Discarded))
                 && (!p.no_abilities || !object.has_abilities())
-                && (!p.has_flashback || object.has_flashback())
+                && p.play_keyword.is_none_or(|k| object.has_play_keyword(k))
+                && p.cast_with.is_none()
                 && (!p.even_mana_value || mana_value.is_multiple_of(2))
                 && p.keyword.is_none_or(|k| object.keywords.has(k))
                 && p.min_toughness
                     .is_none_or(|min| object.toughness.unwrap_or(0) >= i32::from(min))
                 && p.max_toughness
-                    .is_none_or(|max| object.toughness.unwrap_or(0) <= max)
+                    .is_none_or(|max| object.toughness.unwrap_or(0) <= i32::from(max))
                 && (!p.toughness_greater_than_power || object.toughness.unwrap_or(0) > power)
                 && p.accepts_name(&object.name)
                 && (!p.token || kind == ObjectKind::Token)
                 && p.matches_subtypes(|s| object.has_subtype(s))
                 && (p.colors_any.is_empty() || p.colors_any.iter().copied().any(has_color))
+                && p.min_colors
+                    .is_none_or(|min| object.color_bits().count_ones() >= u32::from(min))
                 && p.matches_mana_symbols(|| object.mana_cost.as_ref())
                 && p.supertype
                     .as_ref()

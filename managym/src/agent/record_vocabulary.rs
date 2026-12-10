@@ -559,6 +559,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ExceptNonartifactSpells,
         ExceptSpellsFromHand,
         OnlySpellsFrom(ZoneType::Exile),
+        OnlySpellsOutsideHand,
     );
     witnesses!(out, SpendEffect;
         CreatureEntersWithPlusOneCounter {
@@ -648,7 +649,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             }),
         },
         Milled,
-        Draw { owed: [(player, 1)].into(), start: [0, 1] },
+        Draw { owed: [(player, 1)].into(), start: [0, 1], applied: vec![] },
         // Projection writes these bindings as labels and visible joins.
         ; omit Moved, Exploit,
     );
@@ -702,6 +703,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         AnyOf(vec![PaymentCost::Life(1)]),
         Sacrifice(sacrifice()),
         SacrificeX(sacrifice()),
+        TapX(tap()),
         ExileFromGraveyardX { predicate: creature() },
         ReturnToHand(sacrifice()),
         RemoveCounters { from: this.clone(), kind: Some(counter), count: 1 },
@@ -808,6 +810,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ConniveInstead { whose, predicate: creature(), effects: vec![] },
         ModifyLifeGain { who: Actor::You, multiplier: 1, additional: 1 },
         ModifyMill { who: Actor::Opponent, multiplier: 1, additional: 4 },
+        ModifyDraw { who: Actor::You, additional: 1 },
         Skip { who: Actor::Opponent, what: Skipped::ExtraTurn },
         ModifyDamage {
             source: DamageSource::This,

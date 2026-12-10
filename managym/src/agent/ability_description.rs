@@ -1493,10 +1493,12 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         discarded_this_turn,
         subtypes_any,
         colors_any,
+        min_colors,
         has_mana_symbol,
         has_x_in_mana_cost,
         no_abilities,
-        has_flashback,
+        play_keyword,
+        cast_with,
         even_mana_value,
         supertype,
         any_of,
@@ -1537,6 +1539,12 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 .collect::<Vec<_>>()
                 .join(" or "),
         );
+    }
+    if let Some(count) = min_colors {
+        terms.push(match count {
+            2 => "multicolored".into(),
+            count => format!("{count}-or-more-color"),
+        });
     }
     if let Some(keyword) = keyword {
         terms.push(keyword.printed().into());
@@ -1663,8 +1671,14 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     if *no_abilities {
         terms.push("with no abilities".into());
     }
-    if *has_flashback {
-        terms.push("with flashback".into());
+    if let Some(keyword) = play_keyword {
+        terms.push(format!("with {}", format!("{keyword:?}").to_lowercase()));
+    }
+    if let Some(keyword) = cast_with {
+        terms.push(format!(
+            "that was cast for its {} cost",
+            format!("{keyword:?}").to_lowercase()
+        ));
     }
     if *even_mana_value {
         terms.push("with even mana value".into());
@@ -2874,6 +2888,11 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             exile,
         } => behold_description(predicate, *count, *exile).to_lowercase(),
         PaymentCost::Blight(count) => format!("blight {count}"),
+        PaymentCost::TapX(cost) => format!(
+            "X {}tapped {}",
+            if cost.another { "other " } else { "" },
+            predicate_description(&cost.predicate, "permanents")
+        ),
         PaymentCost::Tap(cost, _) => format!(
             "{} {}tapped permanents",
             cost.count,

@@ -4424,13 +4424,12 @@ impl Game {
                 // drawing from an empty library sets `drew_when_empty`, and
                 // the player loses via state-based actions (CR 704.5c).
                 let count = self.effect_value(count, frame).max(0) as usize;
-                let owed = self
+                let instruction: Vec<_> = self
                     .selected_players(who, frame)
                     .map(|player| (player, count))
                     .collect();
                 frame.cards_drawn = 0;
-                let start = self.cards_drawn_by_seat();
-                frame.batch = Some(self.draw_batch(frame, owed, start, false));
+                frame.batch = Some(self.draw_instruction(frame, instruction, false));
                 None
             }
             Effect::Connive { what } => {
