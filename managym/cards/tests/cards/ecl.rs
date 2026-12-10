@@ -9221,3 +9221,166 @@ fn maralen_casts_one_spell_from_this_turns_exile_within_her_count() {
     s.advance_to_active_step(0, StepKind::Main);
     assert!(!castable(&mut s, cheap), "exiled on an earlier turn");
 }
+
+/// Choose `target` for the pending targeting clause and finish paying.
+fn choose_and_pay(s: &mut Scenario, target: Target) {
+    pass_until(s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(target), "{:?}", offered_targets(s));
+    spend_colorless(s);
+}
+
+/// Dawn-Blessed Pennant offers the eight Lorwyn types, and "the chosen type"
+/// still reads after the Pennant sacrificed itself (CR 608.2h).
+#[test]
+fn dawn_blessed_pennant_returns_a_chosen_type_card_after_it_is_sacrificed() {
+    let mut s = five_color_setup(&["Dawn-Blessed Pennant", "Llanowar Elves", "Gray Ogre"]);
+    let pennant = force_new_card_in_hand(&mut s, 0, "Dawn-Blessed Pennant");
+    cast_card(&mut s, pennant);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(offer_labels(&s).len(), 8, "{:?}", offer_labels(&s));
+    choose_entry_value(&mut s, "Elf");
+    settle(&mut s);
+
+    let life = s.life(0);
+    enter_and_settle(&mut s, "Llanowar Elves");
+    resolve_everything(&mut s);
+    enter_and_settle(&mut s, "Gray Ogre");
+    resolve_everything(&mut s);
+    assert_eq!(s.life(0), life + 1, "only the Elf");
+
+    let elf = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let pennant = now(&s, pennant);
+    let pennant = s.game().state.permanent_of(pennant).unwrap();
+    s.set_player_mana_pool(0, "CC");
+    activate(&mut s, pennant, 0);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert_eq!(offered_targets(&s).len(), 1, "only the Elf card");
+    let target = offered_targets(&s)[0];
+    choose_and_pay(&mut s, target);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, elf), Some(ZoneType::Hand));
+}
+
+/// Eclipsed Realms' colored mana casts any spell of the chosen type and
+/// nothing else.
+#[test]
+fn eclipsed_realms_mana_casts_only_spells_of_the_chosen_type() {
+    let mut s = five_color_unfunded_setup(&["Eclipsed Realms", "Llanowar Elves", "Savannah Lions"]);
+    let elf = force_new_card_in_hand(&mut s, 0, "Llanowar Elves");
+    let bird = force_new_card_in_hand(&mut s, 0, "Savannah Lions");
+    let realms = force_new_card_in_hand(&mut s, 0, "Eclipsed Realms");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == realms),
+    );
+    choose_entry_value(&mut s, "Elf");
+    settle(&mut s);
+    assert!(can_cast(&s, elf));
+    assert!(!can_cast(&s, bird));
+}
+
+/// Gathering Stone discounts the chosen type and takes a matching top card to
+/// hand; otherwise the looked-at card may go to the graveyard.
+#[test]
+fn gathering_stone_draws_the_chosen_type_or_may_bin_the_card() {
+    let mut s = five_color_setup(&["Gathering Stone", "Llanowar Elves", "Gray Ogre"]);
+    let top = pin_top(&mut s, &["Llanowar Elves"])[0];
+    let stone = force_new_card_in_hand(&mut s, 0, "Gathering Stone");
+    cast_card(&mut s, stone);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Elf");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert_eq!(offered_cards(&s), [top]);
+    select_card(&mut s, top);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Hand));
+
+    // An Ogre is not an Elf: the only choice left is the graveyard.
+    let mut s = five_color_setup(&["Gathering Stone", "Gray Ogre"]);
+    let top = pin_top(&mut s, &["Gray Ogre"])[0];
+    let stone = force_new_card_in_hand(&mut s, 0, "Gathering Stone");
+    cast_card(&mut s, stone);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Elf");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Graveyard));
+}
+
+/// Ajani's +1 makes a Kithkin and its −8 puts the small nonland permanents
+/// from the top (life total) cards onto the battlefield.
+#[test]
+fn ajani_outland_chaperone_makes_a_kithkin_and_deploys_small_permanents() {
+    let mut s = five_color_setup(&["Ajani, Outland Chaperone", "Gray Ogre", "Hill Giant"]);
+    let ajani = s.force_permanent_on_battlefield(0, "Ajani, Outland Chaperone");
+    activate(&mut s, ajani, 0);
+    resolve_everything(&mut s);
+    crate::assert_creature_tokens(&s, "Kithkin", 1, (1, 1), &[Color::White, Color::Green], &[]);
+
+    let mut s = five_color_setup(&["Ajani, Outland Chaperone", "Gray Ogre", "Hill Giant"]);
+    let ajani = s.force_permanent_on_battlefield(0, "Ajani, Outland Chaperone");
+    set_counters(&mut s, ajani, CounterKind::Loyalty, 8);
+    let top = pin_top(&mut s, &["Gray Ogre", "Hill Giant"]);
+    activate(&mut s, ajani, 2);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert!(offered_cards(&s).contains(&top[0]), "mana value 3");
+    assert!(!offered_cards(&s).contains(&top[1]), "mana value 4");
+    select_card(&mut s, top[0]);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanent_of(now(&s, top[0])).is_some());
+}
+
+/// Oko's +2 grants every creature type past the turn.
+#[test]
+fn oko_lorwyn_liege_grants_all_creature_types_indefinitely() {
+    let mut s = five_color_setup(&["Oko, Lorwyn Liege", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let oko = s.force_permanent_on_battlefield(0, "Oko, Lorwyn Liege");
+    activate(&mut s, oko, 0);
+    choose_and_pay(&mut s, Target::Permanent(ogre));
+    resolve_everything(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(s
+        .game()
+        .characteristics(ogre)
+        .creature_types
+        .contains("Elf"));
+}
+
+/// Oko, Shadowmoor Scion makes Elks, and the −6 emblem buffs only creatures
+/// of the chosen type, including ones that arrive later.
+#[test]
+fn oko_shadowmoor_scion_emblem_buffs_the_chosen_type() {
+    let mut s = five_color_unfunded_setup(&["Oko, Lorwyn Liege", "Gray Ogre", "Llanowar Elves"]);
+    let oko = enter_and_settle(&mut s, "Oko, Lorwyn Liege");
+    let oko = s.game().state.permanent_of(oko).unwrap();
+    next_first_main(&mut s);
+    pay_to_transform(&mut s, "G");
+    resolve_everything(&mut s);
+    assert_eq!(name_of(&s, oko), "Oko, Shadowmoor Scion");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, oko, CounterKind::Loyalty, 6);
+    activate(&mut s, oko, 2);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Elf");
+    settle(&mut s);
+
+    let elf = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let view = s.game().characteristics(elf);
+    assert_eq!((view.power, view.toughness), (4, 4));
+    assert!(view.keywords.has(Keyword::Hexproof));
+    assert!(view.keywords.has(Keyword::Vigilance));
+    assert_eq!(s.game().characteristics(ogre).power, 2);
+    let observation = Observation::new(s.game(), []);
+    assert!(observation
+        .agent_cards
+        .iter()
+        .any(|card| card.chosen_creature_type.as_deref() == Some("Elf")));
+}

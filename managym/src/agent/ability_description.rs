@@ -3689,6 +3689,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 let uses: Vec<_> = creature_purposes.iter().map(|p| match p {
                     crate::state::mana::CreatureManaPurpose::Cast => "cast a creature spell",
                     crate::state::mana::CreatureManaPurpose::Activate => "activate an ability of a creature source",
+                    crate::state::mana::CreatureManaPurpose::CastSpell => "cast a spell",
+                    crate::state::mana::CreatureManaPurpose::ActivateSource => "activate an ability of a source",
                 }).collect();
                 description.push_str(&format!("; spend only to {} of the chosen type", uses.join(" or ")));
             }

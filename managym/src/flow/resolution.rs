@@ -1,6 +1,7 @@
 use super::history_reads::PlayerHistoryFact;
 use crate::state::ability::AbilitySet;
 use crate::state::ability::{EntersUnder, InlineTrigger, ObjectClause, Program, TriggerEvent};
+use crate::state::permanent::EntryChoice;
 use crate::state::permission::PlayDuration;
 // resolution.rs
 // Resolving stack objects. Effects execute through an EffectFrame so a
@@ -2195,12 +2196,26 @@ impl Game {
     /// A selection's predicate as it is read when the selection is made, so
     /// the candidates and the stored sampling commitment are one value:
     /// "doesn't share a land type with a land you control" becomes the land
-    /// types the resolving player controls now (CR 205.3i).
+    /// types the resolving player controls now (CR 205.3i), and "of the
+    /// chosen type" becomes the type its source chose (CR 607.2d), read from
+    /// last known information if the source left (CR 608.2h).
     fn captured_selection_predicate<'a>(
         &self,
         predicate: &'a CardPredicate,
-        controller: PlayerId,
+        frame: &EffectFrame,
     ) -> Cow<'a, CardPredicate> {
+        let controller = frame.controller;
+        if predicate.source_relation == Some(SourceRelation::ChosenSubtype)
+            && predicate.subtype.is_none()
+        {
+            let source = self.object_predicate_source(Asker::Frame(frame), predicate, |_| None);
+            if let Some(EntryChoice::CreatureType(name)) = source.and_then(|source| source.chosen) {
+                let mut captured = predicate.clone();
+                captured.source_relation = None;
+                captured.subtype = Some(name.clone());
+                return Cow::Owned(captured);
+            }
+        }
         if predicate.source_relation != Some(SourceRelation::SharesNoLandTypeWithYourLands) {
             return Cow::Borrowed(predicate);
         }
@@ -3127,7 +3142,7 @@ impl Game {
                 // value bound read now ("less than or equal to the number of
                 // lands you control") joins it, so the offer shows the limit;
                 // a bound below zero admits no card.
-                let mut predicate = self.captured_selection_predicate(predicate, frame.controller);
+                let mut predicate = self.captured_selection_predicate(predicate, frame);
                 let max_mv = max_mana_value
                     .as_ref()
                     .map(|value| self.effect_value(value, frame));
@@ -4480,7 +4495,12 @@ impl Game {
                 self.next_conniver(frame, connivers)
             }
             Effect::CreateEmblem { key } => {
-                self.create_emblem(key, frame.controller);
+                let emblem = self.create_emblem(key, frame.controller);
+                if let Some(choice @ crate::state::permanent::EntryChoice::CreatureType(_)) =
+                    frame.chosen_value.as_deref()
+                {
+                    self.state[emblem].set_emblem_choice(choice.clone());
+                }
                 None
             }
             Effect::CreateToken {

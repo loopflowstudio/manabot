@@ -488,7 +488,9 @@ class LegacyCardView(ProtocolModel):
     counters: dict[str, Int32] = Field(
         default_factory=dict, exclude_if=lambda value: not value
     )
-
+    chosen_creature_type: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 class ContinuousEffectView(ProtocolModel):
     """One continuous-effect record on a permanent or player (CR 611, 613)."""

@@ -1729,6 +1729,15 @@ impl PyCard {
     fn set_discarded_this_turn(&mut self, value: bool) {
         self.data.discarded_this_turn = value;
     }
+    /// The creature type an emblem was created with.
+    #[getter]
+    fn chosen_creature_type(&self) -> Option<String> {
+        self.data.chosen_creature_type.clone()
+    }
+    #[setter]
+    fn set_chosen_creature_type(&mut self, value: Option<String>) {
+        self.data.chosen_creature_type = value;
+    }
     /// Counters on the card off the battlefield, by kind name.
     #[getter]
     fn counters(&self) -> BTreeMap<String, i32> {

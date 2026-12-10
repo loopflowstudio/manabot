@@ -4410,6 +4410,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         put_into_graveyard_this_turn => [column(Card, card::PUT_INTO_GRAVEYARD_THIS_TURN)],
         discarded_this_turn => [Excluded("v11 policy inputs are frozen")],
         counters => [FactOccurrence(FactKind::Counter)],
+        chosen_creature_type => [FactOccurrence(FactKind::ChosenSubtype)],
     }));
     fields.extend(encoding!(CastPermissionData {
         player_id => [Columns(Card, card::PERMISSION, 2)],

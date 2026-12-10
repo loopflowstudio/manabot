@@ -871,6 +871,12 @@ impl Game {
                     (EntryChoiceKind::CreatureType, NameOption::Name(row)) => {
                         format!("Choose {}", creature_type_names()[row])
                     }
+                    (EntryChoiceKind::LorwynCreatureType, NameOption::Name(row)) => {
+                        format!(
+                            "Choose {}",
+                            crate::state::subtype::LORWYN_CREATURE_TYPES[row]
+                        )
+                    }
                     (EntryChoiceKind::Number { min, .. }, NameOption::Name(row)) => {
                         format!("Choose {}", usize::from(min) + row)
                     }

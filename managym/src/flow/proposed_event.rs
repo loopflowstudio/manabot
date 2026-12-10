@@ -1222,6 +1222,9 @@ impl EntryQuestion {
             EntryChoiceKind::NoncreatureCardType => CardType::NONCREATURE.len(),
             EntryChoiceKind::BasicLandType => crate::state::subtype::BASIC_LAND_TYPES.len(),
             EntryChoiceKind::CreatureType => crate::state::subtype::creature_type_names().len(),
+            EntryChoiceKind::LorwynCreatureType => {
+                crate::state::subtype::LORWYN_CREATURE_TYPES.len()
+            }
             EntryChoiceKind::Number { min, max } => usize::from(max.saturating_sub(min)) + 1,
             EntryChoiceKind::LifeToPay => game.life_budget(player).most_payable() as usize + 1,
             EntryChoiceKind::Parity => crate::state::permanent::Parity::ALL.len(),

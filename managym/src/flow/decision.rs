@@ -3944,6 +3944,9 @@ impl Game {
                             EntryChoiceKind::CreatureType => {
                                 EntryChoice::CreatureType(creature_type_names()[row].into())
                             }
+                            EntryChoiceKind::LorwynCreatureType => EntryChoice::CreatureType(
+                                crate::state::subtype::LORWYN_CREATURE_TYPES[row].into(),
+                            ),
                             EntryChoiceKind::Number { min, .. } => {
                                 EntryChoice::Number(u32::from(min) + row as u32)
                             }

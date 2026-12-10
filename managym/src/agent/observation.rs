@@ -411,6 +411,8 @@ pub struct CardData {
     /// Counters on it off the battlefield ("with a stash counter on it"),
     /// by `CounterKind` name.
     pub counters: BTreeMap<String, i32>,
+    /// The creature type an emblem was created with (CR 114.1).
+    pub chosen_creature_type: Option<String>,
 }
 
 /// A visible outside-game copy, owned by the viewer or revealed for a choice.
@@ -2173,6 +2175,7 @@ impl Observation {
             put_into_graveyard_this_turn: card.arrival.is_some(),
             discarded_this_turn: card.arrival == Some(GraveyardArrival::Discarded),
             counters: card.counters,
+            chosen_creature_type: card.chosen_creature_type,
         }
     }
 
@@ -3570,12 +3573,19 @@ pub(super) struct VisibleCard {
     pub cast_permissions: Vec<CastPermissionData>,
     pub arrival: Option<GraveyardArrival>,
     pub counters: BTreeMap<String, i32>,
+    pub chosen_creature_type: Option<String>,
 }
 
 impl VisibleCard {
     fn new(game: &Game, object_id: ObjectId, zone: ZoneType) -> Self {
         let object = &game.state[object_id];
         Self {
+            chosen_creature_type: match object.emblem_choice() {
+                Some(crate::state::permanent::EntryChoice::CreatureType(name)) => {
+                    Some(name.clone())
+                }
+                _ => None,
+            },
             is_lesson: object.has_subtype("Lesson"),
             power_toughness: game.object_pt(object_id),
             id: object.id.0 as i32,

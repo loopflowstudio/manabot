@@ -338,6 +338,9 @@ pub struct LegacyCardView {
     /// Counters on the card off the battlefield ("with a stash counter on it").
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub counters: BTreeMap<String, i32>,
+    /// The creature type an emblem was created with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen_creature_type: Option<String>,
 }
 
 /// A public permission to play a card in its current zone. Only set terms are present.

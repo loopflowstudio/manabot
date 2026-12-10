@@ -65,6 +65,61 @@
     "text_box": "Other tapped creatures you control have indestructible."
   },
   {
+    "key": "ecl.ajani_outland_chaperone",
+    "scryfall_id": "6124a691-ae83-4d22-a177-0aee65b47064",
+    "name": "Ajani, Outland Chaperone",
+    "mana_cost": "{1}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Ajani"],
+    "loyalty": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateToken", "token": "token.kithkin_1_1_gw", "count": 1}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 4,
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "tapped": true,
+              "card_type": "Creature"
+            }
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -8}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"LibraryTop": {"value": "Player", "who": "You", "quantity": "LifeTotal"}},
+            "predicate": {
+              "none_of": [{"card_type": "Land"}],
+              "card_types_any": ["Artifact", "Battle", "Creature", "Enchantment", "Planeswalker"]
+            },
+            "max_mana_value": 3,
+            "max": {"value": "Player", "who": "You", "quantity": "LifeTotal"},
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "+1: Create a 1/1 green and white Kithkin creature token.\n−2: Ajani deals 4 damage to target tapped creature.\n−8: Look at the top X cards of your library, where X is your life total. You may put any number of nonland permanent cards with mana value 3 or less from among them onto the battlefield. Then shuffle."
+  },
+  {
     "key": "ecl.appeal_to_eirdu",
     "scryfall_id": "68ce9752-21f9-48e9-bf48-7f76f1cecbc5",
     "name": "Appeal to Eirdu",
@@ -2021,6 +2076,52 @@
     "text_box": "Put two -1/-1 counters on each creature."
   },
   {
+    "key": "ecl.dawn_blessed_pennant",
+    "scryfall_id": "294266b6-0343-4fa5-90b8-0adf7df490e4",
+    "name": "Dawn-Blessed Pennant",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"source_relation": "ChosenSubtype"}
+              }
+            }
+          },
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Graveyard"],
+              "whose": {"owned_by": "You"},
+              "source_relation": "ChosenSubtype"
+            },
+            "to": "Hand"
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "LorwynCreatureType"}],
+    "text_box": "As this artifact enters, choose Elemental, Elf, Faerie, Giant, Goblin, Kithkin, Merfolk, or Treefolk.\nWhenever a permanent you control of the chosen type enters, you gain 1 life.\n{2}, {T}, Sacrifice this artifact: Return target card of the chosen type from your graveyard to your hand."
+  },
+  {
     "key": "ecl.dawnhand_dissident",
     "scryfall_id": "6ac1f765-f348-4813-88dc-26376e0f3f33",
     "name": "Dawnhand Dissident",
@@ -2893,6 +2994,28 @@
       }
     ],
     "text_box": "When this creature enters, look at the top four cards of your library. You may reveal a Merfolk, Plains, or Island card from among them and put it into your hand. Put the rest on the bottom of your library in a random order."
+  },
+  {
+    "key": "ecl.eclipsed_realms",
+    "scryfall_id": "a174f0db-8b4f-4c37-9583-44c92d37b9c0",
+    "name": "Eclipsed Realms",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddOneColorManaValue",
+            "amount": 1,
+            "creature_purposes": ["CastSpell", "ActivateSource"]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "LorwynCreatureType"}],
+    "text_box": "As this land enters, choose Elemental, Elf, Faerie, Giant, Goblin, Kithkin, Merfolk, or Treefolk.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a spell of the chosen type or activate an ability of a source of the chosen type."
   },
   {
     "key": "ecl.eirdu_carrier_of_dawn",
@@ -4078,6 +4201,58 @@
     "toughness": 2,
     "keywords": ["trample", "changeling"],
     "text_box": "Changeling (This card is every creature type.)\nTrample"
+  },
+  {
+    "key": "ecl.gathering_stone",
+    "scryfall_id": "81dfbfe1-143a-4637-b683-a34cfc51993d",
+    "name": "Gathering Stone",
+    "mana_cost": "{4}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "BeginningOf", "step": "Upkeep", "whose": "You"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 1},
+              "predicate": {"source_relation": "ChosenSubtype"},
+              "max": 1,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"}
+              ],
+              "if_declined": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"LibraryTop": 1},
+                  "max": 1,
+                  "effects": [{"effect": "Move", "what": "Selected", "to": "Graveyard"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"source_relation": "ChosenSubtype"},
+          "origin": "Any"
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "CreatureType"}],
+    "text_box": "As this artifact enters, choose a creature type.\nSpells you cast of the chosen type cost {1} less to cast.\nWhen this artifact enters and at the beginning of your upkeep, look at the top card of your library. If it's a card of the chosen type, you may reveal it and put it into your hand. If you don't put the card into your hand, you may put it into your graveyard."
   },
   {
     "key": "ecl.giantfall",
@@ -6566,6 +6741,137 @@
       }
     ],
     "text_box": "Flash\nEnchant creature\nEnchanted creature loses all abilities and is a colorless Noggle with base power and toughness 1/1. (It loses all colors and all other creature types.)"
+  },
+  {
+    "key": "ecl.oko_lorwyn_liege",
+    "scryfall_id": "1dab370a-1067-4d94-be1f-10362d4abf5a",
+    "name": "Oko, Lorwyn Liege",
+    "mana_cost": "{2}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Oko"],
+    "loyalty": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{G}"},
+              "if_paid": [{"effect": "Transform", "what": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 1},
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Targets",
+                "modification": "AllCreatureTypes",
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Targets",
+                "modification": {"ModifyPt": {"power": -2, "toughness": 0}},
+                "duration": "UntilYourNextTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "At the beginning of your first main phase, you may pay {G}. If you do, transform Oko.\n+2: Up to one target creature gains all creature types. (This effect doesn't end.)\n+1: Target creature gets -2/-0 until your next turn.",
+    "back_face": {
+      "name": "Oko, Shadowmoor Scion",
+      "color_override": ["Green"],
+      "supertypes": ["Legendary"],
+      "types": ["Planeswalker"],
+      "subtypes": ["Oko"],
+      "loyalty": 3,
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+            "program": [
+              {
+                "effect": "OptionalPayment",
+                "cost": {"Mana": "{U}"},
+                "if_paid": [{"effect": "Transform", "what": "This"}]
+              }
+            ]
+          }
+        }
+      ],
+      "activated_abilities": [
+        {
+          "costs": [{"Loyalty": {"Fixed": -1}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {"effect": "MillCards", "count": 3},
+            {
+              "effect": "SelectCards",
+              "from": "CardsThisWay",
+              "predicate": {
+                "card_types_any": [
+                  "Artifact",
+                  "Battle",
+                  "Creature",
+                  "Enchantment",
+                  "Land",
+                  "Planeswalker"
+                ]
+              },
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+            }
+          ]
+        },
+        {
+          "costs": [{"Loyalty": {"Fixed": -3}}],
+          "mana_cost": "{0}",
+          "effects": [{"effect": "CreateToken", "token": "token.elk_3_3_g", "count": 2}]
+        },
+        {
+          "costs": [{"Loyalty": {"Fixed": -6}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "ChooseValue",
+              "kind": "CreatureType",
+              "effects": [{"effect": "CreateEmblem", "key": "emblem.oko_shadowmoor_scion"}]
+            }
+          ]
+        }
+      ],
+      "text_box": "At the beginning of your first main phase, you may pay {U}. If you do, transform Oko.\n−1: Mill three cards. You may put a permanent card from among them into your hand.\n−3: Create two 3/3 green Elk creature tokens.\n−6: Choose a creature type. You get an emblem with \"Creatures you control of the chosen type get +3/+3 and have vigilance and hexproof.\""
+    }
   },
   {
     "key": "ecl.omni_changeling",

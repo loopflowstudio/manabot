@@ -219,6 +219,9 @@ impl Serialize for CardJson<'_> {
         if !value.counters.is_empty() {
             map.serialize_entry("counters", &value.counters)?;
         }
+        if let Some(chosen) = &value.chosen_creature_type {
+            map.serialize_entry("chosen_creature_type", chosen)?;
+        }
         if value.discarded_this_turn {
             map.serialize_entry("discarded_this_turn", &true)?;
         }
@@ -985,6 +988,9 @@ pub(super) struct WireCardData {
     /// Counters on the card off the battlefield, by kind name.
     #[serde(default)]
     pub counters: BTreeMap<String, i32>,
+    /// The creature type an emblem was created with.
+    #[serde(default)]
+    pub chosen_creature_type: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -1224,6 +1230,7 @@ impl From<WireCardData> for CardData {
             put_into_graveyard_this_turn: w.put_into_graveyard_this_turn,
             discarded_this_turn: w.discarded_this_turn,
             counters: w.counters,
+            chosen_creature_type: w.chosen_creature_type,
             characteristics: CharacteristicsData {
                 name: w.name,
                 text_box: w.text_box,
@@ -1339,6 +1346,7 @@ impl PermanentData {
             put_into_graveyard_this_turn: false,
             discarded_this_turn: false,
             counters: BTreeMap::new(),
+            chosen_creature_type: None,
             characteristics: self.characteristics.clone(),
         })
     }
@@ -1483,6 +1491,7 @@ impl SpellData {
             put_into_graveyard_this_turn: false,
             discarded_this_turn: false,
             counters: BTreeMap::new(),
+            chosen_creature_type: None,
             characteristics: self.characteristics.clone(),
         }
     }

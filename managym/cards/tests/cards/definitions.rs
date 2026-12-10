@@ -317,7 +317,10 @@ fn misplaced_source_relations(definition: &PrintedCharacteristics) -> Vec<String
                             "predicate".into(),
                             "source_relation".into(),
                         ])
-                        && child.as_str() == Some("SharesNoLandTypeWithYourLands");
+                        && matches!(
+                            child.as_str(),
+                            Some("SharesNoLandTypeWithYourLands" | "ChosenSubtype")
+                        );
                     if sourceless && key == "source_relation" && !captured {
                         found.push(format!("/{}", path.join("/")));
                     } else {

@@ -525,6 +525,9 @@ impl Projection<'_> {
                     let bounds = (types[group.start], types[group.end - 1]);
                     literal(Some(TextTerm::Group.word()), program(&bounds)?)
                 }
+                (EntryChoiceKind::LorwynCreatureType, Some(NameOption::Name(row))) => {
+                    program(&crate::state::subtype::LORWYN_CREATURE_TYPES[row])?
+                }
                 (EntryChoiceKind::Opponent, Some(NameOption::Name(_))) => {
                     let opponent = view.target(Target::Player(view.game.next_player(*player)));
                     return Ok((Program::new(), Some(opponent)));

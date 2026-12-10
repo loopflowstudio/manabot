@@ -1804,7 +1804,18 @@ impl Game {
                     .map(|lki| lki.battlefield.name.as_str())
             })
             .unwrap_or_else(|| self.state.source_base(object).1.name.as_str());
-        let entry_choice = || permanent.and_then(|id| self.live_permanent(id).chosen.as_deref());
+        let entry_choice = || match permanent {
+            Some(id) => self.live_permanent(id).chosen.as_deref(),
+            None => self
+                .object_lki(object)
+                .and_then(|lki| lki.battlefield.chosen.as_deref())
+                .or_else(|| {
+                    self.state
+                        .object(object)
+                        .ok()
+                        .and_then(|object| object.emblem_choice())
+                }),
+        };
         let chosen = match asker {
             Asker::Entering(_, chosen) => Some(chosen),
             Asker::Frame(frame) => frame.chosen_value.as_deref().or_else(entry_choice),

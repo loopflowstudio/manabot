@@ -425,6 +425,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, EntryChoiceKind;
         Color,
         CreatureType,
+        LorwynCreatureType,
         CardName,
         NonlandCardName,
         NoncreatureCardType,

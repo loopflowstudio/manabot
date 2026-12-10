@@ -1262,6 +1262,9 @@ impl DamageRecipient {
 pub enum EntryChoiceKind {
     Color,
     CreatureType,
+    /// "Choose Elemental, Elf, Faerie, Giant, Goblin, Kithkin, Merfolk, or
+    /// Treefolk" (CR 205.3m): the answer is an ordinary creature type.
+    LorwynCreatureType,
     CardName,
     /// "Choose a nonland card name" (CR 201.4).
     NonlandCardName,
@@ -1757,6 +1760,12 @@ pub fn materialize_one_color_mana(
                     }
                     crate::mana::CreatureManaPurpose::Activate => {
                         SpendPredicate::activated(creature_of_type())
+                    }
+                    crate::mana::CreatureManaPurpose::CastSpell => {
+                        SpendPredicate::Spell(CardPredicate::subtype(t))
+                    }
+                    crate::mana::CreatureManaPurpose::ActivateSource => {
+                        SpendPredicate::activated(CardPredicate::subtype(t))
                     }
                 });
             }

@@ -1287,6 +1287,7 @@ class Card:
     discarded_this_turn: bool
     # Counters on the card off the battlefield ("with a stash counter on it").
     counters: dict[str, int]
+    chosen_creature_type: Optional[str]
 
 class SideboardCard:
     candidate_id: int
