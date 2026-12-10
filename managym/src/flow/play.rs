@@ -3037,8 +3037,8 @@ impl Game {
             ));
         }
         if self.activations_prohibited(permanent_id)
-            || (!ability.is_mana_ability()
-                && self.nonmana_activation_prohibited(player, permanent.object))
+            || (self.nonmana_activation_prohibited(player, permanent.object)
+                && !ability.is_mana_ability())
         {
             return Err(AgentError(
                 "its activated abilities can't be activated".into(),
@@ -3484,8 +3484,8 @@ impl Game {
                 .state
                 .zones
                 .contains(self.state.object_of(card), ability.zone.zone(), player)
-            || (!ability.is_mana_ability()
-                && self.nonmana_activation_prohibited(player, self.state.object_of(card)))
+            || (self.nonmana_activation_prohibited(player, self.state.object_of(card))
+                && !ability.is_mana_ability())
         {
             return None;
         }

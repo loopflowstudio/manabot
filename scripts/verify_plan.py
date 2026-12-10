@@ -326,6 +326,7 @@ MECHANIC_INPUTS = {
     "managym/tests/rules/mechanic_rulings_ledger.rs",
 }
 JUDGE_QA_LEDGER = rules_test("rules::judge_qa_ledger::judge_qa_ledger_is_valid")
+CR_CITATIONS = rules_test("rules::cr_citations::cr_citations_are_valid")
 ENGINE_DOC = "docs/engine.md"
 SNIPPET_TEST = "data_format::engine_doc_json_snippets_parse"
 ENGINE_DOC_SNIPPETS = RustCheck(
@@ -500,12 +501,23 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         elif path == ENGINE_DOC:
             python.add(CONTEXT_DOCS)
             rust.add(ENGINE_DOC_SNIPPETS)
+            rust.add(CR_CITATIONS)
+        elif (
+            path.startswith("docs/")
+            and path.endswith(".md")
+            and path != "docs/experiment-metrics.md"
+            and not path.startswith("docs/benchmarks/")
+        ) or (path.startswith("managym/") and file.name == "README.md"):
+            rust.add(CR_CITATIONS)
         elif not ORACLE_INPUTS.isdisjoint(inputs):
             rust.add(ORACLE_LEDGER)
         elif not MECHANIC_INPUTS.isdisjoint(inputs):
             rust.add(MECHANIC_LEDGER)
         elif path == "managym/tests/fixtures/judge_qa.jsonl":
             rust.add(JUDGE_QA_LEDGER)
+            python.add(JUDGE_QA_CENSUS)
+        elif path == "managym/tests/fixtures/judge_qa_index.json":
+            rust.add(CR_CITATIONS)
             python.add(JUDGE_QA_CENSUS)
         elif path == "managym/tests/rules/judge_qa_ledger.rs":
             rust.add(JUDGE_QA_LEDGER)
