@@ -2513,11 +2513,19 @@ fn life_and_counter_triggers_read_no_x() {
             else {
                 return;
             };
-            let condition = serde_json::to_string(condition).expect("conditions serialize");
-            if ["GainsLife", "LosesLife", "PutsCountersOn", "NthCounter"]
-                .iter()
-                .any(|when| condition.contains(&format!("\"{when}\"")))
-            {
+            let mut leaf = condition;
+            while let Some(inner) = leaf.inner() {
+                leaf = inner;
+            }
+            if matches!(
+                leaf,
+                TriggerCondition::GainsLife { .. }
+                    | TriggerCondition::LosesLife { .. }
+                    | TriggerCondition::PutsCountersOn { .. }
+                    | TriggerCondition::NthCounter { .. }
+                    | TriggerCondition::Chapter { .. }
+                    | TriggerCondition::Trains { .. }
+            ) {
                 self.seen += 1;
                 if program.reads(ContextRead::AnnouncedX) {
                     self.reading_x.push(self.card.to_string());
