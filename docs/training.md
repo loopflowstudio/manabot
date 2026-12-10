@@ -1430,12 +1430,12 @@ four-leg crossed paired deals per active cohort (`old` and `new` under a
 - **`stage_start`** — the policy milestone from the start of the active stage,
   stored in `out/policies/` (`NNNNNNNN-{raw,ema}.safetensors`) without calling
   `run.checkpoint` (so Etude registers and evaluates no extra checkpoint).
-- **`native_v4`** — native Rust `heuristic:{max_actions}` settled in
+- **`heuristic`** — native Rust `heuristic:{max_actions}` settled in
   `managym.VectorEnv`.
 
 The probe plays `min(settings.streams, len(legs))` parallel slots with no
-replay recording or disk writes, frees the `stage_start` weights immediately
-afterward (0 MiB retained VRAM), and resets peak CUDA memory so
+replay recording or disk writes, keeps the `stage_start` weights on the device
+for the stage so their compiled forward is reused, and resets peak CUDA memory so
 `coordinates/vram_peak_bytes` on the next update is unpolluted. It uses its own
 `CollectionSession`, isolated host RNGs and `preserve_rng`, so toggling
 `progress_probe_every` produces bit-identical learner weights, sampling state,

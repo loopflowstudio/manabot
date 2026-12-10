@@ -90,6 +90,7 @@ from manabot.scene.checkpoint import (
 )
 from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneSpace
+from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.training.combat_probe import combat_probe
 from manabot.training.corpus import (
     log_corpus_outcomes,
@@ -978,17 +979,27 @@ def save_probe_baseline(
     return write_policy(model, settings, counts, path, weights, seed=run.seed)
 
 
+@dataclass(frozen=True)
+class ProbeBaseline:
+    """A stage's baseline policy, held so its compiled forward is reused."""
+
+    update: int
+    policy: ActorCritic | ScenePolicy
+
+
 def probe_progress(
     settings: SelfPlay,
     run: RunLocation,
     learner: Learner[ActorCritic | ScenePolicy],
     ema: ActorCritic | ScenePolicy | None,
     counts: Counts,
-) -> tuple[MetricRow, list[dict[str, str | int | float]]]:
+    held: ProbeBaseline | None,
+) -> tuple[MetricRow, list[dict[str, str | int | float]], ProbeBaseline]:
     """Play the current weights against the stage's first and the native heuristic.
 
-    Returns the update row's scalars and the probe table's rows. Training's
-    generators, weights and `training_seconds` are left as they were.
+    Returns the update row's scalars, the probe table's rows and the baseline to
+    pass to the next probe. Training's generators, weights and `training_seconds`
+    are left as they were.
     """
     started = perf_counter()
     weights = "ema" if settings.checkpoint_weights == "ema" and ema else "raw"
@@ -1001,10 +1012,12 @@ def probe_progress(
         save_probe_baseline(settings, run, learner, ema, counts)
         found = counts.updates
     with runtime.preserve_rng(settings.device):
-        baseline, _ = load_policy(run.out / policy_path(found, weights))
+        if held is None or held.update != found:
+            policy, _ = load_policy(run.out / policy_path(found, weights))
+            held = ProbeBaseline(found, policy.to(settings.device).eval())
         table = run_progress_probe(
             candidate,
-            baseline.to(settings.device).eval(),
+            held.policy,
             CollectionSession(
                 device=settings.device,
                 seed=run.seed,
@@ -1020,7 +1033,6 @@ def probe_progress(
             workers=settings.workers,
             execution_rows=settings.collection_rows,
         )
-    del baseline
     runtime.synchronize(settings.device)
     # Keep the probe out of the next update's peak.
     runtime.reset_peak_memory(settings.device)
@@ -1034,7 +1046,8 @@ def probe_progress(
             if key not in ("cohort", "opponent")
         }
     row["time/progress_probe"] = perf_counter() - started
-    return row, [cell | position for cell in table]
+    versions = {"heuristic_version": HEURISTIC_VERSION}
+    return row, [cell | position | versions for cell in table], held
 
 
 # ---------------------------------------------------------------------------
@@ -1890,6 +1903,7 @@ def run_training(
                 else {}
             )
             probe_every = settings.run_settings.progress_probe_every
+            probe_baseline: ProbeBaseline | None = None
             for update in run.steps("updates", to=updates, **save_options):
                 if (
                     probe_every
@@ -1952,8 +1966,8 @@ def run_training(
                 if probe_every and not search_update and update % probe_every == 0:
                     assert collector is not None
                     with collector.operation("progress_probe"):
-                        scalars, probe_table = probe_progress(
-                            settings, run, learner, ema, counts
+                        scalars, probe_table, probe_baseline = probe_progress(
+                            settings, run, learner, ema, counts, probe_baseline
                         )
                     row |= scalars
                 row["coordinates/wall_seconds"] = 3600 * run.at(RUNNING_HOURS)

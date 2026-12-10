@@ -212,10 +212,10 @@ ML: tuple[MetricPanel, ...] = (
         )
         for opponent, name in (
             ("stage_start", "stage start"),
-            ("native_v4", "heuristic"),
+            ("heuristic", "heuristic"),
         )
         for statistic, title in (
-            ("win_rate", f"Probe win rate against {name}"),
+            ("score", f"Probe score against {name}"),
             ("se", f"Probe standard error against {name}"),
         )
     ),

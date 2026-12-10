@@ -416,7 +416,7 @@ of active wall time. [TLA trophies report](../experiments/reports/tla_trophies.m
 
 When `progress_probe_every > 0` on `RunSettings`
 ([progress probe](training.md#progress-probe)), `self_play` logs deal-level
-win-rate and SE scalars on each probed update row and writes a `progress_probe`
+score and SE scalars on each probed update row and writes a `progress_probe`
 Etude row table (one row per active `(cohort, opponent)` cell, with all three
 run clocks). Read either surface directly through Etude:
 
@@ -427,11 +427,11 @@ from manabot.reports.update_metrics import updates_from_run
 history = read(runs_dir, experiment, run_id)
 updates = updates_from_run(history)
 for update, row in updates.items():
-    if "progress_probe/new/native_v4/win_rate" in row:
+    if "progress_probe/new/heuristic/score" in row:
         print(
             update,
-            round(row["progress_probe/new/stage_start/win_rate"], 3),
-            round(row["progress_probe/new/native_v4/win_rate"], 3),
+            round(row["progress_probe/new/stage_start/score"], 3),
+            round(row["progress_probe/new/heuristic/score"], 3),
         )
 # 250 0.582 0.344
 # 300 0.625 0.418
@@ -444,13 +444,13 @@ for table in history.read_table("progress_probe", "updates"):
 
 Each probed update writes these scalar keys:
 
-- `progress_probe/<cohort>/<opponent>/win_rate` — mean four-leg deal score
+- `progress_probe/<cohort>/<opponent>/score` — mean four-leg deal [score](#evaluation)
   across valid deals, where each leg scores `1.0` for a win, `0.5` for a draw
   and `0.0` for a loss.
 - `progress_probe/<cohort>/<opponent>/se` — sample standard error across valid
   deal scores (`ddof=1` divided by `sqrt(valid_deals)`).
 - `progress_probe/<cohort>/<opponent>/deals` — number of complete valid
-  four-leg deals included in `win_rate` and `se`.
+  four-leg deals included in `score` and `se`.
 - `progress_probe/<cohort>/<opponent>/games` — valid legs played in the cell.
 - `progress_probe/<cohort>/<opponent>/invalid_games` — legs invalidated by
   errors or step limits.
@@ -467,7 +467,7 @@ Opponents are `stage_start` (the earliest `out/policies/NNNNNNNN-{raw,ema}.safet
 milestone for the configured `checkpoint_weights` with
 `stage_start_update - 1 <= update <= counts.updates`; written at stage start
 without `run.checkpoint`, or at the current update if enabled mid-stage) and
-`native_v4` (Rust `heuristic:{max_actions}`).
+`heuristic` (Rust `heuristic:{max_actions}`; each table row carries its `heuristic_version`).
 
 Each `(stage, cohort)` draws `progress_probe_deals` (default 64) deterministic
 paired deals stratified round-robin across the cohort's deck groups, drawing
@@ -479,16 +479,16 @@ training mix. Each deal expands into four crossed legs (matching
 swapped on legs 2 and 3), giving 256 games per `(cohort, opponent)` cell (512
 games for one active cohort, 1,024 for both `old` and `new`). Sampling seeds are
 keyed by `(stage, cohort, deal_index, leg // 2, physical_seat)`, so evaluating a
-policy against itself (`current == stage_start`) yields exact `0.5` `win_rate`
+policy against itself (`current == stage_start`) yields exact `0.5` `score`
 and `0.0` `se`, and results are bit-identical for any slot count.
 
 Native `AgentError`, `ObservationCapacity`, truncation, a 4,000-step cap, or
 `SceneReadFailure` invalidate only the affected leg and never fail training. A
-deal enters `win_rate` and `se` only when all four legs are valid. `win_rate` is
+deal enters `score` and `se` only when all four legs are valid. `score` is
 omitted when no complete deal is valid (`deals == 0`), and `se` is omitted when
 fewer than two complete deals are valid (`deals < 2`).
 
-The `ML` panels (`manabot.training.panels`) plot the progress probe's win-rate
+The `ML` panels (`manabot.training.panels`) plot the progress probe's score
 and SE series alongside `PERF`'s `time/progress_probe`. This probe is
 observe-only: it does not change RNG state, weights or stage transitions, and
 its fixed-deal scores condition on one training seed and do not replace
@@ -610,6 +610,9 @@ For each populated cohort (`old` or `new`), the update logs:
   collection policy over the cohort's trained rows in the final epoch.
 - `cohort/<cohort>/rows` — trained row count in the cohort.
 - `cohort/<cohort>/actor_rows` — actor-selected row count in the cohort.
+
+Rows from snapshot branches have no deck group and belong to neither cohort, so
+`cohort/*/rows` can sum to less than the trained batch.
 
 Per-row losses use the same arithmetic as the pooled update objective,
 accumulated across every execution chunk and minibatch of the final epoch

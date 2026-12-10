@@ -13,6 +13,7 @@ import torch
 from manabot.backends.torch.collection import CollectionSession
 from manabot.infra.profiler import Profiler
 from manabot.policy.checkpoint import read_safetensors
+from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.training import progress_probe
 from manabot.training.deck_schedule import DeckSchedule, DeckStage, stage_cohorts
 from manabot.training.loops import self_play as loop
@@ -102,7 +103,7 @@ def test_a_deal_counts_only_when_all_four_legs_do() -> None:
         "deals": 2,
         "games": 11,
         "invalid_games": 1,
-        "win_rate": 0.5,
+        "score": 0.5,
         "se": 0.5,
     }
     assert deal_statistics([None] * 4) == {"deals": 0, "games": 0, "invalid_games": 4}
@@ -143,7 +144,7 @@ def test_a_policy_splits_its_own_deals_at_any_slot_count(
         mirrored = play(forward, 12)
         assert mirrored == play(forward, 5)
         result = deal_statistics(mirrored)
-        assert (result["win_rate"], result["se"], result["invalid_games"]) == (
+        assert (result["score"], result["se"], result["invalid_games"]) == (
             0.5,
             0,
             0,
@@ -188,13 +189,37 @@ def test_probing_a_run_leaves_its_training_unchanged(
     ]
     # The first probed update compares the weights after it with the initial ones.
     for cohort, probes in (("new", 4), ("old", 2)):
-        for opponent in ("stage_start", "native_v4"):
+        for opponent in ("stage_start", "heuristic"):
             points = recorded.points(
                 f"progress_probe/{cohort}/{opponent}/games", "updates"
             )
             assert list(points.y) == [8] * probes
     tables = recorded.read_table("progress_probe", "updates")
     assert [len(table.rows) for table in tables] == [2, 2, 4, 4]
+    assert {row["heuristic_version"] for table in tables for row in table.rows} == {
+        HEURISTIC_VERSION
+    }
     # The stage baseline is a policy file that Etude never registers.
     assert (probed / "out/policies/00000002-ema.safetensors").exists()
     assert {cp.at["updates"] for cp in recorded.checkpoints} == {0, 4}
+
+
+def test_a_stage_loads_its_baseline_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    loaded: list[str] = []
+    load = loop.load_policy
+
+    def counting(source):
+        # `write_policy` verifies a temporary; only published baselines count.
+        if Path(source).parent.name == "policies" and ".tmp" not in Path(source).name:
+            loaded.append(Path(source).name)
+        return load(source)
+
+    monkeypatch.setattr(loop, "load_policy", counting)
+    train(
+        tmp_path,
+        self_play_settings("scene", progress_probe_every=1, progress_probe_deals=1),
+        updates=4,
+    )
+    assert loaded == ["00000000-ema.safetensors", "00000002-ema.safetensors"]

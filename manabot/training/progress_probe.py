@@ -358,7 +358,7 @@ def deal_statistics(scores: Sequence[float | None]) -> dict[str, int | float]:
         "invalid_games": len(scores) - games,
     }
     if deals:
-        result["win_rate"] = fmean(deals)
+        result["score"] = fmean(deals)
     if len(deals) > 1:
         result["se"] = stdev(deals) / sqrt(len(deals))
     return result
@@ -396,7 +396,7 @@ def run_progress_probe(
             )
         for cohort in probe_cohorts(schedule, source, update):
             legs = probe_legs(source, match, cohort, stage=stage, deals=deals)
-            for name, opponent in (("stage_start", forwards[1]), ("native_v4", None)):
+            for name, opponent in (("stage_start", forwards[1]), ("heuristic", None)):
                 scores = play_probe_legs(
                     space,
                     legs,
