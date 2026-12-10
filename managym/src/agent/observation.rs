@@ -1998,8 +1998,12 @@ impl Observation {
             attached_to: permanent
                 .attached_to
                 .and_then(|attachment| match attachment {
+                    // A host that left mid-resolution is gone before any
+                    // state-based action detaches this (CR 400.7, 704.3).
                     AttachmentTarget::Permanent(object) => game
-                        .object_event_ref(object)
+                        .state
+                        .permanent_of(object)
+                        .and_then(|_| game.object_event_ref(object))
                         .map(|object| object.entity.0 as i32),
                     AttachmentTarget::Player(seat) => {
                         Some(game.state.players[seat as usize].id.0 as i32)

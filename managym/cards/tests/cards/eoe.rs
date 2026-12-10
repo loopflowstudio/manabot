@@ -10555,6 +10555,32 @@ fn lost_in_space_lets_the_owner_choose_and_surveils() {
     assert!(s.game().state.stack_objects.is_empty());
 }
 
+/// State-based actions wait for the surveil to finish, so the Aura is still on
+/// the battlefield here; what it was attached to is not.
+#[test]
+fn lost_in_space_shows_no_host_for_the_aura_it_strands() {
+    let mut s = cohort(&["Lost in Space", "Meltstrider's Resolve", "Hill Giant"]);
+    let giant = on_board(&mut s, "Hill Giant");
+    enchant(&mut s, "Meltstrider's Resolve", giant);
+    settle(&mut s);
+    from_hand(&mut s, "Lost in Space");
+    aim(&mut s, giant);
+    s.pass_priority();
+    s.pass_priority();
+    // The owner chooses an end of the library, then the surveil asks.
+    crate::support::play::choose_mode(&mut s, 0);
+    assert!(!offered_cards(&s).is_empty(), "surveilling");
+    let observation = managym::agent::observation::Observation::new(s.game(), &[]);
+    let permanents = [
+        &observation.agent_permanents,
+        &observation.opponent_permanents,
+    ];
+    assert!(permanents
+        .iter()
+        .flat_map(|side| side.iter())
+        .all(|permanent| permanent.attached_to.is_none()));
+}
+
 #[test]
 fn pull_through_the_weft_returns_permanents_then_lands_tapped() {
     let mut s = cohort(&[
