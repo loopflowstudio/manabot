@@ -90,7 +90,11 @@ fn continuation<'a>(previous: &str, text: &'a str) -> Option<(String, &'a str)> 
     }
     let letter = rest.chars().next().filter(char::is_ascii_lowercase)?;
     let after = &rest[1..];
-    if after.starts_with(|c: char| c.is_alphanumeric()) {
+    // "i.e." and "e.g." follow a citation as often as a subrule letter does.
+    let abbreviation = after
+        .strip_prefix('.')
+        .is_some_and(|tail| tail.starts_with(|c: char| c.is_alphabetic()));
+    if abbreviation || after.starts_with(|c: char| c.is_alphanumeric()) {
         return None;
     }
     // After a comma, "a" is usually the article.
@@ -160,6 +164,19 @@ fn cr_citations_are_valid() {
 
     let known = pinned_rules();
     let mut unknown = Vec::new();
+    // The release-note ledger names its rule in a field, without the `CR`.
+    for entry in fs::read_dir(managym.join("tests/fixtures/mechanic_rulings")).expect("ledger") {
+        let path = entry.expect("ledger entry").path();
+        let ledger = fs::read_to_string(&path).expect("ledger rows");
+        for (line, row) in ledger.lines().enumerate() {
+            let row: serde_json::Value = serde_json::from_str(row).expect("ledger row");
+            let rule = row["rule"].as_str().expect("ledger rule");
+            if !known.contains(rule) {
+                let name = path.strip_prefix(root).unwrap_or(&path).display();
+                unknown.push(format!("{name}:{}: CR {rule}", line + 1));
+            }
+        }
+    }
     for path in files {
         let source = fs::read_to_string(&path).expect("scanned source");
         let name = path
@@ -187,6 +204,7 @@ fn cr_citations_read_lists_ranges_and_wrapped_comments() {
         "(@ 602.2i, 605.3b), @ 601.2a–i and @ 704.5g-h.",
         "/// the draw step (@",
         "/// 500.11), @ 605; @ 603.2, a trigger / @ 613.7e/f",
+        "@ 605.1a, i.e. a mana ability; @ 605.1b, e.g. one that triggers.",
     ]
     .join("\n")
     .replace('@', "CR");
@@ -198,7 +216,7 @@ fn cr_citations_read_lists_ranges_and_wrapped_comments() {
         cited,
         [
             "1:602.2i", "1:605.3b", "1:601.2a", "1:601.2i", "1:704.5g", "1:704.5h", "2:500.11",
-            "3:605", "3:603.2", "3:613.7e", "3:613.7f",
+            "3:605", "3:603.2", "3:613.7e", "3:613.7f", "4:605.1a", "4:605.1b",
         ]
     );
 }

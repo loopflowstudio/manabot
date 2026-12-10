@@ -942,7 +942,7 @@ and review `git diff -- managym/tests/fixtures/judge_qa_index.json`.
 
 An offline guard verifies that every `CR <num>` citation under `managym/`
 (`.rs`, `.py`, `.md` and card `notes` in `cards/data/*.json`, excluding
-`target/`) and repository `docs/` names a rule
+`target/`), repository `docs/` and the release-note ledger's `rule` field names a rule
 in the pinned Comprehensive Rules (`cr_rules` in
 [judge_qa_index.json](tests/fixtures/judge_qa_index.json), effective
 2026-11-06). It proves the number exists, not that it is the right rule. Run it from the repository root:

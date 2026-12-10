@@ -464,7 +464,10 @@ fn every_authored_mana_ability_pays_inline() {
             };
             self.seen += 1;
             if ability.is_mana_ability() != ability.pays_inline() {
-                self.disagreeing.push(format!("{}: {ability:?}", self.card));
+                self.disagreeing.push(format!(
+                    "{}: costs {:?}, effects {:?}",
+                    self.card, ability.costs, ability.effects
+                ));
             }
         }
     }
@@ -481,7 +484,12 @@ fn every_authored_mana_ability_pays_inline() {
         disagreeing.append(&mut abilities.disagreeing);
     }
     assert!(seen > 0);
-    assert!(disagreeing.is_empty(), "{}", disagreeing.join("\n"));
+    assert!(
+        disagreeing.is_empty(),
+        "is_mana_ability (CR 605.1a) and pays_inline disagree. A mana ability the payment \
+         engine cannot run inline would use the stack, against CR 605.3b:\n{}",
+        disagreeing.join("\n")
+    );
 }
 
 fn unsupported_object_clause_zones(definition: &PrintedCharacteristics) -> Vec<String> {
