@@ -2049,9 +2049,10 @@ Two objects in the same zone (or outside-game sideboard entries for
   that only copies the spell keeps its targets and choices and allows
   equivalent lands to share a payment offer.
 - **No layer-ordering timestamp or hidden identity.** Face-down objects never
-  fold in any zone. Battlefield permanents with any layered static ability
-  (printed or granted) or any keyword counter never fold; equal ordinary
-  counters (such as three tokens each carrying one `+1/+1` counter) still fold.
+  fold in any zone. Battlefield permanents with any keyword counter, or with
+  a layered static ability (printed or granted) that does more than grant
+  their own triggered ability, never fold; equal ordinary counters (such as
+  three tokens each carrying one `+1/+1` counter) still fold.
   Hand and graveyard order and card `incarnation` are not distinguishing.
 - **Eligible decision.** Folding applies to `PlayLand`, `CastSpell`,
   `ActivateCardAbility`, `Foretell`, `ActivateAbility`, `TapForMana`,

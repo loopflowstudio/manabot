@@ -4,8 +4,8 @@
 //! Two objects are interchangeable when they have identical object/permanent
 //! state (modulo unique ids, settled `spell_entry` payment receipts, and plain
 //! non-animating land summoning sickness / turn of entry), neither is face
-//! down, neither has a layer-ordering timestamp (static ability or keyword
-//! counter), and neither is referenced anywhere in live rules state outside its
+//! down, neither has a layer-ordering timestamp (keyword counter, or a static
+//! ability other than a grant of its own triggered ability), and neither is referenced anywhere in live rules state outside its
 //! own zone slot, its own permanent record, or the current decision's candidate
 //! list.
 //!
@@ -46,10 +46,10 @@ use crate::{
     state::{
         ability::{AbilitySet, ContextRead, Effect, GrantKey, LinkedAbilitySource},
         binding::ObjectBinding,
-        card::{AbilityGrant, CardType, SpellProfile, StaticAbility},
+        card::{AbilityGrant, CardType, SpellProfile, StaticAbility, StaticScope},
         effect::{Affected, ContinuousEffect, Modification},
         game_object::{
-            AttachmentTarget, CardId, ObjectId, ObjectLki, PermanentId, PlayerId, Target,
+            AttachmentTarget, CardId, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
         },
         permanent::{EntryChoice, Permanent, PermanentDamageHistory, SpellEntry},
         player::Player,
@@ -2255,6 +2255,36 @@ fn distinguishes_damage_history(
             .any(|flag| reads.reads_permanent(flag))
 }
 
+/// A possession gate such as "as long as ..., this creature has [trigger]".
+fn grants_only_own_triggers(ability: &StaticAbility) -> bool {
+    matches!(
+        ability,
+        StaticAbility::Continuous(continuous)
+            if continuous.scope == StaticScope::This
+                && continuous
+                    .modifications
+                    .iter()
+                    .all(|modification| matches!(modification, Modification::GrantTriggered(_)))
+    )
+}
+
+/// `view` with the grant key of each trigger `id` grants itself no longer
+/// naming `id` or its timestamp, so two copies behind the same gate compare
+/// equal. A live reference to such a grant names its permanent to the census.
+fn without_own_grantor(view: &Characteristics, id: PermanentId) -> Characteristics {
+    let mut view = view.clone();
+    for trigger in &mut view.details_mut().triggered_abilities {
+        if let Some(key) = &mut trigger.acquired {
+            if key.grantor() == Some(id) {
+                let donor = key.donor;
+                *key = GrantKey::new(None, PublicId(0), key.static_slot());
+                key.donor = donor;
+            }
+        }
+    }
+    view
+}
+
 fn can_become_creature(view: &Characteristics) -> bool {
     view.activated_abilities
         .iter()
@@ -2892,14 +2922,19 @@ impl Game {
     }
 
     /// Layered characteristics for a battlefield permanent eligible to fold.
-    /// Permanents with any layered (printed or granted) static ability have
-    /// layer-ordering timestamps (CR 613.7) and never fold.
+    /// A static ability that reaches beyond granting its bearer a triggered
+    /// ability orders itself among other effects by its permanent's timestamp
+    /// (CR 613.7), so that permanent never folds. A self-grant does not: an
+    /// effect that removes it applies first whatever the timestamps (CR 613.8).
     fn foldable_permanent_view(&self, id: PermanentId) -> Option<Arc<Characteristics>> {
         let view = self.characteristics(id);
-        view.static_abilities.is_empty().then_some(view)
+        view.static_abilities
+            .iter()
+            .all(grants_only_own_triggers)
+            .then_some(view)
     }
 
-    /// Post-census layered characteristics, timestamp/static rule, summoning
+    /// Post-census layered characteristics, static-ability rule, summoning
     /// sickness, and `power_up` turn-of-entry check for two unnamed battlefield
     /// permanents that already passed `same_object_pair_cheap`.
     fn post_census_permanents_equivalent(
@@ -2911,7 +2946,12 @@ impl Game {
         let Some(right_view) = self.foldable_permanent_view(right_id) else {
             return false;
         };
-        if !Arc::ptr_eq(left_view, &right_view) && left_view != &right_view {
+        if !Arc::ptr_eq(left_view, &right_view)
+            && left_view != &right_view
+            && (left_view.static_abilities.is_empty()
+                || without_own_grantor(left_view, left_id)
+                    != without_own_grantor(&right_view, right_id))
+        {
             return false;
         }
         let left = self.state.permanents[left_id].as_ref().unwrap();

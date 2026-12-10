@@ -1107,7 +1107,7 @@ fn cr_702_11c_player_hexproof_checks_the_abilitys_controller() {
         play::{activate, settle},
     };
     use managym::state::{
-        ability::{Effect, ObjectSelector, TargetSpec},
+        ability::{Effect, TargetSpec},
         card::ActivatedAbilityDefinition,
     };
 
