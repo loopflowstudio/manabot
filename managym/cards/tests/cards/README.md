@@ -175,8 +175,8 @@ None
 - **Collation gates (`CLOSED_LIMITED_SETS` and `--close <set>`):**
   `missing_collation`, `collation_missing_cards`, and
   `collation_target_mismatch` fail in `## Problems` (exit status 1) only for
-  sets in `CLOSED_LIMITED_SETS` (`fdn`, `fra`, `hob`, `tla`, `vow`) or sets
-  explicitly claiming closure with `--close <set>`. Sets still in progress
+  sets in `CLOSED_LIMITED_SETS` (`fdn`, `fra`, `hob`, `tla`, `tmt`, `vow`) or
+  sets explicitly claiming closure with `--close <set>`. Sets still in progress
   (such as `fin` or `msh`) report the same lines under
   `## Collation status (informational)` and exit 0:
   - `missing_collation: <set>` — no checked-in collation file exists. A set is
@@ -188,6 +188,15 @@ None
   - `collation_target_mismatch: <set> — ...` — `<set>-boosters.tsv` is missing
     or disagrees with `managym/cards/src/collation/<set>.json` (run
     `coverage.py refresh` to regenerate it).
+- **Trophy corpus gate (`CLOSED_LIMITED_SETS` and `--close <set>`):**
+  `missing_trophy_corpus: <set> — missing <paths>` checks offline that
+  `experiments/data.manifest.json` registers the set's frozen 17Lands
+  PremierDraft corpus (`experiments/data/<set>/corpus-v1/{source.json,games.csv.gz,corpus.json}`)
+  and pool corpus (`experiments/data/<set>/pools-v1/corpus.json`; `fdn` and
+  `tla` retain their frozen `mtg540` and `mtg213`/`mtg409` paths). It fails in
+  `## Problems` (exit status 1) for sets in `CLOSED_LIMITED_SETS` or
+  `--close <set>`, and reports under `## Trophy corpus status (informational)`
+  (exit 0) for in-progress sets. See [Trophy corpora](#trophy-corpora).
 - **Tested** means the card's name appears as a string literal in
   `managym/cards/tests/cards/<definition_set>.rs`. The definition key supplies
   the set prefix. Comments are ignored. A helper argument or an ignored bug
@@ -354,9 +363,10 @@ its source version, date, and file hashes. If the live snapshot has changed,
 supply the pinned files or bump the pin before regenerating.
 
 When Arena observations or publisher evidence disagree with MTGJSON, cite the
-evidence beside the `(set, "paper" | "arena", sheet)` entry in `OVERRIDES`.
-The generator rejects unknown set codes, unknown options, unmatched sheets, and
-unmatched card names.
+evidence beside the `(set, "paper" | "arena", sheet)` entry in `OVERRIDES`
+(sheet adjustments) or `(set, "paper" | "arena")` entry in `VARIANT_SHARES`
+(pack-variant weights). The generator rejects unknown set codes, unknown
+options, unmatched sheets, and unmatched card names.
 
 - `balance_colors` enables or disables color balancing in the native sampler.
 - `card_weights` adjusts individual card membership and weights on a sheet
@@ -370,6 +380,18 @@ unmatched card names.
   `rare_or_mythic` or separate `rare` and `mythic` (never both), matching the
   buckets present on the sheet. Printings within each bucket retain their
   relative weights.
+
+When MTGJSON has no Arena booster for a set (for example, sets that ship only
+`"play"` without `"play-arena"`), referencing a missing booster name in
+`BOOSTERS` exits with the booster names MTGJSON does define and the fallback
+procedure: point both products in `BOOSTERS` at the paper booster (e.g.,
+`("play", "play")`), express Arena differences in `OVERRIDES` and
+`VARIANT_SHARES` using
+[Draftmancer `BoosterFactory.ts`](https://github.com/Senryoku/Draftmancer/blob/master/src/BoosterFactory.ts)
+(citing a pinned commit and line) or the
+[MTG Arena drop rates](https://magic.wizards.com/en/mtgarena/drop-rates) for
+candidate weights, and validate the result against 17Lands unopened Arena packs
+with `validate_collation.py`.
 
 Compare 100,000 opened Arena packs per set (adjust with `--packs`) against
 the frozen 10,000-pack 17Lands sample (`validate_collation.py` discovers sets
@@ -393,6 +415,58 @@ after rebuilding the native extension:
 ```sh
 (cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 -p managym-cards --test catalog scryfall:: -p managym-engine --lib format::collation)
 uv run --extra dev python -m pytest tests/infra/test_refresh_collation.py tests/training/test_pack_collation.py -q
+```
+
+## Trophy corpora
+
+Every closed Limited set pairs its booster collation with a frozen 17Lands
+PremierDraft trophy-deck and pool corpus registered in
+`experiments/data.manifest.json` (content-addressed in `r2://manabot/sha256/<digest>`;
+`experiments/data/` is gitignored).
+
+Rebuild the [native extension](../../../AGENTS.md#rust-commands-and-bindings),
+then freeze and publish a set's corpus from the repository root:
+
+```sh
+doppler run -p manabot -c prd -- \
+  uv run --extra artifacts python scripts/cards/refresh_trophy_corpus.py --set hob
+```
+
+```text
+hob: 1,412 trophies (1,412 eligible); 1,412/1,412 pools playable (100 held out)
+published 4 files to experiments/data.manifest.json
+```
+
+The command downloads the public CC BY 4.0 17Lands PremierDraft game dump into
+`experiments/data/<set>/corpus-v1/{source.json,games.csv.gz}` (capped at
+256 MiB via `curl`), extracts every completed 7-win trophy deck into
+`corpus-v1/corpus.json`, derives every draft into
+`experiments/data/<set>/pools-v1/corpus.json` (`--held-out` defaults to `100`),
+prints `playable/total` pools and any unsupported card names, and publishes all
+four files to R2 and `experiments/data.manifest.json`. Commit the manifest
+update.
+
+- **Frozen once:** Rerunning refuses to overwrite an existing
+  `corpus-v1/corpus.json` or `pools-v1/corpus.json` (resuming from a retained
+  `source.json` + `games.csv.gz` works). To re-freeze, choose a new versioned
+  directory.
+- **Pre-closure sets and local runs:** Every source draft becomes a pool so
+  defining the remaining cards later raises the playable count without moving
+  any pool between train and held-out splits. Pass `--no-publish` to build and
+  inspect playable counts locally without R2 credentials.
+- **17Lands card-name fixes:** If a 17Lands CSV column mangles a non-ASCII card
+  name (such as `"Bespoke B?"` for `"Bespoke Bō"`), add the mapping to
+  `CARD_NAMES` in `scripts/cards/seventeen_lands.py` so both corpus builds and
+  collation validation normalize it.
+- **Closed-set playability check:** `coverage.py report --set <set> --close <set>`
+  checks manifest presence offline. Verify that every pool in every
+  `CLOSED_LIMITED_SETS` corpus has zero unsupported cards in `managym` (fetches
+  pool corpora from R2 or the local cache; skips with the fetch command when R2
+  is unreachable):
+
+```sh
+doppler run -p manabot -c prd -- \
+  uv run --extra dev --extra artifacts python -m pytest tests/training/test_trophy_corpora.py -q
 ```
 
 ## Effect vocabulary checks
