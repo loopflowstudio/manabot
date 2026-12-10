@@ -183,19 +183,33 @@ def test_held_out_schedule_matches_raw_endpoints_and_balances_complete_deals() -
     definition = read_experiment(PATH)
     assert definition.eval is not None and definition.report is not None
     state = ExperimentState(experiment=EXPERIMENT, runs=runs)
-    *h2h, heuristic = asked(definition.eval, state)
+    jobs = asked(definition.eval, state)
+    h2h = [
+        job for job in jobs if not job.tournament.name.startswith(f"{study.HEURISTIC}-")
+    ]
+    heuristics = [
+        job for job in jobs if job.tournament.name.startswith(f"{study.HEURISTIC}-")
+    ]
     assert [job.tournament.name for job in h2h] == [
-        f"against-{control}-u{update}"
+        f"{arm}-against-{control}-u{update}"
         for control in ("control-a", "control-b")
         for update in (100, 150, 200)
+        for arm in (
+            (*study.FILTERS, "control-b")
+            if control == "control-a"
+            else tuple(study.FILTERS)
+        )
     ]
-    for job in (*h2h, heuristic):
+    assert len(heuristics) == 12
+    for job in jobs:
+        is_heuristic = job in heuristics
         benchmark, gaps = Tournament(
             definition=job.tournament, checkpoints=job.recorded().checkpoints
         ).resolve(state.lines)
         assert not gaps
         matches = list(benchmark.schedule())
-        expected_deals = 32 if job is heuristic else 64
+        expected_deals = 32 if is_heuristic else 64
+        assert len(job.checkpoints) == 1
         assert Counter(
             (m.checkpoint, m.match.config["population"]) for m in matches
         ) == {
@@ -213,15 +227,13 @@ def test_held_out_schedule_matches_raw_endpoints_and_balances_complete_deals() -
             assert first.checkpoint.key == scheduled.checkpoint
             assert first.checkpoint.at["updates"] in (100, 150, 200)
             assert match.index is not None and match.games == 1
-            if job is heuristic:
+            if is_heuristic:
                 assert isinstance(second, Code)
                 assert second.config["version"] == "native-v4"
             else:
                 assert isinstance(second, CheckpointPlayer)
                 assert first.checkpoint.at == second.checkpoint.at
                 assert first.checkpoint.key != second.checkpoint.key
-    assert [len(job.checkpoints) for job in h2h] == [3, 3, 3, 2, 2, 2]
-    assert len(heuristic.checkpoints) == 12
     page = study.report()
     assert page.ml[-len(MODULE_NORMS) :] == MODULE_NORMS
     assert {

@@ -16,9 +16,9 @@ Between late November and early December 2026, we moved Manabot from a ten-deck 
 ## What failed (and saved us from complexity)
 
 - **Keeping more advantage rows (`tla_learning_utilization`):** Keeping all rows scored **41.7% ± 3.4** at equal time; keeping the top 50% scored **49.9% ± 2.7**. Focusing updates on the top 25% of advantage rows (`advantage_quantile=0.75`) beat both.
-- **High-fraction PLR + Vine-RLOO snapshot replay (`tla_frontier_snapshots`):** Scored **44.9–46.7%** against plain `tau ×2` self-play—heavy replay without common-random-number sibling rollouts diluted fresh on-policy learning.
+- **Snapshot replay & state forking (`tla_frontier_snapshots`, `state_reinjection` — see [Snapshot Replay & State Forking Digest](digest_snapshot_replay_and_forking.md)):** Both heavy `w64` PLR + Vine-RLOO (`44.9–46.7%` vs `tau ×2`) and targeted 20% `w384` uniform restarts (`42.9–47.0%` vs fresh controls, `+120–162%` contested Value Lens GapMSE, `12–17%` slower) lost cleanly to fresh self-play. Keep the `$0` Value Lens instrument, park snapshot restarts.
 - **Extra epochs or higher LR at `w384l8` (`tla_fdn_epoch_bracket`, `PR #692`):** Two epochs helped smaller `w160l8` BF16 (`53.1%`), but on `w384l8` two epochs tied or lost at equal time (`44.5%` kickstarted, `49.6–50.4%` fresh) and four epochs collapsed (`32–43%`). Raising LR `3×–4×` hurt at every horizon and OOM'd at `4×`.
-- **Credit assignment (`tla_turn_lambda`, `credit_assignment_forks`, `state_reinjection`):** Turn-level lambda and advantage-scale forks exposed where value calibration still limits credit assignment. State re-injection validated a clean restart and Value-Lens workflow.
+- **Credit assignment (`tla_turn_lambda`, `credit_assignment_forks`):** Turn-level lambda and advantage-scale forks exposed where value calibration still limits credit assignment.
 
 ## Multi-set curricula need time to consolidate
 
