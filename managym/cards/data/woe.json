@@ -19,7 +19,7 @@
         "then": [
           {
             "effect": "ApplyContinuous",
-            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "affected": "Target",
             "modification": {"AddKeywords": ["flying", "lifelink"]},
             "duration": "EndOfTurn"
           }

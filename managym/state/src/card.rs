@@ -1511,7 +1511,7 @@ fn is_mana_suffix_effect(effect: &Effect) -> bool {
         } => true,
         _ => false,
     };
-    allowed_suffix && effect.target_spec().is_none()
+    allowed_suffix && !effect.reads_target()
 }
 
 #[test]
@@ -1519,9 +1519,9 @@ fn only_untargeted_player_damage_can_follow_mana_output() {
     let mana = Effect::add_mana(Mana::parse("R"));
     for (recipient, expected) in [
         (ObjectSelector::you(), true),
-        (ObjectSelector::Target(TargetSpec::player()), false),
+        (ObjectSelector::target(TargetSpec::player()), false),
         (
-            ObjectSelector::Players(PlayerSelector::Target(Box::new(TargetSpec::player()))),
+            ObjectSelector::Players(PlayerSelector::target(TargetSpec::player())),
             false,
         ),
         (
@@ -1855,7 +1855,7 @@ impl ActivatedAbilityDefinition {
             equip: true,
             restrictions: ActivationRestrictions::sorcery(),
             mana_cost,
-            effects: vec![Effect::attach(ObjectSelector::Target(
+            effects: vec![Effect::attach(ObjectSelector::target(
                 TargetSpec::creature_you_control(),
             ))],
             ..Default::default()
@@ -1872,7 +1872,7 @@ impl ActivatedAbilityDefinition {
             equip: true,
             restrictions: ActivationRestrictions::sorcery(),
             mana_cost,
-            effects: vec![Effect::attach(ObjectSelector::Target(target))],
+            effects: vec![Effect::attach(ObjectSelector::target(target))],
             ..Default::default()
         }
     }
@@ -2205,7 +2205,7 @@ impl ActivatedAbilityDefinition {
     pub fn has_target_requirements(&self) -> bool {
         self.effects
             .iter()
-            .any(|effect| effect.target_spec().is_some())
+            .any(|effect| effect.declared_target().is_some())
     }
 }
 
@@ -3529,10 +3529,6 @@ pub struct PrintedCharacteristics {
     pub alternative_costs: Vec<AlternativeCost>,
     /// Convoke, improvise and delve (CR 601.2h).
     pub mana_assists: ManaPaymentAssists,
-    /// Explicit targeting clauses for multi-target or effect-decoupled
-    /// spells. When empty, a single requirement is derived from the first
-    /// targeted spell effect.
-    pub targeting: Vec<TargetRequirement>,
     pub spell_effects: Vec<Effect>,
     pub abilities: Vec<Ability>,
     pub activated_abilities: Vec<ActivatedAbilityDefinition>,
@@ -3727,7 +3723,6 @@ struct DefinitionWire<'a> {
     triggered_mana_abilities: &'a Vec<TriggeredManaAbility>,
     activated_abilities: &'a Vec<ActivatedAbilityDefinition>,
     spell_effects: &'a Vec<Effect>,
-    targeting: &'a Vec<TargetRequirement>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     alternative_costs: &'a Vec<AlternativeCost>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -3822,7 +3817,6 @@ impl PrintedCharacteristics {
             triggered_mana_abilities: &self.triggered_mana_abilities,
             activated_abilities: &self.activated_abilities,
             spell_effects: &self.spell_effects,
-            targeting: &self.targeting,
             alternative_costs: &self.alternative_costs,
             additional_costs: &self.additional_costs,
             mana_assists: self.mana_assists,
@@ -4025,7 +4019,7 @@ impl PrintedCharacteristics {
     }
 
     pub fn target_requirements_for_modes(&self, chosen: &[usize]) -> Cow<'_, [TargetRequirement]> {
-        if chosen.is_empty() || !self.targeting.is_empty() {
+        if chosen.is_empty() {
             return self.target_requirements();
         }
         effect_target_requirements(self.spell_effects_in_modes(chosen))
@@ -4034,11 +4028,7 @@ impl PrintedCharacteristics {
     /// Explicit clauses bind distinct targets; repeated effects on "that"
     /// target share the inferred single clause.
     pub fn target_requirements(&self) -> Cow<'_, [TargetRequirement]> {
-        if self.targeting.is_empty() {
-            effect_target_requirements(&self.spell_effects)
-        } else {
-            Cow::Borrowed(&self.targeting)
-        }
+        effect_target_requirements(&self.spell_effects)
     }
 
     /// A Saga (CR 714.1): an enchantment with the Saga subtype.
@@ -4264,7 +4254,6 @@ impl PrintedCharacteristics {
             triggered_mana_abilities,
             activated_abilities,
             spell_effects,
-            targeting: _,
             alternative_costs: _,
             additional_costs: _,
             mana_assists: _,

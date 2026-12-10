@@ -425,11 +425,7 @@
                 "max": 1
               },
               "effects": [
-                {
-                  "effect": "Move",
-                  "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
-                  "to": "Exile"
-                },
+                {"effect": "Move", "what": "Target", "to": "Exile"},
                 {
                   "effect": "CreateDelayedTrigger",
                   "event": {"EndStep": {}},
@@ -514,17 +510,7 @@
                 "card_type": "Creature"
               }
             },
-            {
-              "effect": "PutCounters",
-              "on": {
-                "select": "Target",
-                "zones": ["Battlefield"],
-                "whose": {"controlled_by": "Opponent"},
-                "card_type": "Creature"
-              },
-              "kind": "stun",
-              "amount": 1
-            }
+            {"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 1}
           ]
         }
       },
@@ -591,7 +577,7 @@
         "then": [
           {
             "effect": "ApplyContinuous",
-            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "affected": "Target",
             "modification": {"AddKeywords": ["trample", "indestructible"]},
             "duration": "EndOfTurn"
           }
@@ -664,25 +650,20 @@
         "name": "Rejoinder",
         "mana_cost": "{1}{W}",
         "types": ["Sorcery"],
-        "targeting": [
-          {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 1, "max": 1}
-        ],
         "spell_effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            }
+          },
           {
             "effect": "Modal",
             "modes": [
-              [
-                {
-                  "effect": "Tap",
-                  "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
-                }
-              ],
-              [
-                {
-                  "effect": "Untap",
-                  "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
-                }
-              ],
+              [{"effect": "Tap", "what": "Target"}],
+              [{"effect": "Untap", "what": "Target"}],
               []
             ]
           },
@@ -768,17 +749,6 @@
         "name": "Lightning Bolt",
         "mana_cost": "{R}",
         "types": ["Instant"],
-        "targeting": [
-          {
-            "spec": {
-              "players": "AnyPlayer",
-              "zones": ["Battlefield"],
-              "card_types_any": ["Creature", "Planeswalker", "Battle"]
-            },
-            "min": 1,
-            "max": 1
-          }
-        ],
         "spell_effects": [
           {
             "effect": "DealDamage",
@@ -905,11 +875,7 @@
             "effects": [
               {
                 "effect": "GainLife",
-                "amount": {
-                  "value": "Property",
-                  "of": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
-                  "property": "Power"
-                }
+                "amount": {"value": "Property", "of": "Target", "property": "Power"}
               }
             ]
           }
@@ -1035,9 +1001,7 @@
                   "count": 10
                 }
               ],
-              "otherwise": [
-                {"effect": "MillCards", "player": {"Target": {"players": "AnyPlayer"}}, "count": 3}
-              ]
+              "otherwise": [{"effect": "MillCards", "player": "Target", "count": 3}]
             }
           ]
         }
@@ -1398,11 +1362,7 @@
           {
             "effect": "LoseLife",
             "player": "You",
-            "amount": {
-              "value": "Property",
-              "of": {"select": "Target", "zones": ["Graveyard"], "card_type": "Creature"},
-              "property": "ManaValue"
-            }
+            "amount": {"value": "Property", "of": "Target", "property": "ManaValue"}
           }
         ],
         "text_box": "Put target creature card from a graveyard onto the battlefield under your control. You lose life equal to that card's mana value."
@@ -1485,7 +1445,7 @@
           },
           {
             "effect": "ApplyContinuous",
-            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "affected": "Target",
             "modification": {"AddKeywords": ["flying"]},
             "duration": "EndOfTurn"
           }
@@ -1798,7 +1758,7 @@
           },
           {
             "effect": "ApplyContinuous",
-            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "affected": "Target",
             "modification": {"AddKeywords": ["trample"]},
             "duration": "EndOfTurn"
           }
@@ -2155,18 +2115,7 @@
                 "max": 1,
                 "max_mana_value": {"value": "TurnHistory", "who": "You", "count": "LifeGained"}
               },
-              "effects": [
-                {
-                  "effect": "Move",
-                  "what": {
-                    "select": "Target",
-                    "zones": ["Graveyard"],
-                    "whose": {"owned_by": "You"},
-                    "card_type": "Creature"
-                  },
-                  "to": "Battlefield"
-                }
-              ]
+              "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
             }
           ]
         }
@@ -2389,7 +2338,7 @@
           },
           {
             "effect": "ApplyContinuous",
-            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "affected": "Target",
             "modification": {"AddKeywords": ["double_strike"]},
             "duration": "EndOfTurn"
           }
@@ -2533,12 +2482,7 @@
           },
           {
             "effect": "ApplyContinuous",
-            "affected": {
-              "select": "Target",
-              "zones": ["Battlefield"],
-              "whose": {"controlled_by": "You"},
-              "card_type": "Creature"
-            },
+            "affected": "Target",
             "modification": {"AddKeywords": ["deathtouch"]},
             "duration": "EndOfTurn"
           }
@@ -2579,7 +2523,7 @@
         "types": ["Sorcery"],
         "spell_effects": [
           {"effect": "DrawCards", "who": {"Target": {"players": "AnyPlayer"}}, "count": 2},
-          {"effect": "LoseLife", "player": {"Target": {"players": "AnyPlayer"}}, "amount": 2}
+          {"effect": "LoseLife", "player": "Target", "amount": 2}
         ],
         "text_box": "Target player draws two cards and loses 2 life."
       }
@@ -2626,13 +2570,7 @@
                 "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
                 "max": 1
               },
-              "effects": [
-                {
-                  "effect": "PutCountersFrom",
-                  "from": "This",
-                  "on": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
-                }
-              ]
+              "effects": [{"effect": "PutCountersFrom", "from": "This", "on": "Target"}]
             }
           ]
         }
@@ -2872,11 +2810,7 @@
             "effects": [
               {
                 "effect": "ApplyContinuous",
-                "affected": {
-                  "select": "Targets",
-                  "zones": ["Battlefield"],
-                  "card_type": "Creature"
-                },
+                "affected": "Targets",
                 "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
                 "duration": "EndOfTurn"
               }
@@ -3013,18 +2947,7 @@
                 "max": 1,
                 "max_mana_value": "ColorsSpentToCast"
               },
-              "effects": [
-                {
-                  "effect": "Move",
-                  "what": {
-                    "select": "Target",
-                    "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "Opponent"},
-                    "none_of": [{"card_type": "Land"}]
-                  },
-                  "to": "Exile"
-                }
-              ]
+              "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
             }
           ]
         }
@@ -3213,11 +3136,7 @@
                         {
                           "effect": "MoveCounters",
                           "from": "This",
-                          "to": {
-                            "select": "Target",
-                            "zones": ["Battlefield"],
-                            "card_type": "Creature"
-                          },
+                          "to": "Target",
                           "kind": "plus_one_plus_one",
                           "count": "X"
                         }
@@ -3352,19 +3271,23 @@
     "name": "Together as One",
     "mana_cost": "{6}",
     "types": ["Sorcery"],
-    "targeting": [
-      {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
-      {
-        "spec": {
-          "players": "AnyPlayer",
-          "zones": ["Battlefield"],
-          "card_types_any": ["Creature", "Planeswalker", "Battle"]
-        },
-        "min": 1,
-        "max": 1
-      }
-    ],
     "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1}
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "players": "AnyPlayer",
+            "zones": ["Battlefield"],
+            "card_types_any": ["Creature", "Planeswalker", "Battle"]
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
       {"effect": "DrawCards", "who": {"TargetClause": 0}, "count": "ColorsSpentToCast"},
       {"effect": "DealDamage", "amount": "ColorsSpentToCast", "what": {"ClauseTarget": 1}},
       {"effect": "GainLife", "amount": "ColorsSpentToCast"}

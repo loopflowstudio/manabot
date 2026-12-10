@@ -42,12 +42,7 @@
             "effects": [
               {
                 "effect": "ApplyContinuous",
-                "affected": {
-                  "select": "Target",
-                  "zones": ["Battlefield"],
-                  "card_type": "Creature",
-                  "max_power": 2
-                },
+                "affected": "Target",
                 "modification": {"Restriction": "CantBeBlocked"},
                 "duration": "EndOfTurn"
               }

@@ -305,9 +305,9 @@ fn authored_predicates_only_read_source_where_available() {
 fn rejects_nested_source_relation_in_sourceless_choice() {
     let mut definition = PrintedCharacteristics {
         spell_effects: vec![Effect::RevealHandDiscardChosen {
-            player: managym::state::ability::PlayerSelector::Target(Box::new(
+            player: managym::state::ability::PlayerSelector::target(
                 managym::state::ability::TargetSpec::opponent(),
-            )),
+            ),
             predicate: CardPredicate::excluding(CardPredicate::namesake()),
             optional: false,
         }],
@@ -542,16 +542,46 @@ struct TargetScope<'a> {
     per_target: bool,
 }
 
+/// How one placement scope names its targets, in program order.
 #[derive(Default)]
-struct TargetAudit(Vec<String>);
+struct TargetReads {
+    /// Selectors that carry a spec: the declaring effect, the spec, its path.
+    declared: Vec<(usize, Value, String)>,
+    first_read: Option<usize>,
+    first_bound_player: Option<usize>,
+    other_read: bool,
+}
+
+#[derive(Default)]
+struct TargetAudit {
+    findings: Vec<String>,
+    reads: TargetReads,
+    /// The effect whose operands are being read, and how many have been seen.
+    current: usize,
+    seen: usize,
+}
 
 impl TargetAudit {
     fn reject(&mut self, path: &str, message: &str) {
-        self.0.push(format!("{path}: {message}"));
+        self.findings.push(format!("{path}: {message}"));
     }
 
     fn definition(&mut self, card: &PrintedCharacteristics, path: &str) {
-        self.program(&card.spell_effects, &card.targeting, Placement::Spell, path);
+        self.program(&card.spell_effects, Placement::Spell, path);
+        let aura_without_host = card.subtypes.iter().any(|subtype| subtype == "Aura")
+            && card.spell_effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    Effect::Attach {
+                        attachment: ObjectSelector::This,
+                        what,
+                        ..
+                    } if what.declared_target().is_none()
+                )
+            });
+        if aura_without_host {
+            self.reject(path, "an Aura's Attach must declare what it enchants");
+        }
         for (i, ability) in card.abilities.iter().enumerate() {
             self.trigger(
                 ability.trigger_rule().program,
@@ -574,7 +604,7 @@ impl TargetAudit {
                 | ReplacementEffect::ModifyDamage {
                     transform: DamageTransform::PreventAndRemoveCounters { then, .. },
                     ..
-                } => self.program(then, &[], Placement::Trigger, &path),
+                } => self.program(then, Placement::Trigger, &path),
                 _ => {}
             }
         }
@@ -586,16 +616,16 @@ impl TargetAudit {
     fn trigger(&mut self, program: &TriggerProgram, path: &str) {
         match program {
             TriggerProgram::Effects(effects) => {
-                self.placement(effects.iter(), &[], path);
+                self.placement(effects.iter(), path);
             }
             TriggerProgram::Modes(modes) => {
-                self.modal(modes, &[], &[], &[], path);
+                self.modal(modes, &[], &[], path);
             }
         }
     }
 
     fn activation(&mut self, ability: &ActivatedAbilityDefinition, path: &str) {
-        self.program(&ability.effects, &[], Placement::Activation, path);
+        self.program(&ability.effects, Placement::Activation, path);
     }
 
     fn static_grants(&mut self, ability: &StaticAbility, path: &str) {
@@ -630,13 +660,7 @@ impl TargetAudit {
         }
     }
 
-    fn program(
-        &mut self,
-        effects: &[Effect],
-        explicit: &[TargetRequirement],
-        placement: Placement,
-        path: &str,
-    ) {
+    fn program(&mut self, effects: &[Effect], placement: Placement, path: &str) {
         let modal = match placement {
             Placement::Spell => {
                 effects
@@ -650,25 +674,12 @@ impl TargetAudit {
             Placement::Trigger | Placement::Activation => None,
         };
         if let Some((index, modes)) = modal {
-            return self.modal(
-                modes,
-                &effects[..index],
-                &effects[index + 1..],
-                explicit,
-                path,
-            );
+            return self.modal(modes, &effects[..index], &effects[index + 1..], path);
         }
-        self.placement(effects.iter(), explicit, path);
+        self.placement(effects.iter(), path);
     }
 
-    fn modal(
-        &mut self,
-        modes: &Modes,
-        before: &[Effect],
-        after: &[Effect],
-        explicit: &[TargetRequirement],
-        path: &str,
-    ) {
+    fn modal(&mut self, modes: &Modes, before: &[Effect], after: &[Effect], path: &str) {
         let Modes {
             modes: bullets,
             min,
@@ -680,14 +691,19 @@ impl TargetAudit {
             Some(EffectValue::Fixed(n)) => (*min, (*n).max(0) as usize),
             Some(_) => (*min, bullets.len()),
         };
-        if max > 1 && explicit.is_empty() {
+        // Clauses declared outside the bullets are shared by every mode.
+        let shared = before
+            .iter()
+            .chain(after)
+            .any(|effect| matches!(effect, Effect::TargetClause { .. }));
+        if max > 1 && !shared {
             let groups = before
                 .iter()
                 .chain(after)
                 .map(std::slice::from_ref)
                 .chain(bullets.iter().map(Vec::as_slice));
             let targeted: Vec<_> = groups
-                .filter(|group| group.iter().any(|effect| effect.target_spec().is_some()))
+                .filter(|group| group.iter().any(Effect::reads_target))
                 .collect();
             if targeted.len() > 1
                 && targeted.iter().any(|group| {
@@ -716,21 +732,15 @@ impl TargetAudit {
         }
         for chosen in choices.into_iter().filter(|modes| modes.len() >= min) {
             let program = before.iter().chain(modes.selected(&chosen)).chain(after);
-            self.placement(program, explicit, &format!("{path}/modes/{chosen:?}"));
+            self.placement(program, &format!("{path}/modes/{chosen:?}"));
         }
     }
 
-    fn placement<'a>(
-        &mut self,
-        effects: impl Iterator<Item = &'a Effect> + Clone,
-        explicit: &[TargetRequirement],
-        path: &str,
-    ) {
-        let clauses = if explicit.is_empty() {
-            effect_target_requirements(effects.clone())
-        } else {
-            explicit.into()
-        };
+    fn placement<'a>(&mut self, effects: impl Iterator<Item = &'a Effect> + Clone, path: &str) {
+        let clauses = effect_target_requirements(effects.clone());
+        let explicit = effects
+            .clone()
+            .any(|effect| matches!(effect, Effect::TargetClause { .. }));
         let mut mandatory_related = 0;
         for (i, clause) in clauses.iter().enumerate().skip(1) {
             if clause.min > 0 && clause.relation.is_some() {
@@ -755,8 +765,58 @@ impl TargetAudit {
             clauses: &clauses,
             per_target: false,
         };
+        let caller = std::mem::take(&mut self.reads);
         for (i, effect) in effects.enumerate() {
             self.effect(effect, scope, true, &format!("{path}/effects/{i}"));
+        }
+        let reads = std::mem::replace(&mut self.reads, caller);
+        self.declarations(reads, explicit, &clauses, path);
+    }
+
+    /// Each clause states its spec once: on the `TargetClause`, or on the
+    /// first selector of an unwrapped program that reads the target.
+    fn declarations(
+        &mut self,
+        reads: TargetReads,
+        explicit: bool,
+        clauses: &[TargetRequirement],
+        path: &str,
+    ) {
+        if explicit {
+            for (_, _, path) in &reads.declared {
+                self.reject(path, "a selector declares a spec beside TargetClause");
+            }
+            return;
+        }
+        let [(at, spec, declared_at)] = reads.declared.as_slice() else {
+            if !reads.declared.is_empty() {
+                self.reject(path, "only the first target reader declares the spec");
+            } else if reads.first_bound_player.is_some() && reads.other_read {
+                self.reject(
+                    path,
+                    "TargetPlayer cannot declare beside other target reads",
+                );
+            }
+            return;
+        };
+        let inferred = clauses.first().map(|clause| &clause.spec);
+        if inferred.map(|spec| serde_json::to_value(spec).unwrap()) != Some(spec.clone()) {
+            self.reject(declared_at, "the declared spec is not the inferred clause");
+        }
+        if inferred.is_some_and(|spec| {
+            spec.objects.is_empty() && spec.players.is_none() && spec.abilities.is_none()
+        }) {
+            self.reject(declared_at, "the declared spec admits nothing");
+        }
+        if reads.first_read.is_some_and(|first| first < *at) {
+            self.reject(declared_at, "the first target reader must declare the spec");
+        }
+        if reads.first_bound_player.is_some()
+            && inferred.is_some_and(|spec| {
+                spec.players.is_none() || !spec.objects.is_empty() || spec.abilities.is_some()
+            })
+        {
+            self.reject(declared_at, "TargetPlayer needs a declared player");
         }
     }
 
@@ -770,6 +830,8 @@ impl TargetAudit {
         ) {
             self.reject(path, "damage from the resolving source must omit by");
         }
+        let at = self.seen;
+        self.seen += 1;
         // Inspect values, selectors, and conditions through their tagged
         // definitions. Pull out child instructions before inspecting these
         // operands so a new stack object does not borrow its caller's slots.
@@ -970,11 +1032,19 @@ impl TargetAudit {
                 | Effect::MoveCounters { .. }
                 | Effect::DealDamage { .. } => {}
             }
-            self.reads(body, scope, &path);
+            self.current = at;
+            if matches!(effect, Effect::OwnerPutsIntoLibrary { .. }) {
+                let spec = body.as_object_mut().unwrap().remove("target");
+                if let Some(spec) = spec {
+                    self.reads.declared.push((at, spec, path.clone()));
+                }
+                self.read_name("Target", scope, &path);
+            }
+            self.operands(body, scope, &path);
         }
     }
 
-    fn reads(&mut self, value: &Value, scope: TargetScope<'_>, path: &str) {
+    fn operands(&mut self, value: &Value, scope: TargetScope<'_>, path: &str) {
         match value {
             Value::Object(fields) => {
                 for (tag, body) in fields {
@@ -1016,13 +1086,18 @@ impl TargetAudit {
                             self.reject(&path, "indexed target read inside ForEachTarget");
                         }
                     }
+                    if matches!(tag.as_str(), "Target" | "TargetAndSameName") && !body.is_null() {
+                        self.reads
+                            .declared
+                            .push((self.current, body.clone(), path.clone()));
+                    }
                     self.read_name(tag, scope, &path);
-                    self.reads(body, scope, &path);
+                    self.operands(body, scope, &path);
                 }
             }
             Value::Array(items) => {
                 for (i, item) in items.iter().enumerate() {
-                    self.reads(item, scope, &format!("{path}/{i}"));
+                    self.operands(item, scope, &format!("{path}/{i}"));
                 }
             }
             Value::String(tag) => self.read_name(tag, scope, path),
@@ -1031,22 +1106,31 @@ impl TargetAudit {
     }
 
     fn read_name(&mut self, tag: &str, scope: TargetScope<'_>, path: &str) {
-        if scope.clauses.is_empty()
-            && matches!(
-                tag,
-                "Target"
-                    | "Targets"
-                    | "AllTargets"
-                    | "AllTargetsLegal"
-                    | "TargetAndSameName"
-                    | "TargetPlayer"
-                    | "TargetController"
-                    | "TargetOwner"
-                    | "TargetMatches"
-                    | "TargetCardExiled"
-                    | "TargetDivision"
-            )
-        {
+        let unindexed = matches!(
+            tag,
+            "Target"
+                | "Targets"
+                | "AllTargets"
+                | "AllTargetsLegal"
+                | "TargetAndSameName"
+                | "TargetPlayer"
+                | "TargetController"
+                | "TargetOwner"
+                | "TargetMatches"
+                | "TargetCardExiled"
+                | "TargetDivision"
+        );
+        if !unindexed && !matches!(tag, "ClauseTarget" | "TargetClause") {
+            return;
+        }
+        let first = self.reads.first_read.get_or_insert(self.current);
+        *first = self.current.min(*first);
+        if tag == "TargetPlayer" {
+            self.reads.first_bound_player.get_or_insert(self.current);
+        } else {
+            self.reads.other_read = true;
+        }
+        if unindexed && scope.clauses.is_empty() {
             self.reject(path, "target read without a targeting clause");
         }
     }
@@ -1061,7 +1145,7 @@ fn authored_target_reads_have_a_placement_authority() {
     for meld in (managym_card_sets().meld_results)() {
         audit.definition(&meld.printed, &meld.printed.name);
     }
-    assert!(audit.0.is_empty(), "{}", audit.0.join("\n"));
+    assert!(audit.findings.is_empty(), "{}", audit.findings.join("\n"));
 }
 
 #[test]
@@ -1073,12 +1157,11 @@ fn damage_from_the_resolving_source_omits_the_source_selector() {
             what: ObjectSelector::you(),
             by: Some(ObjectSelector::This),
         }],
-        &[],
         Placement::Spell,
         "/damage",
     );
     assert_eq!(
-        audit.0,
+        audit.findings,
         ["/damage/effects/0: damage from the resolving source must omit by"]
     );
 }
@@ -1101,28 +1184,30 @@ fn exile_until_and_extra_turn_programs_get_the_effect_audit() {
         linked: false,
     };
     let mut audit = TargetAudit::default();
-    audit.program(&[exile_until(vec![bad()])], &[], Placement::Spell, "/x");
+    audit.program(&[exile_until(vec![bad()])], Placement::Spell, "/x");
     assert_eq!(
-        audit.0,
+        audit.findings,
         ["/x/effects/0/ExileUntil/effects/0: damage from the resolving source must omit by"]
     );
     // The extra turn's program has a fresh frame: the spell's targets are gone.
     let mut audit = TargetAudit::default();
     audit.program(
-        &[Effect::TakeExtraTurn {
-            during: vec![reads_target()],
-        }],
-        &[clause],
+        &[
+            Effect::declare_target(clause),
+            Effect::TakeExtraTurn {
+                during: vec![reads_target()],
+            },
+        ],
         Placement::Spell,
         "/x",
     );
     assert!(
         audit
-            .0
+            .findings
             .iter()
             .any(|f| f.ends_with("target clause index is out of bounds")),
         "{:?}",
-        audit.0
+        audit.findings
     );
 }
 
@@ -1142,11 +1227,10 @@ fn untargeted_exile_linked_owner_passes_the_target_audit() {
             terms: Box::new(PlayTerms::default()),
             player: PlayerSelector::EachOpponent,
         }],
-        &[],
         Placement::Spell,
         "/exile_linked",
     );
-    assert!(audit.0.is_empty(), "{:?}", audit.0);
+    assert!(audit.findings.is_empty(), "{:?}", audit.findings);
 }
 
 #[test]
@@ -1158,7 +1242,7 @@ fn targeted_players_in_object_slots_use_the_object_target() {
     let message = "targeted players must use Target or ClauseTarget";
     for (what, requirements, rejected) in [
         (
-            ObjectSelector::Players(PlayerSelector::Target(Box::new(spec.clone()))),
+            ObjectSelector::Players(PlayerSelector::target(spec.clone())),
             vec![],
             true,
         ),
@@ -1167,27 +1251,30 @@ fn targeted_players_in_object_slots_use_the_object_target() {
             vec![clause.clone()],
             true,
         ),
-        (ObjectSelector::Target(spec), vec![], false),
+        (ObjectSelector::target(spec), vec![], false),
         (ObjectSelector::ClauseTarget(0), vec![clause], false),
     ] {
         if rejected {
-            assert!(what.target_spec().is_none());
+            assert!(what.declared_target().is_none());
         }
         let mut audit = TargetAudit::default();
-        audit.program(
-            &[Effect::deal_damage(EffectValue::TargetDivision, what)],
-            &requirements,
-            Placement::Spell,
-            "/divided_damage",
-        );
+        let program: Vec<_> = requirements
+            .into_iter()
+            .map(Effect::declare_target)
+            .chain([Effect::deal_damage(EffectValue::TargetDivision, what)])
+            .collect();
+        audit.program(&program, Placement::Spell, "/divided_damage");
         if rejected {
             assert!(
-                audit.0.iter().any(|finding| finding.ends_with(message)),
+                audit
+                    .findings
+                    .iter()
+                    .any(|finding| finding.ends_with(message)),
                 "{:?}",
-                audit.0
+                audit.findings
             );
         } else {
-            assert!(audit.0.is_empty(), "{:?}", audit.0);
+            assert!(audit.findings.is_empty(), "{:?}", audit.findings);
         }
     }
 }
@@ -1262,8 +1349,8 @@ fn rejects_invalid_target_provenance() {
                 min: 1,
                 up_to: Some(2.into()),
                 modes: vec![
-                    vec![damage(ObjectSelector::Target(creature.clone()))],
-                    vec![Effect::destroy(ObjectSelector::Target(
+                    vec![damage(ObjectSelector::target(creature.clone()))],
+                    vec![Effect::destroy(ObjectSelector::target(
                         TargetSpec::permanent(CardPredicate::default()),
                     ))],
                 ],
@@ -1296,23 +1383,30 @@ fn rejects_invalid_target_provenance() {
     ];
     for (effects, requirements, placement, message) in cases {
         let mut audit = TargetAudit::default();
-        audit.program(&effects, &requirements, placement, "/fixture");
+        let program: Vec<_> = requirements
+            .into_iter()
+            .map(Effect::declare_target)
+            .chain(effects)
+            .collect();
+        audit.program(&program, placement, "/fixture");
         assert!(
-            audit.0.iter().any(|finding| finding.ends_with(message)),
+            audit
+                .findings
+                .iter()
+                .any(|finding| finding.ends_with(message)),
             "{message}: {:?}",
-            audit.0
+            audit.findings
         );
     }
 
     let mut audit = TargetAudit::default();
     audit.program(
         &[Effect::CounterUnlessPays {
-            what: ObjectSelector::Target(TargetSpec::ability()),
+            what: ObjectSelector::target(TargetSpec::ability()),
             cost: PaymentCost::Mana(ManaCost::parse("{1}")),
             x: None,
             exile_if: None,
         }],
-        &[TargetRequirement::one(TargetSpec::ability())],
         Placement::Activation,
         "/counter_ability_unless_pays",
     );
@@ -1328,11 +1422,10 @@ fn rejects_invalid_target_provenance() {
             }],
             otherwise: vec![],
         }],
-        &[],
         Placement::Spell,
         "/fixture",
     );
-    assert!(audit.0.is_empty(), "{:?}", audit.0);
+    assert!(audit.findings.is_empty(), "{:?}", audit.findings);
 }
 
 #[test]
@@ -1353,13 +1446,15 @@ fn modal_trigger_cannot_read_targets_from_its_caller_or_another_mode() {
     });
     let mut audit = TargetAudit::default();
     audit.program(
-        &[Effect::WhenYouDo { x: None, program }],
-        &[target],
+        &[
+            Effect::declare_target(target),
+            Effect::WhenYouDo { x: None, program },
+        ],
         Placement::Spell,
         "/fixture",
     );
-    let [finding] = audit.0.as_slice() else {
-        panic!("expected one invalid mode, found {:?}", audit.0);
+    let [finding] = audit.findings.as_slice() else {
+        panic!("expected one invalid mode, found {:?}", audit.findings);
     };
     assert!(finding.contains("/WhenYouDo/modes/[1]/"), "{finding}");
     assert!(
@@ -1922,11 +2017,17 @@ fn own_player_zone_selectors_must_use_the_frame_free_variants() {
     };
     let reject = |selector, clauses: &[TargetRequirement], fragment: &str| {
         let mut audit = TargetAudit::default();
-        audit.program(&[from(selector)], clauses, Placement::Spell, "/x");
+        let program: Vec<_> = clauses
+            .iter()
+            .cloned()
+            .map(Effect::declare_target)
+            .chain([from(selector)])
+            .collect();
+        audit.program(&program, Placement::Spell, "/x");
         assert!(
-            audit.0.iter().any(|f| f.contains(fragment)),
+            audit.findings.iter().any(|f| f.contains(fragment)),
             "{fragment}: {:?}",
-            audit.0
+            audit.findings
         );
     };
     reject(
@@ -1953,4 +2054,104 @@ fn own_player_zone_selectors_must_use_the_frame_free_variants() {
         &[],
         "target clause index is out of bounds",
     );
+}
+
+#[test]
+fn a_target_spec_is_declared_once_on_its_first_reader() {
+    use managym::state::ability::{
+        BoundController, DelayedEvent, DelayedExpiry, DelayedFrequency, PlayerSelector, TargetSpec,
+    };
+    let creature = TargetSpec::creature;
+    let declare = || ObjectSelector::target(creature());
+    let it = || ObjectSelector::Target(None);
+    let if_matches = |then| Effect::If {
+        condition: Condition::target_matches(CardPredicate::creature()),
+        then,
+        otherwise: vec![],
+    };
+    let players_creatures = || {
+        Effect::destroy(ObjectSelector::Each {
+            clause: ObjectClause::creature(),
+            controller: Some(BoundController::TargetPlayer),
+            except: None,
+            max_mana_value: None,
+            exact_mana_value: None,
+        })
+    };
+    let lose_life = |player| Effect::LoseLife {
+        player: PlayerSelector::target(player),
+        amount: 1.into(),
+    };
+    let accepted = [
+        vec![Effect::destroy(declare()), Effect::tap(it())],
+        vec![
+            Effect::declare_target(TargetRequirement::one(creature())),
+            if_matches(vec![Effect::destroy(it())]),
+        ],
+        // A delayed trigger declares its own target.
+        vec![Effect::CreateDelayedTrigger {
+            intervening_if: None,
+            x: None,
+            event: DelayedEvent::EndStep { your_turn: false },
+            frequency: DelayedFrequency::Once,
+            expiry: DelayedExpiry::ThisTurn,
+            remember: Some(declare()),
+            program: vec![Effect::destroy(declare())].into(),
+        }],
+        vec![players_creatures(), players_creatures()],
+        vec![lose_life(TargetSpec::player()), players_creatures()],
+    ];
+    for program in accepted {
+        let mut audit = TargetAudit::default();
+        audit.program(&program, Placement::Spell, "/x");
+        assert!(audit.findings.is_empty(), "{:?}", audit.findings);
+    }
+    let rejected = [
+        (
+            vec![Effect::destroy(declare()), Effect::tap(declare())],
+            "only the first target reader declares the spec",
+        ),
+        (
+            vec![Effect::destroy(it()), Effect::tap(declare())],
+            "the first target reader must declare the spec",
+        ),
+        (
+            vec![if_matches(vec![Effect::destroy(declare())])],
+            "the first target reader must declare the spec",
+        ),
+        (
+            vec![Effect::destroy(it())],
+            "target read without a targeting clause",
+        ),
+        (
+            vec![Effect::destroy(ObjectSelector::target(
+                TargetSpec::default(),
+            ))],
+            "the declared spec admits nothing",
+        ),
+        (
+            vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(creature()),
+                effects: vec![Effect::destroy(declare())],
+            }],
+            "a selector declares a spec beside TargetClause",
+        ),
+        (
+            vec![Effect::destroy(declare()), players_creatures()],
+            "TargetPlayer needs a declared player",
+        ),
+        (
+            vec![players_creatures(), lose_life(TargetSpec::player())],
+            "the first target reader must declare the spec",
+        ),
+    ];
+    for (program, message) in rejected {
+        let mut audit = TargetAudit::default();
+        audit.program(&program, Placement::Spell, "/x");
+        assert!(
+            audit.findings.iter().any(|f| f.ends_with(message)),
+            "{message}: {:?}",
+            audit.findings
+        );
+    }
 }

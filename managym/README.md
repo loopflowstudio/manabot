@@ -354,9 +354,12 @@ starts targeting immediately. Spells and abilities choose targets in clause orde
 A divided clause assigns its shares before targeting moves to the next clause.
 Spell and activation payment follow targeting. Independent target
 clauses use `Effect::TargetClause` directly in the spell or ability program,
-or directly in a mode chosen before placement. Effects within a clause share
-its targets. A reflexive or delayed trigger starts its own program and chooses
-its own targets when it goes on the stack.
+or directly in a mode chosen before placement. Each clause declares its
+`TargetSpec` once — on `Effect::TargetClause` or on the first inline
+target-reading selector of an implicit single-target program — and later reads
+in that placement scope are spec-less back-references. Effects within a clause
+share its targets. A reflexive or delayed trigger starts its own program and
+chooses its own targets when it goes on the stack.
 Repeated specs in separate clauses may choose the same object. A resolving
 frame retains its active clause and each chosen slot's resolution-start eligibility
 across suspended decisions (CR 608.2b). All target selectors (`Target`,
@@ -499,7 +502,7 @@ catalog and Oracle text checks.
 
 `Env.state_digest()`, `GameSnapshot.state_digest`, and
 `VectorEnv.state_digests()` all emit canonical match state hashes
-(`MATCH_STATE_HASH_VERSION = 54`), which serialize stable card keys and bind
+(`MATCH_STATE_HASH_VERSION = 55`), which serialize stable card keys and bind
 only the definitions referenced by the state (including runtime-created
 tokens). Adding unrelated cards leaves unaffected state digests, digest-bearing
 recordings, new Academy played games, Academy fixtures, conformance receipts,

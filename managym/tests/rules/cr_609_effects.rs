@@ -160,7 +160,7 @@ fn put_counters_targets_a_player() {
     let mut s = five_color_setup(&["Day of Judgment"]);
     let spell = move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::put_counters(
-        ObjectSelector::Target(TargetSpec::player()),
+        ObjectSelector::target(TargetSpec::player()),
         CounterKind::Poison,
         2,
     )];
@@ -450,8 +450,8 @@ fn cr_122_5_and_609_3_move_counters() {
     let mut same = s.clone();
     let spell = move_to_hand(&mut same, "Day of Judgment");
     same.game_mut().state[spell].spell_effects = vec![Effect::MoveCounters {
-        from: ObjectSelector::Target(TargetSpec::creature()),
-        to: ObjectSelector::Target(TargetSpec::creature()),
+        from: ObjectSelector::target(TargetSpec::creature()),
+        to: ObjectSelector::target(TargetSpec::creature()),
         kind: CounterKind::PlusOnePlusOne,
         count: 2.into(),
     }];

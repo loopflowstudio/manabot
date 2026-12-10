@@ -220,6 +220,18 @@ pub enum FrameCompletion {
 }
 
 impl FrameCompletion {
+    /// The completion of the whole spell or ability this scope belongs to.
+    pub(super) fn root(&self) -> &Self {
+        match self {
+            Self::Frame(parent)
+            | Self::Selection(parent)
+            | Self::Pass(parent)
+            | Self::Connive { frame: parent, .. }
+            | Self::Event { frame: parent, .. } => parent.completion.root(),
+            root => root,
+        }
+    }
+
     /// Child effect scopes resolve the same ability as their parent. Costs
     /// and replacement procedures are separate work, even with a saved caller.
     pub(super) fn resolving_ability(&self) -> Option<PublicId> {
@@ -748,7 +760,7 @@ impl EffectFrame {
     ) -> Option<impl Iterator<Item = ResolutionTarget> + '_> {
         let (requirement, limit) = match selector {
             ObjectSelector::Target(_) => (Some(self.active_requirement), 1),
-            ObjectSelector::Targets(_) => (Some(self.active_requirement), usize::MAX),
+            ObjectSelector::Targets => (Some(self.active_requirement), usize::MAX),
             ObjectSelector::ClauseTarget(index) => (Some(*index), usize::MAX),
             ObjectSelector::AllTargets => (None, usize::MAX),
             _ => return None,

@@ -167,18 +167,7 @@
             }
           }
         ],
-        "otherwise": [
-          {
-            "effect": "DealDamage",
-            "amount": 2,
-            "what": {
-              "select": "Target",
-              "players": "AnyPlayer",
-              "zones": ["Battlefield"],
-              "card_types_any": ["Creature", "Planeswalker", "Battle"]
-            }
-          }
-        ]
+        "otherwise": [{"effect": "DealDamage", "amount": 2, "what": "Target"}]
       }
     ],
     "text_box": "Kicker {4} (You may pay an additional {4} as you cast this spell.)\nBurst Lightning deals 2 damage to any target. If this spell was kicked, it deals 4 damage instead."
@@ -421,9 +410,6 @@
     "mana_cost": "{2}{U}{U}",
     "types": ["Sorcery"],
     "additional_costs": [{"Kicker": {"Mana": "{5}"}}],
-    "targeting": [
-      {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 1, "max": 1}
-    ],
     "spell_effects": [
       {
         "effect": "If",
@@ -435,12 +421,7 @@
             "of": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
           }
         ],
-        "otherwise": [
-          {
-            "effect": "CreateTokenCopy",
-            "of": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
-          }
-        ]
+        "otherwise": [{"effect": "CreateTokenCopy", "of": "Target"}]
       }
     ],
     "text_box": "Kicker {5} (You may pay an additional {5} as you cast this spell.)\nCreate a token that's a copy of target creature. If this spell was kicked, create five of those tokens instead."
@@ -507,18 +488,7 @@
                 {
                   "effect": "OptionalPayment",
                   "cost": {"Mana": "{0}"},
-                  "if_paid": [
-                    {
-                      "effect": "DealDamage",
-                      "amount": 3,
-                      "what": {
-                        "select": "Target",
-                        "players": "AnyPlayer",
-                        "zones": ["Battlefield"],
-                        "card_types_any": ["Creature", "Planeswalker", "Battle"]
-                      }
-                    }
-                  ]
+                  "if_paid": [{"effect": "DealDamage", "amount": 3, "what": "Target"}]
                 }
               ]
             }

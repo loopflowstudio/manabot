@@ -17,19 +17,9 @@
         "max": 1,
         "effects": [
           {"effect": "Move", "what": "Selected", "to": "Battlefield", "under": "You"},
-          {
-            "effect": "ForPlayer",
-            "player": {"Target": {"players": "Opponent"}},
-            "effects": ["ShuffleLibrary"]
-          }
+          {"effect": "ForPlayer", "player": "Target", "effects": ["ShuffleLibrary"]}
         ],
-        "if_declined": [
-          {
-            "effect": "ForPlayer",
-            "player": {"Target": {"players": "Opponent"}},
-            "effects": ["ShuffleLibrary"]
-          }
-        ]
+        "if_declined": [{"effect": "ForPlayer", "player": "Target", "effects": ["ShuffleLibrary"]}]
       }
     ],
     "text_box": "Search target opponent's library for a creature card and put that card onto the battlefield under your control. Then that player shuffles."

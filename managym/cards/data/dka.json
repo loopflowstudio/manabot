@@ -56,14 +56,7 @@
                     "effect": "Modal",
                     "modes": [
                       [
-                        {
-                          "effect": "Destroy",
-                          "what": {
-                            "select": "Target",
-                            "zones": ["Battlefield"],
-                            "card_type": "Artifact"
-                          }
-                        },
+                        {"effect": "Destroy", "what": "Target"},
                         {
                           "effect": "If",
                           "condition": {

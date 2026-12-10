@@ -196,13 +196,7 @@
               "effects": [
                 {
                   "effect": "SelectCards",
-                  "from": {
-                    "select": "Target",
-                    "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "Opponent"},
-                    "tapped": true,
-                    "card_type": "Creature"
-                  },
+                  "from": "Target",
                   "max": 1,
                   "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
                 }

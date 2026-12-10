@@ -27,9 +27,6 @@
     "name": "Fake Your Own Death",
     "mana_cost": "{1}{B}",
     "types": ["Instant"],
-    "targeting": [
-      {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 1, "max": 1}
-    ],
     "spell_effects": [
       {
         "effect": "ApplyContinuous",
@@ -39,7 +36,7 @@
       },
       {
         "effect": "ApplyContinuous",
-        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "affected": "Target",
         "modification": {
           "GrantTriggered": {
             "Triggered": {
@@ -95,13 +92,10 @@
         "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
         "duration": "EndOfTurn"
       },
-      {
-        "effect": "Untap",
-        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
-      },
+      {"effect": "Untap", "what": "Target"},
       {
         "effect": "ApplyContinuous",
-        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "affected": "Target",
         "modification": {"AddKeywords": ["haste"]},
         "duration": "EndOfTurn"
       },

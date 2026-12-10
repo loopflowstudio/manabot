@@ -79,14 +79,7 @@
                 "max": 1
               },
               "effects": [
-                {
-                  "effect": "Destroy",
-                  "what": {
-                    "select": "Target",
-                    "zones": ["Battlefield"],
-                    "none_of": [{"card_type": "Land"}]
-                  }
-                },
+                {"effect": "Destroy", "what": "Target"},
                 {
                   "effect": "ForPlayer",
                   "player": "TargetController",
@@ -115,14 +108,7 @@
                 "max": 1
               },
               "effects": [
-                {
-                  "effect": "Destroy",
-                  "what": {
-                    "select": "Target",
-                    "zones": ["Battlefield"],
-                    "none_of": [{"card_type": "Land"}]
-                  }
-                },
+                {"effect": "Destroy", "what": "Target"},
                 {
                   "effect": "ForPlayer",
                   "player": "TargetController",
@@ -317,16 +303,7 @@
                 "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Enchantment"]},
                 "max": 1
               },
-              "effects": [
-                {
-                  "effect": "Destroy",
-                  "what": {
-                    "select": "Target",
-                    "zones": ["Battlefield"],
-                    "card_types_any": ["Artifact", "Enchantment"]
-                  }
-                }
-              ]
+              "effects": [{"effect": "Destroy", "what": "Target"}]
             }
           ]
         }
@@ -366,11 +343,7 @@
       },
       {
         "effect": "ApplyContinuous",
-        "affected": {
-          "select": "Target",
-          "zones": ["Battlefield"],
-          "card_types_any": ["Creature", "Planeswalker"]
-        },
+        "affected": "Target",
         "modification": {
           "Replacement": {"replace": "GraveyardInstead", "what": "ThisPermanent", "to": "Exile"}
         },

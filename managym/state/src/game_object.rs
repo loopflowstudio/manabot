@@ -1266,7 +1266,7 @@ impl PrintedCharacteristics {
                 attachment: ObjectSelector::This,
                 what,
                 ..
-            } => what.target_spec(),
+            } => what.declared_target(),
             _ => None,
         })
     }

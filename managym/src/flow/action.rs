@@ -3,8 +3,9 @@ use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
 // Player action computation and action space construction.
 
 use crate::agent::ability_description::{
-    cost_description, counter_description, effects_description, mana_choices_description,
-    mana_description, payment_description, pending_trigger_description, token_creation_description,
+    cost_description, counter_description, effects_description, effects_description_for,
+    mana_choices_description, mana_description, payment_description, pending_trigger_description,
+    token_creation_description,
 };
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::flow::play::CastCostPrompt;
@@ -669,6 +670,34 @@ impl Game {
         Some(label)
     }
 
+    /// Describe instructions of the resolving spell or ability, whose active
+    /// targeting clause is still declared by its stack object.
+    fn resolving_effects_description(&self, effects: &[Effect]) -> String {
+        let spec = self
+            .state
+            .suspended_decision
+            .as_ref()
+            .and_then(|suspended| {
+                let frame = &suspended.frame;
+                let resolving = self.state.stack_objects.iter().rev().find(|stacked| {
+                    match (frame.completion.root(), stacked) {
+                        (crate::flow::decision::FrameCompletion::Ability(id), _) => {
+                            stacked.id() == *id
+                        }
+                        (
+                            crate::flow::decision::FrameCompletion::Spell { object, .. },
+                            crate::state::stack_object::StackObject::Spell(spell),
+                        ) => spell.object == *object,
+                        _ => false,
+                    }
+                })?;
+                self.stack_target_requirements(resolving, None)
+                    .get(frame.active_requirement)
+                    .map(|requirement| requirement.spec.clone())
+            });
+        effects_description_for(spec.as_ref(), effects)
+    }
+
     fn mode_description(&self, mode: usize) -> Option<String> {
         let current = match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
             Some(Decision::ManaUpfront { activation, .. }) => Some(&activation.mana_cost),
@@ -910,7 +939,7 @@ impl Game {
                 Some(format!("Add {}", mana_description(choices.get(mode)?)))
             }
             Some(Decision::EachPlayerMay { effects, .. }) if mode == 0 => {
-                Some(effects_description(effects))
+                Some(self.resolving_effects_description(effects))
             }
             Some(Decision::Modal { modes, .. }) => match modes.get(mode)?.as_slice() {
                 [] => Some("Decline".into()),
@@ -946,7 +975,7 @@ impl Game {
                 [Effect::RemoveCounters {
                     chosen: Some(kind), ..
                 }] => Some(format!("Remove a {} counter", counter_description(*kind))),
-                effects => Some(effects_description(effects)),
+                effects => Some(self.resolving_effects_description(effects)),
             },
             Some(_) => None,
             None => {
@@ -1021,7 +1050,19 @@ impl Game {
                     let trigger = self.state.trigger_placement.as_ref()?.placing.as_ref()?;
                     &self.pending_mode_rule(trigger)?.modes
                 };
-                Some(effects_description(modes.get(mode)?))
+                // A spell may declare its targets ahead of every bullet.
+                let shared = match &self.pending_choice {
+                    Some(PendingChoice::SpellMode { object, cast, .. }) => cast
+                        .spell(&self.state[*object])
+                        .spell_effects
+                        .iter()
+                        .find_map(|effect| match effect {
+                            Effect::TargetClause { requirement, .. } => Some(&requirement.spec),
+                            _ => None,
+                        }),
+                    _ => None,
+                };
+                Some(effects_description_for(shared, modes.get(mode)?))
             }
         }
     }

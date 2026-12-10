@@ -778,7 +778,7 @@ fn cr_601_3a_even_mana_value_prohibition_checks_announced_x() {
     s.game_mut().state[spell].mana_cost = Some(ManaCost::parse("{X}{R}"));
     s.game_mut().state[spell].spell_effects = vec![Effect::deal_damage(
         EffectValue::X,
-        ObjectSelector::Target(TargetSpec::any_target()),
+        ObjectSelector::target(TargetSpec::any_target()),
     )];
     s.set_player_mana_pool(0, "RRRRR");
     cast_card(&mut s, spell);

@@ -68,7 +68,7 @@
             "effects": [
               {
                 "effect": "GainControl",
-                "player": {"Target": {"players": "Opponent"}},
+                "player": "Target",
                 "what": "This",
                 "duration": "Indefinite"
               }

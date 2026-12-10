@@ -226,17 +226,6 @@
     "name": "Lightning Bolt",
     "mana_cost": "{R}",
     "types": ["Instant"],
-    "targeting": [
-      {
-        "spec": {
-          "players": "AnyPlayer",
-          "zones": ["Battlefield"],
-          "card_types_any": ["Creature", "Planeswalker", "Battle"]
-        },
-        "min": 1,
-        "max": 1
-      }
-    ],
     "spell_effects": [
       {
         "effect": "DealDamage",
@@ -389,11 +378,7 @@
         "effects": [
           {
             "effect": "GainLife",
-            "amount": {
-              "value": "Property",
-              "of": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
-              "property": "Power"
-            }
+            "amount": {"value": "Property", "of": "Target", "property": "Power"}
           }
         ]
       }

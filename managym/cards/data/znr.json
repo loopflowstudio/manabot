@@ -82,16 +82,7 @@
       {
         "effect": "LoseLife",
         "player": "You",
-        "amount": {
-          "value": "Property",
-          "of": {
-            "select": "Target",
-            "zones": ["Battlefield"],
-            "whose": {"controlled_by": "Opponent"},
-            "card_types_any": ["Creature", "Enchantment"]
-          },
-          "property": "ManaValue"
-        }
+        "amount": {"value": "Property", "of": "Target", "property": "ManaValue"}
       }
     ],
     "text_box": "Destroy target creature or enchantment an opponent controls. You lose life equal to that permanent's mana value."

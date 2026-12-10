@@ -2182,8 +2182,10 @@ pub enum PlayerSelector {
     /// The controller of the trigger's object ("that creature's
     /// controller"), as it is or last existed; `Effect::ForPlayer` reads it.
     TriggeringController,
-    /// A chosen target player (boxed: a spec is far larger than the rest).
-    Target(Box<TargetSpec>),
+    /// A chosen target player. `Some` declares the implicit targeting clause;
+    /// `None` refers back to the clause already declared (boxed: a spec is
+    /// far larger than the rest).
+    Target(Option<Box<TargetSpec>>),
     /// Every still-legal player target of a separately declared (zero-based)
     /// clause, in APNAP order ("two target players each draw a card").
     TargetClause(usize),
@@ -2256,9 +2258,15 @@ impl PlayerSelector {
         *self == Self::EachPlayer
     }
 
-    pub fn target_spec(&self) -> Option<&TargetSpec> {
+    /// A declaration of the implicit targeting clause on the chosen player.
+    pub fn target(spec: TargetSpec) -> Self {
+        Self::Target(Some(Box::new(spec)))
+    }
+
+    /// The spec this selector declares; a back-reference declares none.
+    pub fn declared_target(&self) -> Option<&TargetSpec> {
         match self {
-            Self::Target(spec) => Some(spec),
+            Self::Target(spec) => spec.as_deref(),
             Self::You
             | Self::EachOpponent
             | Self::EachPlayer
@@ -2274,6 +2282,11 @@ impl PlayerSelector {
             | Self::EnchantedPlayer
             | Self::SourceOwner => None,
         }
+    }
+
+    /// Whether this names a chosen target, declared here or elsewhere.
+    pub fn reads_target(&self) -> bool {
+        matches!(self, Self::Target(_) | Self::TargetClause(_))
     }
 }
 
@@ -3214,9 +3227,11 @@ pub enum ObjectSelector {
     /// arrival (CR 400.7e, f). Use `Paid`, `Moved` or `Remembered` to name
     /// an object moved by this ability's cost or effect (CR 400.7j).
     This,
-    /// The clause's chosen target. The spec declares the implicit targeting
-    /// clause of an effect list without an explicit `TargetClause`.
-    Target(TargetSpec),
+    /// The clause's chosen target. In an effect list without an explicit
+    /// `TargetClause`, the first selector to read the target carries
+    /// `Some(spec)` and declares the implicit clause ("target creature");
+    /// every other use is `None` ("it").
+    Target(Option<Box<TargetSpec>>),
     /// The legal targets of a specified clause, independent of the cursor.
     ClauseTarget(usize),
     /// All eligible targets across the frame's targeting clauses.
@@ -3224,13 +3239,13 @@ pub enum ObjectSelector {
     /// All eligible targets of the active clause, acted on by one instruction
     /// ("put a counter on each target"). Unlike `ForEachTarget`, this does not
     /// run a separate instruction sequence or commit a separate event per slot.
-    Targets(TargetSpec),
+    Targets,
     /// The clause's chosen target permanent and every other permanent with
     /// the same name as it (CR 201.2a: an empty name matches nothing), fixed
     /// together so one instruction acts on all of them at once ("destroy
     /// target nonland permanent and all other permanents with the same name
     /// as that permanent"). Nothing once the target is illegal (CR 608.2b).
-    TargetAndSameName(TargetSpec),
+    TargetAndSameName(Option<Box<TargetSpec>>),
     /// The permanent whose event fired the trigger ("that creature", "that
     /// token"), which the trigger keeps as its context.
     Triggering,
@@ -3533,20 +3548,52 @@ impl ObjectSelector {
         }
     }
 
-    pub fn target_spec(&self) -> Option<&TargetSpec> {
+    /// A declaration of the implicit targeting clause on its chosen object.
+    pub fn target(spec: TargetSpec) -> Self {
+        Self::Target(Some(Box::new(spec)))
+    }
+
+    /// Whether this names a chosen target, declared here or elsewhere.
+    pub fn reads_target(&self) -> bool {
         match self {
-            Self::Target(spec) | Self::Targets(spec) | Self::TargetAndSameName(spec) => Some(spec),
-            Self::Matching { of, .. } | Self::AttachedTo(of) => of.target_spec(),
-            Self::Union(members) => members.iter().find_map(Self::target_spec),
-            Self::CanEquip { equipment, hosts } => {
-                equipment.target_spec().or_else(|| hosts.target_spec())
+            Self::Target(_)
+            | Self::Targets
+            | Self::TargetAndSameName(_)
+            | Self::ClauseTarget(_)
+            | Self::AllTargets
+            | Self::Each {
+                controller: Some(BoundController::TargetPlayer),
+                ..
+            } => true,
+            Self::Players(who) => who.reads_target(),
+            Self::Matching { of, .. } | Self::AttachedTo(of) => of.reads_target(),
+            Self::Union(members) => members.iter().any(Self::reads_target),
+            Self::CanEquip { equipment, hosts } => equipment.reads_target() || hosts.reads_target(),
+            Self::LibraryTopOf { player, .. } | Self::ZoneOf { player, .. } => {
+                player.reads_target()
             }
-            Self::LibraryTopOf { player, .. } | Self::ZoneOf { player, .. } => player.target_spec(),
+            _ => false,
+        }
+    }
+
+    /// The spec this selector declares; a back-reference declares none.
+    pub fn declared_target(&self) -> Option<&TargetSpec> {
+        match self {
+            Self::Target(spec) | Self::TargetAndSameName(spec) => spec.as_deref(),
+            Self::Matching { of, .. } | Self::AttachedTo(of) => of.declared_target(),
+            Self::Union(members) => members.iter().find_map(Self::declared_target),
+            Self::CanEquip { equipment, hosts } => equipment
+                .declared_target()
+                .or_else(|| hosts.declared_target()),
+            Self::LibraryTopOf { player, .. } | Self::ZoneOf { player, .. } => {
+                player.declared_target()
+            }
             Self::Each {
                 controller: Some(BoundController::TargetPlayer),
                 ..
             } => Some(&TARGET_PLAYER),
             Self::This
+            | Self::Targets
             | Self::Affected
             | Self::ClauseTarget(_)
             | Self::AllTargets
@@ -4411,7 +4458,9 @@ pub enum Effect {
     /// from the top or the bottom, or with `top`, the top or the bottom.
     /// Each mode is an [`Effect::Move`] to the chosen [`LibraryEnd`].
     OwnerPutsIntoLibrary {
-        target: TargetSpec,
+        /// Declares the implicit targeting clause when no `TargetClause` does.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        target: Option<Box<TargetSpec>>,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         top: bool,
         /// A further instruction only if a proposed top placement arrives there.
@@ -5758,7 +5807,7 @@ impl ObjectSelector {
             Self::ExiledWithSource => Needs::FRAME.union(Needs::SOURCE),
             Self::Target(_)
             | Self::ClauseTarget(_)
-            | Self::Targets(_)
+            | Self::Targets
             | Self::AllTargets
             | Self::TargetAndSameName(_)
             | Self::Remembered
@@ -5785,8 +5834,9 @@ impl ObjectSelector {
             Self::Players(who) => who.reads(read),
             Self::Attached => read == ContextRead::SourceAttachment,
             Self::ExiledWithSource => read == ContextRead::SourceRecordedState,
-            Self::Target(spec) | Self::Targets(spec) | Self::TargetAndSameName(spec) => {
-                read == ContextRead::SourceRecordedState && spec.exiled_with_source
+            Self::Target(spec) | Self::TargetAndSameName(spec) => {
+                read == ContextRead::SourceRecordedState
+                    && spec.as_ref().is_some_and(|spec| spec.exiled_with_source)
             }
             Self::This => read == ContextRead::SourceObject,
             Self::Remembered => read == ContextRead::Remembered,
@@ -5816,6 +5866,7 @@ impl ObjectSelector {
                 except.as_ref().is_some_and(|except| except.reads(read))
             }
             Self::ClauseTarget(_)
+            | Self::Targets
             | Self::AllTargets
             | Self::LibraryExceptBottom
             | Self::CreatedThisWay
@@ -6160,7 +6211,8 @@ impl Effect {
             | Self::MayOnceEachTurn { .. }
             | Self::OnNthResolutionThisTurn { .. } => read == ContextRead::SourceRecordedState,
             Self::OwnerPutsIntoLibrary { target, .. } => {
-                target.exiled_with_source && read == ContextRead::SourceRecordedState
+                target.as_ref().is_some_and(|spec| spec.exiled_with_source)
+                    && read == ContextRead::SourceRecordedState
             }
             Self::AddOneColorManaValue {
                 chosen_color,
@@ -6968,18 +7020,22 @@ impl Effect {
         }))
     }
 
-    /// "another target [spec]": one target other than the source, which
-    /// `effects` read through the spec they are given.
-    pub fn another_target(
-        spec: TargetSpec,
-        effects: impl FnOnce(TargetSpec) -> Vec<Effect>,
-    ) -> Self {
+    /// A clause that only chooses its target; later instructions read it.
+    pub fn declare_target(requirement: TargetRequirement) -> Self {
+        Effect::TargetClause {
+            requirement,
+            effects: Vec::new(),
+        }
+    }
+
+    /// "another target [spec]": one target other than the source.
+    pub fn another_target(spec: TargetSpec, effects: Vec<Effect>) -> Self {
         Effect::TargetClause {
             requirement: TargetRequirement {
                 another: true,
-                ..TargetRequirement::one(spec.clone())
+                ..TargetRequirement::one(spec)
             },
-            effects: effects(spec),
+            effects,
         }
     }
 
@@ -7014,7 +7070,7 @@ impl Effect {
     /// Gain control of target creature until end of turn, untap it, and
     /// grant it haste until end of turn (Act of Treason).
     pub fn gain_control_untap_and_grant_haste() -> Vec<Self> {
-        let creature = ObjectSelector::Target(TargetSpec::creature());
+        let creature = ObjectSelector::target(TargetSpec::creature());
         vec![
             Self::GainControl {
                 player: PlayerSelector::You,
@@ -7038,19 +7094,39 @@ impl Effect {
         }
     }
 
-    pub fn target_spec(&self) -> Option<&TargetSpec> {
+    /// The spec of this instruction's targeting clause: its own, or the one
+    /// its first declaring selector states.
+    pub fn declared_target(&self) -> Option<&TargetSpec> {
         if let Some(spec) = self
-            .find_selector(ObjectSelector::target_spec)
-            .or_else(|| self.find_player_selector(PlayerSelector::target_spec))
+            .find_selector(ObjectSelector::declared_target)
+            .or_else(|| self.find_player_selector(PlayerSelector::declared_target))
         {
             return Some(spec);
         }
         match self {
             Effect::TargetClause { requirement, .. } => Some(&requirement.spec),
-            Effect::OwnerPutsIntoLibrary { target, .. } => Some(target),
+            Effect::OwnerPutsIntoLibrary { target, .. } => target.as_deref(),
             // Modes are chosen before targets.
             Effect::Modal(_) => None,
-            _ => self.find_child_effect(Effect::target_spec),
+            _ => self.find_child_effect(Effect::declared_target),
+        }
+    }
+
+    /// Whether this instruction or a child acts on a chosen target.
+    pub fn reads_target(&self) -> bool {
+        if self
+            .find_selector(|selector| selector.reads_target().then_some(()))
+            .or_else(|| self.find_player_selector(|player| player.reads_target().then_some(())))
+            .is_some()
+        {
+            return true;
+        }
+        match self {
+            Effect::TargetClause { .. } | Effect::OwnerPutsIntoLibrary { .. } => true,
+            Effect::Modal(_) => false,
+            _ => self
+                .find_child_effect(|effect| effect.reads_target().then_some(()))
+                .is_some(),
         }
     }
 
@@ -7676,7 +7752,7 @@ impl Effect {
                 ..TargetRequirement::one(spec.clone())
             },
             effects: vec![Self::exile_linked(
-                ObjectSelector::Target(spec),
+                ObjectSelector::target(spec),
                 LinkedExile::UntilSourceLeaves,
             )],
         }
@@ -7737,7 +7813,7 @@ impl Effect {
     /// one target matching `spec`. `Object::enchant` reads the spec back, so
     /// the cast target and the CR 704.5m recheck come from this one clause.
     pub fn enchant(spec: TargetSpec) -> Self {
-        Effect::attach(ObjectSelector::Target(spec))
+        Effect::attach(ObjectSelector::target(spec))
     }
 
     /// "Attach this to [what]" (CR 701.3).
@@ -7929,7 +8005,7 @@ pub fn effect_target_requirements<'a>(
                 clauses = Cow::Borrowed(std::slice::from_ref(requirement));
             }
             Effect::TargetClause { requirement, .. } => clauses.to_mut().push(requirement.clone()),
-            _ if clauses.is_empty() && inferred.is_none() => inferred = effect.target_spec(),
+            _ if clauses.is_empty() && inferred.is_none() => inferred = effect.declared_target(),
             _ => {}
         }
     }
@@ -8239,7 +8315,7 @@ mod tests {
         use super::{ContextRead, Effect, PlayerSelector, TargetSpec};
 
         let targeting = TargetSpec::opponent();
-        let target = PlayerSelector::Target(Box::new(targeting.clone()));
+        let target = PlayerSelector::target(targeting.clone());
         for effect in [
             Effect::MillCards {
                 player: target.clone(),
@@ -8247,7 +8323,7 @@ mod tests {
             },
             Effect::ExchangeLifeTotals { with: target },
         ] {
-            assert_eq!(effect.target_spec(), Some(&targeting));
+            assert_eq!(effect.declared_target(), Some(&targeting));
         }
         for effect in [
             Effect::MillCards {
@@ -8262,7 +8338,7 @@ mod tests {
             },
         ] {
             assert!(effect.reads(ContextRead::TriggeringEventValue));
-            assert!(effect.target_spec().is_none());
+            assert!(effect.declared_target().is_none());
         }
     }
 
@@ -8280,14 +8356,14 @@ mod tests {
         let x = || EffectValue::X;
         let spec = TargetSpec::creature();
         let transform = Effect::Transform {
-            what: ObjectSelector::Target(spec.clone()),
+            what: ObjectSelector::target(spec.clone()),
             may: false,
         };
-        assert_eq!(transform.target_spec(), Some(&spec));
+        assert_eq!(transform.declared_target(), Some(&spec));
         let simultaneously = Effect::Simultaneously {
             effects: vec![transform],
         };
-        assert_eq!(simultaneously.target_spec(), Some(&spec));
+        assert_eq!(simultaneously.declared_target(), Some(&spec));
 
         let window = |from, mana_value| CastWindow {
             mana_value,
@@ -8443,7 +8519,7 @@ mod tests {
         use crate::predicate::CardPredicate;
 
         let spec = TargetSpec::opponent();
-        let target = PlayerSelector::Target(Box::new(spec.clone()));
+        let target = PlayerSelector::target(spec.clone());
         for effect in [
             Effect::RevealHandDiscardChosen {
                 player: target.clone(),
@@ -8476,13 +8552,13 @@ mod tests {
                 effects: vec![],
             },
         ] {
-            assert_eq!(effect.target_spec(), Some(&spec));
+            assert_eq!(effect.declared_target(), Some(&spec));
         }
         let triggering = Effect::ControlPlayer {
             player: PlayerSelector::TriggeringPlayer,
             duration: PlayerControlDuration::NextTurn,
         };
-        assert!(triggering.target_spec().is_none());
+        assert!(triggering.declared_target().is_none());
         assert!(triggering.reads(ContextRead::TriggeringEventValue));
 
         let moved_to = |host| {
@@ -8493,9 +8569,9 @@ mod tests {
             effect
         };
         let player_host = moved_to(AttachHost::Player(target));
-        assert_eq!(player_host.target_spec(), Some(&spec));
+        assert_eq!(player_host.declared_target(), Some(&spec));
         let object_host = moved_to(AttachHost::Permanent(Box::new(ObjectSelector::Triggering)));
-        assert!(object_host.target_spec().is_none());
+        assert!(object_host.declared_target().is_none());
         assert!(object_host.reads(ContextRead::TriggeringObject));
         let change = Effect::ChangeTarget {
             what: ObjectSelector::Triggering,
@@ -8509,7 +8585,7 @@ mod tests {
         use super::{
             effect_target_requirements, Effect, ObjectSelector, TargetRequirement, TargetSpec,
         };
-        let inferred = Effect::deal_damage(1, ObjectSelector::Target(TargetSpec::any_target()));
+        let inferred = Effect::deal_damage(1, ObjectSelector::target(TargetSpec::any_target()));
         let creature = TargetRequirement::one(TargetSpec::creature());
         let explicit = Effect::TargetClause {
             requirement: creature.clone(),
@@ -8585,10 +8661,10 @@ mod tests {
         let ward = Ability::ward(PaymentCost::Life(1));
         let Ability::Triggered { program, .. } = &ward;
         assert!(program.reads(ContextRead::TriggeringObject));
-        assert!(program.all_effects().all(|e| e.target_spec().is_none()));
-        let targeted = tax(ObjectSelector::Target(TargetSpec::spell()));
+        assert!(program.all_effects().all(|e| e.declared_target().is_none()));
+        let targeted = tax(ObjectSelector::target(TargetSpec::spell()));
         assert!(!targeted.reads(ContextRead::TriggeringObject));
-        assert!(targeted.target_spec().is_some());
+        assert!(targeted.declared_target().is_some());
     }
     #[test]
     fn exhaustive_reads_report_source_and_payment_context() {

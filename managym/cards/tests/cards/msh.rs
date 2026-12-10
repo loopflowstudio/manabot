@@ -3906,7 +3906,7 @@ fn the_mind_stone_loses_harnessed_when_blinked() {
         managym::state::card::CardType::Artifact,
     ));
     s.game_mut().state[spell].spell_effects = vec![
-        Effect::exile(ObjectSelector::Target(artifact)),
+        Effect::exile(ObjectSelector::target(artifact)),
         Effect::return_to_owner(ObjectSelector::Moved, false, None),
     ];
     cast_card(&mut s, spell);
@@ -9140,6 +9140,25 @@ fn epic_fight_doubles_before_fighting_when_both_modes_are_chosen() {
     // The doubled 4/4 Ogre survives the Giant's 3 damage and kills it.
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), [ogre]);
     assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+}
+
+#[test]
+fn epic_fight_fight_mode_pits_your_creature_against_the_opponents() {
+    use crate::support::game::five_color_setup;
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Epic Fight", "Gray Ogre", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    crate::support::play::cast(&mut s, "Epic Fight");
+    choose_graveyard_modes_and_targets(
+        &mut s,
+        &[1],
+        &[Target::Permanent(ogre), Target::Permanent(giant)],
+    );
+    // The 2/2 Ogre dies to the Giant, whose 2 damage taken is not lethal.
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant"), [giant]);
 }
 
 #[test]

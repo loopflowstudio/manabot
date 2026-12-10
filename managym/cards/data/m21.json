@@ -200,23 +200,15 @@
     "name": "Sanguine Indulgence",
     "mana_cost": "{3}{B}",
     "types": ["Sorcery"],
-    "targeting": [
-      {
-        "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Creature"},
-        "max": 2
-      }
-    ],
     "spell_effects": [
       {
-        "effect": "Move",
-        "what": {
-          "select": "Targets",
-          "zones": ["Graveyard"],
-          "whose": {"owned_by": "You"},
-          "card_type": "Creature"
-        },
-        "to": "Hand"
-      }
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Creature"},
+          "max": 2
+        }
+      },
+      {"effect": "Move", "what": "Targets", "to": "Hand"}
     ],
     "statics": [
       {
@@ -294,14 +286,14 @@
             {
               "effect": "TargetClause",
               "requirement": {"spec": {"zones": ["Stack"]}, "min": 1, "max": 1},
-              "effects": [{"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}}]
+              "effects": [{"effect": "Counter", "what": "Target"}]
             }
           ],
           [
             {
               "effect": "TargetClause",
               "requirement": {"spec": {"abilities": {}}, "min": 1, "max": 1},
-              "effects": [{"effect": "Counter", "what": {"select": "Target", "abilities": {}}}]
+              "effects": [{"effect": "Counter", "what": "Target"}]
             }
           ],
           [
@@ -312,17 +304,7 @@
                 "min": 1,
                 "max": 1
               },
-              "effects": [
-                {
-                  "effect": "Move",
-                  "what": {
-                    "select": "Target",
-                    "zones": ["Battlefield"],
-                    "none_of": [{"card_type": "Land"}]
-                  },
-                  "to": "Hand"
-                }
-              ]
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
             }
           ],
           [
@@ -337,17 +319,7 @@
                 "min": 1,
                 "max": 1
               },
-              "effects": [
-                {
-                  "effect": "CreateTokenCopy",
-                  "of": {
-                    "select": "Target",
-                    "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "You"},
-                    "card_type": "Creature"
-                  }
-                }
-              ]
+              "effects": [{"effect": "CreateTokenCopy", "of": "Target"}]
             }
           ],
           [
@@ -357,7 +329,7 @@
               "effects": [
                 {
                   "effect": "ForPlayer",
-                  "player": {"Target": {"players": "AnyPlayer"}},
+                  "player": "Target",
                   "effects": [{"effect": "DrawCards", "count": 1}]
                 }
               ]

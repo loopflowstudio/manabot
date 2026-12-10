@@ -104,44 +104,27 @@
     "name": "Brought Back",
     "mana_cost": "{W}{W}",
     "types": ["Instant"],
-    "targeting": [
-      {
-        "spec": {
-          "zones": ["Graveyard"],
-          "whose": {"owned_by": "You"},
-          "from_battlefield_this_turn": true,
-          "card_types_any": [
-            "Artifact",
-            "Battle",
-            "Creature",
-            "Enchantment",
-            "Land",
-            "Planeswalker"
-          ]
-        },
-        "max": 2
-      }
-    ],
     "spell_effects": [
       {
-        "effect": "Move",
-        "what": {
-          "select": "Targets",
-          "zones": ["Graveyard"],
-          "whose": {"owned_by": "You"},
-          "from_battlefield_this_turn": true,
-          "card_types_any": [
-            "Artifact",
-            "Battle",
-            "Creature",
-            "Enchantment",
-            "Land",
-            "Planeswalker"
-          ]
-        },
-        "to": "Battlefield",
-        "tapped": true
-      }
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Graveyard"],
+            "whose": {"owned_by": "You"},
+            "from_battlefield_this_turn": true,
+            "card_types_any": [
+              "Artifact",
+              "Battle",
+              "Creature",
+              "Enchantment",
+              "Land",
+              "Planeswalker"
+            ]
+          },
+          "max": 2
+        }
+      },
+      {"effect": "Move", "what": "Targets", "to": "Battlefield", "tapped": true}
     ],
     "text_box": "Choose up to two target permanent cards in your graveyard that were put there from the battlefield this turn. Return them to the battlefield tapped."
   },
@@ -370,12 +353,7 @@
             "effects": [
               {
                 "effect": "ApplyContinuous",
-                "affected": {
-                  "select": "Target",
-                  "zones": ["Battlefield"],
-                  "card_type": "Creature",
-                  "max_power": 2
-                },
+                "affected": "Target",
                 "modification": {"Restriction": "CantBeBlocked"},
                 "duration": "EndOfTurn"
               }

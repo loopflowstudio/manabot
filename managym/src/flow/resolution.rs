@@ -70,6 +70,8 @@ impl EffectFrame {
 
     /// Lower the placed program's clauses using the same order as its target
     /// requirements. Retargeting and copying keep those requirement indices.
+    /// A clause with no effects only declares its target: it leaves the cursor
+    /// alone, so later instructions read the first clause as "it".
     fn for_stack(
         controller: PlayerId,
         effects: Vec<Effect>,
@@ -80,7 +82,9 @@ impl EffectFrame {
         for effect in effects {
             match effect {
                 Effect::TargetClause { effects, .. } => {
-                    bound.push(Effect::SelectTargetRequirement { index });
+                    if !effects.is_empty() {
+                        bound.push(Effect::SelectTargetRequirement { index });
+                    }
                     index += 1;
                     bound.extend(effects);
                 }
@@ -649,7 +653,7 @@ impl ValueEnv for GameValueEnv<'_> {
                 ),
             ),
             targets @ (ObjectSelector::Target(_)
-            | ObjectSelector::Targets(_)
+            | ObjectSelector::Targets
             | ObjectSelector::ClauseTarget(_)
             | ObjectSelector::AllTargets) => {
                 let frame = self.frame?;
@@ -5417,7 +5421,7 @@ impl Game {
         match what {
             ObjectSelector::This => self.source_objects(frame),
             targets @ (ObjectSelector::Target(_)
-            | ObjectSelector::Targets(_)
+            | ObjectSelector::Targets
             | ObjectSelector::ClauseTarget(_)
             | ObjectSelector::AllTargets) => frame
                 .slots(targets)

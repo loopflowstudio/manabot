@@ -46,28 +46,29 @@
     "name": "Biogenic Upgrade",
     "mana_cost": "{4}{G}{G}",
     "types": ["Sorcery"],
-    "targeting": [
-      {
-        "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
-        "min": 1,
-        "max": 3,
-        "division": 3
-      }
-    ],
     "spell_effects": [
       {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 3,
+          "division": 3
+        }
+      },
+      {
         "effect": "PutCounters",
-        "on": {"select": "Targets", "zones": ["Battlefield"], "card_type": "Creature"},
+        "on": "Targets",
         "kind": "plus_one_plus_one",
         "amount": "TargetDivision"
       },
       {
         "effect": "PutCounters",
-        "on": {"select": "Targets", "zones": ["Battlefield"], "card_type": "Creature"},
+        "on": "Targets",
         "kind": "plus_one_plus_one",
         "amount": {
           "value": "Property",
-          "of": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+          "of": "Target",
           "property": {"Counters": "plus_one_plus_one"}
         }
       }

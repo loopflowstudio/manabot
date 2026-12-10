@@ -18,12 +18,7 @@
       },
       {
         "effect": "ApplyContinuous",
-        "affected": {
-          "select": "Target",
-          "zones": ["Battlefield"],
-          "in_combat": true,
-          "card_type": "Creature"
-        },
+        "affected": "Target",
         "modification": {
           "Replacement": {"replace": "GraveyardInstead", "what": "ThisPermanent", "to": "Exile"}
         },

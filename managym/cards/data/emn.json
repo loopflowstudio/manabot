@@ -83,11 +83,7 @@
           {
             "effect": "GainControl",
             "player": {"TargetClause": 0},
-            "what": {
-              "select": "Target",
-              "zones": ["Battlefield"],
-              "whose": {"controlled_by": "You"}
-            },
+            "what": "Target",
             "duration": "Indefinite"
           }
         ]
@@ -103,13 +99,6 @@
     "mana_cost": "{2}{U}",
     "types": ["Enchantment"],
     "subtypes": ["Aura"],
-    "targeting": [
-      {
-        "spec": {"zones": ["Battlefield"], "card_types_any": ["Creature", "Land", "Planeswalker"]},
-        "min": 1,
-        "max": 1
-      }
-    ],
     "spell_effects": [
       {
         "effect": "Attach",
@@ -170,13 +159,7 @@
               "effects": [
                 {
                   "effect": "SelectCards",
-                  "from": {
-                    "select": "Target",
-                    "zones": ["Graveyard"],
-                    "whose": {"owned_by": "You"},
-                    "card_type": "Creature",
-                    "max_mana_value": 3
-                  },
+                  "from": "Target",
                   "max": 1,
                   "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
                 }
