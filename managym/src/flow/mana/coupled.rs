@@ -242,10 +242,6 @@ impl<'a> CoupledPayment<'a> {
             .any(|r| r.permanent() == id && r.leaves())
     }
 
-    pub(super) fn tracks_tapped_return(&self) -> bool {
-        self.tapped_return.is_some()
-    }
-
     fn tapped_return_holds(&self, game: &Game, eligible: impl Fn(PermanentId) -> bool) -> bool {
         self.tapped_return.as_ref().is_none_or(|need| {
             game.sacrifice_candidates(
